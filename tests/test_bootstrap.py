@@ -1,0 +1,77 @@
+"""Tests for gc_factory.bootstrap: the labels each mode needs and the milestones from the plan
+(no network)."""
+
+from __future__ import annotations
+
+import pytest
+
+from gc_factory import bootstrap
+from support import fixture_config
+
+
+def names(labels: list[tuple[str, str, str]]) -> list[str]:
+    return [name for name, _, _ in labels]
+
+
+def test_github_mode_creates_task_pr_and_area_labels_once_each() -> None:
+    labels = names(bootstrap.labels_for(fixture_config()))
+    assert len(labels) == len(set(labels))
+    for name in ("agent-ready", "needs-human", "blocked", "triage", "process", "size:S"):
+        assert name in labels
+    for name in ("tier:A", "tier:B", "tier:C", "agent-merged", "hold"):
+        assert name in labels
+    assert [n for n in labels if n.startswith("area:")] == [
+        "area:backend",
+        "area:client",
+        "area:infra",
+        "area:docs",
+    ]
+
+
+def test_backlog_mode_creates_only_the_labels_prs_use() -> None:
+    labels = names(bootstrap.labels_for(fixture_config(project__tracking="backlog")))
+    assert labels == ["tier:A", "tier:B", "tier:C", "agent-merged", "hold", "needs-human"]
+
+
+def test_every_label_has_a_colour_and_a_description() -> None:
+    for name, colour, description in bootstrap.labels_for(fixture_config()):
+        assert len(colour) == 6 and int(colour, 16) >= 0, name
+        assert description, name
+
+
+PLAN = """# Plan
+
+### Phase 0: Foundations
+
+Text.
+
+## Phase 1 - Extraction spike, the key risk test
+
+#### Phase 2. Pipeline on the cloud
+
+### Phase 3 – Reader client
+
+### Phase 4
+
+### Phase five: not a number
+
+Phase 6: not a heading
+"""
+
+
+def test_one_milestone_per_numbered_phase_heading() -> None:
+    assert bootstrap.milestones_from_plan(PLAN) == [
+        ("Phase 0", "Foundations"),
+        ("Phase 1", "Extraction spike, the key risk test"),
+        ("Phase 2", "Pipeline on the cloud"),
+        ("Phase 3", "Reader client"),
+    ]
+
+
+@pytest.mark.parametrize("plan", ["", "# Plan\n\nNo phases yet.\n"])
+def test_a_plan_without_phases_gives_no_milestones(plan: str) -> None:
+    assert bootstrap.milestones_from_plan(plan) == []
+
+
+def test_the_board_statuses_have_colours() -> None:
+    assert set(bootstrap.STATUS_COLOURS) == set(bootstrap.STATUSES)

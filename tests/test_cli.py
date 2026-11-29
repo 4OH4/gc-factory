@@ -1,0 +1,123 @@
+"""Tests for gc_factory.cli: the one launcher that dispatches every command (no network)."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+import gc_factory
+from gc_factory import cli
+from gc_factory import config as config_mod
+from support import fixture_config
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_version_prints_the_package_version(capsys: pytest.CaptureFixture[str]) -> None:
+    cli.main(["version"])
+    assert capsys.readouterr().out == f"{gc_factory.__version__}\n"
+
+
+@pytest.mark.parametrize("argv", [["help"], ["--help"], ["-h"], []])
+def test_help_lists_the_commands(argv: list[str], capsys: pytest.CaptureFixture[str]) -> None:
+    cli.main(argv)
+    out = capsys.readouterr().out
+    assert out.startswith("`gc-factory <command> ...`")
+    for command in ("tier", "board", "task", "pr", "log", "phase", "lead", "usage", "config"):
+        assert f"gc-factory {command}" in out
+
+
+def test_an_unknown_command_exits_with_a_pointer_to_help() -> None:
+    with pytest.raises(SystemExit, match="unknown command 'nope'; run `gc-factory help`"):
+        cli.main(["nope"])
+
+
+def test_a_command_is_handed_the_rest_of_the_arguments(monkeypatch: pytest.MonkeyPatch) -> None:
+    from gc_factory import tier
+
+    seen: list[list[str]] = []
+    monkeypatch.setattr(tier, "main", lambda argv: seen.append(argv))
+    cli.main(["tier", "classify", "70", "--label"])
+    assert seen == [["classify", "70", "--label"]]
+
+
+def test_a_config_error_is_a_clean_exit(monkeypatch: pytest.MonkeyPatch) -> None:
+    from gc_factory import usage
+
+    def broken(argv: list[str]) -> None:
+        raise config_mod.ConfigError(".factory/config.toml: unknown key project.foo")
+
+    monkeypatch.setattr(usage, "main", broken)
+    with pytest.raises(SystemExit, match="unknown key project.foo"):
+        cli.main(["usage"])
+
+
+@pytest.fixture
+def use_fixture_config(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(config_mod, "load", lambda cwd=None: fixture_config())
+
+
+@pytest.mark.parametrize(
+    ("key", "expected"),
+    [
+        ("project.tracking", "github"),
+        ("project.owner", "owner-login"),
+        ("checks.required", '["lint", "test", "docker"]'),
+        ("size.max_source_lines", "400"),
+        ("tiers.infra.enabled", "true"),
+    ],
+)
+def test_config_get_prints_one_value(
+    key: str, expected: str, use_fixture_config: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cli.main(["config", "get", key])
+    assert capsys.readouterr().out == f"{expected}\n"
+
+
+def test_config_get_an_unknown_key_exits(use_fixture_config: None) -> None:
+    with pytest.raises(SystemExit, match="no such key: project.nope"):
+        cli.main(["config", "get", "project.nope"])
+
+
+def test_config_show_prints_the_merged_config(
+    use_fixture_config: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cli.main(["config", "show"])
+    data = json.loads(capsys.readouterr().out)
+    assert data["project"]["repo"] == "example/app"
+    assert data["tiers_infra"]["enabled"] is True
+
+
+def test_config_check_reports_an_invalid_file(monkeypatch: pytest.MonkeyPatch) -> None:
+    def broken(cwd: Path | None = None) -> config_mod.Config:
+        return config_mod.parse("[project]\ntracking = 'jira'\n", "x.toml")
+
+    monkeypatch.setattr(config_mod, "load", broken)
+    with pytest.raises(SystemExit, match="project.tracking must be one of"):
+        cli.main(["config", "check"])
+
+
+def test_the_launcher_runs_from_any_folder(tmp_path: Path) -> None:
+    result = subprocess.run(
+        [str(ROOT / "bin" / "gc-factory"), "version"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert (result.returncode, result.stdout) == (0, f"{gc_factory.__version__}\n")
+
+
+def test_the_entry_script_imports_the_package_beside_it(tmp_path: Path) -> None:
+    result = subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "gc_factory_cli.py"), "help"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0 and "gc-factory tier" in result.stdout

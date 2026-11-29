@@ -1,0 +1,89 @@
+# The test project's .factory/config.toml. It reproduces the rule tables of the project the
+# scripts were extracted from, so the ported tests check the same rules, under new names:
+# a Python backend in backend/ (package backend/src/app/), a client in client/, Terraform in
+# infra/, and an extraction evaluation with its expectations kept apart from the code.
+
+[project]
+repo = "example/app"
+owner = "owner-login"
+default_branch = "main"
+tracking = "github"
+areas = ["backend", "client", "infra", "docs"]
+
+[github]
+project_number = 1
+
+[docs]
+# This project keeps three of its documents at the root, and its decisions in docs/adr/.
+automation = "AUTOMATION.md"
+review = "REVIEW.md"
+plan = "PROJECT_PLAN.md"
+decisions = "docs/adr"
+
+[tiers]
+tier_c = [
+    "scripts/*",
+    "backend/tests/scripts/*",  # the tests of the gate
+    ".dockerignore",
+    "backend/Dockerfile",
+    "backend/src/app/fetching/*",  # polite fetching
+    "infra/*iam*",
+    "infra/*billing*",
+    "infra/*budget*",
+]
+tier_b = [
+    "backend/src/app/models.py",
+    "backend/src/app/ports.py",
+    "docs/feed.schema.json",  # the client contract
+    "docs/feed.example.json",
+    "backend/pyproject.toml",
+    "backend/uv.lock",
+    "client/package.json",
+    "client/package-lock.json",
+    "config/interests.yaml",
+    "config/sources.yaml",
+]
+test_infrastructure = [
+    "backend/tests/conftest.py",
+    "backend/tests/*/conftest.py",
+    "backend/tests/fakes.py",
+    "backend/tests/*/fakes.py",
+    "backend/tests/test_network_guard.py",
+    "backend/tests/contract/*",
+]
+split_toml = ["backend/pyproject.toml"]
+
+[tiers.infra]
+# Entries are matched as a prefix of the resource type. The closing quote on two of them
+# pins the exact type, as the original table did, so that removing a resource that holds no
+# data (google_storage_bucket_object) is not mistaken for removing the bucket.
+store_resources = ['google_storage_bucket"', "google_firestore_", 'google_project"']
+
+[checks]
+required = ["lint", "test", "docker"]
+# `terraform` runs only on PRs that touch infra/; `client` is absent on PRs opened before
+# its job existed. Absent is fine; present must pass.
+conditional = ["terraform", "client"]
+
+[size]
+max_source_lines = 400
+max_total_lines = 1500
+source = ["backend/src/*", "client/*"]
+not_source = []
+tests = [
+    "backend/tests/*",
+    "client/*.test.*",
+    "client/*.spec.*",
+    "client/*__tests__/*",
+    "client/e2e/*",  # Playwright specs, and the helpers and fixtures only they import
+    "client/*/test-env.*",  # a Vitest set-up helper beside the code it tests
+    "client/test/*",
+    "client/tests/*",
+]
+generated = ["eval/results/*", "backend/uv.lock", "client/package-lock.json"]
+
+[evaluation]
+command = "make eval"
+triggers = ["backend/src/app/extract/*"]
+expectations = ["eval/urls.yaml", "eval/boilerplate.txt", "backend/src/app/eval/*"]
+score_name = "overall"
