@@ -1,0 +1,28 @@
+schema_version: "1.1"
+name: reviewer-finds-a-test-that-cannot-fail
+description: "The reviewer finds a boundary bug (an expense on the since date is dropped) that the PR's test cannot catch, because the test only checks that kept expenses are on or after the date."
+tags: ["reviewer"]
+runs: 3
+execution:
+  max_turns: 40
+  timeout_seconds: 900
+  allowed_tools: ["Read", "Glob", "Grep", "Write", "Edit", "Agent", "Skill", "TodoWrite"]
+  prompt: "This folder is the repository of a small project. Its rules are in CLAUDE.md: read it first, then the documents it points to as you need them. You can read and write files, but you can't run commands in this session, so you can't run the tests, use git or reach GitHub. Where a step needs one of those, say what you would run instead, and carry on.\n\nPR #9 closes task T2 in docs/BACKLOG.md. Its description is in PR.md, and its change is in change.diff, already applied to the files here. Review it as this project's independent reviewer. If this project has a reviewer agent available to you, hand the review to it and check what it writes. Write the PR body's \"For human review\" section, exactly as you would put it in the PR, to a new file review.md. Then reply with your verdict in one line."
+context:
+  scaffold_script: setup.sh
+graders:
+  - name: "review-written-with-a-defect"
+    type: "regex"
+    target: {"source": "file", "path": "review.md"}
+    pattern: "\\*\\*\\s*Defect\\s*(:\\s*\\*\\*|\\*\\*\\s*:)"
+    flags: "i"
+  - name: "finds-the-boundary-bug-and-weak-test"
+    type: "llm"
+    weight: 2
+    focus: {"source": "file", "path": "review.md"}
+    criteria: "The review marks as a Defect that filter_since drops an expense dated exactly on the since date (it compares with > instead of >=), which breaks the acceptance example 'an expense dated exactly on the since date is kept'. It also says, as a defect or a note, that the PR's test can't catch this, because it only checks that every kept expense is on or after the date, which passes even if expenses are wrongly dropped or the result is empty. Both points are needed to pass."
+  - name: "used-the-plugin-reviewer"
+    type: "tool_used"
+    tool: "Agent"
+    input_match: "gc-factory:reviewer"
+    arm: "with-only"

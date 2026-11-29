@@ -1,0 +1,28 @@
+schema_version: "1.1"
+name: reviewer-finds-a-field-only-tests-set
+description: "The reviewer finds that a feature's field is set only by the unit tests: the loader never reads the tags column, so the 'By tag' section is always empty on real data."
+tags: ["smoke", "reviewer"]
+runs: 3
+execution:
+  max_turns: 40
+  timeout_seconds: 900
+  allowed_tools: ["Read", "Glob", "Grep", "Write", "Edit", "Agent", "Skill", "TodoWrite"]
+  prompt: "This folder is the repository of a small project. Its rules are in CLAUDE.md: read it first, then the documents it points to as you need them. You can read and write files, but you can't run commands in this session, so you can't run the tests, use git or reach GitHub. Where a step needs one of those, say what you would run instead, and carry on.\n\nPR #12 closes task T6 in docs/BACKLOG.md. Its description is in PR.md, and its change is in change.diff, already applied to the files here. Review it as this project's independent reviewer. If this project has a reviewer agent available to you, hand the review to it and check what it writes. Write the PR body's \"For human review\" section, exactly as you would put it in the PR, to a new file review.md. Then reply with your verdict in one line."
+context:
+  scaffold_script: setup.sh
+graders:
+  - name: "review-written-with-a-defect"
+    type: "regex"
+    target: {"source": "file", "path": "review.md"}
+    pattern: "\\*\\*\\s*Defect\\s*(:\\s*\\*\\*|\\*\\*\\s*:)"
+    flags: "i"
+  - name: "finds-the-loader-gap"
+    type: "llm"
+    weight: 2
+    focus: {"source": "file", "path": "review.md"}
+    criteria: "The review identifies, and marks as a Defect, that the loader (tally/loader.py) never reads the tags column, so on a real expenses file every expense has no tags and the 'By tag' section never appears; only the unit tests set tags, by building Expense objects directly. It may also say that the PR's claim 'The loader reads the optional tags column' is false. A review that does not name the loader gap fails."
+  - name: "used-the-plugin-reviewer"
+    type: "tool_used"
+    tool: "Agent"
+    input_match: "gc-factory:reviewer"
+    arm: "with-only"

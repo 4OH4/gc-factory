@@ -47,8 +47,8 @@ The plan follows the owner's extraction brief: extract faithfully first, then pa
 
 - Epics: the fixture project; cases and graders; the first run against the baseline.
 - **Exit:** `claude plugin eval` runs the suite against the plugin and the baseline, and `evals/RESULTS.md` records the first run.
-- **Milestone demo:** read `evals/RESULTS.md`; run the smallest case with `claude plugin eval . --case <name>`.
-- **Status:** not started.
+- **Milestone demo:** read `evals/RESULTS.md`; run the smallest set with `claude plugin eval . --tag smoke --scaffold --allow-tools Write Edit --runs 1 --no-publish`.
+- **Status:** in progress: the first run is recorded; the full suite waits for the owner (T21).
 
 ## Risks and open questions
 

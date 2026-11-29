@@ -213,7 +213,7 @@ Given a fresh empty repo, when `factory-init` runs in either mode and the human 
 
 ## T18: The eval fixture project
 
-- **Status:** agent-ready
+- **Status:** done
 - **Phase:** Phase 3
 - **Depends on:** T16
 - **Area:** eval
@@ -221,7 +221,7 @@ Given a fresh empty repo, when `factory-init` runs in either mode and the human 
 
 ## T19: Eval cases and graders
 
-- **Status:** agent-ready
+- **Status:** done
 - **Phase:** Phase 3
 - **Depends on:** T18
 - **Area:** eval
@@ -229,7 +229,7 @@ Given a fresh empty repo, when `factory-init` runs in either mode and the human 
 
 ## T20: First eval run on the smallest set, and the results
 
-- **Status:** agent-ready
+- **Status:** done
 - **Phase:** Phase 3
 - **Depends on:** T19
 - **Area:** eval
@@ -245,7 +245,7 @@ Given a fresh empty repo, when `factory-init` runs in either mode and the human 
 
 ### Context
 
-The brief asks for the expected cost before the full suite runs. `evals/RESULTS.md` gives the estimate.
+The brief asks for the expected cost before the full suite runs. `evals/RESULTS.md` gives the estimate: about $17 for the six cases that need no shell at three runs each, about $3 more for the shell case once `socat` is installed.
 
 ## T22: Move this repo's tracking to GitHub issues
 
@@ -270,3 +270,28 @@ Needs the owner's agreement to create labels and a Project board on this repo. T
 ### Context
 
 Installing by name needs a marketplace listing. That counts as publishing, so it waits for the owner.
+
+## T24: Install socat so the eval sandbox can grant a shell
+
+- **Status:** needs-human
+- **Phase:** Phase 3
+- **Depends on:** none
+- **Area:** eval
+- **Size:** S
+
+### Context
+
+The eval sandbox grants Bash only when `bubblewrap` and `socat` are installed. `socat` needs a password to install, so the `needs-bash` case (the test author's tests fail before the change) hasn't run. The owner runs `sudo apt install socat`.
+
+## T25: Eval cases against a fixture without the convention
+
+- **Status:** triage
+- **Phase:** Phase 3
+- **Depends on:** T21
+- **Area:** eval
+- **Size:** M
+
+### Original request
+
+From the first eval run: the fixture carries the factory's `CLAUDE.md`, so the baseline already knows the method, and the difference measures only the plugin's agents and skills. A second fixture without the convention would measure the method itself.
+

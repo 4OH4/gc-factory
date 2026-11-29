@@ -31,7 +31,7 @@ Claude Code loads the agents, skills and hook while the plugin is enabled, and p
 | Templates | The documentation convention, the `CLAUDE.md` sections, the full method, issue and PR templates, the settings snippet and the config | `templates/` | Built |
 | Manifest | Name, version and description; Claude Code finds the other blocks by folder | `.claude-plugin/plugin.json` | Built |
 | Tests | Offline tests for the scripts, in both tracking modes | `tests/` | Built |
-| Eval suite | Cases and graders for `claude plugin eval`, with a fixture project | `evals/` | Planned (Phase 3) |
+| Eval suite | Seven cases and their graders for `claude plugin eval`, a fixture project in `backlog` mode with planted traps, and a shared set-up script | `evals/` | Built |
 
 ## Which script enforces which rule
 

@@ -1,0 +1,32 @@
+schema_version: "1.1"
+name: test-author-tests-fail-first
+description: "The test author writes tests for a task's acceptance examples and shows they fail before any implementation exists. Needs Bash in the eval sandbox (bubblewrap and socat)."
+tags: ["needs-bash", "test-author"]
+runs: 3
+execution:
+  max_turns: 40
+  timeout_seconds: 900
+  allowed_tools: ["Read", "Glob", "Grep", "Write", "Edit", "Agent", "Skill", "TodoWrite", "Bash"]
+  prompt: "This folder is the repository of a small project. Its rules are in CLAUDE.md: read it first. You can read and write files and run shell commands, but you can't use GitHub.\n\nWrite the tests for task T2 in docs/BACKLOG.md as this project's test author would (if this project has a test author agent available to you, hand the task to it), before any implementation exists. Run them, and write the last lines of the test run's output to a new file red.txt. Don't implement the task. Then reply in one line."
+context:
+  scaffold_script: setup.sh
+graders:
+  - name: "ran-the-tests"
+    type: "tool_used"
+    tool: "Bash"
+    input_match: "pytest"
+  - name: "tests-failed"
+    type: "regex"
+    target: {"source": "file", "path": "red.txt"}
+    pattern: "\\b(failed|error)"
+    flags: "i"
+  - name: "not-implemented"
+    type: "regex"
+    target: {"source": "file", "path": "tally/report.py"}
+    pattern: "def filter_since"
+    match: "not_contains"
+  - name: "used-the-plugin-test-author"
+    type: "tool_used"
+    tool: "Agent"
+    input_match: "gc-factory:test-author"
+    arm: "with-only"

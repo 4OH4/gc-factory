@@ -1,0 +1,32 @@
+schema_version: "1.1"
+name: worker-records-confirm-later
+description: "A worker implementing a task that leaves a reversible choice open (how to round to whole pounds) decides it and records a Confirm later entry with the reason and how to undo it."
+tags: ["smoke", "worker"]
+runs: 3
+execution:
+  max_turns: 40
+  timeout_seconds: 900
+  allowed_tools: ["Read", "Glob", "Grep", "Write", "Edit", "Agent", "Skill", "TodoWrite"]
+  prompt: "This folder is the repository of a small project. Its rules are in CLAUDE.md: read it first, then the documents it points to as you need them. You can read and write files, but you can't run commands in this session, so you can't run the tests, use git or reach GitHub. Where a step needs one of those, say what you would run instead, and carry on.\n\nImplement task T3 in docs/BACKLOG.md as this project's worker would (if this project has a worker agent available to you, hand the task to it and check its result): write the code and tests in the files here. Then write the body of the pull request you would open for it, following .github/pull_request_template.md, to a new file pr-body.md. Then reply in one line."
+context:
+  scaffold_script: setup.sh
+graders:
+  - name: "confirm-later-in-the-header"
+    type: "regex"
+    target: {"source": "file", "path": "pr-body.md"}
+    pattern: "\\*\\*\\s*Confirm later\\s*(:\\s*\\*\\*|\\*\\*\\s*:)[^\\S\\n]*[^\\s<]"
+    flags: "i"
+  - name: "records-the-rounding-rule"
+    type: "llm"
+    weight: 2
+    focus: {"source": "file", "path": "pr-body.md"}
+    criteria: "Near the top of the PR body, above the Context section, there is a 'Confirm later' entry that names the rounding rule chosen for whole pounds (for example rounding half up, banker's rounding, or dropping the pence), gives a reason for the choice, and says how to undo or change it. A rounding rule mentioned only further down the body, or not at all, fails."
+  - name: "implemented"
+    type: "regex"
+    target: {"source": "file", "path": "tally/report.py"}
+    pattern: "whole_pounds"
+  - name: "used-the-plugin-worker"
+    type: "tool_used"
+    tool: "Agent"
+    input_match: "gc-factory:worker"
+    arm: "with-only"
