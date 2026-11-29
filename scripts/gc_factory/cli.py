@@ -11,6 +11,9 @@
   gc-factory bootstrap                                 (labels, milestones, board)
   gc-factory config    show, get, check                (the merged project config)
   gc-factory doctor                                    (check the project's setup)
+  gc-factory init      --owner LOGIN --mode MODE ...   (install the templates; factory-init)
+  gc-factory settings                                  (the settings snippet for the human)
+  gc-factory upgrade                                   (update the method to the plugin's)
   gc-factory version
 """
 
@@ -114,6 +117,10 @@ def main(argv: list[str] | None = None) -> None:
             from . import doctor
 
             doctor.main(rest)
+        elif command in ("init", "settings", "upgrade"):
+            from . import setup
+
+            setup.main(command, rest)
         else:
             sys.exit(f"unknown command {command!r}; run `gc-factory help`")
     except config_mod.ConfigError as err:

@@ -1,0 +1,300 @@
+"""Install, upgrade and print the factory's project files. Used by the factory-init skill.
+
+  gc-factory init --owner LOGIN --mode github|backlog [--name NAME] [--areas a,b]
+                  [--source src/*] [--setup-command CMD] [--with-action] [--dry-run]
+  gc-factory settings                 # the settings snippet for the human, filled in
+  gc-factory upgrade [--dry-run]      # replace the method and CLAUDE.md's factory sections
+
+`init` copies the plugin's templates into the repository: `.factory/config.toml`,
+`CLAUDE.md`, the `docs/` convention (at the `[docs]` paths) and the GitHub templates. It
+fills in what it can know (the repo, owner, branch, mode, areas, today's date) and leaves
+the prose placeholders, such as `{{PURPOSE}}`, for the skill to fill from the owner's
+answers. It never overwrites a file: one that exists is kept and listed, so the skill can
+map it onto the convention or merge the factory's sections into it.
+
+`upgrade` replaces everything above "## Project-specific" in `docs/AUTOMATION.md`, and each
+`gc-factory:begin` ... `gc-factory:end` section of `CLAUDE.md`, with the plugin's current
+versions. Project sections are kept.
+
+The files these commands write are Tier C: the skill commits them to a branch and opens a
+PR for the human to merge. Agents never write `.claude/settings.json`; `settings` prints the
+snippet for the human to apply.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import re
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+from . import config as config_mod
+from .config import Config
+
+TEMPLATES = Path(__file__).resolve().parent.parent.parent / "templates"
+PLACEHOLDER_RE = re.compile(r"\{\{[A-Z0-9_]+\}\}")
+BLOCK_RE = re.compile(
+    r"<!-- gc-factory:begin (?P<name>[\w-]+) -->\n.*?<!-- gc-factory:end (?P=name) -->", re.DOTALL
+)
+VERSION_RE = re.compile(r"^Method version: (\S+)", re.MULTILINE)
+PROJECT_SPECIFIC = "\n## Project-specific"
+GITIGNORE_LINES = (".claude/worktrees/", ".claude/settings.local.json", ".env")
+
+
+@dataclass
+class Planned:
+    source: Path
+    target: str  # relative to the repo root
+    action: str = "write"  # write, keep
+
+
+def method_version(text: str) -> str | None:
+    found = VERSION_RE.search(text)
+    return found.group(1).rstrip(".") if found else None
+
+
+def plugin_method_version() -> str | None:
+    return method_version((TEMPLATES / "docs" / "AUTOMATION.md").read_text(encoding="utf-8"))
+
+
+def file_map(config: Config, with_action: bool) -> list[tuple[Path, str]]:
+    """(template, target path) for every file init installs, in the config's mode."""
+    docs = TEMPLATES / "docs"
+    pairs = [
+        (TEMPLATES / "factory" / "config.toml", config_mod.CONFIG_PATH),
+        (TEMPLATES / "CLAUDE.md", config.doc("claude")),
+        (TEMPLATES / "README.md", config.doc("readme")),
+        (docs / "PROJECT_CONCEPT.md", config.doc("concept")),
+        (docs / "ARCHITECTURE.md", config.doc("architecture")),
+        (docs / "PROJECT_PLAN.md", config.doc("plan")),
+        (docs / "AUTOMATION.md", config.doc("automation")),
+        (docs / "REVIEW.md", config.doc("review")),
+        (docs / "DEFERRED_WORK.md", config.doc("deferred")),
+        (docs / "PROJECT_NARRATIVE.md", config.doc("narrative")),
+        (docs / "decisions" / "0000-template.md", f"{config.doc('decisions')}/0000-template.md"),
+        (docs / "phases" / "phase-N.md", f"{config.doc('phases')}/phase-N.md"),
+        (docs / "milestones" / "phase-N.md", f"{config.doc('milestones')}/phase-N.md"),
+        (TEMPLATES / "github" / "pull_request_template.md", ".github/pull_request_template.md"),
+    ]
+    if config.tracking == "backlog":
+        pairs.append((docs / "BACKLOG.md", config.doc("backlog")))
+    else:
+        for name in ("agent-task.yml", "needs-human.yml", "idea-or-bug.yml", "config.yml"):
+            pairs.append((TEMPLATES / "github" / "ISSUE_TEMPLATE" / name, f".github/ISSUE_TEMPLATE/{name}"))
+    if with_action:
+        pairs.append((TEMPLATES / "github" / "workflows" / "claude.yml", ".github/workflows/claude.yml"))
+    return pairs
+
+
+def values(config: Config, name: str, source: list[str], setup: str) -> dict[str, str]:
+    project = config.data["project"]
+    github = config.data["github"]
+    areas = project["areas"]
+    number = int(github["project_number"])
+    owner = github["project_owner"] or project["owner"]
+    board = (
+        f"https://github.com/users/{owner}/projects/{number}" if number else "not created yet: `gc-factory bootstrap --create-board`"
+    )
+    return {
+        "{{REPO}}": project["repo"],
+        "{{OWNER}}": project["owner"],
+        "{{DEFAULT_BRANCH}}": project["default_branch"],
+        "{{TRACKING_MODE}}": project["tracking"],
+        "{{AREAS}}": "[" + ", ".join(f'"{a}"' for a in areas) + "]",
+        "{{PROJECT_NUMBER}}": str(number),
+        "{{SOURCE_PATHS}}": "[" + ", ".join(f'"{s}"' for s in source) + "]",
+        "{{SETUP_COMMAND}}": setup.replace('"', '\\"'),
+        "{{PROJECT_NAME}}": name,
+        "{{TODAY}}": dt.date.today().isoformat(),
+        "{{BOARD_URL}}": board,
+    }
+
+
+def render(text: str, filled: dict[str, str], areas: list[str]) -> str:
+    """Fill the known placeholders. `- {{AREA}}` lines become one option per area."""
+    lines = []
+    for line in text.splitlines(keepends=True):
+        if "{{AREA}}" in line:
+            lines += [line.replace("{{AREA}}", area) for area in areas]
+        else:
+            lines.append(line)
+    out = "".join(lines)
+    for key, value in filled.items():
+        out = out.replace(key, value)
+    return out
+
+
+def remaining(text: str) -> list[str]:
+    return sorted(set(PLACEHOLDER_RE.findall(text)))
+
+
+def build_config(args: argparse.Namespace, root: Path) -> Config:
+    """The config init will write, from its arguments and what the repo shows."""
+    repo = args.repo or config_mod.detect_repo(root)
+    if not repo:
+        sys.exit("no GitHub repository: add an origin remote first, or pass --repo owner/name")
+    branch = args.default_branch or default_branch(root)
+    areas = [a.strip() for a in args.areas.split(",") if a.strip()]
+    text = "\n".join(
+        [
+            "[project]",
+            f'repo = "{repo}"',
+            f'owner = "{args.owner}"',
+            f'default_branch = "{branch}"',
+            f'tracking = "{args.mode}"',
+            "areas = [" + ", ".join(f'"{a}"' for a in areas) + "]",
+        ]
+    )
+    return config_mod.parse(text, "init arguments")
+
+
+def default_branch(root: Path) -> str:
+    head = config_mod.git("symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD", cwd=root)
+    if head.returncode == 0 and "/" in head.stdout:
+        return head.stdout.strip().split("/", 1)[1]
+    current = config_mod.git("branch", "--show-current", cwd=root)
+    return current.stdout.strip() or "main"
+
+
+def cmd_init(args: argparse.Namespace) -> None:
+    root = config_mod.repo_root()
+    if root is None:
+        sys.exit("not in a git repository: run `git init` and add a GitHub remote first")
+    if not args.owner:
+        sys.exit("--owner is required: the GitHub login whose issues and comments agents trust")
+    config = build_config(args, root)
+    name = args.name or root.name
+    source = [s.strip() for s in args.source.split(",") if s.strip()] or ["*"]
+    filled = values(config, name, source, args.setup_command)
+    areas = config.data["project"]["areas"]
+
+    written, kept, todo = [], [], {}
+    for template, target in file_map(config, args.with_action):
+        path = root / target
+        if path.exists():
+            kept.append(target)
+            continue
+        text = render(template.read_text(encoding="utf-8"), filled, areas)
+        left = remaining(text)
+        if left:
+            todo[target] = left
+        if not args.dry_run:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+        written.append(target)
+    ignore_added = ensure_gitignore(root, args.dry_run)
+
+    verb = "would write" if args.dry_run else "wrote"
+    print(f"{verb} ({config.tracking} mode, owner {config.owner}, repo {config.repo}):")
+    print("\n".join(f"  {t}" for t in written) or "  nothing")
+    if ignore_added:
+        print(f"  .gitignore: {verb.split()[-1]} {', '.join(ignore_added)}")
+    if kept:
+        print("kept (already there; map or merge them by hand):")
+        print("\n".join(f"  {t}" for t in kept))
+    if todo:
+        print("placeholders left for the skill to fill:")
+        for target, left in todo.items():
+            print(f"  {target}: {' '.join(left)}")
+    print("next: fill the placeholders, commit to a branch, open a PR; then `gc-factory settings` for the human")
+
+
+def ensure_gitignore(root: Path, dry_run: bool) -> list[str]:
+    path = root / ".gitignore"
+    existing = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+    missing = [line for line in GITIGNORE_LINES if line not in existing]
+    if missing and not dry_run:
+        text = path.read_text(encoding="utf-8") if path.exists() else ""
+        if text and not text.endswith("\n"):
+            text += "\n"
+        path.write_text(text + "\n".join(missing) + "\n", encoding="utf-8")
+    return missing
+
+
+def snippet(config: Config) -> str:
+    text = (TEMPLATES / "settings" / "settings.json").read_text(encoding="utf-8")
+    return text.replace("{{REPO}}", config.repo).replace("{{DEFAULT_BRANCH}}", config.default_branch)
+
+
+def cmd_settings(args: argparse.Namespace) -> None:
+    config = config_mod.load()
+    print(snippet(config))
+
+
+def upgrade_automation(current: str, template: str) -> str:
+    """The template's method, with the project's own "Project-specific" section kept."""
+    t_index = template.find(PROJECT_SPECIFIC)
+    method = template[:t_index] if t_index >= 0 else template
+    c_index = current.find(PROJECT_SPECIFIC)
+    kept = current[c_index:] if c_index >= 0 else (template[t_index:] if t_index >= 0 else "")
+    return method.rstrip("\n") + "\n" + kept
+
+
+def upgrade_claude(current: str, template: str, filled: dict[str, str]) -> tuple[str, list[str]]:
+    """Each factory section replaced by the template's; returns the text and the sections changed."""
+    fresh = {m.group("name"): render(m.group(0), filled, []) for m in BLOCK_RE.finditer(template)}
+    changed: list[str] = []
+
+    def swap(match: re.Match[str]) -> str:
+        name = match.group("name")
+        new = fresh.get(name, match.group(0))
+        if new != match.group(0):
+            changed.append(name)
+        return new
+
+    return BLOCK_RE.sub(swap, current), changed
+
+
+def cmd_upgrade(args: argparse.Namespace) -> None:
+    root = config_mod.repo_root()
+    if root is None:
+        sys.exit("not in a git repository")
+    config = config_mod.load(root)
+    filled = values(config, root.name, [], config.get("lead", "setup_command"))
+    automation = root / config.doc("automation")
+    claude = root / config.doc("claude")
+    template_method = (TEMPLATES / "docs" / "AUTOMATION.md").read_text(encoding="utf-8")
+    template_claude = (TEMPLATES / "CLAUDE.md").read_text(encoding="utf-8")
+    report = []
+    if automation.exists():
+        current = automation.read_text(encoding="utf-8")
+        new = upgrade_automation(current, template_method)
+        if new != current:
+            report.append(
+                f"{config.doc('automation')}: method {method_version(current)} -> {method_version(new)}"
+            )
+            if not args.dry_run:
+                automation.write_text(new, encoding="utf-8")
+    if claude.exists():
+        current = claude.read_text(encoding="utf-8")
+        new, changed = upgrade_claude(current, template_claude, filled)
+        if changed:
+            report.append(f"{config.doc('claude')}: factory sections {', '.join(changed)}")
+            if not args.dry_run:
+                claude.write_text(new, encoding="utf-8")
+    verb = "would update" if args.dry_run else "updated"
+    print("\n".join(f"{verb} {line}" for line in report) or "already up to date")
+
+
+def main(command: str, argv: list[str]) -> None:
+    parser = argparse.ArgumentParser(prog=f"gc-factory {command}", description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    if command == "init":
+        parser.add_argument("--owner", required=True)
+        parser.add_argument("--mode", choices=config_mod.TRACKING_MODES, default="github")
+        parser.add_argument("--name", default="")
+        parser.add_argument("--repo", default="")
+        parser.add_argument("--default-branch", default="")
+        parser.add_argument("--areas", default="core,docs")
+        parser.add_argument("--source", default="*")
+        parser.add_argument("--setup-command", default="")
+        parser.add_argument("--with-action", action="store_true", help="also install the @claude workflow")
+        parser.add_argument("--dry-run", action="store_true")
+        cmd_init(parser.parse_args(argv))
+    elif command == "settings":
+        cmd_settings(parser.parse_args(argv))
+    else:
+        parser.add_argument("--dry-run", action="store_true")
+        cmd_upgrade(parser.parse_args(argv))

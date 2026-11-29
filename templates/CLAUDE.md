@@ -27,7 +27,7 @@ The current phase and its goals are in `docs/PROJECT_PLAN.md` (`gc-factory phase
 ```
 
 <!-- Optional, if the project has an evaluation (see [evaluation] in .factory/config.toml):
-{{COMMAND_EVAL}}           # evaluation: run by the lead; reports the score named "<score name>"
+<evaluation command>  # evaluation: run by the lead; reports the score named "<score name>"
 -->
 
 Before opening a PR, the lint and test commands must both pass.
