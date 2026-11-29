@@ -1,2 +1,49 @@
-# claude-github-factory
-Claude plugin for agentic software development with GitHub
+# gc-factory
+
+A Claude Code plugin for agentic software delivery on GitHub. A lead agent owns a phase of work; an architect turns it into tasks with acceptance examples; a delivery manager runs batches of tasks through a test author, a worker, CI and an independent reviewer; a merge gate decides from the diff which PRs agents may merge; and the human signs off each phase at a milestone, with a working demo.
+
+The aim is high-quality software at high velocity, with human attention spent where it matters: on working software, on decisions that can't be reversed, and on the rules that govern the agents. Reversible decisions are made by agents and recorded for the human to confirm later.
+
+## Who it is for
+
+A developer or small team who owns a GitHub repository, uses Claude Code, and wants agents to deliver whole phases between planned check-ins, without giving them control of their own limits. The method, its reasons and its lessons are in [`templates/docs/AUTOMATION.md`](templates/docs/AUTOMATION.md); why it exists is in [`docs/PROJECT_CONCEPT.md`](docs/PROJECT_CONCEPT.md).
+
+## What it contains
+
+- **Agents:** `gc-factory:architect`, `delivery-manager`, `test-author`, `worker`, `reviewer`.
+- **Skills:** `/gc-factory:lead-start`, `lead-finish`, `lead-milestone`, and (Phase 2) `factory-init`, `factory-doctor`.
+- **A hook** that brings the lead back to its open work after context compaction.
+- **`gc-factory`**, a command on the agents' `PATH`: the merge gate (`tier`), task status (`board`), tasks (`task`), the owner's PR comments (`pr`), the Phase Log (`log`), session start and finish (`lead`), usage pacing (`usage`) and the GitHub bootstrap (`bootstrap`). Standard-library Python 3.11+, no install step.
+- **Templates** for the documentation convention every project gets, the issue and PR templates, and a settings snippet the human applies.
+
+Two tracking modes: **`github`** (tasks are issues on a Project board, phases are milestones) and **`backlog`** (tasks live in `docs/BACKLOG.md`, with less setup). PRs, CI and the merge gate use GitHub in both.
+
+## Quick start
+
+```bash
+git clone https://github.com/4OH4/gc-factory
+cd your-project
+claude --plugin-dir ../gc-factory
+# then, in Claude Code:
+/gc-factory:factory-init
+```
+
+Apply the settings snippet it prints, then run `/gc-factory:factory-doctor`. The full steps are in [`docs/ADOPTION.md`](docs/ADOPTION.md); every setting is in [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md).
+
+## Status
+
+Being extracted from the project it was built on, in three phases: extract, package, evaluate ([`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md)). Tasks are in [`docs/BACKLOG.md`](docs/BACKLOG.md).
+
+## Developing
+
+```bash
+python3 -m pytest -q tests     # the script tests, offline
+ruff check scripts tests
+bin/gc-factory help
+```
+
+Rules for agents working on this repo are in [`CLAUDE.md`](CLAUDE.md).
+
+## Credits
+
+The method was built and first run on [news-bot](https://github.com/4OH4/news-bot), a personal news feed, through three phases in October and November 2026. [The case study](docs/case-studies/news-bot.md) shows how it ran there. Licensed under the Apache License 2.0.

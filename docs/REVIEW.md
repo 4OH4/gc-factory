@@ -1,0 +1,47 @@
+# What failure looks like here
+
+Failure patterns for the plugin's own code and briefs, taken from real defects in the factory while it ran on its first project (see [the case study](case-studies/news-bot.md)) and from building this repo. Read this before changing a script, a brief or a skill. When a review finds a new kind of defect, add a line here, naming the PR that showed it.
+
+The project template's seed (`templates/docs/REVIEW.md`) carries the general patterns; this file keeps the ones about the factory's own machinery.
+
+## Rules that classify changes
+
+- A rule must match the whole class of change, not one example path or line. Each tool takes the nearest configuration file, so a rule for one config file must cover every folder; a one-line IAM change shows its risk only through the lines around it. Ask what else does the same job under another name or in another place.
+- A new item in a first-match list must be checked against the items above it, because one of them may already match.
+- A pattern rule must say how it matches: by file name in any folder, or by whole path. In this repo, a pattern without `/` matches the name; with `/`, the whole path (`config.matches`).
+- A rule that moves from code into config must still be judged by the default branch's copy, or a branch can loosen the rules it is judged by.
+
+## Gates
+
+- A regex that reads one line must not use `\W` or `\s`, which match a newline: an empty field takes its text from the next line, and an empty `Reason:` passes. Use `[^\w\n]` and `[^\S\n]`.
+- Placeholders (`n/a`, `none`, `tbd`) must not satisfy a required field.
+- A trailer that a gate reads must sit in the last paragraph of the commit message.
+- A new CI check counts only if the merge gate reads it.
+- An exemption that needs both sides of a word (a backtick on each side) can't be written as two negative lookarounds. Remove the whole exempt form first, then search what is left.
+- Moving a section of a template changes where a parser finds its end: test with the real template's shape, not a shortened body.
+- An access check must compare the author's login with the configured owner, never the account type, which is `User` for every person.
+- A rule with no enforcement will be passed. If a limit matters, a script or a gate checks it.
+
+## Agent briefs and skills
+
+- A command in a brief must be checked under the isolation that agent runs with: isolated agents are refused git commands aimed at another worktree, by `git -C` or by `cd`, and compound commands the harness can't verify.
+- A brief must call scripts by command name (`gc-factory tier`), not path: plugin variables are not set in the agents' shell.
+- A step that reads something later must name where it is stored, because agent reports and lead sessions don't persist.
+- A promise to record something is not a record: the step that promises it writes it.
+- A brief must stay complete by itself. If a rule moves, every brief that needs it carries it.
+- Mode-specific steps must say which mode they are for, and the common steps must work in both.
+
+## Scripts
+
+- A script that reads a credential must never print or save it, and must fail open (work continues) when it can't read it.
+- Network calls must have timeouts, so a session can't hang.
+- A script that tidies must never delete uncommitted or unmerged work; it lists it instead.
+- A file shared by parallel agents is written atomically.
+
+## Tests that can fail
+
+- A test must fail when the behaviour it covers is broken. Break the code and watch it fail.
+- A test for a guard must reach the guard's line.
+- A test of a rule must use the real input that showed the defect, not a tidied-up copy.
+- Stubs must copy real side effects: a stub that skips a file the real command writes hides the defect that file would show.
+- A mutation spot-check is cheap: break the key line and confirm a test fails.
