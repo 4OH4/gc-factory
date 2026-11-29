@@ -45,8 +45,11 @@ def config_main(argv: list[str]) -> None:
         print(f"# from {config.source}", file=sys.stderr)
         print(json.dumps(config.data, indent=2))
     elif args.command == "get":
-        section, _, key = args.key.partition(".")
-        section = "tiers_infra" if section == "tiers.infra" else section
+        # [tiers.infra] is held as "tiers_infra", so every section is one level deep.
+        name = args.key
+        if name == "tiers.infra" or name.startswith("tiers.infra."):
+            name = "tiers_infra" + name[len("tiers.infra") :]
+        section, _, key = name.partition(".")
         try:
             value = config.data[section][key] if key else config.data[section]
         except KeyError:
