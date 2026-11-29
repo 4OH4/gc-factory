@@ -1,0 +1,117 @@
+"""`gc-factory <command> ...`: one launcher, so one permission rule covers every script.
+
+  gc-factory tier      classify, tests, merge, queue   (the merge gate)
+  gc-factory board     show, set, promote              (task status, either mode)
+  gc-factory task      show, list, triage, next-id     (read tasks, either mode)
+  gc-factory pr        comments                        (the owner's comments on a PR)
+  gc-factory log       show, note, write, where        (the Phase Log, either mode)
+  gc-factory phase                                     (the current phase number)
+  gc-factory lead      start, finish, context          (session start and tidy-up)
+  gc-factory usage                                     (usage limits and parallelism)
+  gc-factory bootstrap                                 (labels, milestones, board)
+  gc-factory config    show, get, check                (the merged project config)
+  gc-factory doctor                                    (check the project's setup)
+  gc-factory version
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+
+from . import __version__
+
+
+def config_main(argv: list[str]) -> None:
+    import argparse
+
+    from . import config as config_mod
+
+    parser = argparse.ArgumentParser(prog="gc-factory config")
+    sub = parser.add_subparsers(dest="command", required=True)
+    p_show = sub.add_parser("show", help="print the merged config as JSON")
+    p_show.add_argument("--gate", action="store_true", help="as the merge gate reads it")
+    p_get = sub.add_parser("get", help="print one value, e.g. project.owner")
+    p_get.add_argument("key")
+    sub.add_parser("check", help="validate .factory/config.toml")
+    args = parser.parse_args(argv)
+    try:
+        config = config_mod.load_for_gate() if getattr(args, "gate", False) else config_mod.load()
+    except config_mod.ConfigError as err:
+        sys.exit(str(err))
+    for warning in config.warnings:
+        print(f"warning: {warning}", file=sys.stderr)
+    if args.command == "show":
+        print(f"# from {config.source}", file=sys.stderr)
+        print(json.dumps(config.data, indent=2))
+    elif args.command == "get":
+        section, _, key = args.key.partition(".")
+        section = "tiers_infra" if section == "tiers.infra" else section
+        try:
+            value = config.data[section][key] if key else config.data[section]
+        except KeyError:
+            sys.exit(f"no such key: {args.key}")
+        print(value if isinstance(value, str) else json.dumps(value))
+    else:
+        print(f"config OK ({config.source})")
+
+
+def main(argv: list[str] | None = None) -> None:
+    args = list(sys.argv[1:] if argv is None else argv)
+    if not args or args[0] in ("-h", "--help", "help"):
+        print(__doc__.strip())
+        return
+    command, rest = args[0], args[1:]
+    if command == "version":
+        print(__version__)
+        return
+    if command == "config":
+        config_main(rest)
+        return
+    from . import config as config_mod
+
+    try:
+        if command == "tier":
+            from . import tier
+
+            tier.main(rest)
+        elif command == "board":
+            from . import board
+
+            board.main(rest)
+        elif command == "task":
+            from . import tasks
+
+            tasks.main(rest)
+        elif command == "pr":
+            from . import tasks
+
+            tasks.pr_main(rest)
+        elif command == "log":
+            from . import phaselog
+
+            phaselog.main(rest)
+        elif command == "phase":
+            from . import phaselog
+
+            phaselog.phase_main(rest)
+        elif command == "lead":
+            from . import lead
+
+            lead.main(rest)
+        elif command == "usage":
+            from . import usage
+
+            usage.main(rest)
+        elif command == "bootstrap":
+            from . import bootstrap
+
+            bootstrap.main(rest)
+        elif command == "doctor":
+            from . import doctor
+
+            doctor.main(rest)
+        else:
+            sys.exit(f"unknown command {command!r}; run `gc-factory help`")
+    except config_mod.ConfigError as err:
+        sys.exit(str(err))
