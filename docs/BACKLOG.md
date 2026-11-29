@@ -165,7 +165,7 @@ Given a config that moves decision records to `docs/adr/`, when a PR touches `do
 
 ## T13: Package as a plugin
 
-- **Status:** agent-ready
+- **Status:** done
 - **Phase:** Phase 2
 - **Depends on:** T9, T10
 - **Area:** plugin
@@ -177,7 +177,7 @@ Given a config that moves decision records to `docs/adr/`, when a PR touches `do
 
 ## T14: The `factory-init` skill
 
-- **Status:** agent-ready
+- **Status:** done
 - **Phase:** Phase 2
 - **Depends on:** T3, T13
 - **Area:** skills
@@ -185,7 +185,7 @@ Given a config that moves decision records to `docs/adr/`, when a PR touches `do
 
 ## T15: The `factory-doctor` skill
 
-- **Status:** agent-ready
+- **Status:** done
 - **Phase:** Phase 2
 - **Depends on:** T13
 - **Area:** skills
@@ -193,7 +193,7 @@ Given a config that moves decision records to `docs/adr/`, when a PR touches `do
 
 ## T16: Install into a scratch repo and check it loads
 
-- **Status:** agent-ready
+- **Status:** done
 - **Phase:** Phase 2
 - **Depends on:** T14, T15
 - **Area:** plugin
@@ -205,7 +205,7 @@ Given a fresh empty repo, when `factory-init` runs in either mode and the human 
 
 ## T17: Adopt the factory in this repo
 
-- **Status:** agent-ready
+- **Status:** done
 - **Phase:** Phase 2
 - **Depends on:** T16
 - **Area:** docs

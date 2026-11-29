@@ -24,11 +24,12 @@ Claude Code loads the agents, skills and hook while the plugin is enabled, and p
 |---|---|---|---|
 | Role briefs | One brief per Gear 2 or Gear 1 subagent: architect, delivery manager, test author, worker, reviewer. Each is complete by itself, so no agent needs `AUTOMATION.md` in context | `agents/*.md` | Built |
 | Lead skills | The lead's session start, finish and milestone, with the status check, usage pauses and recovery after compaction | `skills/lead-start`, `lead-finish`, `lead-milestone` | Built |
-| Setup skills | `factory-init` installs the convention and config in a project; `factory-doctor` checks it | `skills/factory-init`, `factory-doctor` | Planned (Phase 2) |
+| Setup skills | `factory-init` installs the convention and config in a project; `factory-doctor` checks it | `skills/factory-init`, `factory-doctor`, backed by `gc-factory init`, `settings`, `upgrade` and `doctor` | Built |
 | Compaction hook | After compaction, tells the lead to follow its "After compaction" steps | `hooks/hooks.json` | Built |
 | Launcher | `gc-factory <command>`: one entry point, so one permission rule covers every script | `bin/gc-factory` | Built |
 | Scripts | The rules, in standard-library Python (3.11+) | `scripts/gc_factory/` | Built |
 | Templates | The documentation convention, the `CLAUDE.md` sections, the full method, issue and PR templates, the settings snippet and the config | `templates/` | Built |
+| Manifest | Name, version and description; Claude Code finds the other blocks by folder | `.claude-plugin/plugin.json` | Built |
 | Tests | Offline tests for the scripts, in both tracking modes | `tests/` | Built |
 | Eval suite | Cases and graders for `claude plugin eval`, with a fixture project | `evals/` | Planned (Phase 3) |
 
@@ -70,7 +71,7 @@ The hard rules for working on this repo are in `CLAUDE.md`.
 ## Repository layout
 
 ```
-.claude-plugin/   the plugin manifest (Phase 2)
+.claude-plugin/   the plugin manifest
 agents/           role briefs
 skills/           skills, one folder each
 hooks/            hooks.json

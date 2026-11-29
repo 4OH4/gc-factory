@@ -41,7 +41,7 @@ The plan follows the owner's extraction brief: extract faithfully first, then pa
 - Epics: the manifest and layout; `factory-init`; `factory-doctor`; installing into a scratch repo; adopting the factory in this repo.
 - **Exit:** a fresh empty repo goes from `factory-init` to a configured project in either mode, and `factory-doctor` reports green.
 - **Milestone demo:** in an empty repo, run `claude --plugin-dir <this repo>`, then `/gc-factory:factory-init`, then `/gc-factory:factory-doctor`.
-- **Status:** not started.
+- **Status:** done (PR #3).
 
 ### Phase 3: Evaluate
 
