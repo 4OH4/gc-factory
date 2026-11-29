@@ -15,7 +15,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-TASK_RE = re.compile(r"^##[^\S\n]+(T\d+)[^\S\n]*:[^\S\n]*(.+?)[^\S\n]*$")
+TASK_RE = re.compile(r"^##[^\S\n]+([Tt]\d+)[^\S\n]*:[^\S\n]*(.+?)[^\S\n]*$")
 OTHER_H2_RE = re.compile(r"^##[^\S\n]")
 FIELD_RE = re.compile(r"^[-*][^\S\n]+\*\*([A-Za-z][A-Za-z ]*?)\s*:\*\*[^\S\n]*(.*)$")
 TASK_ID_RE = re.compile(r"\bT\d+\b")

@@ -50,6 +50,10 @@ DEPENDS_RE = re.compile(r"^Depends on #(\d+)", re.MULTILINE)
 BOARD_MARKER = "--- board ---"  # separates promote's output from `promote --show`'s listing
 PAGE_SIZE = 50  # roughly the board's size; GraphQL cost scales with `first:`
 CLOSES_TASK_RE = re.compile(r"^Closes (T\d+)\b", re.MULTILINE | re.IGNORECASE)
+# The same closing words the merge gate accepts in a PR body.
+PR_CLOSES_TASK_RE = re.compile(
+    r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)[^\S\n]+(T\d+)\b", re.IGNORECASE
+)
 
 _STATUS_FIELD = """field(name: "Status") {
         ... on ProjectV2SingleSelectField { id options { id name } }
@@ -398,13 +402,37 @@ def write_state(path: Path, state: dict[str, str]) -> None:
 
 
 def merged_task_ids(config: Config) -> set[str]:
-    """Tasks closed by a merge commit on the default branch (`Closes T<n>`)."""
+    """Tasks closed by a merge on the default branch.
+
+    Two sources: merge commits that say `Closes T<n>` (which `gc-factory tier merge` writes),
+    and the bodies of merged PRs, because a PR the human merges in GitHub gets GitHub's own
+    merge message, which leaves out the PR's body. If GitHub can't be read, git alone counts.
+    """
     branch = config.default_branch
     config_mod.git("fetch", "--quiet", "origin", branch)
     log = config_mod.git("log", f"origin/{branch}", "--format=%B%x00")
     if log.returncode != 0:
         log = config_mod.git("log", branch, "--format=%B%x00")
-    return {m.upper() for m in CLOSES_TASK_RE.findall(log.stdout)} if log.returncode == 0 else set()
+    found = {m.upper() for m in CLOSES_TASK_RE.findall(log.stdout)} if log.returncode == 0 else set()
+    return found | merged_pr_task_ids(config)
+
+
+def merged_pr_task_ids(config: Config) -> set[str]:
+    """`Closes T<n>` in the bodies of the last 200 PRs merged into the default branch."""
+    if not config.repo:
+        return set()
+    result = _run_gh(
+        "pr", "list", "--repo", config.repo, "--state", "merged", "--base", config.default_branch,
+        "--limit", "200", "--json", "body",
+    )
+    if result.returncode != 0:
+        print("warning: can't read merged PRs; Done comes from git alone", file=sys.stderr)
+        return set()
+    try:
+        bodies = [pr.get("body") or "" for pr in json.loads(result.stdout)]
+    except ValueError:
+        return set()
+    return {m.upper() for body in bodies for m in PR_CLOSES_TASK_RE.findall(body)}
 
 
 class FileBoard:

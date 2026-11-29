@@ -477,3 +477,23 @@ def test_state_path_outside_a_repo_exits(tmp_path: Path, monkeypatch: pytest.Mon
     monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
     with pytest.raises(SystemExit, match="not in a git repository"):
         board.state_path()
+
+
+def test_human_merged_pr_bodies_close_tasks(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A PR the human merges in GitHub gets GitHub's merge message, without the PR body,
+    so the board also reads merged PRs' bodies."""
+
+    def fake(*args: str) -> subprocess.CompletedProcess[str]:
+        assert args[:2] == ("pr", "list")
+        body = json.dumps([{"body": "Closes T7 · **Tier** C"}, {"body": "Fixes t9"}, {"body": None}])
+        return subprocess.CompletedProcess(args, 0, body, "")
+
+    monkeypatch.setattr(board, "_run_gh", fake)
+    assert board.merged_pr_task_ids(backlog_config()) == {"T7", "T9"}
+
+
+def test_unreadable_merged_prs_fall_back_to_git(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        board, "_run_gh", lambda *a: subprocess.CompletedProcess(a, 1, "", "no network")
+    )
+    assert board.merged_pr_task_ids(backlog_config()) == set()

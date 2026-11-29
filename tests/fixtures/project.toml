@@ -57,7 +57,7 @@ split_toml = ["backend/pyproject.toml"]
 # Entries are matched as a prefix of the resource type. The closing quote on two of them
 # pins the exact type, as the original table did, so that removing a resource that holds no
 # data (google_storage_bucket_object) is not mistaken for removing the bucket.
-store_resources = ['google_storage_bucket"', "google_firestore_", 'google_project"']
+store_resources = ["google_storage_bucket", "google_firestore_", "google_project"]
 
 [checks]
 required = ["lint", "test", "docker"]

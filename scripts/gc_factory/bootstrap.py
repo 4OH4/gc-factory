@@ -51,7 +51,9 @@ PR_LABELS: list[tuple[str, str, str]] = [
     ("hold", "000000", "Don't merge: stops agents merging the PR"),
     ("needs-human", "D93F0B", "Needs a human decision, credentials or judgement"),
 ]
-PHASE_RE = re.compile(r"^#{2,4}[^\S\n]+Phase[^\S\n]+(\d+)[^\S\n]*[:.\-–][^\S\n]*(.+?)[^\S\n]*$", re.MULTILINE)
+PHASE_RE = re.compile(
+    r"^#{2,4}[^\S\n]+Phase[^\S\n]+(\d+)\b(?:[^\S\n]*[:.\-–][^\S\n]*(.*?))?[^\S\n]*$", re.MULTILINE
+)
 STATUS_COLOURS = {
     "Backlog": "GRAY",
     "Ready": "BLUE",
@@ -77,7 +79,7 @@ def labels_for(config: Config) -> list[tuple[str, str, str]]:
 
 def milestones_from_plan(plan: str) -> list[tuple[str, str]]:
     """("Phase N", its title) for each phase heading in the plan."""
-    return [(f"Phase {m.group(1)}", m.group(2).strip()) for m in PHASE_RE.finditer(plan)]
+    return [(f"Phase {m.group(1)}", (m.group(2) or "").strip()) for m in PHASE_RE.finditer(plan)]
 
 
 def gh_ok(*args: str) -> str:

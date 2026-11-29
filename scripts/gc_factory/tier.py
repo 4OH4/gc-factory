@@ -116,8 +116,16 @@ COUNT_RE = re.compile(r"^\s*(?:count|for_each)\s*=")
 @cache
 def _infra_patterns(store_resources: tuple[str, ...]) -> re.Pattern[str]:
     """What holds data or the project itself: removing the block destroys it, as does
-    taking its `count` or `for_each` to nothing, and a module can hold any of them."""
-    names = "|".join(re.escape(name) for name in store_resources) or r"(?!)"
+    taking its `count` or `for_each` to nothing, and a module can hold any of them.
+
+    A name ending in `_` is a prefix (`google_firestore_` covers every Firestore resource);
+    any other name is the exact resource type, so `google_storage_bucket` doesn't also catch
+    `google_storage_bucket_object`."""
+    parts = [
+        re.escape(name) if name.endswith("_") else re.escape(name) + '"'
+        for name in store_resources
+    ]
+    names = "|".join(parts) or r"(?!)"
     return re.compile(
         rf'^[ +-]?\s*(?:module\s+"|resource\s+"(?:{names}))', re.IGNORECASE | re.MULTILINE
     )

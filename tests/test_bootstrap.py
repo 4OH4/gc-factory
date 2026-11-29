@@ -65,6 +65,7 @@ def test_one_milestone_per_numbered_phase_heading() -> None:
         ("Phase 1", "Extraction spike, the key risk test"),
         ("Phase 2", "Pipeline on the cloud"),
         ("Phase 3", "Reader client"),
+        ("Phase 4", ""),  # a phase heading with no title is still a phase, as the Phase Log counts it
     ]
 
 

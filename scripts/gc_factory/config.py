@@ -126,7 +126,7 @@ DEFAULTS: dict[str, Any] = {
         "enabled": True,
         "paths": ["infra/*", "*.tf", "*.tfvars", "*.tf.json"],
         # Resources that hold data or the project itself: removing one, or changing its
-        # count or for_each, is Tier C. Matched as a prefix of the resource type.
+        # count or for_each, is Tier C. An exact resource type, or a prefix ending in "_".
         "store_resources": [
             "google_storage_bucket",
             "google_firestore_",
@@ -276,7 +276,7 @@ def _merge(base: dict[str, Any], override: dict[str, Any], where: str, errors: l
     """Overlay `override` on `base` in place, checking each key exists and has the right type."""
     for key, value in override.items():
         if key not in base:
-            errors.append(f"unknown key {where}{key}")
+            errors.append(f"unknown key {where.replace('tiers_infra.', 'tiers.infra.')}{key}")
             continue
         default = base[key]
         if isinstance(default, dict):

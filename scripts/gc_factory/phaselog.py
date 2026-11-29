@@ -36,7 +36,12 @@ from .config import Config
 LOG_BRANCH = "factory-log"
 NOTES_HEADING = "## Notes"
 PHASE_HEADING_RE = re.compile(r"^#{2,4}[^\S\n]+Phase[^\S\n]+(\d+)\b[^\n]*$", re.MULTILINE)
-DONE_RE = re.compile(r"^[^\S\n]*[-*]?[^\S\n]*\*\*Status\b[^\n]*\bdone\b", re.IGNORECASE | re.MULTILINE)
+# "done" must be the status itself, the first word after the colon: `**Status:** done.` or
+# `**Status (2026-10-17): done, go.**`, never `**Status:** not done yet`.
+DONE_RE = re.compile(
+    r"^[^\S\n]*[-*]?[^\S\n]*\*\*Status\b[^:\n]*:(?:\*\*)?[^\S\n]*(?:\*\*)?done\b",
+    re.IGNORECASE | re.MULTILINE,
+)
 SKELETON = """# Phase {n} log
 
 ## What's new

@@ -154,3 +154,17 @@ def test_notes_and_summary_go_to_the_log_branch_without_touching_the_checkout(
     assert git("rev-parse", "HEAD", cwd=root) == head
     assert git("status", "--porcelain", cwd=root) == ""
     assert "noted in factory-log:phase-3.md" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("line", "done"),
+    [
+        ("- **Status:** done.", True),
+        ("- **Status (2026-10-17): done, go.**", True),
+        ("- **Status:** not done yet.", False),
+        ("- **Status:** in progress; done soon.", False),
+    ],
+)
+def test_done_must_be_the_status_itself(line: str, done: bool) -> None:
+    plan = f"### Phase 0: First\n{line}\n\n### Phase 1: Second\n- **Status:** not started.\n"
+    assert phaselog.current_phase(plan) == (1 if done else 0)
