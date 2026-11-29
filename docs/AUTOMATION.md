@@ -1,18 +1,621 @@
-# Automation: how this repo is built
+# Automation: how this project is built
 
-This document says how `gc-factory` itself is built. The method the plugin ships, for other projects, is `templates/docs/AUTOMATION.md`.
+Method version: 0.1.0 (gc-factory plugin). Replace everything above "Project-specific" when upgrading; keep that section.
 
-## How it is built now
+This document explains the workflow, the agents, the method and the reasons behind them. `docs/PROJECT_PLAN.md` says what is being built. `CLAUDE.md` holds the day-to-day rules and commands. The working briefs are the agents and skills that ship with the gc-factory plugin, and the project's settings live in `.factory/config.toml`.
 
-The repo is being built by hand, by one Claude Code session working from the owner's extraction brief, not by the factory. The owner reviews and merges every PR.
+**The goal is to deliver high-quality software at high velocity, with minimal unplanned human oversight. Human code review can become a bottleneck, so this method lets AI agents keep working where they can, using a risk-managed approach to decide when to make a decision themselves and when to escalate for human input. The bar is the "cost of failure", which varies by project and by stage: the cost is different during development and in production.**
 
-- **Phases** are the brief's: survey, extract, package, evaluate (`docs/PROJECT_PLAN.md`). Each phase is one PR, stacked on the previous phase's branch, so each diff reads on its own. They merge in order.
-- **Tasks** are in `docs/BACKLOG.md`, in `backlog` mode's format. The repo moves to GitHub issues once the owner agrees to labels and a Project board (task T22).
-- **Merging.** The owner merges everything. The repo has no `.factory/config.toml` gate in use yet, and no agent merges.
-- **Checks.** Before each PR: `python3 -m pytest -q tests` and `ruff check scripts tests` pass, `claude plugin validate .` passes once the manifest exists, and a grep for the source project's names finds only the allowed places (`CLAUDE.md`, "Checks").
-- **Decisions** taken on the owner's behalf are recorded in `docs/decisions/` and listed in the PR for review.
-- **History** goes in `docs/PROJECT_NARRATIVE.md`; every other document describes the repo as it is now.
+This document describes what is expected to happen, and why. It is not the implementation: the plugin's briefs, skills and scripts are, and they are derived from it. No agent needs it in context to do its job, so each brief and skill is complete by itself. The method sections change with the plugin. A project that applies the method differently records the deviation and its reason in "Project-specific" at the end, and puts the working rule in `CLAUDE.md`, which every agent has in context, because a project doesn't edit the plugin's briefs.
 
-## How it will be built
+**Tracking modes.** The project tracks its tasks in one of two modes, set by `[project] tracking` in config and named in `CLAUDE.md`:
 
-Once Phase 2 can install the plugin into its own repo, this repo adopts the factory: `docs/AUTOMATION.md` becomes an installed copy of the template, with a "Project-specific" section recording what differs here (for example that the scripts this repo ships are its product, so changes to `scripts/` and `agents/` are Tier C). The switch is recorded in `docs/PROJECT_NARRATIVE.md` when it happens.
+- **`github`:** tasks are GitHub issues, their status is a GitHub Project board, phases are GitHub milestones, the Phase Log is an issue, and the owner files rough requests with the "Idea or bug report" issue form. A task ID is an issue number, such as `12`.
+- **`backlog`:** tasks are entries in `docs/BACKLOG.md`, with IDs such as `T12`. Their status comes from `gc-factory board`'s file backend. The Phase Log is a file `phase-<n>.md` on the `factory-log` branch, which only the lead writes. A rough request is a backlog entry with `Status: triage`.
+
+PRs, CI and the merge gate are on GitHub in both modes. The `gc-factory` commands work the same way in both, so most of this document says "task" and "the task's status", and gives the mode only where a step differs.
+
+## 1. The model in brief
+
+The human sets the intent and reviews working software at the end of each phase. Agents do everything in between.
+
+```
+Human: agrees the phase goal
+  │
+  ▼
+GEAR 1: are we building the right thing?
+  Lead      owns delivery of the phase, its goals and fit with later phases
+  Architect turns the phase into a design, tasks and acceptance examples
+  │
+  ▼
+GEAR 2: is it built right? (one batch of tasks at a time)
+  Delivery manager runs a batch of tasks, and for each one:
+  Test author → Worker → CI → Reviewer → merge through gc-factory tier
+  │                                 │
+  │    design problems go back up to Gear 1
+  ▼
+Milestone review: the human uses a working demo and confirms the decisions
+```
+
+The aim is a phase that runs from start to finish with no human input. Agents make reversible decisions themselves and record them for the milestone review. Work waits for the human only in the cases listed in §6.
+
+## 2. Why it works this way
+
+- **Human review is the usual bottleneck.** When every PR waits for the human, finished work queues for days. Path rules that hold back routine changes are a common cause, more often than a lack of execution, so the rules decide how much can move without the human.
+- **Most decisions are cheap to change.** During development, a wrong choice in a product rule, a list of inputs or a data model can usually be corrected later. Waiting for approval costs more than an occasional fix.
+- **Passing tests aren't enough.** Independent reviewers routinely find defects in work that has already passed its tests. A feature can pass its tests while being broken on real data, because only the unit tests set the field it reads. Tests can also pass while being unable to fail.
+- **Some mistakes can't be reverted.** Harm to third parties, a bill, a leaked secret or deleted data stays with the human, however good the automation becomes.
+
+## 3. Principles
+
+1. Milestones are the planned human touch point. Everything else is the exception.
+2. Decide and record instead of asking, when a decision is reversible.
+3. Review is the acceptance gate. Test results are evidence for it, and do not replace it.
+4. Tests come first, written by a different agent from the code.
+5. The tier comes from the diff, so nobody's judgement decides their own level of scrutiny.
+6. Agents can't loosen their own limits.
+7. Agents do all the preparation. The human never edits files, ticks boxes or tidies PRs.
+8. The steps in this process are defaults, not barriers. The lead uses judgement and can propose skipping or reordering one, the human agrees in the chat, and the lead records it in one line in the Phase Log. Stop-the-line items, the tiers, the architecture rules and merging only through `gc-factory tier merge` are outside this.
+
+## 4. Phases, epics and milestones
+
+**Phases** are the ones in `docs/PROJECT_PLAN.md`. A phase is a substantial piece of work holding several features. It must end with something runnable that the human can use. In `github` mode each phase is a GitHub milestone; in `backlog` mode each task names its phase in its `Phase` field.
+
+**Epics.** Each phase holds one or more epics, and a phase with no named epic is one epic. The architect names epics when a phase has several distinct features, usually more than about ten tasks, and each epic should be demo-able by itself. In `github` mode an epic is a parent issue with a checklist of its child issues; in `backlog` mode it is a task whose body lists its child tasks. An epic adds no human touch point.
+
+Each phase runs through these stages:
+
+1. **Agree the goal.** The goal and exit criterion come from `docs/PROJECT_PLAN.md`, confirmed at the previous milestone review.
+2. **Design.** The architect writes the phase design and tasks (§5.2). The lead checks them against the project goals and later phases.
+3. **Build.** Tasks run through Gear 2 (§8) in dependency order.
+4. **Prepare the milestone.** Once the phase's work is done, or the human has agreed what carries forward, the lead runs `/gc-factory:lead-milestone`: it runs as much of the demo as it can from a clean checkout, then writes the milestone report. The report says which demo steps are untested, and the human's own run tests them.
+5. **Milestone review.** The human uses the demo, reviews the decisions, and comments. Agents make any requested changes.
+6. **Sign-off.** The human merges the milestone report PR. Declining or commenting asks for changes, as with any other PR.
+
+### The milestone report
+
+The report lives at `docs/milestones/phase-<n>.md`, following the skeleton `docs/milestones/phase-N.md`, and it should take a few minutes to read:
+
+- **Try it:** the exact command or URL, and what to do with it.
+- **Goal check:** the exit criterion and the evidence that it is met.
+- **Decisions to confirm:** every `Confirm later` item, with its reason and how to undo it.
+- **What was built:** a short summary, with links to the PRs that agents merged.
+- **Deferred work:** each entry in `docs/DEFERRED_WORK.md` that is due for a look gets address, accept or stays deferred, and resolved entries are removed.
+- **Risks and parked work:** anything unresolved, any PR the review process could not clear, anything carried forward to the next phase, and any cloud resources still running.
+- **Process measures:** the numbers in §10.
+- **Process review:** the §10 numbers against the previous milestone, a status table giving every friction item and proposal, and every follow-up with no task, a status with its evidence: address (the recommended change and the measure that shows it worked), accept (the reason; items sharing one are grouped) or defer (an entry in `docs/DEFERRED_WORK.md` saying why and when to look again). A follow-up with a task carries forward as that task, a dropped follow-up is accepted, and an undecided one needs a status. Addressed items past the three-task limit (§10) go to `docs/DEFERRED_WORK.md`. The review also covers how the last milestone's changes turned out, the human's own friction notes, and any upgrade of the plugin during the phase.
+- **Next phase:** proposed goal, and anything found this phase that changes the plan.
+- **Cost of failure:** the lead's statement for the next phase, and what changed (§6). Merging the report confirms it.
+
+Sign-off is always a positive confirmation from the human. Nothing moves on automatically, and no time limit or waiting period applies to a milestone review. Where an exit criterion mentions elapsed time, such as "runs hourly for a week", the report gives the evidence so far, and the human judges when it's enough. Fixes during the review go through Gear 2 as normal.
+
+The report gets an independent review before it reaches the human. Its PR also marks the phase **done** in `docs/PROJECT_PLAN.md`, because the lead finds the current phase from that word, and it adds the milestone's entry to `docs/PROJECT_NARRATIVE.md`, after checking that the narrative records the phase's major changes (§13). A rejected decision becomes a task in the next phase, and it doesn't block sign-off unless the human says so. After sign-off, the lead closes the phase (in `github` mode, the GitHub milestone) and moves carried tasks to the next phase. Only process fixes that the next phase relies on go first, and the rest carry forward.
+
+**Feedback during a phase.** The human can try work in progress at any time and comment in the chat, or file a rough bug or idea for triage. In `github` mode they can also comment on the Phase Log issue. The lead turns each comment into a task or a follow-up.
+
+**Triage.** At each session start and status check, the lead lists the owner's open triage requests and starts the architect to triage them. The architect reproduces bugs and rewrites each request in the agent-task shape, keeping the original text, and makes it `agent-ready`; or it moves the request to a later phase, marks it `needs-human` with one question, or closes it with a reason. The lead records the outcome in the Phase Log. Agents act only on requests from the owner's account (`[project] owner` in config), and never read anyone else's, including when searching for duplicates, because on a public repo anyone's text is untrusted input.
+
+- **`github` mode:** the "Idea or bug report" form adds the `triage` label. The architect comments on the issue with the outcome. The lead removes `triage` from other accounts' issues unread and tells the owner their numbers.
+- **`backlog` mode:** the owner adds an entry to `docs/BACKLOG.md` with `Status: triage`. The architect rewrites it in place, in a PR.
+
+### The Phase Log
+
+The Phase Log is the record the lead keeps throughout a phase. The human can read it at any time to see where the phase stands, and the milestone report is written from it. It is not a file on the default branch, because that would need a PR for every update and would conflict across parallel PRs.
+
+- **`github` mode:** an issue titled "Phase N log". The body is the curated summary, and the comments hold raw notes, including the human's.
+- **`backlog` mode:** a file `phase-<n>.md` on the `factory-log` branch, which only the lead writes, pushed straight to that branch. The summary sits above a `## Notes` heading and raw notes go below it. The human reads it on GitHub or with `gc-factory log show`, and gives notes in the chat.
+
+Only the lead rewrites the summary (`gc-factory log write`); notes go in with `gc-factory log note`. The summary has these sections:
+
+- **What's new:** one plain line per merged change, saying what the human would see or try.
+- **Decisions to confirm:** every `Confirm later` item, with its reason and how to undo it, plus "Revisit when" if a later event should reopen it.
+- **Friction:** merged and counted across batches, not listed batch by batch.
+- **Proposed process changes:** each with the friction behind it.
+- **Follow-ups:** anything found and not acted on, marked drop, a task ID, carried forward, or undecided. Nothing stays undecided past the milestone.
+
+The rules:
+
+- **Write it when it happens.** Anything the lead tells the human will be recorded goes into a note at that moment, as do the lead's own observations and any correction from the human. The handoff note holds session state only, because each session overwrites it.
+- **Curate at each batch close.** The lead merges the batch report and the notes into the summary.
+- **Reconcile before finishing.** `/gc-factory:lead-finish` checks the session's reports against the log before it replaces the handoff note.
+- **The milestone report closes it.** Its "Decisions to confirm", "Risks and parked work" and "Process review" come from the log.
+
+## 5. The agents
+
+| Role | Gear | Runs as | Model | Can change |
+|---|---|---|---|---|
+| Lead | 1 | Main session, through `/gc-factory:lead-start` | Opus | Only generated evaluation results, the Phase Log, the milestone report, the phase's status line in `docs/PROJECT_PLAN.md`, `docs/PROJECT_NARRATIVE.md`, `docs/DEFERRED_WORK.md`, "Project-specific" in this document and the cost-of-failure statement in `CLAUDE.md` |
+| Architect | 1 | `gc-factory:architect`, fresh per phase or epic | Opus | The phase design and tasks, and the documents above them when a design change needs it |
+| Delivery manager | 2 | `gc-factory:delivery-manager`, in the background, fresh per batch | Sonnet, Opus if that falls short | No, except merging through `gc-factory tier merge` |
+| Test author | 2 | `gc-factory:test-author`, one per task | Sonnet, Opus for high-risk tasks | Tests only |
+| Worker | 2 | `gc-factory:worker`, one per task | Sonnet, Opus for design-heavy tasks | Yes, on its own branch |
+| Reviewer | 2 | `gc-factory:reviewer`, fresh per PR | Opus | No, read-only |
+
+The lead starts the architect and the delivery manager. The delivery manager starts the test authors, workers and reviewers, with the scripts doing the routine mechanics. No other agent starts agents of its own.
+
+### 5.1 Lead
+
+The lead is accountable for delivering the phase. It:
+
+- keeps the work aligned with the project's goals and intent;
+- checks that what is built will suit later phases;
+- makes the decisions that reach it from Gear 2 or calls in the architect;
+- groups Ready tasks into batches and runs them, with a delivery manager for each;
+- reviews each batch report;
+- handles usage pauses (§11);
+- checks GitHub every 15 minutes while its session is open, to notice merges and comments;
+- runs the evaluation when a delivery manager asks, because subagents may not be able to run it (§6);
+- keeps the Phase Log (§4) and the cost-of-failure statement (§6), and writes the milestone report.
+
+To protect its context, the lead reads batch reports, not diffs or per-agent results. It sends agents task IDs instead of restating tasks. It restarts between sessions with `/gc-factory:lead-start`, `/gc-factory:lead-finish` and a handoff note.
+
+### 5.2 Architect
+
+The architect is a fresh subagent, which keeps long planning work out of the lead's context. It reads the concept, the architecture, the plan, the decision records, the code and the last milestone report, or that phase's log if the report isn't merged yet, then produces:
+
+- **a phase design** at `docs/phases/phase-<n>.md`: the approach, the demo, the epics, the task graph, expected contract changes and decision records, a check against later phases, what the human must do and what agents need first, the first point the human can use something, and where the phase differs from the cost-of-failure statement;
+- **tasks** in the agent-task shape, with acceptance examples, scope, interfaces and dependencies: in `github` mode issues following `.github/ISSUE_TEMPLATE/agent-task.yml`, in `backlog` mode entries in `docs/BACKLOG.md` with the same fields and sections;
+- **a risk flag** (`**Risk:** high`) on any task that needs Opus or sits above the cost-of-failure statement.
+
+When a higher-level document changes, the architect revises the levels below it that no longer fit (§13), and records the change in `docs/PROJECT_NARRATIVE.md`. It also triages the owner's rough requests (§4) into tasks of the same shape, reading only text the owner's account wrote.
+
+An acceptance example is a concrete given/when/then case in plain language. For example: "Given a report with one failed item, when the report command runs, then that item appears under failures." Examples describe behaviour. Interfaces are named in the task, so the test author and worker can work independently.
+
+The phase design goes in as the phase's first PR, closing a "Phase <n> design" task, because the merge gate needs a `Closes` line. The lead checks it, then it takes the normal route without a test author: an independent reviewer, then a delivery manager merges it. It can merge before the previous phase's sign-off, because only building waits for that. The architect updates the file through the same route when the design changes mid-phase, and the lead can call it back whenever a design problem emerges.
+
+### 5.3 Delivery manager
+
+The delivery manager is Gear 2's orchestrator. A fresh one runs each batch of about 5 to 8 tasks and about 2 hours of work, so its context stays small. A large epic takes several batches. A batch is fixed when it starts: the lead does not add tasks to a running delivery manager, and tasks that become Ready mid-batch wait for the next batch. A batch that grows loses track of its reviewed PRs.
+
+A delivery manager works only on its own batch: the tasks in its task message, the PRs that close them, and anything the lead names to it later. It moves through four stages: **Building** (a task is still with a test author or worker), **Closing** (every task has a PR, and only review, rework, the Delivery review and merge remain), **Paused** (a usage limit; it reports and ends) and **Ended**. It tells the lead once when it reaches Closing. At most two run, and the older must be Closing: the lead may then start the next batch from Ready tasks that share no files with the Closing batch's open PRs and don't depend on them, so the next batch's agents work during the last one's tail. Otherwise the next starts when the current one reports. Ownership comes only from the lead's messages, never from shared state: a `Not yours:` line names the other batch, a `Yours now:` message hands over PRs, and the lead's status check owns any PR no running batch owns. The two delivery managers don't know about each other. Labels or a state file for ownership, two standing lanes, a separate builder and closer, and a stage that widens a delivery manager's scope once it is the only one are all worse: each needs shared state or a reliable "you're the only one" signal, and limiting scope removes the collision without either. It:
+
+- each time it is resumed, first runs `gc-factory tier queue` (every open PR's stage and age, read-only) and finishes its own reviewed PRs, oldest first, before starting new tasks: it posts the Delivery review for `ready-for-delivery-review` PRs, merges or marks ready the `ready-to-merge` ones, and makes sure every `ci-failing` and `rework` PR has a worker, because a coordinator working from notifications alone never sees all its open PRs together;
+- starts test authors, workers and reviewers, within the limits in §11, using the architect's risk flags to choose models;
+- runs `gc-factory board promote` after each merge and keeps the task's status up to date;
+- routes defects back for rework;
+- paces work against the usage limit (§11);
+- re-runs the checks, posts the "Delivery review" and merges through `gc-factory tier merge`;
+- sends design problems and stop-the-line items to the lead as they arise, and carries on with other tasks;
+- sends any new `docs/REVIEW.md` lines to a worker as a small docs PR before it reports (§7.4);
+- finishes with one report: what merged, what's still open, what's parked, any `Confirm later` items and the reviewers' notes.
+
+It can't wait in place for background agents, so it hands back a short status while they run, and their notifications resume it. Only its last message is the batch report, and it lists every PR of its batch still open. The work's state is on GitHub and in the task's status. If a batch stops, the lead hands the leftover PRs and branches to a new delivery manager as `Carried:` lines in its task message.
+
+### 5.4 Test author
+
+The test author works from the task and the existing code, before any fix or implementation exists. It sets the task to In progress and creates `task-<ID>-<slug>` from the up-to-date remote default branch. It writes tests for the acceptance examples, including one test through the real path the data takes for any feature that crosses components. It confirms the tests fail, and fail for the right reason, then commits them to the task branch as `test:` with a `Test-Author: yes` trailer, which is how the test change report tells its commits from a worker's. It pushes and reports its branch, SHA and worktree path. CI doesn't run on a branch without a PR, so red commits don't affect it.
+
+### 5.5 Worker
+
+The delivery manager frees the test author's worktree with `git worktree remove`, as a branch can only be checked out in one, and the worker takes the same branch. It can't inspect that worktree, because isolated agents are refused git commands aimed at another worktree, so it relies on git refusing a dirty tree and on the SHA in the test author's report. Where a task has no test author (§7.2), the worker creates the branch and sets the status. The worker implements the task until the tests pass, and rebases on the default branch before opening the PR. It can add tests of its own. If it believes a test author's test is wrong, it may change it only with a reason in the PR, and the reviewer judges that change. If the change alters what a document describes, the worker updates that document in the same PR, and adds a `docs/PROJECT_NARRATIVE.md` entry for a design change (§13). It then opens the PR, with any `Confirm later` items in the header.
+
+### 5.6 Reviewer
+
+The reviewer works in a fresh context and sees only the PR and its task. It checks the PR's claims against its own runs of the lint and test commands, and looks for ways the change falls short of the task's goal. It also carries out the checks in §7.3, checks that the documents describe the project as it now is (§13), and reserves **Defect:** for what the cost of failure justifies. It can write only the "For human review" section of the PR body. A PR body reads in this order: the header, any `Confirm later` entries, Context and Task (copied from the task by the worker, and checked by the reviewer as a note), Summary, then "For human review", then a `## Evidence` heading (it ends the section the merge gate reads) with the evidence collapsed below it.
+
+## 6. Who decides what
+
+Agents decide, unless the change falls into one of the groups below.
+
+| Class | Examples | What happens |
+|---|---|---|
+| **Decide and record** | Product rules and tuning, contract changes on current data, decision records, dependencies, UI and design choices, evaluation expectations and scorer, infrastructure inside the agent scope | The agent chooses sensibly and adds a `Confirm later` entry. Development continues. |
+| **Human merges** | Tier C in §9 | A PR waits for the human. Work that doesn't depend on it continues. |
+| **Stop the line** | See below | The affected task pauses and is flagged for the human. Everything else continues. |
+
+**Stop the line** applies when work needs:
+
+- credentials, secrets, or a GitHub setting or app install;
+- a cloud change that an agent can't apply itself (see "Cloud resources");
+- a new paid service, or a dependency with an incompatible licence;
+- a migration or deletion of stored data that can't be recreated, or a live retention rule that deletes content;
+- taking on a user who is not also a developer (see "Cloud resources");
+- anything that could publish third-party or personal data the project must not publish;
+- a change of project goal, or a design choice that can't be reversed and that the plan doesn't settle.
+
+A project adds its own items in `CLAUDE.md`, for example limits a third party sets on how its service may be used.
+
+In these cases the lead records the shortest exact question or steps on the task (a comment on the issue in `github` mode; the task's Notes in `backlog` mode, in a small PR), and marks it `needs-human`. Other work continues. The human sees these in the lead chat or on GitHub.
+
+**Where the line sits.** The test is what an action does, not what it resembles. If a project's rule is "never bypass a service's access limits", using content that the same service offers openly at another address is decide and record, because nothing was bypassed. Reasoning like this, with the undo recorded, is what `Confirm later` is for.
+
+### Cost of failure
+
+An agent can only judge how much a problem matters if it knows what failure costs. Each project therefore keeps a short statement of its stage, the failures that are cheap and the failures that matter. Review depth, rework and warnings follow that statement, not how interesting a problem is.
+
+- **Who owns it.** The human owns it, and the lead keeps it up to date. Agents never settle it alone.
+- **Where it lives.** In `CLAUDE.md`, because every agent has that file in context, so no brief has to carry it. That file is Tier C, so agents can't lower their own scrutiny (principle 6).
+- **When it is set.** At each milestone, which is the planned conversation. The report states the lead's understanding for the next phase and what changed, and merging the report confirms it. There's no separate meeting.
+- **How it stays current.** The lead re-reads it at the start of each session, and names the line it relied on when it records a decision in the Phase Log, so the human can see its understanding in use and correct it. It proposes a change at once, as a Tier C PR, when the human corrects it or when the project gains a user who is not also a developer, data that can't be recreated, new spending, or anything newly public. A higher cost applies from the moment the lead sees it. A lower one waits for the merge.
+- **How it reaches the work.** The phase design says where the phase differs from the statement, and tasks that sit above it get `**Risk:** high`. The reviewer uses it to separate defects from notes (§7.3). The delivery manager and the lead use it at the review limit (§8). The lead uses it to size what it raises with the human: in development, a data problem that can be repaired or recreated is a note with its recovery step, not a warning.
+- **What it can't do.** It never relaxes the stop-the-line list, the tiers, the architecture rules or a task's acceptance examples.
+
+### Recording a decision
+
+The agent that made the decision adds this to the PR header. Decisions made outside a PR go straight to the Phase Log:
+
+```
+**Confirm later:** Retry failed uploads three times, 2 seconds apart. Reason: covers brief
+network drops without slowing a run much. To undo: change `upload_retries` in the settings file.
+```
+
+Chosen dependencies also state the licence and why that package was picked. The delivery manager lists these in its batch report, and the lead copies them to the Phase Log (§4). The milestone report then lists them all. Anything the human rejects becomes a normal task.
+
+### Cloud resources (optional)
+
+This applies when the project's agents create, change or destroy cloud resources during development. It is a pattern: `CLAUDE.md` names the scope, the identity and the commands.
+
+- The human sets up a limited development scope once, with an identity limited to it and short-lived credentials. No long-lived keys are stored on disk.
+- The human does the first apply of the infrastructure, because it creates the access rules, budgets and secrets, which the agents' identity can't. Those stay the human's after that.
+- Inside that scope, agents can apply, destroy and change resources.
+- Changes are applied only after they are merged, from the up-to-date default branch, so nothing reaches the cloud before its review.
+- Agents can't change access, billing or budgets, or delete the scope itself. The identity's roles enforce this, so it doesn't rely on instructions. Permission deny rules are prefixes that a reordered command can get past, so they are only a second line of defence behind the roles.
+- The agents' identity has no access to secret values. Where the tooling must read the resources it can't change, it gets read-only roles that show names and metadata, never values.
+- Budget alerts don't stop spending, so the scope also needs quotas and resource limits.
+- Resources are labelled so that leftovers are easy to find, and the milestone report lists anything still running.
+
+**Production.** Production starts when at least one user is not also a developer. Until then, every environment is a development environment. How to handle production is decided when the project gets there, and agents stop and ask before that point.
+
+### Evaluations (optional)
+
+This applies when `[evaluation] command` is set in config; it is off by default. An evaluation scores the product on a fixed set of inputs, and agents run and assess it themselves. For each PR that touches the evaluation's trigger paths (`[evaluation] triggers`), the lead runs the command, commits the generated results to the branch if the project keeps them, and posts an "Evaluation scores" comment with the score named in `[evaluation] score_name` before and after, where higher is better. A fall needs a `Reason:` line, which also goes in the Phase Log. Because an agent could improve a score by changing the expected answer, two rules apply to the expectations and the scorer (`[evaluation] expectations`, Tier B):
+
+- A change to them goes in its own PR, never with the code they score. The merge gate blocks a PR that changes both.
+- Every such change is a `Confirm later` item showing the score before and after it, and the milestone report lists it.
+
+## 7. Test-first development and review
+
+### 7.1 Why both
+
+Tests catch the cases somebody thought of, and review looks for the ones nobody did. A test that goes red then green shows it can fail, but it can still miss real behaviour. Writing tests from the task without seeing the code removes the assumptions the code would otherwise pass on to its tests. The reviewer then tests whether the tests and the code hold up together.
+
+### 7.2 The rules
+
+- Every `feat` and `fix` follows the test-first flow in §8.
+- A bug fix starts with a regression test that reproduces the bug.
+- A feature that crosses components has a test that runs through the real path the data takes.
+- Docs, config-only changes, spikes and tooling chores skip the test author. A `refactor` or `perf` change also skips it, because the existing tests must pass unchanged.
+- Fixtures stay synthetic, and tests stay offline, as `CLAUDE.md` requires.
+- Red tests never go on the default branch, because they would fail required CI for every other PR.
+- Tasks are sized with their tests counted, under the size limit set in `[size]` in config (by default 400 source lines and 1,500 lines in total). A task aims at the source limit and about four-fifths of the total, so rework still fits. The test author keeps tests lean: one per acceptance example, shared setup in fixtures, parametrised rather than near-duplicate tests.
+- **A split made mid-flight** (rare once sizing is right) is reported by the worker or delivery manager, and the lead or architect opens one sub-task per part. Each part's PR closes its own sub-task, and only the last PR also closes the parent, because `gc-factory tier merge` requires a `Closes` line and an early close would mark the parent done.
+
+### 7.3 What the reviewer checks
+
+In addition to reading the change against its task, the reviewer:
+
+- **confirms the red:** new tests must fail against the code from before the change. Tests for a new module fail on import, which proves little, so the next check matters more there;
+- **runs a mutation spot-check:** breaks the key changed lines in a scratch copy and confirms that a test fails;
+- **reads the test change report:** `gc-factory tier tests` lists deleted or changed assertions, added skips and `live` markers, and any edits to the test author's tests. Each needs a good reason;
+- **checks against `docs/REVIEW.md`:** a list of failure patterns taken from real defects in this repo.
+
+It records them in its "Independent review" comment on a `Checks done:` line, which the merge gate reads.
+
+**What counts as a defect.** The reviewer does every check, and lists everything it finds, but marks an item **Defect:** only if it states the concrete failure and its cost, and at least one of these holds: it breaks an acceptance example or a hard rule in `CLAUDE.md`, it matches a failure that matters in the cost-of-failure statement (§6), or it would be seen routinely. Any estimated cost above the budget, even under unusual load, is a defect, with its figures. A rare case with a cheap outcome is a plain note. Without this rule, reviewers treat every gap as a defect, and rare, cheap cases take four or five review rounds. Plain notes don't send a PR back, except a note that matters (§8 step 6). The delivery manager lists them in its batch report, and the lead adds them to the Phase Log as follow-ups.
+
+**Needs human:** is for the stop-the-line list (§6), and also for a residual risk that matters that rework can only reduce.
+
+### 7.4 `docs/REVIEW.md`
+
+`docs/REVIEW.md` records what failure looks like in this project, and workers and test authors read it before starting. It grows when a review finds a new kind of defect. The delivery manager gets new lines merged before its batch report, so the next batch has them, instead of leaving them for the milestone. Examples:
+
+- A field a feature reads must be set by the real code path, shown by a test that runs it.
+- Code that promises never to raise must handle malformed input, including non-ASCII digits and malformed URLs.
+- Every hop of a redirect must pass the same checks as the first request.
+- A destructive operation must be limited to files the code created.
+- A test must fail when the behaviour it covers is broken.
+
+## 8. The life of a task (Gear 2)
+
+1. **Ready.** `gc-factory board promote` moves the task to Ready once its dependencies are done.
+2. **Red.** The test author creates `task-<ID>-<slug>` and commits failing tests to it.
+3. **Green.** The worker implements the task, verifies it and opens the PR.
+4. **CI.** The required checks must pass (`[checks]` in config; with none named, every check reported on the head commit must pass, and there must be at least one).
+5. **Review.** A fresh reviewer writes its findings.
+6. **Rework.** Defects return to a fresh worker, and a new review follows if behaviour changed. For a PR that changes briefs or other process docs, a rework that changes what a rule says counts as a change of behaviour. A review note that matters (not one dropped as cheap) is fixed before merge, not left to a follow-up task. A rework that changes only test files (test modules, not test infrastructure such as shared fixtures, fakes, `conftest.py` or contract suites), with no change to reviewed source, needs no second review, even on a high-risk PR: the delivery manager reads `git diff <reviewed sha>..HEAD` and confirms that only test files changed, that it only adds tests (no existing test line removed or changed), and that no added line is a skip, `xfail` or `live` marker or an early `return`, and says so in the Delivery review. This doesn't cover the fix for a defect that matters (§6), which is still reviewed. There are at most two reviews. The limit is firm, because a limit nothing enforces gets passed: only the lead can allow a third review, for a failure that matters, with its reason in the Phase Log. A defect that matters is never merged on an unreviewed fix and never accepted as cheap: its fix gets a third review, on the rework only. Only cheap defects can be accepted without one. If the third review finds another defect that matters, the lead decides, with the reason in the Phase Log, between one more narrow review of that fix and referring it to the human. A fix for a defect that matters is still never unreviewed.
+7. **Evaluation.** If the project has an evaluation and the PR touches its trigger paths (`gc-factory tier classify` says so), the delivery manager asks the lead to run it (§6). This comes before the next step because it adds a commit.
+8. **Delivery review.** The delivery manager runs the worktree setup, lint and test commands from `CLAUDE.md` on the final commit, confirms CI is green, then posts a "Delivery review" comment with its verdict and the head SHA it checked. Any later push invalidates it.
+9. **Merge.** The delivery manager merges Tier A and B through `gc-factory tier merge`. A Tier C PR is opened as a draft and stays one until the Delivery review. Before `gh pr ready`, the delivery manager reads the PR's owner comments (`gc-factory pr comments`, which covers issue comments, review comments and reviews) and passes any unactioned one to the lead, which turns it into rework or a follow-up. Only then does the delivery manager mark the PR ready and set the task to Human review, so a ready PR tells the owner that agents are done. A push or rework puts the PR back to draft (`gh pr ready --undo`) and the task back to Agent review. A draft shows the state of a review, but the owner can still merge it or comment, so the lead also reads the comments on PRs merged since the last check at the start of a session, at each status check, at each batch close and in `/gc-factory:lead-finish`.
+
+If the second review still finds defects, the delivery manager doesn't loop. It passes the PR to the lead, which decides whether the task is wrong, in which case the architect revises it, accepts what remains as cheap and marks it resolved with its reason, parks the PR, or refers it to the human. Repeated defects on one path usually mean the task names a symptom, not the rule, so the lead settles the design before any more rework. Parked PRs appear in the milestone report, and they stop the line only if other work depends on them.
+
+A reviewer's **Needs human:** item also goes to the lead. For the stop-the-line list (§6), the lead treats it as stop-the-line, or decides it, records a `Confirm later` entry and marks the item resolved. A residual risk that matters, at any review, always goes to the human by the referral below, and the lead can't settle it.
+
+**The referral.** The lead adds the `hold` label (so `gc-factory tier merge` refuses), asks the human in the chat with what remains, a recommended answer and which figures are estimates, records the answer in the Phase Log and marks the item resolved. On a Tier C PR it stays a draft until the answer. The lead removes `hold` after the human answers.
+
+A chain of small dependent tasks in one area can still go to one test author and one worker, as a single PR.
+
+## 9. Risk tiers and the merge gate
+
+`gc-factory tier classify` classifies each PR from its diff. The path lists come from `.factory/config.toml`; `docs/CONFIGURATION.md` in the plugin gives every key and its default.
+
+| Tier | Contents | Who merges |
+|---|---|---|
+| **A** | Everything not in B or C, including source code, tests, `docs/BACKLOG.md`, `docs/DEFERRED_WORK.md`, `docs/PROJECT_NARRATIVE.md`, `docs/phases/` and the rest of `docs/` | Delivery manager |
+| **B** | Decide-and-record changes: `docs/PROJECT_PLAN.md`, `docs/ARCHITECTURE.md`, `docs/REVIEW.md`, `docs/decisions/`; dependency manifests and lockfiles, and contracts the project lists (`[tiers] tier_b`); test infrastructure (`[tiers] test_infrastructure`); evaluation expectations and scorer (`[evaluation] expectations`); infrastructure files outside Tier C (`[tiers.infra] paths`) | Delivery manager, with a `Confirm later` entry |
+| **C** | `CLAUDE.md` (in any folder), `docs/AUTOMATION.md`, `docs/PROJECT_CONCEPT.md`, `docs/milestones/`, `.factory/`, `.claude/`, `.github/`, `.gitignore`; anything in `[tiers] tier_c` (by default `Dockerfile` and `.dockerignore`); the files that define the checks (below); infrastructure changes that touch access, billing, budgets, service accounts or delete rules, or that can destroy stored data (below); and any `needs-human` PR or task | Human |
+
+The documents follow their owners. The concept, this method and the milestone reports are the human's: a milestone report is the human's sign-off and confirms the cost of failure, so agents never merge one. The plan, the architecture, the review patterns and the decision records are decided and recorded. The backlog, the narrative and the phase designs are working records. `docs/BACKLOG.md` should be Tier A only for status changes and new tasks, which a path can't tell, so the reviewer checks that no task's acceptance examples were loosened.
+
+**Files that define the checks.** Each tool takes the nearest configuration it finds, so the names in `[tiers] check_config_names` (such as `Makefile`, `.pre-commit-config.yaml`, `conftest.py`, `pytest.ini`, `tox.ini`, `ruff.toml`, `tsconfig*.json` and the ESLint, Prettier, Jest, Vitest and Playwright configurations) are Tier C by name in any folder, except a `[tiers] test_infrastructure` match. A file in `[tiers] split_toml` (by default `pyproject.toml`) is split: any change inside a `[tool.*]` table, or to a table header, is Tier C, and the rest, such as dependencies, is Tier B. The gate reads the file at the head to tell, because a patch's context lines don't show which table a line is in. Renaming the file away from that path is Tier C, as is renaming a file onto it with no readable diff.
+
+**Infrastructure** (`[tiers.infra]`, on by default). These rules cover the infrastructure paths (by default `infra/` and any `*.tf`, `*.tfvars` or `*.tf.json` file, including a file moved out of `infra/`). A change is Tier C if:
+
+- its whole patch, context lines included, mentions access rules, roles, members, policies, bindings, permissions, ACLs, public access, service accounts, billing or budgets, because a one-line `member` change names none of these on the changed line;
+- its whole patch mentions a delete rule or retention, because a shorter retention default can name it only on a context line;
+- a changed line turns on forced destruction, changes a deletion-protection setting, adds a `removed` block, or runs a delete command;
+- it removes a resource that holds data or the project itself (`[tiers.infra] store_resources`) or a `module`, or changes the `count` or `for_each` of one;
+- it renames a `*.tf` or `*.tf.json` file, because Terraform reads files by name and stops seeing what the old name defined, or renames any other of these files with no readable diff.
+
+A change that makes Terraform replace a storage resource, such as its name or location, stays Tier B: Terraform refuses to destroy a non-empty bucket without forced destruction, which is Tier C. These checks read Terraform's own syntax, so a `*.tf.json` file gets only the name-based rules.
+
+**Where the rules come from.** The merge gate reads `.factory/config.toml` from the default branch on the remote, not from the PR's branch, because a branch could carry a looser copy. It falls back to the working tree only when the default branch has no config yet, and says so. The config is Tier C, so agents can't relax the rules without the human merging that. The gate's own code is in the plugin, outside the repo, so a project pins the plugin version to control when it changes, and the milestone report notes any upgrade. Tier rules are a safety net against mistakes, not a security boundary: `gh pr merge` is denied in the settings, but merging only through the gate is a rule in `CLAUDE.md`, not a technical barrier.
+
+`gc-factory tier merge` refuses unless all of these hold:
+
+- the owner's login is set in config, the PR is open, not a draft, from a branch in this repo, based on the default branch, mergeable, and CI is green;
+- it is Tier A or B and within the size limit (§7.2);
+- the body has a `Closes` line for its task, and one "For human review" section, filled in, with no **Needs human:** item and no unresolved **Defect:** item;
+- it has no `hold` label;
+- it has an "Independent review" comment from the owner's account whose `Checks done:` line states that the §7.3 checks were done;
+- the "Delivery review" says "Verdict: merge" and names the head SHA;
+- a Tier B PR has a `Confirm later` entry;
+- a PR that touches the evaluation's trigger paths has an "Evaluation scores" comment naming the head SHA, with no fall in the score unless it gives a `Reason:`, and it doesn't also change the evaluation's expectations.
+
+The gate pins the merge to the head SHA it checked and labels the PR `agent-merged`. A feature with resolved defects can merge after a clean second review, after a test-only rework (§8 step 6), or after the lead accepts what remains (§8), when a delivery manager posts the Delivery review. The human can still revert any merge, or add `hold` to stop one. An oversized PR is split by the procedure in §7.2.
+
+## 10. Measuring it
+
+The lead reports these at each milestone. Thresholds are starting proposals, and they get adjusted after the first milestone.
+
+| Measure | Target |
+|---|---|
+| PRs merged by agents (product code only) | At least 80% |
+| Stop-the-line events per phase | As few as possible, each with a reason |
+| Agent-merged PRs later reverted or needing a behaviour fix | No more than 1 in 10 |
+| Decisions the human overturns at review | No more than 1 in 5 |
+| Rework rounds per PR | Falling over time |
+| Defects found by review that the tests should have caught | Falling over time |
+| Tasks reworked because the plan was wrong | Reported |
+| Usage pauses per phase, and usage per task | Reported |
+
+The share of agent merges counts product code only, because changes to the automation and the infrastructure are Tier C by rule and say nothing about trust. If a failure rate is exceeded, the tier rules tighten through a normal Tier C PR. The test author's value is judged from these numbers too. If the extra agent adds cost without reducing defects, it can be limited to high-risk tasks.
+
+### The improvement loop
+
+Friction is recorded as it happens and reviewed once per milestone:
+
+- Each batch report has a "Friction" section: rework rounds and defects found, permission prompts (those the agents report), usage pauses and cut-offs, failed gates and escalations.
+- Workers, test authors and reviewers may add one line, `**Friction:** <what wasted effort>`, to their report. The delivery manager collects these into its batch report.
+- The milestone report's "Process review" (§4) gives every friction item and proposal, and every follow-up with no task, a status with its evidence and a recommendation: address, accept or defer. The human may add notes of their own.
+- Once the milestone report is merged, the lead opens a `process` task for each process change marked address that the human didn't reject, stating what should improve and which measure shows it, at most three per phase. `process` tasks follow the normal tier rules, so changes to the automation are Tier C.
+- At each milestone the lead records what the phase taught about the method in "Project-specific" below, including what didn't work.
+- Friction data is kept in the Phase Log (§4): the lead merges each batch's "Friction" section into it, records its own friction there as it happens, and adds the human's notes.
+
+| Signal | Suggests |
+|---|---|
+| Repeated rework on the same kind of defect | A missing test, check or `docs/REVIEW.md` line |
+| Permission prompts for the same command | An allow list entry, proposed as a human step |
+| Usage pauses or cut-offs mid-batch | Batches too large, or a model choice too costly |
+| Gates failing for non-substantive reasons | A rule that is too strict or badly worded |
+| Escalations to the lead for the same reason | A task template or architect gap |
+| Parked PRs | Tasks that are too big or unclear |
+
+Permission prompts are counted only when an agent reports them. Usage per task, overturned decisions and tasks reworked because the plan was wrong have no automatic source, and wait for automated metrics, which are worth building only once one or two milestones show which numbers matter.
+
+## 11. Operating limits
+
+The numbers below are defaults. Those the scripts read are set in `[limits]` in config; the rest are in the lead's skills, and the lead may change them.
+
+- **Parallelism:** the number of tasks in progress depends on 5-hour usage, and `gc-factory usage` prints it as `parallel: <n>`: by default 10 while use is 50% or less, 5 above that, 0 once either limit reaches the pause threshold (90%), and 3 if usage can't be read. Each task uses one test author and then one worker. The delivery manager's own reviewers, the architect and the delivery manager don't count, but one-off workers and reviewers the lead starts during a batch do (the lead tells the delivery manager by message). If the number drops, running tasks carry on and no more start until fewer are in progress. No two in-progress tasks touch the same files. At most two delivery managers run, the older one Closing (§5.3); a Closing one has no test authors or workers, so the limit needs no shared count, and a rare rework worker may briefly exceed it.
+- **Sessions:** while its session is open the lead checks GitHub every 15 minutes (a recurring status check), so a merge or a comment is noticed without the human prompting. It finishes after three quiet checks in a row, 30 to 45 minutes, because restarting is cheaper than reloading a cold session. Each check also runs `gc-factory tier queue`, and if a PR has been `ready-for-delivery-review` or `ready-to-merge` for more than 20 minutes, the lead prompts the delivery manager that owns it (or hands it to one), so a finished PR doesn't sit unnoticed. A usage pause doesn't count as idle: a 5-hour pause keeps the checks but starts no new work, and a weekly pause deletes the check, leaving the allowance to the owner.
+- **Context checkpoint (not fully resolved, see §16):** the lead can't clear or compact its own context, and stopping would end unattended work, so it lets automatic compaction happen and makes sure little depends on the summary. At each batch close it runs `gc-factory lead context`. At the checkpoint (by default 150k tokens, `[limits] checkpoint_tokens`), or after three batches if that can't be read, it curates the Phase Log, rewrites the handoff note, tells the human they can restart to save usage, and starts the next batch. A batch can add tens of thousands of tokens, so compaction may come mid-batch. Agents keep running through it, and the compaction hook sends the lead back to its handoff note, the Phase Log and its open work. The lead also records each batch in the handoff note as it starts. Agents don't depend on the lead's memory: a delivery manager with an unanswered request sends it again.
+- **GitHub API:** GraphQL points (5,000 an hour) are shared across every agent, so prefer REST in loops. In `github` mode the board is the main GraphQL user.
+- **Worktrees:** each agent works in its own, under `.claude/worktrees/`.
+- **Permissions:** agents work within the allow list in `.claude/settings.json`. A plugin can't ship permission rules, so `/gc-factory:factory-init` prints a settings snippet, which the human applies; agents never edit that file. A permission prompt would wait for the human, so the list must cover every routine step, and no agent uses `--dangerously-skip-permissions`.
+- **Credentials:** agents use only the short-lived, limited identity the human sets up (see "Cloud resources"). They never handle keys or secrets directly.
+
+### The compaction hook
+
+The plugin ships a `SessionStart` hook with the `compact` matcher, in its `hooks/hooks.json`, which Claude Code runs when a session restarts from compaction. Appendix A has the code. It prints one line, which is added to the new context:
+
+> Context was just compacted. If this session ran /gc-factory:lead-start, follow its After compaction section before anything else. Subagents and any other session: ignore this.
+
+That section of `/gc-factory:lead-start` has the lead read its handoff note and the Phase Log, then check running agents, scheduled checks and open PRs waiting on it. The hook doesn't compact, clear, start or stop anything. It only tells the lead what to do next.
+
+- **Why `SessionStart`:** `PostCompact` can't add to the context. Its documented use is side effects, such as logging the summary.
+- **Why plain text:** every session sees the line, and the test is a fact a session can check about itself, so the lead always gets it. Limiting the hook to the lead would need a marker file keyed by session ID, because a variable set by a Bash command never reaches the hook. A broken marker would silently hide the message from the one session that needs it, while a wrongly read message costs a few harmless reads.
+- **Who changes it:** it changes with the plugin version. A project that needs a different hook asks the human to add it to `.claude/settings.json`, because agents can't edit that file.
+
+### Usage limits
+
+Two limits apply: a 5-hour window and a weekly one. Agents are cut off when either reaches 100%. That costs no money and does no damage, because agents only repeat some work, so the aim for the 5-hour window is to use it fully and recover cheaply, and a hard stop would be out of proportion. The weekly limit needs more care, because reaching it can stop development and the human's own use for days.
+
+`gc-factory usage` reads both limits and their reset times from the endpoint behind Claude Code's own usage view. The endpoint is undocumented, so a failed lookup prints `usage unavailable` and work continues.
+
+- **Delivery manager:** checks `gc-factory usage` before starting each agent. When either limit reaches the pause threshold (by default 90%, `[limits] pause_at`), it starts no new agent (test author, worker or reviewer), and tells the lead which limit it is and when it resets. Agents already running carry on, then it reports and ends. If it prints `usage unavailable`, it carries on and tells the lead, so that pacing can't turn off unnoticed.
+- **Lead:** for a 5-hour pause, schedules a one-shot check for shortly after the reset, then starts a new delivery manager, listing the paused batch's open PRs and branches as `Carried:` lines in its task message. For a weekly pause, it starts no new batches and flags the pause and reset time for the human, leaving the remaining allowance for the human's use.
+- **Workers and test authors:** commit and push regularly, so a cut-off loses little.
+- **Human:** shares both limits, and can tell the lead to pause or to carry on past the threshold.
+
+If an agent is cut off, its branch and worktree remain, and a new worker carries on from there. A scheduled check only fires while the lead's session is open. Otherwise, the next `/gc-factory:lead-start` picks the work up, and no timer outside the session restarts it, because that needs a safe unattended setup (§16).
+
+## 12. (Reserved)
+
+Section numbers stay the same across projects and plugin versions, so the briefs can refer to them.
+
+## 13. Where things live
+
+Each kind of information has one home, and other documents link to it instead of repeating it. The paths are the defaults in `[docs]` in config.
+
+| To find | Look in |
+|---|---|
+| What the project is and how to run it | `README.md` |
+| Day-to-day rules and commands for agents | `CLAUDE.md` |
+| What the project is for | `docs/PROJECT_CONCEPT.md` |
+| How the software is divided into blocks | `docs/ARCHITECTURE.md` |
+| What the product should do, and in what order | `docs/PROJECT_PLAN.md` |
+| How a phase will be built | `docs/phases/phase-<n>.md` |
+| What failure looks like here | `docs/REVIEW.md` |
+| Why a lasting choice was made | `docs/decisions/` |
+| How the project came to be as it is | `docs/PROJECT_NARRATIVE.md` |
+| What a phase delivered, and what the human confirmed | `docs/milestones/phase-<n>.md` |
+| Rules for how agents work | This document, then the plugin's agents and skills, then `CLAUDE.md` |
+| Current work and its status | `github` mode: issues and the Project board. `backlog` mode: `docs/BACKLOG.md` and `gc-factory board show` |
+| Decisions, friction and follow-ups for the current phase | The Phase Log (`gc-factory log where`), until the milestone report records them |
+| Work put off on purpose, across phases | `docs/DEFERRED_WORK.md` |
+| What failure costs right now | `CLAUDE.md`, "Cost of failure" |
+| The factory's settings | `.factory/config.toml` (`gc-factory config show`) |
+| Permissions, applied by the human | `.claude/settings.json` |
+| CI, task templates and the PR template | `.github/` |
+
+`/gc-factory:factory-init` sets up this layout from the plugin's templates, and `/gc-factory:factory-doctor` checks that a project's setup still matches what the method needs.
+
+### The document hierarchy
+
+The project's documents form a hierarchy, and each level is written from the one above it:
+
+1. **Concept** (`docs/PROJECT_CONCEPT.md`): what the project is about, its purpose and motivations. The human owns it.
+2. **Architecture** (`docs/ARCHITECTURE.md`): the functional blocks that make up the software, or will. The architecture rules themselves are in `CLAUDE.md`, because every agent has it in context.
+3. **Plan** (`docs/PROJECT_PLAN.md`): the phases, each with one or more epics and ending in a milestone, with its goal, exit criterion, demo and status.
+4. **Phase design** (`docs/phases/phase-<n>.md`): turns one phase into its epics and tasks.
+5. **Tasks:** issues in `github` mode, entries in `docs/BACKLOG.md` in `backlog` mode.
+
+A change at a higher level flows down. When the concept, architecture or plan changes, the architect revises the levels below it that no longer fit, and `docs/PROJECT_NARRATIVE.md` records the change. A change of project goal is stop-the-line (§6): agents report it, and don't make it.
+
+### The current-state rule
+
+Every document except `docs/PROJECT_NARRATIVE.md` and `docs/decisions/` describes the project as it is now. When something changes, the agent making the change updates those documents to the new state, and adds an entry to `docs/PROJECT_NARRATIVE.md` saying what changed and why, linking its decision record if there is one. Dated "we used to do X" text doesn't belong in a current-state document: a reader who meets it can't tell which version is true. The history lives in one place instead.
+
+- **Architect:** changes to the design, the plan and the tasks.
+- **Worker:** documents its PR makes untrue, in the same PR, and a narrative entry when the change alters the design (a component, an interface between components, a rule or a lasting choice).
+- **Lead:** the phase's status, the cost of failure, and the narrative entries for a phase closing, a change of plan or a change to how the project is built.
+
+The reviewer checks it on every PR: a missing update is a defect when it would mislead the next agent, and otherwise a note. `/gc-factory:lead-milestone` checks that the narrative records the phase's major changes before the report goes to the human. A decision record is never edited to change its decision: a new record supersedes it, and the narrative links both.
+
+Some things are deliberately kept out of the default branch:
+
+- **Worktrees:** `.claude/worktrees/` is git-ignored.
+- **Local settings and secrets:** `.env` and `.claude/settings.local.json` are git-ignored.
+- **The lead's handoff note:** kept in Claude Code's memory folder, because it describes one session's state.
+- **Task status in `backlog` mode:** In progress, Agent review and Human review are kept in a local file in the git directory, shared by every worktree on the machine and never committed, so a status change never needs a commit and parallel PRs don't conflict on it. Done comes from git, and Ready from the dependencies.
+- **The Phase Log in `backlog` mode:** on the `factory-log` branch (§4).
+
+## 14. (Reserved)
+
+Decisions about the method itself are recorded with the plugin. The project's own lasting decisions go in `docs/decisions/`, and its story in `docs/PROJECT_NARRATIVE.md`.
+
+## 15. Learnings
+
+What building this way has taught, written as guidance. A project's own learnings go in "Project-specific" below.
+
+### Conceptual
+
+- **Measure the bottleneck before designing a fix.** Data on which PRs wait, and why, shows whether rules or execution hold work back. Adding supply to a stuck queue only makes it longer.
+- **Reversibility decides human involvement.** Cheap-to-change decisions shouldn't wait. Harm to third parties, money, secrets and lost data should.
+- **Spend human time on working software and decisions.** A milestone with a demo gives the human more than reading diffs does.
+- **Tests and review do different jobs.** Tests check the cases somebody thought of, and independent review looks for the rest, including in work that has passed its tests.
+- **Separate authors help.** Tests written from the task don't inherit the code's assumptions.
+- **Keep orchestration out of the accountable agent's context.** Use one fresh delivery manager per batch, so the lead's context stays on the phase.
+- **A hard stop can be out of proportion.** Reaching the 5-hour limit costs only repeated work, so pacing and resume beat a blocking hook. The weekly limit needs more care.
+- **The rules that govern agents need the closest scrutiny.** They fail quietly, and agents shouldn't be able to loosen them.
+- **Review has diminishing returns on rule code.** Each further review of a rule change finds narrower gaps. Agree a stopping rule, and treat tier rules as a safety net against mistakes, not a security boundary.
+- **A single large process PR is expensive to review.** Split rule changes from document changes where possible.
+- **Tell agents what failure costs.** Reviewers given no sense of stakes treat every gap as a defect. State the stakes once, where every agent sees them, and have the human confirm them at each milestone.
+- **Settle the rule before reworking.** A task that names a symptom can take four or five review rounds; with its design settled first, a similar task takes two.
+- **Measure agent merges on product code.** Early in a project most PRs change the automation or infrastructure, which is Tier C by rule, so the share of agent merges says nothing about trust.
+- **A human's merge can overtake agents.** A PR can merge during its review, or with a comment unactioned. A draft shows the status of a review, but it doesn't stop a comment being missed, so the lead checks for comments too.
+- **What doesn't work: a rule with no enforcement.** A review limit that nothing enforces gets passed. A brief saying "one report" is missed often, though at no real cost.
+- **Don't shape a design around process friction.** When a document's PR has no owner, the fix is to assign one, not to move the document somewhere worse.
+- **A batch fixed at its start beats a growing one.** A delivery manager given more and more tasks runs for hours and loses track of reviewed PRs. Fixed batches of a few tasks, with the next delivery manager started straight away, end the queue waits.
+- **Rank designs by what they cost to run, not by how much process they need.** A contract change is a one-off; a recurring read is paid on every run.
+- **Ask what already handles the failure before adding a guard.** A guard against a failure a later step already handles can cost a read per item on every run.
+- **On a public repo, trust only the owner's login.** A check on the account type lets any GitHub user's comment through, because every account's type is `User`; filter by login.
+- **Write interim habits down at the milestone.** A lesson that lives only in the lead's handoff note has to be taught again to every new delivery manager. Put it in `CLAUDE.md`, or propose it for the plugin's briefs.
+- **What doesn't work:** a status check that reads only comment headings, which misses a **Needs human:** item; and sizing a task without its tests, which splits a fully tested feature after review.
+
+### Practical
+
+- **Test a tool's capability before designing around it.** An assumed limit, such as "subagents can't start subagents", can be wrong, and one small test settles it.
+- **Write check rules against real data shapes.** A rule can pass a test whose input never appears in the real file, and a feature can pass its tests while being broken on real data, because only the unit tests set the field it reads.
+- **Match the whole class of change, not one example.** Read the whole patch when context decides meaning: a one-line `member` or `default` change shows its risk only through the lines around it.
+- **Keep line-based gate regexes on their line.** `\W` and `\s` cross newlines, so an empty `Reason:` can pass by matching the next line. Placeholders like `n/a` must not satisfy a gate either.
+- **Check briefs under the isolation the agent runs with.** Isolated agents are refused git against sibling worktrees and in compound commands.
+- **Stubs must copy real side effects.** A stub that leaves out a side effect, such as a tool writing its lock file, hides a defect that stops the first real run.
+- **A mutation spot-check is cheap.** It finds tests that can't fail, including tests of the gate's own patterns.
+- **A "Resolved" marker is a claim to verify, not evidence.** Later reviews find markers that overclaim.
+- **Agents can't edit their own permission settings.** Plan that change as a human step, and never route round a refusal.
+- **Agents post as the owner's account.** GitHub doesn't notify the owner of those comments, so status must be visible in the lead chat or in the task's status.
+- **Check token scopes after a `gh` re-login.** A GitHub Project board needs the project scope, and an invalid token falls back silently to 60 anonymous calls an hour.
+- **Reversing a recorded decision needs a new decision record.** Reviewers should catch a decision being overturned without one.
+- **A `Closes` line marks a task done on merge, even if human steps remain.** Put steps the human must take after the merge in a task of their own.
+- **Rebases rewrite SHAs.** Remap "Resolved in" markers afterwards, and use each merge order to limit conflicts on shared files.
+- **The role that can run a check must own it.** Subagents may not be able to run the evaluation, so the lead owns it.
+- **A promise to record something is not a record.** A slip reported to the human as recorded, but kept only in the handoff note, is lost when the next session overwrites it. Write it down in the same step, and reconcile before finishing.
+- **Measure agent context from the transcript.** Claude Code records token counts per turn. The lead's context grows by tens of thousands of tokens a batch, and most of that is its own work, not file reads.
+- **The git stash list is shared across worktrees.** Never use bare stash commands in a shared repo.
+
+## 16. Open questions
+
+### How the lead keeps working as its context fills
+
+**Status: not fully resolved.** §11 describes the current approach, which is a working choice and not a settled answer. Each project reviews it at its first mid-batch compaction, and at its first milestone at the latest, with the evidence in the Phase Log.
+
+The problem: the lead's context grows with every batch, and most of the growth is its own work. Automatic compaction summarises the context at an unplanned moment, and a large context uses the usage limits faster, because every turn re-sends it. The lead can't clear or compact its own context, and a timer can't either: scheduled prompts run skills, but built-in commands reach the model as plain text. So a timer can resume work in the same session, but it can't empty the context.
+
+| Option | For | Against |
+|---|---|---|
+| **Checkpoint and carry on, with a recovery hook (current)** | Unattended work continues, no new infrastructure, and little depends on the summary | Compaction can land mid-batch, and the context stays large between compactions, which costs more usage |
+| **Stop at a threshold and wait for the human** | A clean handoff at a chosen moment, and a small context | Ends unattended work after a few batches, against the aim in §1. Rejected, though the human can still choose to restart when present |
+| **Restart from outside the session** | Clean restarts with no human, and the only unattended way to keep context small | Needs a spike: a headless `claude -p` session waits only a limited time for background agents, a permission prompt has nobody to answer it, the human can't follow the session in the chat, and the machine must stay on. Cloud scheduled tasks lack the local state a project may need |
+| **Leave compaction to happen unaided** | The simplest | Nothing makes sure the record is fresh, or brings the lead back to its open work |
+| **Use less lead context per batch** | Delays the problem, and also saves usage | Moves decisions away from the agent keeping the overview, and doesn't remove the limit |
+
+Still unknown:
+
+- whether recovery works when automatic compaction lands mid-batch, which only a real case can show (a manual `/compact` mid-batch leaves the delivery manager, its agents and the status check running);
+- whether scheduled checks always survive compaction, on which the docs are silent;
+- how much usage a large context really costs;
+- whether 150k tokens is the right checkpoint for a given project.
+
+If compaction proves costly, the next step is a spike on restarting from outside the session.
+
+## Appendix A: the compaction hook
+
+§11 explains why this exists. The plugin ships it in `hooks/hooks.json`, so a project needs to add nothing.
+
+**1. The hook.** Its output is added to the context after compaction.
+
+```json
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo 'Context was just compacted. If this session ran /gc-factory:lead-start, follow its After compaction section before anything else. Subagents and any other session: ignore this.'"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+**2. The recovery steps.** The "After compaction" section of `/gc-factory:lead-start` has them: read the handoff note and the Phase Log; check the running delivery managers (`ListAgents`) against the batches in the handoff note, and start no second one for a batch; re-create the status check and any usage-pause check if they are gone (`CronList`); and check the open PRs for anything waiting on the lead. If the handoff is out of date, the board and GitHub win. Another orchestrating session that keeps its state outside the conversation can reuse the pattern with its own start skill and steps.
+
+**To test it,** start a new session, because hooks load at session start, run `/gc-factory:lead-start`, then run `/compact`. The session should follow the steps. Other sessions should ignore the message.
+
+**Limits.** The hook needs `SessionStart` with the `compact` matcher, because `PostCompact` can't add to the context. It fires only when compaction happens, and neither the model nor a timer can trigger that. It tells the session where to look, so it helps only if the state there is current.
+
+## Project-specific
+
+How this repo, the plugin itself, applies the method. Everything above is the method as the plugin ships it; an upgrade replaces it and keeps this section.
+
+- **The product is the factory.** The briefs, skills, hook, scripts, templates and the tests of the merge gate are what this repo ships, so they are Tier C here (`[tiers] tier_c` in `.factory/config.toml`), as the merge gate's own code was in the project the method came from. A change to a rule changes the method above (in `templates/docs/AUTOMATION.md`, which this file copies), the briefs, skills and scripts that implement it, and their tests, in one PR.
+- **Built by hand for now.** Until the owner has applied the settings snippet and agreed to run a lead session here, one Claude Code session builds the repo from the owner's extraction brief, phase by phase, with one stacked PR per phase, and the owner merges every PR. No agent merges, so the merge gate is not yet in use here. Decisions taken without the owner go in `docs/decisions/` as Proposed and are listed in the PR.
+- **Tracking.** `backlog` mode, in `docs/BACKLOG.md`, until the owner agrees to labels and a Project board (task T22); then the open tasks move to issues and the switch is recorded in `docs/PROJECT_NARRATIVE.md`.
+- **Checks.** No CI yet, so the gate's rule for no named checks would refuse every merge here. Before each PR: `python3 -m pytest -q tests`, `ruff check scripts tests`, `claude plugin validate .`, and the name check in `CLAUDE.md`.
+- **Keeping this copy current.** When `templates/docs/AUTOMATION.md` changes, run `gc-factory upgrade` in the same PR, so this file stays an exact copy above this section.
