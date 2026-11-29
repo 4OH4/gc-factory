@@ -50,7 +50,6 @@ from functools import cache
 from itertools import takewhile
 from typing import Any, Callable
 
-from . import backlog as backlog_mod
 from . import config as config_mod
 from . import gh
 from .config import Config, matches
