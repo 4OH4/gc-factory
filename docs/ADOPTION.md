@@ -37,6 +37,8 @@ It commits its changes to a branch and opens a PR for you to merge: the files it
 
 Merge the printed snippet into `.claude/settings.json` yourself. Agents can't edit that file, by design: they can't loosen their own limits. Add your project's own build, lint and test commands to its `allow` list. `docs/CONFIGURATION.md` explains each rule.
 
+Claude Code ignores a project's `allow` rules until the folder is trusted: open Claude Code interactively in the repo once and accept the trust prompt. `deny` rules apply at once. Each collaborator does this once per clone.
+
 ## 4. Check it
 
 Run `/gc-factory:factory-doctor`. It checks that the config is valid, the convention's documents are present, the method's version matches the plugin's, the settings snippet is applied, and, in `github` mode, that the labels and board exist and the `gh` token has the project scope; in `backlog` mode, that `docs/BACKLOG.md` parses, task IDs are unique and dependencies point at real tasks.

@@ -124,6 +124,8 @@ A plugin can't ship permission rules, so `factory-init` prints `templates/settin
 - **allows** the routine steps: editing files in the repo, `gc-factory`, the git commands the briefs use, pushes to `task-` branches, and the `gh` commands for issues, PRs, runs, the board and the REST API for this repository;
 - **denies** what agents must never do: `gh pr merge` and approving PRs (merging goes through `gc-factory tier merge`), pushing to the default branch, force pushes other than `--force-with-lease` to a task branch, forced worktree removal, deleting or editing the repository, secrets and variables, `gh auth`, editing the settings files, and reading or editing `.env` files and Claude Code's credentials.
 
+File rules are written as `Edit(...)`, which covers every file-editing tool; a `Write(...)` rule is never matched. Claude Code ignores a project's `allow` rules until the folder is trusted, while `deny` rules apply at once.
+
 Deny rules are prefixes, which a reordered command can get past, so they are a second line of defence behind the rules agents follow, not a security boundary. Add the project's own commands (build, lint and test tools) to `allow`.
 
 **Example: a project with a cloud development scope.** news-bot allowed `terraform` and `gcloud` inside a limited development project, and denied the commands that touch access, billing, secrets and the project itself:

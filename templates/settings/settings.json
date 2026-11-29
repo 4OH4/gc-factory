@@ -3,7 +3,6 @@
   "permissions": {
     "allow": [
       "Edit(./**)",
-      "Write(./**)",
       "Bash(gc-factory:*)",
       "Bash(mkdir:*)",
       "Bash(date:*)",
@@ -65,15 +64,11 @@
       "Bash(gh variable:*)",
       "Bash(gh auth:*)",
       "Edit(./.claude/settings.json)",
-      "Write(./.claude/settings.json)",
       "Edit(./.claude/settings.local.json)",
-      "Write(./.claude/settings.local.json)",
       "Read(./.env)",
       "Read(./.env.*)",
       "Edit(./.env)",
-      "Write(./.env)",
       "Edit(./.env.*)",
-      "Write(./.env.*)",
       "Read(~/.claude/.credentials.json)"
     ]
   }
