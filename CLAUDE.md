@@ -27,7 +27,7 @@ These are hard rules. If a task seems to require breaking one, stop and say so.
 4. **Briefs stay complete by themselves.** No agent needs `AUTOMATION.md` in context. Keep each brief's structure and wording discipline.
 5. **The human owns the limits.** Anything agents must not change themselves (the fixed Tier C list, the gate's conditions, the settings snippet, the cost-of-failure statement) stays human-owned in the projects the plugin serves. Don't add a way for agents to loosen them.
 6. **Credentials.** `usage` reads Claude Code's local login token: it must never print, log or save it, and must fail open when it can't read usage.
-7. **No third-party content.** Nothing from news-bot's live data, evaluation snapshots or article text goes into this repo. The source project's names (`news-bot`, `4OH4`, `newsfeed`) appear only in `docs/case-studies/news-bot.md`, decision records' evidence links, `README.md` credits, config examples (`docs/CONFIGURATION.md`, this repo's own `.factory/config.toml`) and `docs/EXTRACTION_MAP.md`.
+7. **No third-party content.** Nothing from news-bot's live data, evaluation snapshots or article text goes into this repo. The source project's names (`news-bot`, `4OH4`, `newsfeed`) appear only in `docs/case-studies/news-bot.md` and links to it, decision records' evidence links, `README.md` credits, config examples (`docs/CONFIGURATION.md`, this repo's own `.factory/config.toml`), `docs/EXTRACTION_MAP.md`, and this repo's own GitHub URLs and author name (`4OH4/gc-factory`, the manifest).
 
 ## Documents
 

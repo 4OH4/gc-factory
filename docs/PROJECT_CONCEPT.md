@@ -15,7 +15,7 @@ The method was built and run on one project before being extracted here. Four ob
 - **Passing tests aren't enough.** Independent reviewers found more than 40 distinct defects in work that had already passed its tests: fields only the unit tests set, tests that could not fail, rules that matched one example rather than the whole class of change.
 - **Some mistakes can't be reverted.** Harm to third parties, a bill, a leaked secret or deleted data stays with the human, however good the automation becomes. Those always stop the line.
 
-The evidence is in [the news-bot case study](case-studies/news-bot.md).
+The evidence is in [the case study](case-studies/news-bot.md).
 
 ## Who it is for
 

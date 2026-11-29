@@ -185,7 +185,7 @@ Adjustment two: **`docs/BACKLOG.md` is Tier A only for status and new tasks.** T
 |---|---|---|
 | A task | An issue in the agent-task shape; ID `#12` | A section `## T12: Title` in `docs/BACKLOG.md` with the same fields; ID `T12` |
 | Reading a task | `gc-factory task show 12` (the body and the owner's comments only) | `gc-factory task show T12` (the section) |
-| Branches, commits, PRs | `issue-12-<slug>`, `Closes #12` | `task-T12-<slug>`, `Closes T12` (GitHub ignores it; the gate reads it) |
+| Branches, commits, PRs | `task-12-<slug>`, `Closes #12` | `task-T12-<slug>`, `Closes T12` (GitHub ignores it; the gate reads it) |
 | Status | The Project board, through `gc-factory board` | The same commands, with a file backend: **Done** comes from git (a merge commit on the default branch with `Closes T12`, which `gc-factory tier merge` writes, or `Status: done` in the file); **Ready** is computed from dependencies; **In progress**, **Agent review** and **Human review** are kept in a local file in the git directory, shared by every worktree on the machine and never committed. No status change needs a commit to the default branch, so parallel PRs don't conflict on it |
 | Promotion | `board promote`: closed issues to Done, unblocked `agent-ready` to Ready | The same rule over `docs/BACKLOG.md` |
 | The Phase Log | An issue, "Phase N log" | A file `phase-N.md` on a branch `factory-log`, which only the lead writes, pushed straight to that branch through `gc-factory log`. Updates need no PR and can't conflict with work branches. The human reads it on GitHub or with `gc-factory log show` |
@@ -208,7 +208,9 @@ The owner was not available. Each is the most reasonable reading of the brief, a
 6. **Architecture rules stay in `CLAUDE.md`.** `docs/ARCHITECTURE.md` describes the blocks and links to the rules.
 7. **`docs/milestones/` is Tier C** (above).
 8. **Default required checks.** With no checks named in config, every check run on the head commit must have passed, and there must be at least one. A project names its checks once it has a ruleset.
-9. **Stacked PRs.** Each phase of this brief is one PR, based on the previous phase's branch, so each diff reads on its own. They merge in order.
+9. **Branches are `task-<ID>-<slug>` in both modes** (news-bot used `issue-<N>-<slug>`), so one push rule in the settings snippet covers both modes.
+10. **The Terraform rules are on by default** rather than "on when `*.tf` files exist": they only ever match infrastructure files, so in a repo with none they never fire, which is the same outcome without a repo scan.
+11. **Stacked PRs.** Each phase of this brief is one PR, based on the previous phase's branch, so each diff reads on its own. They merge in order.
 
 ## Open questions for the owner
 

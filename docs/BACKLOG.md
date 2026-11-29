@@ -14,7 +14,7 @@ Each task is a level-2 heading `## T<n>: <title>`, followed by its fields as a l
 
 The sections follow the agent-task issue template: Context, Task (opening with **Summary:**), Acceptance examples, Acceptance criteria, Scope (in and out), Interfaces, How to verify and Notes. A task's status changes in a PR like any other change, except the stages `gc-factory board` keeps outside the file.
 
-## T1: Survey news-bot and write the extraction map
+## T1: Survey the source project and write the extraction map
 
 - **Status:** done
 - **Phase:** Phase 0
@@ -28,15 +28,15 @@ Before extracting anything, the owner wants a map of what is generic, what needs
 
 ### Task
 
-**Summary:** Read news-bot's process files and write `docs/EXTRACTION_MAP.md`.
+**Summary:** Read the source project's process files and write `docs/EXTRACTION_MAP.md`.
 
 ### Acceptance examples
 
-Given the map, when a reader looks up any news-bot process file, then it says which group the file is in and where it lands.
+Given the map, when a reader looks up any of the source project's process files, then it says which group the file is in and where it lands.
 
 ## T2: Set up the plugin repo's own documents
 
-- **Status:** agent-ready
+- **Status:** done
 - **Phase:** Phase 1
 - **Depends on:** T1
 - **Area:** docs
@@ -48,15 +48,15 @@ The plugin's repo follows the same documentation convention it installs, so read
 
 ### Task
 
-**Summary:** Write `README.md`, `CLAUDE.md` and the `docs/` convention for this repo: concept, architecture, plan, automation, review, deferred work, narrative, decision records, configuration, adoption and the news-bot case study.
+**Summary:** Write `README.md`, `CLAUDE.md` and the `docs/` convention for this repo: concept, architecture, plan, automation, review, deferred work, narrative, decision records, configuration, adoption and the case study of the source project.
 
 ### Acceptance examples
 
-Given the repo, when a grep for `news-bot|4OH4|newsfeed` runs, then it finds only the case study, decision records' evidence links, README credits and config examples.
+Given the repo, when the name check in `CLAUDE.md` runs, then it finds the source project's names only where `CLAUDE.md` rule 7 allows.
 
 ## T3: Write the project templates
 
-- **Status:** agent-ready
+- **Status:** done
 - **Phase:** Phase 1
 - **Depends on:** T1
 - **Area:** templates
@@ -72,7 +72,7 @@ Given the repo, when a grep for `news-bot|4OH4|newsfeed` runs, then it finds onl
 
 ## T4: Config loading and default tier tables
 
-- **Status:** agent-ready
+- **Status:** done
 - **Phase:** Phase 1
 - **Depends on:** T1
 - **Area:** scripts
@@ -89,7 +89,7 @@ Given a config that moves decision records to `docs/adr/`, when a PR touches `do
 
 ## T5: Generalise the merge gate
 
-- **Status:** agent-ready
+- **Status:** done
 - **Phase:** Phase 1
 - **Depends on:** T4
 - **Area:** scripts
@@ -101,7 +101,7 @@ Given a config that moves decision records to `docs/adr/`, when a PR touches `do
 
 ## T6: Generalise the board, with a file backend
 
-- **Status:** agent-ready
+- **Status:** done
 - **Phase:** Phase 1
 - **Depends on:** T4
 - **Area:** scripts
@@ -113,7 +113,7 @@ Given a config that moves decision records to `docs/adr/`, when a PR touches `do
 
 ## T7: Generalise lead, context and usage
 
-- **Status:** agent-ready
+- **Status:** done
 - **Phase:** Phase 1
 - **Depends on:** T4
 - **Area:** scripts
@@ -121,7 +121,7 @@ Given a config that moves decision records to `docs/adr/`, when a PR touches `do
 
 ## T8: Generalise the GitHub bootstrap
 
-- **Status:** agent-ready
+- **Status:** done
 - **Phase:** Phase 1
 - **Depends on:** T4
 - **Area:** scripts
@@ -133,7 +133,7 @@ Given a config that moves decision records to `docs/adr/`, when a PR touches `do
 
 ## T9: Generalise the five role briefs
 
-- **Status:** agent-ready
+- **Status:** done
 - **Phase:** Phase 1
 - **Depends on:** T5, T6
 - **Area:** agents
@@ -141,7 +141,7 @@ Given a config that moves decision records to `docs/adr/`, when a PR touches `do
 
 ## T10: Generalise the lead skills
 
-- **Status:** agent-ready
+- **Status:** done
 - **Phase:** Phase 1
 - **Depends on:** T5, T6
 - **Area:** skills
@@ -149,7 +149,7 @@ Given a config that moves decision records to `docs/adr/`, when a PR touches `do
 
 ## T11: Seed the decision records and the narrative
 
-- **Status:** agent-ready
+- **Status:** done
 - **Phase:** Phase 1
 - **Depends on:** T1
 - **Area:** docs
@@ -157,7 +157,7 @@ Given a config that moves decision records to `docs/adr/`, when a PR touches `do
 
 ## T12: Record newer Claude Code features as deferred work
 
-- **Status:** agent-ready
+- **Status:** done
 - **Phase:** Phase 1
 - **Depends on:** none
 - **Area:** docs

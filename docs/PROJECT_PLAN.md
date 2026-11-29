@@ -6,7 +6,7 @@ The plan follows the owner's extraction brief: extract faithfully first, then pa
 
 ### Functional
 
-- FR-1: every news-bot factory rule is generalised, made optional, or listed as product-specific in `docs/EXTRACTION_MAP.md`.
+- FR-1: every rule of the source project's factory is generalised, made optional, or listed as product-specific in `docs/EXTRACTION_MAP.md`.
 - FR-2: the scripts read every project value from `.factory/config.toml`, with strict defaults.
 - FR-3: both tracking modes (`github`, `backlog`) work behind one set of commands.
 - FR-4: `factory-init` takes a fresh repository to a configured project in either mode, with one command plus the human's settings step.
@@ -16,7 +16,7 @@ The plan follows the owner's extraction brief: extract faithfully first, then pa
 ### Non-functional
 
 - NFR-1: the scripts use the Python standard library only.
-- NFR-2: nothing from news-bot's live data, eval snapshots or article text enters this repo.
+- NFR-2: nothing from the source project's live data, eval snapshots or article text enters this repo.
 - NFR-3: `usage` never prints or saves the login token, and fails open.
 - NFR-4: anything agents must not change themselves stays owned by the human: Tier C project files and a settings snippet the human applies.
 
@@ -24,7 +24,7 @@ The plan follows the owner's extraction brief: extract faithfully first, then pa
 
 ### Phase 0: Survey
 
-- Read news-bot's factory and write the extraction map.
+- Read the source project's factory and write the extraction map.
 - **Exit:** the map sorts every file and section, lists every hard-coded value and the open questions.
 - **Milestone demo:** read `docs/EXTRACTION_MAP.md`.
 - **Status:** done (PR #1).
@@ -34,7 +34,7 @@ The plan follows the owner's extraction brief: extract faithfully first, then pa
 - Epics: the scripts and their tests; the briefs and skills; the templates; this repo's documents and history.
 - **Exit:** tests pass; a grep for the source project's names finds only the case study, decision records' evidence links, README credits and config examples; this repo's docs follow the convention.
 - **Milestone demo:** run `python3 -m pytest -q tests`, then `bin/gc-factory help`.
-- **Status:** in progress.
+- **Status:** done (PR #2).
 
 ### Phase 2: Package
 
