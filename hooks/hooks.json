@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo 'Context was just compacted. If this session ran /gc-factory:lead-start, follow its After compaction section before anything else. Subagents and any other session: ignore this.'"
+          }
+        ]
+      }
+    ]
+  }
+}
