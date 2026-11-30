@@ -31,3 +31,7 @@ Batch 1 plan: T28 and T35 in parallel; T30 after T28 merges (both touch config.p
 ### 2026-11-30 23:18 UTC
 
 Friction (PR #12): in backlog mode the gate requires 'Closes T<n>' and the board then counts that task Done for good, so a PR can't change a task's status without closing it. T25 rework: PR #12 adds housekeeping task T36 and closes it instead; T25 set to blocked. Goes away with T28/T29 (status from issues).
+
+### 2026-11-30 23:21 UTC
+
+PR #12 merged, but its merge commit says 'Closes T25' as well as 'Closes T36': the delivery manager wrote 'Closes T25' in the PR's prose, and tier merge copies every closing phrase in the body. The board now shows T25 as Done, though its status in docs/BACKLOG.md is blocked. Lead decision: leave it (T25 is on hold; T28/T29 change how Done is worked out), no board fix. Cost of failure: cheap (the board misreports a task that is on hold). Follow-up (undecided, likely a small brief task in batch 2): worker and delivery-manager briefs write closing keywords only in the PR header line, because in github mode GitHub closes any issue named after a closing keyword anywhere in the body.
