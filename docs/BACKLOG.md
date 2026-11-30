@@ -309,7 +309,7 @@ The eval sandbox grants Bash only when `bubblewrap` and `socat` are installed. `
 
 ## T25: Eval cases against a fixture without the convention
 
-- **Status:** triage
+- **Status:** blocked
 - **Phase:** Phase 3
 - **Depends on:** T21
 - **Area:** eval
