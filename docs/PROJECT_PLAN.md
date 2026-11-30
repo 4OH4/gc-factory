@@ -70,7 +70,8 @@ Phases 0 to 3 follow the owner's extraction brief: extract faithfully first, the
 - **Why:** the delivery manager's batch loop is a brief the model follows, and the lead polls GitHub every 15 minutes from a long-running session. A workflow script would make every task follow the same steps in order, and sessions started by GitHub events would react at once and keep each lead session short.
 - **Epics:** first, an investigation of what Claude Code's dynamic workflows and routines support today (T35). Then the delivery manager's loop as a workflow script, and lead sessions started by GitHub events. Those tasks are planned from the investigation's findings.
 - **Exit and milestone demo:** set when the tasks are planned.
-- **Status:** not started; after Phase 4.
+- **Findings so far:** `docs/PHASE_5_FINDINGS.md` (T35) answers what could be checked offline and proposes the tasks.
+- **Status:** the investigation (T35) is done; the other tasks are not yet written; the build follows Phase 4.
 
 ## Risks and open questions
 
