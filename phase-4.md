@@ -19,3 +19,7 @@ Owner agreed in chat (2026-11-30): skip the architect's phase-4.md design step; 
 ### 2026-11-30 23:14 UTC
 
 Owner agreed in chat (2026-11-30): set T25 (second eval fixture) from triage to on hold, so it stops appearing as a new request; small PR in batch 1.
+
+### 2026-11-30 23:14 UTC
+
+Friction (lead): gc-factory phase reports Phase 3 because it treats only 'done' as finished, not 'paused'; log commands default to Phase 3 and need --phase 4.
