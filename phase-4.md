@@ -51,3 +51,7 @@ Follow-ups from batch 1: REVIEW.md pattern (a design built on a tool's reference
 ### 2026-11-30 23:41 UTC
 
 PR #14 (T37) review: Needs human item: merging part 1 alone would leave briefs and skills on main calling the removed board set/promote, breaking CLAUDE.md rule 3 (a rule changes in one PR across all its homes) until part 3. Lead decision: rule 3 is hard, so no gap accepted; PR #14 reworked to remove the set/promote steps from briefs, skills and templates in the same PR (.md files count only towards the total size), falling back to retired no-op commands if it doesn't fit. PR #14 also adds T38's entry and rewrites T28 as part 3. Lesson for splits: cut by rule, not by file type.
+
+### 2026-11-30 23:50 UTC
+
+PR #14's rework touches templates/CLAUDE.md and the eval fixture's CLAUDE.md, which are fixed Tier C, so the owner must merge it, and T38 and T28 part 3 likely will be Tier C too. Lead decision: T30 starts now rather than after T28 (its overlap with #14 is two files, in different sections); T38 and T28 part 3 leave batch 1 and wait for the owner's merge of #14. Friction: cutting T28 by rule puts the template edits in every part, so the split makes the owner a merger three times over; worth weighing at the milestone against the size limit's weight for deletions.
