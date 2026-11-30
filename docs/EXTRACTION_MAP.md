@@ -112,7 +112,7 @@ All stay standard-library Python, and run through one launcher, `bin/gc-factory`
 
 | Source | Group | What changes |
 |---|---|---|
-| `scripts/tier.py` (1013) | Parameterise | `REPO`, the required and conditional checks, every path table (Tier B, Tier C, check configuration names, the split `pyproject.toml`, test, source and generated paths, test infrastructure), the size limits, the evaluation paths and the base branch move to config. The Terraform rules become `[tiers.infra]`, on by default; the store resource names become a configurable list. The owner check uses the configured login. The merge commit names the task, so `backlog` mode can tell a task is done from git. The legacy-PR note in the docstring is dropped |
+| `scripts/tier.py` (1013) | Parameterise | `REPO`, the required and conditional checks, every path table (Tier B, Tier C, check configuration names, the split `pyproject.toml`, test, source and generated paths, test infrastructure), the size limits, the evaluation paths and the base branch move to config. The Terraform rules are dropped: every file in `[tiers.infra] paths` is Tier C ([0036](decisions/0036-every-infrastructure-file-is-tier-c.md)). The owner check uses the configured login. The merge commit names the task, so `backlog` mode can tell a task is done from git. The legacy-PR note in the docstring is dropped |
 | `scripts/board.py` (412) | Parameterise | Repo, owner and project number from config. Gains a file backend for `backlog` mode behind the same commands |
 | `scripts/lead.py` (257) | Parameterise | `uv sync` and the pre-commit hook check become the optional `[lead] setup_command`; the rest is generic |
 | `scripts/context.py` (80) | Generic | The 150k threshold moves to config |
@@ -159,7 +159,7 @@ Adjustment two: **`docs/BACKLOG.md` is Tier A only for status and new tasks.** T
 | `4OH4` (the trusted login) | every brief's `--jq` filters, `lead-start`, `tier.py` (as `author_association == "OWNER"`) | `[project] owner`. The gate now compares the login, which also works for organisation repos, where the owner's association is `MEMBER` |
 | Board `https://github.com/users/4OH4/projects/1`, `gh project item-add 1 --owner 4OH4` | `CLAUDE.md`, `board.py`, `architect.md` | `[github] project_number`, `project_owner` |
 | `docs/adr/`, root-level `PROJECT_PLAN.md`, `REVIEW.md`, `DEFERRED_WORK.md`, `AUTOMATION.md`, `docs/phase1-review.md` | briefs, skills, `tier.py` | `[docs]` paths, defaulting to the convention |
-| `REQUIRED_CHECKS = ("lint", "test", "docker")`, `CONDITIONAL_CHECKS = ("terraform", "client")` | `tier.py` | `[checks] required`, `conditional`. With none named, every reported check must pass and there must be at least one |
+| `REQUIRED_CHECKS = ("lint", "test", "docker")`, `CONDITIONAL_CHECKS = ("terraform", "client")` | `tier.py` | `[checks] required`; no conditional list, because every other reported check must pass too ([0037](decisions/0037-one-list-of-ci-checks.md)). With none named, there must be at least one |
 | `backend/src/*`, `client/*` (source), `backend/tests/*` and client test globs (tests), `eval/results/*`, `uv.lock`, `package-lock.json` (generated), 400 and 1,500 lines | `tier.py`, briefs | `[size]` |
 | `backend/pyproject.toml` (Tier B except `[tool.*]`), `backend/tests/` conftest and fakes, `test_network_guard.py`, `backend/tests/contract/*` | `tier.py`, `AUTOMATION.md` §8 | `[tiers] split_toml`, `[tiers] tier_b` (test infrastructure) |
 | `models.py`, `ports.py`, `feed.schema.json`, `config/interests.yaml`, `config/sources.yaml` (Tier B) | `tier.py` | Examples in `docs/CONFIGURATION.md` for `[tiers] tier_b` |
@@ -167,7 +167,7 @@ Adjustment two: **`docs/BACKLOG.md` is Tier A only for status and new tasks.** T
 | `make eval`, `extract/` trigger, `eval/urls.yaml`, `eval/boilerplate.txt`, the scorer, "Headline clean" | `tier.py`, `lead-start`, briefs, `CLAUDE.md` | `[evaluation]`: command, trigger paths, expectation paths, the score's name. Off by default |
 | `make lint`, `make test`, `make setup`, `uv --directory backend sync`, `make client-*` | briefs, skills, `CLAUDE.md` | "The lint, test and worktree setup commands in `CLAUDE.md`", a template section |
 | `uv sync` and the pre-commit hook check | `lead.py` | `[lead] setup_command`, optional |
-| Terraform/IAM/retention detection, `google_storage_bucket`, `google_firestore_*`, `google_project` | `tier.py` | `[tiers.infra]`, on by default, with a configurable list of store resources |
+| Terraform/IAM/retention detection, `google_storage_bucket`, `google_firestore_*`, `google_project` | `tier.py` | Dropped: every file in `[tiers.infra] paths` is Tier C ([0036](decisions/0036-every-infrastructure-file-is-tier-c.md)) |
 | `gcloud`/`terraform` allow and deny rules, `CLOUDSDK_CONFIG`, GCP reads for triage | `settings.json`, `architect.md`, `CLAUDE.md` | Example settings block in `docs/CONFIGURATION.md` |
 | robots.txt, paywalls, third-party article content | `AUTOMATION.md` §6, `CLAUDE.md`, `REVIEW.md` | A project-specific stop-the-line example |
 | The deploy-alert issue title | `lead-start` | A project-specific example |
@@ -209,7 +209,7 @@ The owner was not available, so these were taken on the owner's behalf as the mo
 7. **`docs/milestones/` is Tier C** (above).
 8. **Default required checks.** With no checks named in config, every check run on the head commit must have passed, and there must be at least one. A project names its checks once it has a ruleset.
 9. **Branches are `task-<ID>-<slug>` in both modes** (news-bot used `issue-<N>-<slug>`), so one push rule in the settings snippet covers both modes.
-10. **The Terraform rules are on by default** rather than "on when `*.tf` files exist": they only ever match infrastructure files, so in a repo with none they never fire, which is the same outcome without a repo scan.
+10. **The infrastructure rule applies by default** rather than "when `*.tf` files exist": it only ever matches infrastructure files, so in a repo with none it never fires, which is the same outcome without a repo scan.
 11. **Stacked PRs.** Each phase of this brief is one PR, based on the previous phase's branch, so each diff reads on its own. They merge in order.
 
 ## Open questions for the owner
