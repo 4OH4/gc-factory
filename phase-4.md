@@ -55,3 +55,7 @@ PR #14 (T37) review: Needs human item: merging part 1 alone would leave briefs a
 ### 2026-11-30 23:50 UTC
 
 PR #14's rework touches templates/CLAUDE.md and the eval fixture's CLAUDE.md, which are fixed Tier C, so the owner must merge it, and T38 and T28 part 3 likely will be Tier C too. Lead decision: T30 starts now rather than after T28 (its overlap with #14 is two files, in different sections); T38 and T28 part 3 leave batch 1 and wait for the owner's merge of #14. Friction: cutting T28 by rule puts the template edits in every part, so the split makes the owner a merger three times over; worth weighing at the milestone against the size limit's weight for deletions.
+
+### 2026-11-30 23:58 UTC
+
+PR #14 failed its second review: in github mode nothing moves a task to Ready or Done once board promote is gone, so the lead would see no Ready task (rule 3). Also: record 0031 reversed with no new record; T38 likely ~553 source lines, over the limit; T28 text tells the lead to delete the branch its sources live on. Third defect from splitting T28. Lead decision: hold #14 and refer the split-versus-one-PR choice to the owner, because every part is Tier C anyway, so splitting no longer saves owner merges. Recommendation: one oversized T28 PR with record 0035.
