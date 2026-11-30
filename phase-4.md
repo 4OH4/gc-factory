@@ -43,3 +43,7 @@ T28 came to 883 source lines and 1,939 total against the size limit of 400 and 1
 ### 2026-11-30 23:29 UTC
 
 Friction: PR #13 (T35 findings) had six review defects, fixed by a worker in 4cf01ae; the delivery manager skipped a second review because the rework was docs-only. The method exempts only test-only reworks. Accepted after the fact as cheap (unclear wording in a document), but either the rule or the delivery manager's practice needs settling.
+
+### 2026-11-30 23:29 UTC
+
+Follow-ups from batch 1: REVIEW.md pattern (a design built on a tool's reference carries over that tool's hard limits; a workflow script has no shell access); Phase 5 proposed tasks T-A to T-E in docs/PHASE_5_FINDINGS.md need adding to the backlog after the owner reads the findings (tied to Claude Code 2.1.333); the findings come from the installed tool's own text, not a documentation read, because agents make no outbound requests. Friction: the harness refused compound git, sed and heredoc commands for several agents; the T35 worktree (only an untracked PR body file) couldn't be removed by the delivery manager or the lead.
