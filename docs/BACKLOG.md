@@ -12,7 +12,7 @@ Each task is a level-2 heading `## T<n>: <title>`, followed by its fields as a l
 - **Area** and **Size** (S, M or L; split L before it is `agent-ready`).
 - **Risk:** `high` and the reason, only where a task needs the stronger model or sits above the cost-of-failure statement.
 
-The sections follow the agent-task issue template: Context, Task (opening with **Summary:**), Acceptance examples, Acceptance criteria, Scope (in and out), Interfaces, How to verify and Notes. A task's status changes in a PR like any other change, except the stages `gc-factory board` keeps outside the file.
+The sections follow the agent-task issue template: Context, Task (opening with **Summary:**), Acceptance examples, Acceptance criteria, Scope (in and out), Interfaces, How to verify and Notes. A task's status changes in a PR like any other change.
 
 ## T1: Survey the source project and write the extraction map
 
@@ -362,43 +362,44 @@ In: `pyproject.toml`, `uv.lock`, `.github/workflows/ci.yml`, `.factory/config.to
 
 From T26: Ruff 0.17 flags 46 issues in `scripts/` and `tests/` that 0.15 passes (import order, `datetime.UTC`, unused `noqa` comments and others), and `ruff format --check` would reformat 27 of the 30 Python files. Upgrade Ruff, fix the findings and apply the formatter, in formatting-only commits kept apart from any logic change, then add `ruff format --check` to the lint command and CI. The plugin's Python defaults (T33) match whatever this repo settles on.
 
-## T28: Work out task status from GitHub, with no Project board
+## T28: Task status, part 3: record the decision and finish the documents
 
 - **Status:** agent-ready
 - **Phase:** Phase 4
-- **Depends on:** none
-- **Area:** scripts
-- **Size:** L
-- **Risk:** high: the merge gate and the briefs read task status
+- **Depends on:** T37, T38
+- **Area:** docs
+- **Size:** S
 
 ### Context
 
-Today a task's status (Backlog, Ready, In progress, Agent review, Human review, Done) is stored: on a GitHub Project board in `github` mode, and in a local file in `backlog` mode. Agents move cards with `gc-factory board set` and `board promote`. Storing it costs a board to create, a `gh` token permission (`project`), GitHub's GraphQL budget, and per-machine state that a cloud session can't see. Everything the status says can be worked out from GitHub: labels, dependencies, branches and PRs. The owner chose GitHub issues as the only way to track tasks, with no board. This is the first step, and it unblocks moving this repo to issues (T22).
+Task status used to be stored: on a GitHub Project board in `github` mode, and in a local file in `backlog` mode, with agents moving it by `gc-factory board set` and `board promote`. Storing it cost a board to create, a `gh` token permission (`project`), GitHub's GraphQL budget, and per-machine state that a cloud session can't see, while everything the status says can be worked out from GitHub. The owner chose GitHub issues as the only way to track tasks, with no board. T37 removed the commands that stored status, and T38 made `gc-factory board show` work it out from GitHub over REST. This last part writes down why, and brings the documents that T37 and T38 left alone up to date: the configuration reference, the architecture, the deferred-work list and the extraction map still describe a Project board. It unblocks moving this repo to GitHub issues (T22).
+
+References: T37, T38 (the status rules), and the first attempt at the whole change on branch `task-T28-status-from-github` (commit af92c8e has wording to copy).
 
 ### Task
 
-**Summary:** `gc-factory board show` works out each task's status from GitHub on every call, in both tracking modes, and nothing stores it. `board set`, `board promote`, the Project board code and its config keys go, along with every brief and skill step that moved a card. A decision record says why.
+**Summary:** Write decision record 0035 (tasks are GitHub issues, with status worked out rather than stored), and bring `docs/CONFIGURATION.md`, `docs/ARCHITECTURE.md`, `docs/DEFERRED_WORK.md` and `docs/EXTRACTION_MAP.md` up to date with T37 and T38. Add one narrative entry for the whole change (T37, T38 and T28), linking the record. No code changes.
 
-**Details:** the status of a task, first match wins:
-- **Done:** the issue is closed (in `backlog` mode, as today: `Status: done`, or a merge on the default branch that closes it).
-- **Human review:** an open PR closes it and its `gc-factory tier queue` stage is `awaiting-owner` or `held`.
-- **Agent review:** an open PR closes it, at any other stage.
-- **In progress:** a branch `task-<ID>-*` exists on the remote, with no open PR.
-- **Ready:** `agent-ready`, and every dependency is Done.
-- **Backlog:** anything else.
-
-Reads use REST, not GraphQL. Remove: the GraphQL board code, `bootstrap --create-board`, `[github] project_owner` and `project_number`, the `project` scope check in `doctor`, the local status file, the GraphQL-budget warnings in the briefs and the `CLAUDE.md` template, and every `board set` and `board promote` step (11 places in the briefs and skills). Write decision record 0035 (tasks are GitHub issues, with status worked out rather than stored), noting that T29 removes the `backlog` mode.
+**Details:**
+- Record 0035, status Accepted: why status is worked out (the costs above and the owner's choice), the rule T38 applies (first match wins), and that T29 removes the `backlog` mode.
+- `docs/CONFIGURATION.md`: the `[github]` rows (`project_owner`, `project_number`) go, and the `tracking` row says status is worked out from GitHub, with no Project board.
+- `docs/ARCHITECTURE.md`: the rule-table row for Ready names the whole rule, in both modes; the tracking-modes bullet drops the Project board and says `board` works out each status over REST.
+- `docs/DEFERRED_WORK.md`: the entry on creating the board's Status options goes.
+- `docs/EXTRACTION_MAP.md`: the Status, Promotion and `bootstrap` rows describe `github` mode with no board.
+- The narrative entry also says that a leftover `gc-factory/board.json` in the git directory, from the old plugin, is unused and can be deleted.
 
 ### Acceptance examples
 
-- Given an `agent-ready` issue whose dependencies are all closed and with no branch, when `board show` runs, then it is under Ready.
-- Given that issue with a pushed branch `task-12-parse-dates` and no PR, then it is under In progress; once a PR that closes it is open and awaiting review, under Agent review; once it is Tier C and waiting only for the owner, under Human review; once the PR merges and closes it, under Done.
-- Given a dependency that is still open, then the task is under Backlog even with `agent-ready`.
-- Given the snippet and briefs after the change, when a reader searches for `board set`, `board promote` or `project_number`, then nothing is found outside the narrative and decision records.
+- Given the repo after the change, when a reader searches `agents/`, `skills/`, `hooks/`, `templates/`, `scripts/`, `README.md` and `docs/ARCHITECTURE.md`, `CONFIGURATION.md`, `DEFERRED_WORK.md` and `ADOPTION.md` for `board set`, `board promote`, `project_number`, `project_owner` or `create-board`, then nothing is found.
+- Given `docs/decisions/`, then there is one record numbered 0035, Accepted, which says the `backlog` mode goes in T29.
 
 ### Scope
 
-In: `scripts/gc_factory/board.py`, `tasks.py`, `bootstrap.py`, `doctor.py`, `config.py` and their tests; the briefs and skills that move cards; `templates/` (CLAUDE.md, method, config); `docs/CONFIGURATION.md`, `docs/ARCHITECTURE.md`, `docs/DEFERRED_WORK.md` (the board's Status options entry goes); decision record 0035. Out: removing the `backlog` mode (T29).
+In: `docs/decisions/0035-*.md`, `docs/CONFIGURATION.md`, `docs/ARCHITECTURE.md`, `docs/DEFERRED_WORK.md`, `docs/EXTRACTION_MAP.md`, `docs/PROJECT_NARRATIVE.md`, `tests/test_board_status.py` (the two tests below). Out: code (T38); removing the `backlog` mode (T29); this repo's own `CLAUDE.md`, `docs/AUTOMATION.md` and `.factory/config.toml`, which describe the pinned plugin and change in the owner's upgrade PR.
+
+### Notes
+
+The test author's `test_nothing_outside_the_history_mentions_the_stored_board` and `test_decision_record_0035_says_status_is_worked_out_and_backlog_mode_goes` (commit bb0a6bc) cover the two examples. The first also searches `docs/AUTOMATION.md`, this repo's own copy of the method; leave that file out of the search, because only the upgrade PR changes it. Branch `task-T28-status-from-github` holds the first attempt; once T38 has merged, `board show` counts it as T28 In progress, so the lead deletes it before starting this task.
 
 ## T29: Remove the `backlog` tracking mode
 
@@ -648,23 +649,76 @@ In: `docs/BACKLOG.md`. Out: everything else.
 
 ### Context
 
-Today a task's status is stored, and agents move it with `gc-factory board set` and `gc-factory board promote`: on a GitHub Project board in `github` mode, and in a file in the local git directory in `backlog` mode. T28 replaces that with status worked out from GitHub on every call. Built whole, T28 is over the size limit, so it lands in three parts, in order. This is the first: it removes the commands that store status, so nothing writes it any more. T38 then works the status out over REST, and T28 itself removes the remaining steps from the briefs and documents.
+Today a task's status is stored, and agents move it with `gc-factory board set` and `gc-factory board promote`: on a GitHub Project board in `github` mode, and in a file in the local git directory in `backlog` mode. T28 replaces that with status worked out from GitHub on every call. Built whole, T28 is over the size limit, so it lands in three parts, in order. This is the first: it removes the commands that store status, and every step in the briefs, skills and templates that ran them, so nothing writes it any more. T38 then works the status out over REST, and T28 itself records the decision and finishes the documents.
 
 ### Task
 
-**Summary:** Remove `board set`, `board promote` and the local status file from `scripts/gc_factory/board.py`, and what depends on them directly: `lead start` and `lead finish` read the board with `board show` instead of `board promote --show`, and the tests of the removed code go. `board show` keeps working: in `github` mode it still reads the Project board over GraphQL, and in `backlog` mode, with no file to read, it works out Done and Ready from the backlog file and merges on every call.
+**Summary:** Remove `board set`, `board promote` and the local status file from `scripts/gc_factory/board.py`, with everything that calls or describes them, in one PR: `lead start` and `lead finish` read the board with `board show`, and the briefs, skills and templates drop every step that moved a task. `board show` keeps working: in `github` mode it still reads the Project board over GraphQL, and in `backlog` mode it works out Done and Ready from the backlog file and merges on every call.
 
 **Details:**
 - In `backlog` mode a task is Done when its Status is `done` or `dropped` or a merge closes it; Ready when it is open, `agent-ready`, not `blocked`, and every dependency is Done; Backlog otherwise. In progress and the review stages show from T38.
-- Briefs, skills, templates and documents that mention `board set` or `board promote` change in T28. The Project board code, its config keys and `bootstrap --create-board` go in T38.
+- The briefs (`agents/`), skills, `templates/CLAUDE.md`, `templates/docs/AUTOMATION.md` and their copies in `evals/fixture-project/` lose every `board set` and `board promote` step and every mention of the local status file. `docs/ARCHITECTURE.md` stops saying that `board promote` enforces Ready and that `backlog` mode keeps a status file.
+- The GraphQL-budget warnings, the Project board code, its config keys and `bootstrap --create-board` stay until T38. This repo's own `CLAUDE.md` and `docs/AUTOMATION.md` describe the pinned plugin the factory runs, and change in the owner's upgrade PR when the pin is refreshed.
 
 ### Acceptance examples
 
-- Given `gc-factory board set 12 Ready`, `gc-factory board promote` or `gc-factory board promote --dry-run`, when it runs, then it fails as an unknown command.
+- Given `gc-factory board set 12 Ready`, `gc-factory board promote` or `gc-factory board promote --dry-run`, when it runs, then it fails as an unknown command, without calling GitHub.
 - Given a `backlog` mode task that is `agent-ready` and whose dependencies are all done, when `board show` runs, then it is under Ready, and nothing is written.
 - Given a task whose dependency is still open, or that is `blocked`, then it is under Backlog.
 - Given `gc-factory lead start`, when it reads the board, then it runs `board show` once.
+- Given the briefs, skills, hooks and templates after the change, when a reader searches them for `board set` or `board promote`, then nothing is found.
 
 ### Scope
 
-In: `scripts/gc_factory/board.py`, `lead.py`, `cli.py` (the help line), `tests/test_board.py`, `tests/test_board_status.py`, `tests/test_lead.py`, this entry. Out: `board show` over REST (T38); briefs, skills, templates, documents and decision record 0035 (T28).
+In: `scripts/gc_factory/board.py`, `lead.py`, `cli.py` (the help line), `tests/test_board.py`, `tests/test_board_status.py`, `tests/test_lead.py`; `agents/`, `skills/`, `templates/CLAUDE.md`, `templates/docs/AUTOMATION.md`, `evals/fixture-project/` (the same two files); `docs/ARCHITECTURE.md`, `docs/CONFIGURATION.md` and `docs/EXTRACTION_MAP.md` (the status-file wording only); `docs/BACKLOG.md` (this entry, T38, T28 and the Format section). Out: `board show` over REST and the Project board (T38); decision record 0035 and the remaining documents (T28).
+
+## T38: Task status, part 2: read it from GitHub over REST
+
+- **Status:** agent-ready
+- **Phase:** Phase 4
+- **Depends on:** T37
+- **Area:** scripts
+- **Size:** M
+- **Risk:** high: the merge gate and briefs read task status
+
+### Context
+
+After T37, nothing stores a task's status, but `gc-factory board show` works only part of it out. In `backlog` mode it shows Done, Ready and Backlog, so a task with a branch or an open PR still shows as Ready. In `github` mode it reads a GitHub Project board over GraphQL that nothing updates any more. This part makes `board show` work out every status, in both modes, from what GitHub already holds: the task's labels and dependencies, the remote's `task-*` branches and the open PRs, read over REST. The Project board, its config keys, its setup step and the `project` token permission can then go, and the board stops spending the GraphQL allowance that every agent shares (5,000 points an hour). It is the second of three parts of T28; T28 then records the decision and finishes the documents.
+
+References: T37, T28, and the first attempt at the whole change on branch `task-T28-status-from-github` (commits ad1cca0 for the code, 720666e and af92c8e for wording to copy).
+
+### Task
+
+**Summary:** Swap the GraphQL `board show` in `scripts/gc_factory/board.py` for a REST one that works out each task's status by the rules below, in both tracking modes, taking each open PR's stage from `gc-factory tier queue`. With the Project board gone, remove what served it: `bootstrap --create-board`, `[github] project_owner` and `project_number`, and doctor's project-scope and board checks. The briefs, skills, templates and guides that describe any of these change in the same PR.
+
+**Details:** the status of a task, first match wins:
+- **Done:** the issue is closed (in `backlog` mode: its Status is `done` or `dropped`, or a merge on the default branch closes it).
+- **Human review:** an open PR closes it and its `gc-factory tier queue` stage is `awaiting-owner` or `held`.
+- **Agent review:** an open PR closes it, at any other stage.
+- **In progress:** a branch `task-<ID>-*` exists on the remote, with no open PR.
+- **Ready:** `agent-ready`, not `blocked`, and every dependency is Done.
+- **Backlog:** anything else.
+
+Also:
+- Reads use REST only. `board show` makes no GraphQL call and prints no GraphQL allowance.
+- `config.py` drops the `[github]` defaults and lists `[github]` in a `RETIRED_SECTIONS` table, so a config that still has the section loads with a warning to delete it instead of failing as an unknown section. `templates/factory/config.toml` loses the section, and `setup.py` the values it fills in for the board (its number and URL).
+- The documents that describe it: the GraphQL-budget warnings in the briefs, the lead-start skill and the `CLAUDE.md` template; the `CLAUDE.md` template's `board show` line (the rules above) and its `github` mode paragraph (no Project board); the method's tracking modes, GitHub API line and §13 table; the architect's step that adds an issue to the board; factory-init's board and `project` scope offers; factory-doctor's `gh scopes` and `board` rows; `docs/ADOPTION.md` and `README.md`. The same changes go to the copies in `evals/fixture-project/`.
+
+### Acceptance examples
+
+- Given an `agent-ready` issue whose dependencies are all closed and with no branch, when `board show` runs, then it is under Ready.
+- Given that issue with a pushed branch `task-12-parse-dates` and no PR, then it is under In progress; once a PR that closes it is open and awaiting review, under Agent review; once it is Tier C and waiting only for the owner, under Human review; once the PR merges and closes it, under Done.
+- Given a branch `task-120-other`, then it doesn't make task 12 In progress.
+- Given a dependency that is still open, then the task is under Backlog even with `agent-ready`.
+- Given `board show` in either mode, when it runs, then it makes no GraphQL call and prints no GraphQL allowance.
+- Given `gc-factory bootstrap --create-board`, when it runs, then it fails as an unknown option; given a config with a `[github]` section, when it loads, then it loads with a warning that the section is no longer used.
+- Given `gc-factory doctor` in `github` mode, then it has no `gh scopes` or `board` check.
+- Given the briefs, skills and `CLAUDE.md` template after the change, then none mentions GraphQL.
+
+### Scope
+
+In: `scripts/gc_factory/board.py`, `tier.py` (the queue records, for reuse), `gh.py` (its docstring), `config.py`, `setup.py`, `bootstrap.py`, `doctor.py`, `lead.py` if needed, and their tests; `tests/fixtures/project.toml`; `tests/test_board_status.py`; `agents/`, `skills/`, `templates/` (CLAUDE.md, method, config), `evals/fixture-project/`; `docs/ADOPTION.md`, `README.md`. Out: decision record 0035, `docs/CONFIGURATION.md`, `docs/ARCHITECTURE.md`, `docs/DEFERRED_WORK.md`, `docs/EXTRACTION_MAP.md` and the narrative entry (T28); removing the `backlog` mode (T29); this repo's own `.factory/config.toml`, which keeps `[github]` and loads with the warning until the owner's upgrade PR removes it.
+
+### Notes
+
+The test author's tests in `tests/test_board_status.py` at commit bb0a6bc cover this part, except `test_nothing_outside_the_history_mentions_the_stored_board` and `test_decision_record_0035_says_status_is_worked_out_and_backlog_mode_goes`, which belong to T28, and `test_board_has_no_set_or_promote`, which T37 already has. A test author starts a fresh branch from the default branch and may copy them; the old branch stays as it is.
