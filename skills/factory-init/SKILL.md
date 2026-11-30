@@ -11,7 +11,7 @@ You are installing the gc-factory method in the repository in the current folder
 Rules for the whole skill:
 - Never edit `.claude/settings.json` or `.claude/settings.local.json`. Permission rules are the human's step (step 8).
 - Never overwrite an existing document. Map it onto the convention, or merge the factory's sections into it (step 5).
-- Ask before anything that changes the repository on GitHub (labels, milestones, a board, a push to the default branch).
+- Ask before anything that changes the repository on GitHub (labels, milestones, a push to the default branch).
 - Every document you write describes the project as it is now. History goes only in `docs/PROJECT_NARRATIVE.md`.
 - Keep it short for the owner: a few questions, then a summary of what you did and the one step left to them.
 
@@ -19,7 +19,7 @@ Rules for the whole skill:
 
 - `git rev-parse --show-toplevel`. If this isn't a git repository, offer to run `git init` and stop until the owner agrees.
 - `git remote get-url origin`. The factory needs a GitHub repository for PRs, CI and the merge gate. With no `origin`, ask the owner for the `owner/name` slug and whether the repository exists yet; don't create one yourself.
-- `gh auth status`. Note whether the token has the `project` scope (`github` mode needs it for the board).
+- `gh auth status`. Note whether `gh` is logged in.
 - `python3 --version` must be 3.11 or later.
 - `gc-factory version` confirms the plugin's commands are on the path.
 - If `.factory/config.toml` already exists, the factory is already set up here: run `/gc-factory:factory-doctor` instead, and stop.
@@ -38,7 +38,7 @@ Read, without changing anything:
 Use AskUserQuestion for the choices, and ask in the chat for the free text. Propose an answer for each from what you read, so the owner can accept it.
 
 1. **Tracking mode**, with this trade-off in one line each:
-   - `github` (recommended when the repo is on GitHub and the owner wants the board): tasks are issues, with a Project board, triage forms and phase milestones on GitHub.
+   - `github` (recommended when the repo is on GitHub): tasks are issues, with triage forms and phase milestones on GitHub, and each task's status worked out from its labels, branches and PRs.
    - `backlog`: tasks stay in the repo, in `docs/BACKLOG.md`, with less setup. PRs, CI and the merge gate still use GitHub.
 2. **The owner's login**: the only account whose issues and comments agents will trust. Propose the one from `gh api user`.
 3. **What the project is for**: its purpose, its motivations, who it is for, what's in and out of scope, and what success looks like. For an existing repo, draft these from the README and ask the owner to correct them.
@@ -84,7 +84,7 @@ Then run `grep -rn "{{" CLAUDE.md docs .factory` and fill anything left.
 - **If the default branch exists on the remote:** create the branch `task-factory-init`, commit (`chore: set up the gc-factory delivery method`), push it, and open a PR. The files are Tier C, so the owner merges it. Don't merge it yourself.
 - **If the repository has no commits yet:** commit on the default branch locally, and tell the owner to push it (`git push -u origin <branch>`): pushing to the default branch is theirs.
 
-Then offer the GitHub bootstrap, saying exactly what it creates (`gc-factory bootstrap --dry-run` prints it): in `github` mode the labels, one milestone per phase in the plan and, with `--create-board`, a Project board; in `backlog` mode only the labels PRs use. It changes the repository's settings, so run it only if the owner says yes. After `--create-board`, put the number it prints in `[github] project_number` and commit that to the init branch.
+Then offer the GitHub bootstrap, saying exactly what it creates (`gc-factory bootstrap --dry-run` prints it): in `github` mode the labels and one milestone per phase in the plan; in `backlog` mode only the labels PRs use. It changes the repository's settings, so run it only if the owner says yes.
 
 ## 8. Hand over the settings step
 

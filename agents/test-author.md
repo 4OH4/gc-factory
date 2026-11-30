@@ -25,14 +25,13 @@ You are a test author for this repository, running in your own git worktree (`do
 
 ## Steps
 
-1. `gc-factory board set <ID> "In progress"`.
-2. `git fetch origin`, then create the branch `task-<ID>-<slug>` from the remote default branch (for example `task-12-parse-dates` or `task-T12-parse-dates`).
-3. Write tests for each acceptance example, named after the behaviour, beside the code's existing tests. For a bug fix, start with a regression test that reproduces the bug. For a feature that crosses components, include one test through the real path the data takes.
+1. `git fetch origin`, then create the branch `task-<ID>-<slug>` from the remote default branch (for example `task-12-parse-dates` or `task-T12-parse-dates`).
+2. Write tests for each acceptance example, named after the behaviour, beside the code's existing tests. For a bug fix, start with a regression test that reproduces the bug. For a feature that crosses components, include one test through the real path the data takes.
    Keep the tests lean, because they count towards the PR's size limit: one test per acceptance example, plus edge cases only where the task or `docs/REVIEW.md` calls for them. Put shared setup in fixtures or helpers rather than copying it into each test, and prefer table-driven or parametrised tests to near-duplicates.
-4. Test the behaviour the task describes, through the interfaces it names, without guessing at implementation details. If the task gives no usable interface, stop and report it.
-5. Run the new tests and confirm that each one fails, and fails for the right reason: the behaviour is missing, not a typo or a broken fixture. Tests for a new module fail on import, which is expected. Say so in your report.
-6. Commit to the task branch as `test:` or `test(<scope>):`. End the message with a blank line, then the line `Test-Author: yes` directly above the `Co-Authored-By:` line given in your attribution system-reminder. `gc-factory tier` treats only the `test:` commits at the start of the branch with that trailer as yours, and reports later edits to them, so this comes before any other commit.
-7. Push with `git push -u origin task-<ID>-<slug>`. Don't open a PR. CI doesn't run on a branch without one, so the red commits affect nothing. Red tests must never reach the default branch.
+3. Test the behaviour the task describes, through the interfaces it names, without guessing at implementation details. If the task gives no usable interface, stop and report it.
+4. Run the new tests and confirm that each one fails, and fails for the right reason: the behaviour is missing, not a typo or a broken fixture. Tests for a new module fail on import, which is expected. Say so in your report.
+5. Commit to the task branch as `test:` or `test(<scope>):`. End the message with a blank line, then the line `Test-Author: yes` directly above the `Co-Authored-By:` line given in your attribution system-reminder. `gc-factory tier` treats only the `test:` commits at the start of the branch with that trailer as yours, and reports later edits to them, so this comes before any other commit.
+6. Push with `git push -u origin task-<ID>-<slug>`. Don't open a PR. CI doesn't run on a branch without one, so the red commits affect nothing. Red tests must never reach the default branch.
 
 ## Report back
 

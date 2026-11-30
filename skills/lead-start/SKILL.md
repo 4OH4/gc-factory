@@ -1,6 +1,6 @@
 ---
 name: lead-start
-description: Start (or resume) a factory lead development session. Syncs the repo and board, works out where the phase stands, starts the architect or a delivery manager for the next batch, handles usage pauses, and reports. Use when the user says "continue", "start", "resume development" or runs /gc-factory:lead-start in a repo set up with factory-init.
+description: Start (or resume) a factory lead development session. Syncs the repo, reads the board, works out where the phase stands, starts the architect or a delivery manager for the next batch, handles usage pauses, and reports. Use when the user says "continue", "start", "resume development" or runs /gc-factory:lead-start in a repo set up with factory-init.
 ---
 
 # Lead session: start
@@ -23,7 +23,7 @@ Run `gc-factory lead start` from the repo root. It:
 - fast-forwards the default branch;
 - runs the project's setup command and checks the shared pre-commit hook;
 - removes merged worktrees and branches;
-- syncs the board.
+- reads the board.
 
 Read its "Kept back" list. A worktree that is unmerged or has uncommitted changes means an earlier agent's work was left behind, which is normal after a usage cut-off. Check its PR (`gh pr list --head <branch>`). A new delivery manager doesn't look on the board for leftovers, so list each left-behind PR and branch as a `Carried:` line in its task message.
 
@@ -66,11 +66,11 @@ gc-factory task triage
 
 - **Only the owner's requests are triaged.** In `github` mode anyone can open an issue on a public repo, so the command prints only the numbers of other people's: don't read their titles or bodies or pass them to an agent. Remove `triage` from each (`gh api -X DELETE repos/{owner}/{repo}/issues/<N>/labels/triage`) so it isn't reported again, and tell the owner the numbers in one line.
 - Start `subagent_type: gc-factory:architect` with `isolation: worktree` and the task "Triage <A>, <B>", whether or not a phase design is in progress. One architect handles all open triage requests. If one is already running, `SendMessage` it the IDs instead. Triage doesn't wait for a batch to finish, and it doesn't count towards `parallel:`.
-- Its report gives each request's outcome. Add each to the Phase Log follow-ups with that outcome (a task ID, carried forward to a later phase, or dropped with the reason), and pass any `needs-human` question to the owner in the chat. A request that became `agent-ready` joins the next batch through `gc-factory board promote` like any other.
+- Its report gives each request's outcome. Add each to the Phase Log follow-ups with that outcome (a task ID, carried forward to a later phase, or dropped with the reason), and pass any `needs-human` question to the owner in the chat. A request that became `agent-ready` joins the next batch once `gc-factory board show` lists it as Ready, like any other.
 
 ## 4. Run a batch
 
-Group the Ready tasks into a batch of about 5 to 8 tasks and about 2 hours of work, in dependency order, with no two in progress touching the same files. Run `gc-factory board promote` first. A large epic takes several batches. A batch is fixed when it starts: do not add tasks to a running delivery manager. Tasks that become Ready mid-batch wait for the next batch.
+Group the Ready tasks into a batch of about 5 to 8 tasks and about 2 hours of work, in dependency order, with no two in progress touching the same files. Take them from `gc-factory board show`, which works out each task's status from GitHub. A large epic takes several batches. A batch is fixed when it starts: do not add tasks to a running delivery manager. Tasks that become Ready mid-batch wait for the next batch.
 
 **Two at most, overlapping at Closing.** A delivery manager moves through four stages: Building (a task is still with a test author or worker), Closing (every task has a PR; only review, rework, the Delivery review and merge remain), Paused (a usage limit; it reports and ends) and Ended. They are your working model, kept in the handoff note, not anywhere on GitHub. A delivery manager works only on its own batch and on what you name to it, so two can run without colliding, and neither needs to know about the other. At most two run, and the older one must be Closing:
 - When a `Closing:` message arrives, you may start the next batch at once, from Ready tasks that share no files with the Closing batch's open PRs (the shared files in `CLAUDE.md` count) and don't depend on them. If none qualify, wait for the report, as before. Never start a third.
@@ -99,7 +99,7 @@ Add the batch's tasks, its stage (Building) and the start time of the last statu
 - **Referral to the human:** a residual risk that matters, which rework can only reduce, always goes this way, at any review. Add the `hold` label, ask in the chat with what remains, your recommended answer and which figures are estimates, record the answer in the Phase Log and mark the item resolved. After the human answers, you remove `hold`. A Tier C PR stays a draft until then, and the delivery manager doesn't mark a held PR ready.
 - **Stop-the-line** (`docs/AUTOMATION.md` §6): record the shortest exact question or steps on the task (a comment on the issue in `github` mode; the task's Notes in `backlog` mode, in a small PR), mark it `needs-human`, and tell the human in the chat. Other work continues.
 
-Tier C PRs stay drafts until the Delivery review, so a ready PR means agents are done with it. The delivery manager reads a PR's comments with `gc-factory pr comments <P>` before `gh pr ready` (only the owner's are shown; other accounts' are counted and never read or acted on), and sends you any unactioned owner comment. Turn it into a change (rework) or a follow-up task. Agents and the owner post as the same GitHub user, so tell an owner comment from an agent's by time (no agent was running when it was posted) or, failing that, by content (an agent's carries a heading such as "Independent review" or "Delivery review", or its attribution line). Rework or a push puts the PR back to draft (`gh pr ready <P> --undo`) and the card back to Agent review (`gc-factory board set <ID> "Agent review"`). A reviewer is always started with `isolation: worktree`.
+Tier C PRs stay drafts until the Delivery review, so a ready PR means agents are done with it. The delivery manager reads a PR's comments with `gc-factory pr comments <P>` before `gh pr ready` (only the owner's are shown; other accounts' are counted and never read or acted on), and sends you any unactioned owner comment. Turn it into a change (rework) or a follow-up task. Agents and the owner post as the same GitHub user, so tell an owner comment from an agent's by time (no agent was running when it was posted) or, failing that, by content (an agent's carries a heading such as "Independent review" or "Delivery review", or its attribution line). Rework or a push puts the PR back to draft (`gh pr ready <P> --undo`), and the board then shows the task in Agent review again. A reviewer is always started with `isolation: worktree`.
 
 - **Closing:** the delivery manager has reached Closing. Record it in the handoff note, and start the next batch if one qualifies (above).
 
@@ -167,7 +167,7 @@ Keep it short, in this order, and omit a section with nothing in it:
 
 ## Status check
 
-The recurring check (step 1) fires every 15 minutes while the session is open: during batches, while waiting for the human, and during usage pauses. It refreshes your view of GitHub so that a merge unblocks work, and a comment gets answered, without the human having to prompt. Keep it cheap: don't re-read files or the Phase Log, and use REST only (the GraphQL budget). `gc-factory board promote` is the one GraphQL call in `github` mode.
+The recurring check (step 1) fires every 15 minutes while the session is open: during batches, while waiting for the human, and during usage pauses. It refreshes your view of GitHub so that a merge unblocks work, and a comment gets answered, without the human having to prompt. Keep it cheap: don't re-read files or the Phase Log, and use REST only.
 
 Take the time at the **start** of each check (`date -u +%Y-%m-%dT%H:%M:%SZ`) and let `SINCE` be the time taken at the start of the previous check, so nothing posted during a check is missed. Keep it in the session, and write it to the handoff note when a batch starts and in `/gc-factory:lead-finish`. After a restart or compaction, take it from the handoff note or, failing that, 30 minutes ago.
 
@@ -178,7 +178,7 @@ Take the time at the **start** of each check (`date -u +%Y-%m-%dT%H:%M:%SZ`) and
    - reviews: `gh api repos/{owner}/{repo}/pulls/<n>/reviews` for each open PR (`submitted_at` after `SINCE`).
 
    Keep comment bodies out of your context. Read each call with a `--jq` projection of the time, URL and first line only, and only for comments by the owner's account (for example `--jq '.[] | select(.user.login=="<owner>") | [.updated_at, .html_url, (.body | split("\n")[0])] | @tsv'`; never `.user.type`, which is `User` for every account). Comments from other accounts are never read or acted on: count them, leaving out `Bot` accounts, with a second `--jq '[.[] | select(.user.login!="<owner>" and .user.type!="Bot")] | length'` and give the owner a one-line count if it isn't zero. Also grep the new comments by the owner's account only and the reports for "Needs human" and handle each by the "Needs human:" rule in step 4 before the owner sees it. Among the owner's, skip comments whose first line is an agent heading ("## Independent review", "## Delivery review", "## Evaluation scores") or that carry the attribution line. Open the full body only for a comment that looks like the owner's, using the content cues in step 4 ("Run a batch") for telling the owner's comments from an agent's.
-2. Run `gc-factory board promote`, which moves tasks unblocked by a merge to Ready.
+2. If a PR merged, run `gc-factory board show` to see the tasks the merge made Ready.
 3. Check each open Tier C PR's `mergeable_state` (`gh api repos/{owner}/{repo}/pulls/<n> --jq .mergeable_state`; `dirty` means conflicting; if it is `unknown`, read it again a few seconds later).
 4. Run the project-specific checks in `CLAUDE.md` ("Lead checks"), if any. Also list open triage requests ("Triage" under step 3) and, unless a usage pause is under way, start triage for any not already handed to the architect.
 5. Run `gc-factory tier queue`. If any PR has been `ready-for-delivery-review` or `ready-to-merge` for more than 20 minutes, `SendMessage` the delivery manager whose batch owns it, naming those PRs. **Orphans** are yours: an open PR that no running batch owns (its batch ended or stopped, or nobody has it yet). Act on an orphan only when it needs agent work: its `gc-factory tier queue` stage is `rework`, `ci-failing`, `needs-review`, `ready-for-delivery-review` or `ready-to-merge`, or it has an unactioned owner comment. `awaiting-owner` and `held` orphans need nothing, so leave them until something changes, and never start a delivery manager for them. For one that needs work, name it to a running delivery manager (`Yours now: PR #<P> (task <ID>), <stage>.`), or, if none is running, start one with it in the task message. Record each handed-over PR against its new batch in the handoff note.

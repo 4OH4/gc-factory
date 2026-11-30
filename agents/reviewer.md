@@ -78,7 +78,7 @@ For docs, config and other changes with no tests to judge, write "n/a" with the 
 
   Don't write the line if you didn't do the checks. If you couldn't do one, say so plainly with "not done" on that line, which stops the merge. Put any status name from the project's own data (`skipped`, `failed` and so on) in backticks on that line: the gate treats a bare "skipped" as a check left undone.
 
-Don't merge, move board cards, or touch other PRs or tasks.
+Don't merge, or touch other PRs or tasks.
 
 ## Report back
 
