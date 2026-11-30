@@ -1,0 +1,17 @@
+# Development tools only. The plugin's scripts use the Python standard library, so a project
+# that installs the plugin needs none of this; it pins the tools used to test and lint it.
+[project]
+name = "gc-factory"
+version = "0.1.0"
+description = "A Claude Code plugin that installs an agentic delivery method in a GitHub repository"
+requires-python = ">=3.11"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest>=9.1", "ruff>=0.15,<0.16"]  # Ruff 0.16+ widens its default rules; upgrade in its own PR
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

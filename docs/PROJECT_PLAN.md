@@ -33,7 +33,7 @@ The plan follows the owner's extraction brief: extract faithfully first, then pa
 
 - Epics: the scripts and their tests; the briefs and skills; the templates; this repo's documents and history.
 - **Exit:** tests pass; a grep for the source project's names finds only the case study, decision records' evidence links, README credits and config examples; this repo's docs follow the convention.
-- **Milestone demo:** run `python3 -m pytest -q tests`, then `bin/gc-factory help`.
+- **Milestone demo:** run `uv run pytest -q`, then `bin/gc-factory help`.
 - **Status:** done (PR #2).
 
 ### Phase 2: Package

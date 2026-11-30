@@ -75,3 +75,7 @@ An eval suite was added for `claude plugin eval`: a small fixture project in `ba
 ## 2026-11-30: the extraction accepted
 
 The owner merged the four extraction PRs, which accepted the decisions taken on the owner's behalf during extraction ([0023](decisions/0023-config-in-factory-config-toml.md) to [0033](decisions/0033-task-branch-names-in-both-modes.md)); their records now say Accepted. The owner also installed `socat`, so the eval sandbox can grant a shell and the case showing that the test author's tests fail first can run with the full suite.
+
+## 2026-11-30: uv, Ruff and pytest, and CI
+
+The owner set a direction for the plugin: simple and opinionated, covering what most projects need rather than every case, with uv, Ruff and pytest as the default Python toolchain. This repo now follows it. `pyproject.toml` and `uv.lock` pin pytest and Ruff as development tools only, so the plugin itself still needs no install step, and a CI workflow runs `lint` and `test` on every PR, on Python 3.11. Those two checks are the ones the merge gate requires here. Ruff stays below 0.16 for now, because later versions turn on more rules by default; adopting them and the formatter is a separate change (T27). Making the same toolchain the plugin's default for projects is part of Phase 4.
