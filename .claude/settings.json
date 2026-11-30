@@ -47,8 +47,9 @@
       "Bash(gh api \"repos/{owner}/{repo}/:*)",
       "Bash(gh api repos/4OH4/gc-factory/:*)",
       "Bash(gh api -X DELETE repos/{owner}/{repo}/issues/:*)",
-      "Bash(python3 -m pytest:*)",
-      "Bash(ruff check:*)",
+      "Bash(uv sync:*)", 
+      "Bash(uv run pytest:*)",
+      "Bash(uv run ruff:*)",
       "Bash(claude plugin validate:*)"
     ],
     "deny": [
