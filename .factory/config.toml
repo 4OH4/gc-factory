@@ -29,10 +29,10 @@ conditional = []                      # must pass when present, may be absent
 # Added to the factory's fixed Tier C list (.factory/, .claude/, .github/, CLAUDE.md,
 # .gitignore, docs/AUTOMATION.md, docs/PROJECT_CONCEPT.md, docs/milestones/, the files that
 # define the checks). For example "src/security/*".
-# This repo's product is the factory itself: the briefs, skills, hook, scripts, the templates
-# projects install, and the tests of the merge gate. Agents must not loosen them unaided.
-tier_c = ["Dockerfile", ".dockerignore", "agents/*", "skills/*", "hooks/*", "bin/*", "scripts/*",
-          "tests/*", "templates/*", ".claude-plugin/*"]
+# None here. This repo's product is the plugin, and its code is protected by where it runs,
+# not by a tier (decision record 0034): the factory runs this repo from a pinned copy of the
+# plugin, so a merged change reaches no agent until the owner reviews it and refreshes the pin.
+tier_c = []
 # Added to the decide-and-record documents (plan, architecture, REVIEW.md, decision records).
 # Dependencies and contracts belong here.
 tier_b = ["pyproject.toml", "requirements*.txt", "*.lock", "package.json", "package-lock.json", "Cargo.toml", "go.mod", "go.sum", "Gemfile"]

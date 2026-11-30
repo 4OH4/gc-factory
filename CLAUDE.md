@@ -35,7 +35,7 @@ These are hard rules. If a task seems to require breaking one, stop and say so.
 Use this to judge how much a problem matters. The owner confirms it at each milestone.
 
 - **Stage:** development, before any release. The owner is the only user; no project runs the plugin yet.
-- **Cheap:** unclear wording in a brief or document that a review catches; a script that refuses something it should allow (the fix is a follow-up); a test that is slow or noisy.
+- **Cheap:** unclear wording in a brief or document that a review catches; a script that refuses something it should allow (the fix is a follow-up); a test that is slow or noisy; a bug in the plugin's code merged to `main`, because the factory runs this repo from a pinned copy and nothing uses the change until the owner refreshes it.
 - **Matters:** anything that would let agents in a project loosen their own limits or merge what the human should (a gate or tier rule that lets a Tier C change through, a missing key that loosens a default); the login token in `usage` being printed, logged or saved; third-party content, or the source project's live data, reaching this public repo; a change that silently alters a project's documents or config on upgrade.
 
 Put effort where it matters. Report cheap problems in a line, with the fix, and don't rework a PR for a rare case. This never relaxes any rule in this file.
@@ -54,9 +54,8 @@ Before opening a PR:
 
 ## Workflow (this repo)
 
-- Push to a branch and open a PR. Never push to `main`; the owner merges every PR while the repo is built by hand (`docs/AUTOMATION.md`, "Project-specific").
-- Ask the owner before changing the repository's settings or visibility, creating labels, milestones or a Project board, or publishing anything elsewhere, such as a plugin marketplace.
-- Decisions made without the owner go in `docs/decisions/` as Proposed and are listed in the PR.
+- The factory builds this repo, running from a pinned copy of the plugin (`docs/AUTOMATION.md`, "Project-specific"). The delivery manager merges Tier A and B through `gc-factory tier merge`; the owner merges Tier C. Never push to `main`.
+- Ask the owner before changing the repository's settings or visibility, or publishing anything elsewhere, such as a plugin marketplace. Labels, milestones and issues the factory needs are agent work.
 
 <!-- gc-factory:begin testing -->
 ## Testing

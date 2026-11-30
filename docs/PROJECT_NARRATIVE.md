@@ -93,4 +93,10 @@ The owner decided:
 
 The work is planned as two phases. Phase 4, "Simplify and set defaults", makes these cuts, then makes uv, Ruff and pytest the plugin's defaults with a CI workflow template, and tightens the permission rules so that agents have no route to merge except the gate. Phase 5, "Automate the loop", starts with an investigation of dynamic workflows and routines, because both features are new and may not fit; its tasks are planned from what it finds. The owner put the eval suite and the marketplace listing on hold. The suite's fixture uses the `backlog` mode, so it needs reworking before its next run.
 
-Each reversal gets its decision record in the PR that implements it (records 0034 to 0038), so no record describes a rule the code doesn't yet follow.
+Each reversal gets its decision record in the PR that implements it (records 0035 to 0039), so no record describes a rule the code doesn't yet follow.
+
+## 2026-11-30: the factory builds this repo
+
+When the owner asked to build Phase 4 with the factory, three rules stood in the way. The plugin's own code was Tier C here; this repo's copy of the method, itself Tier C, had to change with every change to the method's template; and a rule from the hand-built extraction said the owner merges every PR. Together they made every Phase 4 PR wait for the owner, on a project in development with a low cost of failure. The owner named the problem: the controls had outgrown the risk.
+
+The factory now runs this repo from a pinned clone of the plugin. A change merged to `main` reaches no agent until the owner refreshes that copy, so the plugin's code needs no tier here, as decision record 0025 already said for every project ([0034](decisions/0034-this-repo-runs-from-a-pinned-plugin.md)). Refreshing the pin, with an upgrade PR that shows what changed in the gate, `usage` and the settings snippet, is the owner's control point. The limits that matter at every stage stay: merging only through the gate, the fixed Tier C list, trusting only the owner's login, and the rules on the login token and third-party content. Creating labels, milestones and issues became agent work. The six labels the gate uses were created on this repo.
