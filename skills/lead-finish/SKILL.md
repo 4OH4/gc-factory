@@ -1,6 +1,6 @@
 ---
 name: lead-finish
-description: End a factory lead development session cleanly. Accounts for a running delivery manager, tidies worktrees and branches, syncs the board, records a handoff note for the next session, and tells the user where the phase stands. Use when the user says they're stopping, wrapping up, switching to a new chat, or runs /gc-factory:lead-finish.
+description: End a factory lead development session cleanly. Accounts for a running delivery manager, tidies worktrees and branches, reads the board, records a handoff note for the next session, and tells the user where the phase stands. Use when the user says they're stopping, wrapping up, switching to a new chat, or runs /gc-factory:lead-finish.
 ---
 
 # Lead session: finish
@@ -21,7 +21,7 @@ Run `gc-factory lead finish` from the repo root. It:
 - updates the default branch;
 - runs the project's setup command and checks the pre-commit hook;
 - removes merged worktrees and branches;
-- syncs the board;
+- reads the board;
 - prints the status.
 
 Anything with uncommitted or unmerged work is **kept and listed**. Never force-delete those. Report them instead.
@@ -36,7 +36,7 @@ Before you replace the handoff note, go through this session's reports to the hu
 
 Update the `lead-handoff` memory file, replacing its contents. Use absolute dates. Record:
 - the phase, its stage (`/gc-factory:lead-start` step 2) and where the Phase Log is (`gc-factory log where`);
-- what the last batch merged and what is parked, and the merge queue (cards in "Human review") with what each merge unlocks;
+- what the last batch merged and what is parked, and the merge queue (tasks in "Human review") with what each merge unlocks;
 - what is In progress, in Agent review or kept back, and why;
 - any usage pause: which limit and when it resets. A scheduled check dies with the session, so the next `/gc-factory:lead-start` picks the work up;
 - the start time of the last status check, in UTC, which the next session uses as `SINCE`;

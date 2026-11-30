@@ -57,7 +57,7 @@ Size a task with its tests counted. Estimate source *and* test lines: it must fi
 
 ### Writing tasks: github mode
 
-Tasks are issues that follow `.github/ISSUE_TEMPLATE/agent-task.yml` section by section (`gh issue create` doesn't apply the issue forms), in the phase's milestone, with the `agent-ready`, `area:` and `size:` labels, and one `Depends on #N` line per dependency. Add each to the board: `gh project item-add <number> --owner <project owner> --url <issue URL>` (both from `gc-factory config get github`), then `gc-factory board set <N> Backlog`.
+Tasks are issues that follow `.github/ISSUE_TEMPLATE/agent-task.yml` section by section (`gh issue create` doesn't apply the issue forms), in the phase's milestone, with the `agent-ready`, `area:` and `size:` labels, and one `Depends on #N` line per dependency. Add each to the board: `gh project item-add <number> --owner <project owner> --url <issue URL>` (both from `gc-factory config get github`).
 
 ### Writing tasks: backlog mode
 

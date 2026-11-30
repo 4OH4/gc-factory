@@ -11,7 +11,7 @@ This document describes what is expected to happen, and why. It is not the imple
 **Tracking modes.** The project tracks its tasks in one of two modes, set by `[project] tracking` in config and named in `CLAUDE.md`:
 
 - **`github`:** tasks are GitHub issues, their status is a GitHub Project board, phases are GitHub milestones, the Phase Log is an issue, and the owner files rough requests with the "Idea or bug report" issue form. A task ID is an issue number, such as `12`.
-- **`backlog`:** tasks are entries in `docs/BACKLOG.md`, with IDs such as `T12`. Their status comes from `gc-factory board`'s file backend. The Phase Log is a file `phase-<n>.md` on the `factory-log` branch, which only the lead writes. A rough request is a backlog entry with `Status: triage`.
+- **`backlog`:** tasks are entries in `docs/BACKLOG.md`, with IDs such as `T12`. `gc-factory board show` works out their status on each call, from the file and from merges, and stores it nowhere. The Phase Log is a file `phase-<n>.md` on the `factory-log` branch, which only the lead writes. A rough request is a backlog entry with `Status: triage`.
 
 PRs, CI and the merge gate are on GitHub in both modes. The `gc-factory` commands work the same way in both, so most of this document says "task" and "the task's status", and gives the mode only where a step differs.
 
@@ -171,7 +171,6 @@ A delivery manager works only on its own batch: the tasks in its task message, t
 
 - each time it is resumed, first runs `gc-factory tier queue` (every open PR's stage and age, read-only) and finishes its own reviewed PRs, oldest first, before starting new tasks: it posts the Delivery review for `ready-for-delivery-review` PRs, merges or marks ready the `ready-to-merge` ones, and makes sure every `ci-failing` and `rework` PR has a worker, because a coordinator working from notifications alone never sees all its open PRs together;
 - starts test authors, workers and reviewers, within the limits in §11, using the architect's risk flags to choose models;
-- runs `gc-factory board promote` after each merge and keeps the task's status up to date;
 - routes defects back for rework;
 - paces work against the usage limit (§11);
 - re-runs the checks, posts the "Delivery review" and merges through `gc-factory tier merge`;
@@ -183,7 +182,7 @@ It can't wait in place for background agents, so it hands back a short status wh
 
 ### 5.4 Test author
 
-The test author works from the task and the existing code, before any fix or implementation exists. It sets the task to In progress and creates `task-<ID>-<slug>` from the up-to-date remote default branch. It writes tests for the acceptance examples, including one test through the real path the data takes for any feature that crosses components. It confirms the tests fail, and fail for the right reason, then commits them to the task branch as `test:` with a `Test-Author: yes` trailer, which is how the test change report tells its commits from a worker's. It pushes and reports its branch, SHA and worktree path. CI doesn't run on a branch without a PR, so red commits don't affect it.
+The test author works from the task and the existing code, before any fix or implementation exists. It creates `task-<ID>-<slug>` from the up-to-date remote default branch. It writes tests for the acceptance examples, including one test through the real path the data takes for any feature that crosses components. It confirms the tests fail, and fail for the right reason, then commits them to the task branch as `test:` with a `Test-Author: yes` trailer, which is how the test change report tells its commits from a worker's. It pushes and reports its branch, SHA and worktree path. CI doesn't run on a branch without a PR, so red commits don't affect it.
 
 ### 5.5 Worker
 
@@ -307,7 +306,7 @@ It records them in its "Independent review" comment on a `Checks done:` line, wh
 
 ## 8. The life of a task (Gear 2)
 
-1. **Ready.** `gc-factory board promote` moves the task to Ready once its dependencies are done.
+1. **Ready.** The task is Ready once it is `agent-ready` and its dependencies are done; `gc-factory board show` lists it.
 2. **Red.** The test author creates `task-<ID>-<slug>` and commits failing tests to it.
 3. **Green.** The worker implements the task, verifies it and opens the PR.
 4. **CI.** The required checks must pass (`[checks]` in config; with none named, every check reported on the head commit must pass, and there must be at least one).
@@ -498,7 +497,6 @@ Some things are deliberately kept out of the default branch:
 - **Worktrees:** `.claude/worktrees/` is git-ignored.
 - **Local settings and secrets:** `.env` and `.claude/settings.local.json` are git-ignored.
 - **The lead's handoff note:** kept in Claude Code's memory folder, because it describes one session's state.
-- **Task status in `backlog` mode:** In progress, Agent review and Human review are kept in a local file in the git directory, shared by every worktree on the machine and never committed, so a status change never needs a commit and parallel PRs don't conflict on it. Done comes from git, and Ready from the dependencies.
 - **The Phase Log in `backlog` mode:** on the `factory-log` branch (§4).
 
 ## 14. (Reserved)

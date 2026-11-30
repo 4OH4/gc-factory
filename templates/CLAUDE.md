@@ -127,14 +127,12 @@ Agents do all the preparation, and the human uses a working demo at each milesto
 This project uses **`{{TRACKING_MODE}}`** tracking mode. The `gc-factory` commands work the same way in both modes; only where tasks live differs.
 
 - `gc-factory task show <ID>`: a task, with the owner's comments only. `gc-factory task list`, `gc-factory task triage`.
-- `gc-factory board show`: tasks grouped by status. Statuses are Backlog, Ready, In progress, Agent review, Human review, Done. "Agent review" means agents are still reviewing or reworking the PR; "Human review" means it waits only for the human.
-- `gc-factory board set <ID> "<status>"`.
-- `gc-factory board promote [--dry-run]`: moves closed tasks to Done, then moves open `agent-ready` tasks from Backlog to Ready once every dependency is closed. A `needs-human` task moves only if it is also `agent-ready`.
+- `gc-factory board show`: tasks grouped by status. Statuses are Backlog, Ready, In progress, Agent review, Human review, Done. "Agent review" means agents are still reviewing or reworking the PR; "Human review" means it waits only for the human. No agent sets a status: there is no command for it.
 - `gc-factory log show|note|write`: the lead's Phase Log.
 
 **github mode.** Tasks are GitHub issues in the agent-task shape, and a task ID is the issue number. Dependencies are `Depends on #N` lines. Phases are GitHub milestones. The Project board ({{BOARD_URL}}) holds status. The owner files rough requests with the "Idea or bug report" form (label `triage`). GitHub allows 5,000 GraphQL points per user per hour, shared by every agent and `gh` itself (`gh pr view/edit/list` and `gh project` use it). Prefer REST (`gh api repos/{owner}/{repo}/pulls/<n>`, `.../issues/<n>`) for reading PRs and issues in loops. Don't call `gc-factory board show` repeatedly.
 
-**backlog mode.** Tasks are entries in `docs/BACKLOG.md`, and a task ID looks like `T12`. Dependencies are the `Depends on` field. Phases are the `Phase` field. Status is worked out by `gc-factory board` from the file, from git and from a local file shared by every worktree on this machine, so moving a card needs no commit. The owner files rough requests as entries with `Status: triage`. PRs, CI and the merge gate are on GitHub as in github mode; PRs say `Closes T12`.
+**backlog mode.** Tasks are entries in `docs/BACKLOG.md`, and a task ID looks like `T12`. Dependencies are the `Depends on` field. Phases are the `Phase` field. `gc-factory board show` works out each task's status on every call and stores it nowhere: Done when its Status is `done` or `dropped`, or a merge on the default branch closes it; Ready when it is `agent-ready`, not `blocked`, and every dependency is Done; Backlog otherwise. The owner files rough requests as entries with `Status: triage`. PRs, CI and the merge gate are on GitHub as in github mode; PRs say `Closes T12`.
 <!-- gc-factory:end tracking -->
 
 **Shared files.** <!-- project: files several tasks touch (lockfiles, a CLI entry point, a build file). Rebase just before pushing, and resolve lockfile conflicts by taking the default branch's version and re-running the lock command. -->
