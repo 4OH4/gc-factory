@@ -20,10 +20,10 @@ project_owner = "{{OWNER}}"           # who owns the Project board (a user or an
 project_number = {{PROJECT_NUMBER}}   # from the board's URL; 0 until `gc-factory bootstrap --create-board`
 
 [checks]
-# The CI check names that must pass before an agent merges. Empty: every check reported on
-# the head commit must pass, and there must be at least one. Name them once CI is settled.
+# The CI check names that must have run and passed before an agent merges. Every other check
+# reported on the head commit must have passed too. Empty: there must also be at least one
+# check. Name them once CI is settled.
 required = []
-conditional = []                      # must pass when present, may be absent
 
 [tiers]
 # Added to the factory's fixed Tier C list (.factory/, .claude/, .github/, CLAUDE.md,
@@ -35,8 +35,9 @@ tier_c = ["Dockerfile", ".dockerignore"]
 tier_b = ["pyproject.toml", "requirements*.txt", "*.lock", "package.json", "package-lock.json", "Cargo.toml", "go.mod", "go.sum", "Gemfile"]
 
 [tiers.infra]
-# Terraform rules: changes to access, billing, delete rules or data stores are Tier C.
-enabled = true
+# Infrastructure files, Tier C whatever they change: a one-line change can open access,
+# change billing or destroy stored data.
+paths = ["infra/*", "*.tf", "*.tfvars", "*.tf.json"]
 
 [size]
 max_source_lines = 400

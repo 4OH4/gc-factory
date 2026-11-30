@@ -1601,19 +1601,3 @@ def test_client_source_over_the_limit_reports_its_lines() -> None:
 def test_client_test_lines_still_count_towards_the_total() -> None:
     result = classify(F("client/e2e/feed.spec.ts", 1600))
     assert result.blocks == ["1600 lines changed in total (limit 1500): split it"]
-
-
-# --- Store resources: exact names, or prefixes ending in "_" ---------------------
-
-
-@pytest.mark.parametrize(
-    ("patch", "expected"),
-    [
-        ('@@ -1,2 +0,0 @@\n-resource "google_storage_bucket" "a" {\n-}', "C"),
-        ('@@ -1,2 +0,0 @@\n-resource "google_storage_bucket_object" "a" {\n-}', "B"),
-        ('@@ -1,2 +0,0 @@\n-resource "google_firestore_database" "a" {\n-}', "C"),
-    ],
-)
-def test_store_resources_match_exact_names_or_prefixes(patch: str, expected: str) -> None:
-    files = [F("infra/storage.tf", 2, patch=patch)]
-    assert tier.classify(files, False).tier == expected
