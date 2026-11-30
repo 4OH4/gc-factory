@@ -1,6 +1,6 @@
 # Backlog
 
-The single tasks an agent can pick up, for a project in `backlog` tracking mode. This repo uses it until it moves to GitHub issues (`github` mode), which waits for the owner's agreement to create labels and a Project board.
+The single tasks an agent can pick up, for a project in `backlog` tracking mode. This repo uses it until T22 moves its open tasks to GitHub issues; this file is then deleted.
 
 ## Format
 
@@ -245,31 +245,55 @@ Given a fresh empty repo, when `factory-init` runs in either mode and the human 
 
 ### Context
 
-The brief asks for the expected cost before the full suite runs. `evals/RESULTS.md` gives the estimate: about $17 for the six cases that need no shell at three runs each, about $3 more for the shell case once `socat` is installed.
+The brief asks for the expected cost before the full suite runs. `evals/RESULTS.md` gives the estimate: about $17 for the six cases that need no shell at three runs each, about $3 more for the shell case now that `socat` is installed.
+
+On hold by the owner's decision. The fixture uses the `backlog` tracking mode, which T29 removes, so the suite needs reworking before this runs.
 
 ## T22: Move this repo's tracking to GitHub issues
 
 - **Status:** needs-human
-- **Phase:** Phase 2
-- **Depends on:** T16
+- **Phase:** Phase 4
+- **Depends on:** T28
 - **Area:** docs
 - **Size:** S
 
+### What's needed
+
+The owner confirms, at the time, that agents may create this repo's labels and the Phase 4 and Phase 5 milestones on GitHub. Everything else is agent work. It must merge before T29, which removes the `backlog` mode this repo still uses.
+
 ### Context
 
-Needs the owner's agreement to create labels and a Project board on this repo. Then the open tasks move to issues, this file is deleted, and the switch goes in the narrative.
+The owner chose GitHub issues as the plugin's only way of tracking tasks, so this repo moves to it too. Once T28 works out task status from GitHub with no Project board, the move needs only labels, milestones and the issues themselves.
+
+### Task
+
+**Summary:** Create the labels with `gc-factory bootstrap` and the two milestones, turn each open task in `docs/BACKLOG.md` into an issue in the agent-task shape, then switch this repo's config and `CLAUDE.md` to issue tracking and delete `docs/BACKLOG.md`.
+
+**Details:**
+- Open tasks only: the done and dropped ones stay in git history. Each issue keeps its task's sections, gets `Depends on #N` lines for its dependencies, its phase's milestone, and `agent-ready` or `needs-human` as its status was. A `triage` task gets the `triage` label.
+- Each issue's body ends with a line naming its old ID (`Was T28 in docs/BACKLOG.md`), so links in the narrative and PRs still lead somewhere.
+- Update every document that points at `docs/BACKLOG.md` or a `T<n>` ID still open (`README.md`, `CLAUDE.md`, `docs/PROJECT_PLAN.md`, `docs/AUTOMATION.md` "Project-specific") to the issue numbers.
+
+### Acceptance examples
+
+- Given the move is merged, when an agent runs `gc-factory task list`, then it lists the open issues, and `gc-factory board show` groups them by status worked out from GitHub.
+- Given an old reference such as "T29" in the plan, when a reader follows it, then the plan names the issue instead.
+
+### Scope
+
+In: GitHub labels, milestones and issues for this repo; `.factory/config.toml`; `CLAUDE.md`; `docs/BACKLOG.md` (deleted); the documents above; a narrative entry. Out: plugin code and templates.
 
 ## T23: List the plugin in a marketplace
 
 - **Status:** needs-human
-- **Phase:** Phase 2
+- **Phase:** Phase 4
 - **Depends on:** T16
 - **Area:** plugin
 - **Size:** S
 
 ### Context
 
-Installing by name needs a marketplace listing. That counts as publishing, so it waits for the owner.
+Installing by name needs a marketplace listing. That counts as publishing, so it waits for the owner, who will reconsider it after Phase 4.
 
 ## T24: Install socat so the eval sandbox can grant a shell
 
@@ -294,6 +318,8 @@ The eval sandbox grants Bash only when `bubblewrap` and `socat` are installed. `
 ### Original request
 
 From the first eval run: the fixture carries the factory's `CLAUDE.md`, so the baseline already knows the method, and the difference measures only the plugin's agents and skills. A second fixture without the convention would measure the method itself.
+
+On hold by the owner's decision, with T21.
 
 
 ## T26: Develop this repo with uv, and run lint and tests in CI
@@ -326,7 +352,7 @@ In: `pyproject.toml`, `uv.lock`, `.github/workflows/ci.yml`, `.factory/config.to
 
 ## T27: Adopt Ruff's current defaults and formatter in this repo
 
-- **Status:** triage
+- **Status:** agent-ready
 - **Phase:** Phase 4
 - **Depends on:** T26
 - **Area:** scripts
@@ -334,4 +360,254 @@ In: `pyproject.toml`, `uv.lock`, `.github/workflows/ci.yml`, `.factory/config.to
 
 ### Original request
 
-From T26: Ruff 0.17 flags 46 issues in `scripts/` and `tests/` that 0.15 passes (import order, `datetime.UTC`, unused `noqa` comments and others), and `ruff format --check` would reformat 27 of the 30 Python files. Upgrade Ruff, fix the findings and apply the formatter, in formatting-only commits kept apart from any logic change, then add `ruff format --check` to the lint command and CI. The plugin's own Python defaults (Phase 4) should match whatever this repo settles on.
+From T26: Ruff 0.17 flags 46 issues in `scripts/` and `tests/` that 0.15 passes (import order, `datetime.UTC`, unused `noqa` comments and others), and `ruff format --check` would reformat 27 of the 30 Python files. Upgrade Ruff, fix the findings and apply the formatter, in formatting-only commits kept apart from any logic change, then add `ruff format --check` to the lint command and CI. The plugin's Python defaults (T33) match whatever this repo settles on.
+
+## T28: Work out task status from GitHub, with no Project board
+
+- **Status:** agent-ready
+- **Phase:** Phase 4
+- **Depends on:** none
+- **Area:** scripts
+- **Size:** L
+- **Risk:** high: the merge gate and the briefs read task status
+
+### Context
+
+Today a task's status (Backlog, Ready, In progress, Agent review, Human review, Done) is stored: on a GitHub Project board in `github` mode, and in a local file in `backlog` mode. Agents move cards with `gc-factory board set` and `board promote`. Storing it costs a board to create, a `gh` token permission (`project`), GitHub's GraphQL budget, and per-machine state that a cloud session can't see. Everything the status says can be worked out from GitHub: labels, dependencies, branches and PRs. The owner chose GitHub issues as the only way to track tasks, with no board. This is the first step, and it unblocks moving this repo to issues (T22).
+
+### Task
+
+**Summary:** `gc-factory board show` works out each task's status from GitHub on every call, in both tracking modes, and nothing stores it. `board set`, `board promote`, the Project board code and its config keys go, along with every brief and skill step that moved a card. A decision record says why.
+
+**Details:** the status of a task, first match wins:
+- **Done:** the issue is closed (in `backlog` mode, as today: `Status: done`, or a merge on the default branch that closes it).
+- **Human review:** an open PR closes it and its `gc-factory tier queue` stage is `awaiting-owner` or `held`.
+- **Agent review:** an open PR closes it, at any other stage.
+- **In progress:** a branch `task-<ID>-*` exists on the remote, with no open PR.
+- **Ready:** `agent-ready`, and every dependency is Done.
+- **Backlog:** anything else.
+
+Reads use REST, not GraphQL. Remove: the GraphQL board code, `bootstrap --create-board`, `[github] project_owner` and `project_number`, the `project` scope check in `doctor`, the local status file, the GraphQL-budget warnings in the briefs and the `CLAUDE.md` template, and every `board set` and `board promote` step (11 places in the briefs and skills). Write decision record 0034 (tasks are GitHub issues, with status worked out rather than stored), noting that T29 removes the `backlog` mode.
+
+### Acceptance examples
+
+- Given an `agent-ready` issue whose dependencies are all closed and with no branch, when `board show` runs, then it is under Ready.
+- Given that issue with a pushed branch `task-12-parse-dates` and no PR, then it is under In progress; once a PR that closes it is open and awaiting review, under Agent review; once it is Tier C and waiting only for the owner, under Human review; once the PR merges and closes it, under Done.
+- Given a dependency that is still open, then the task is under Backlog even with `agent-ready`.
+- Given the snippet and briefs after the change, when a reader searches for `board set`, `board promote` or `project_number`, then nothing is found outside the narrative and decision records.
+
+### Scope
+
+In: `scripts/gc_factory/board.py`, `tasks.py`, `bootstrap.py`, `doctor.py`, `config.py` and their tests; the briefs and skills that move cards; `templates/` (CLAUDE.md, method, config); `docs/CONFIGURATION.md`, `docs/ARCHITECTURE.md`, `docs/DEFERRED_WORK.md` (the board's Status options entry goes); decision record 0034. Out: removing the `backlog` mode (T29).
+
+## T29: Remove the `backlog` tracking mode
+
+- **Status:** agent-ready
+- **Phase:** Phase 4
+- **Depends on:** T28, T22
+- **Area:** scripts
+- **Size:** L
+
+### Context
+
+The plugin keeps two ways of tracking tasks, and every task, status and log command has a version for each. The owner chose GitHub issues only (T28 makes them work without a board). Removing the `backlog` mode removes about 400 lines of scripts, about 500 lines of tests, and mode-specific text in nine briefs and skills. This repo must have moved to issues first (T22).
+
+### Task
+
+**Summary:** Remove the `backlog` mode: the task file reader, the Phase Log on a `factory-log` branch, the `[project] tracking` key, `factory-init`'s mode question, `doctor`'s backlog checks, the `docs/BACKLOG.md` template, and the "in `backlog` mode" text in the briefs, skills, method and documents. Record 0031 is superseded.
+
+**Details:**
+- The Phase Log stays an issue, as in `github` mode today.
+- No project uses the plugin yet, so the key is removed outright: a config that still has `tracking` fails with a message saying to delete the line. This repo's config loses it in the same PR.
+- The eval suite's fixture uses the `backlog` mode. Leave it as it is, and say at the top of `evals/README.md` that the suite needs reworking before its next run (the owner put evals on hold).
+- `docs/DEFERRED_WORK.md`: the "deeper no GitHub mode" entry goes, because its premise does.
+- If the PR is over the size limit, split it into a scripts PR and a briefs and documents PR, each complete by itself.
+
+### Acceptance examples
+
+- Given a fresh repository, when `factory-init` runs, then it asks no tracking question and sets up issues.
+- Given a config with `tracking = "backlog"`, when any `gc-factory` command runs, then it stops with a message naming the line to delete.
+- Given the briefs and skills, when a reader searches for `backlog` mode, `BACKLOG.md` or `factory-log`, then nothing is found outside the narrative, decision records and the eval fixture.
+
+### Scope
+
+In: `scripts/gc_factory/` (`backlog.py` removed; `tasks.py`, `board.py`, `phaselog.py`, `config.py`, `doctor.py`, `setup.py`), their tests, `agents/`, `skills/`, `templates/`, `README.md`, `docs/` (current-state documents), `evals/README.md`, `.factory/config.toml`, record 0031's status line. Out: reworking the eval fixture.
+
+## T30: Every infrastructure file is Tier C, and one list of CI checks
+
+- **Status:** agent-ready
+- **Phase:** Phase 4
+- **Depends on:** none
+- **Area:** scripts
+- **Size:** M
+- **Risk:** high: changes the merge gate
+
+### Context
+
+Two parts of the merge gate are more elaborate than most projects need. Infrastructure: about 115 lines of pattern rules read Terraform diffs to let agents merge "safe" changes, with a list of Google Cloud and AWS resource types shaped by the first project. CI checks: once a project names its required checks, the gate ignores every other check, even a failing one, and a second list ("conditional") exists only to cover checks that run sometimes. The owner decided both should be simpler, and both changes make the gate stricter, not looser.
+
+### Task
+
+**Summary:** Any file matching `[tiers.infra] paths` (default `infra/*`, `*.tf`, `*.tfvars`, `*.tf.json`) is Tier C, and the infrastructure pattern rules and resource lists go. The CI rule becomes one list: the named checks must have run and passed, and every other check that ran must have passed too; `[checks] conditional` goes. Two decision records say why.
+
+**Details:**
+- Remove the infrastructure regexes and `store_resources`, `enabled` and their tests; keep `paths`, now as a plain Tier C list. Add an entry to `docs/DEFERRED_WORK.md`: restore finer rules if a project's Terraform changes swamp the owner.
+- With no checks named, the rule is unchanged (record 0030: every reported check must pass, and there must be at least one).
+- `test_an_unlisted_check_does_not_block_when_checks_are_named` is reversed.
+- Records: 0035 (every infrastructure file is Tier C; supersedes the infrastructure part of 0003) and 0036 (one list of CI checks; supersedes the named-checks part of 0030). This repo's config drops `enabled` in the same PR.
+
+### Acceptance examples
+
+- Given a PR that only changes a variable's default in `infra/main.tf`, when the gate classifies it, then it is Tier C.
+- Given checks `lint` and `test` named and passing, and an unnamed `security-scan` check that failed, when the gate decides, then it refuses the merge, naming `security-scan`.
+- Given `lint` and `test` passing and no other check reported, then CI doesn't block.
+
+### Scope
+
+In: `scripts/gc_factory/tier.py`, `config.py`, their tests, `templates/docs/AUTOMATION.md` §9, `templates/factory/config.toml`, `docs/CONFIGURATION.md`, `docs/DEFERRED_WORK.md`, `.factory/config.toml`, records 0035 and 0036. Out: any other tier rule.
+
+## T31: One delivery manager at a time, and no context counter
+
+- **Status:** agent-ready
+- **Phase:** Phase 4
+- **Depends on:** T29
+- **Area:** skills
+- **Size:** M
+
+### Context
+
+Two pieces of the lead's coordination cost more than they save. Overlap: when a batch reaches its last stage, the lead may start a second delivery manager, which needs a message protocol (`Closing:`, `Not yours:`, `Yours now:`) and rules for orphaned PRs, about 55 lines of the most intricate instructions in the plugin, to save up to about 17 minutes of idle time per batch. The context counter: `gc-factory lead context` reads Claude Code's undocumented session file to tell the lead when to rewrite its handoff note, and falls back to every three batches when it can't. The owner decided on one delivery manager at a time and the three-batch rule.
+
+### Task
+
+**Summary:** The lead runs one delivery manager at a time and starts the next batch when the previous one reports; a stopped batch's leftovers still pass to the next as `Carried:` lines. The lead rewrites its handoff note every three batches, and `gc-factory lead context` and `[limits] checkpoint_tokens` go. Two decision records say why.
+
+**Details:**
+- Remove the Closing stage's message, `Not yours:`, `Yours now:` and the orphan hand-over rules from `lead-start` and the delivery manager's brief. Open PRs from an ended batch (such as a Tier C PR awaiting the owner) are carried by the next delivery manager, or acted on by the lead's status check when none is running.
+- Records: 0037 (one delivery manager at a time; supersedes the overlap part of 0012) and 0038 (checkpoint every three batches; supersedes the counter part of 0019).
+
+### Acceptance examples
+
+- Given a batch whose tasks all have PRs, when the delivery manager is still reviewing and merging, then the lead starts no second batch until its report arrives.
+- Given a batch that ended with a Tier C PR awaiting the owner, when the next batch starts, then its task message carries that PR as a `Carried:` line.
+- Given the lead's third batch closes, then it rewrites the handoff note, without running any context command.
+
+### Scope
+
+In: `skills/lead-start/SKILL.md`, `skills/lead-finish/SKILL.md`, `agents/delivery-manager.md`, `templates/docs/AUTOMATION.md` (§5.3, §11), `scripts/gc_factory/context.py` (removed), `cli.py`, `config.py`, their tests, `docs/CONFIGURATION.md`, `docs/ARCHITECTURE.md`, `docs/DEFERRED_WORK.md` (the entry that mentions the 150k checkpoint), records 0037 and 0038. Out: usage pacing, which stays.
+
+## T32: Fewer labels, and a shorter method document
+
+- **Status:** agent-ready
+- **Phase:** Phase 4
+- **Depends on:** T29
+- **Area:** templates
+- **Size:** S
+
+### Context
+
+The architect labels each issue with a size (`size:S/M/L`) and an area (`area:<name>`, from `[project] areas`), but nothing in the plugin reads them; they only let a person filter issues on GitHub. And the method document every project installs carries two parts that describe the plugin rather than the project: §16 (the open question of how the lead copes as its context fills) and Appendix A (the compaction hook's internals). The owner decided both should go from what projects carry.
+
+### Task
+
+**Summary:** `bootstrap` stops creating the size and area labels, the architect stops applying them, and `[project] areas` goes; size stays as a line in the task text. §16 and Appendix A move from `templates/docs/AUTOMATION.md` into the plugin's own `docs/`, and §15 (Learnings) stays.
+
+### Acceptance examples
+
+- Given a fresh repository, when `gc-factory bootstrap` runs, then it creates the gate and status labels (`tier:A/B/C`, `agent-merged`, `hold`, `needs-human`, `agent-ready`, `blocked`, `triage`, `process`) and no `size:` or `area:` label.
+- Given a project's installed `docs/AUTOMATION.md`, then it has no §16 or Appendix A, and the plugin's documentation has both.
+
+### Scope
+
+In: `scripts/gc_factory/bootstrap.py`, `config.py`, `doctor.py`, their tests, `agents/architect.md`, the issue forms in `templates/`, `templates/docs/AUTOMATION.md`, `docs/` (the moved sections, `CONFIGURATION.md`), `.factory/config.toml`. Out: the other labels.
+
+## T33: uv, Ruff and pytest as the plugin's defaults, with a CI workflow template
+
+- **Status:** agent-ready
+- **Phase:** Phase 4
+- **Depends on:** T27
+- **Area:** templates
+- **Size:** M
+
+### Context
+
+The plugin assumes no toolchain: `factory-init` asks for each command, and no CI workflow ships, so the merge gate's "CI must pass" check is only as good as whatever CI a project happens to have. The owner's default for new projects is uv, Ruff and pytest, and this repo already uses them (T26). Making them the plugin's opinionated default gives a new project working commands, narrow permission rules and a CI workflow the gate knows, while a project in another language still answers `factory-init`'s questions as now.
+
+### Task
+
+**Summary:** For a Python project or an empty repository, `factory-init` proposes `uv sync` (setup and worktree setup), `uv run ruff check .` with `uv run ruff format --check .` (lint) and `uv run pytest -q` (test). It installs a CI workflow template with `lint` and `test` jobs and writes `[checks] required = ["lint", "test"]` into the project's config. The settings snippet allows those commands by name.
+
+**Details:**
+- The snippet adds `Bash(uv sync:*)`, `Bash(uv run pytest:*)` and `Bash(uv run ruff:*)`, never bare `uv run`, which would allow any command.
+- The config default for `[checks] required` stays empty (record 0030): only `factory-init` writes the names, alongside the workflow it installs.
+- The workflow matches this repo's (`.github/workflows/ci.yml`), with Ruff's settings as T27 settles them.
+
+### Acceptance examples
+
+- Given an empty repository, when `factory-init` runs and the owner accepts the defaults, then `CLAUDE.md` names the uv commands, `.github/workflows/ci.yml` has `lint` and `test` jobs, and `gc-factory config get checks` names both.
+- Given a repository with a `package.json` and no Python, then `factory-init` proposes no uv commands and installs no Python workflow.
+- Given the snippet, then it allows `uv run pytest` and `uv run ruff`, and not `uv run` with any other command.
+
+### Scope
+
+In: `skills/factory-init/SKILL.md`, `scripts/gc_factory/setup.py`, its tests, `templates/` (the settings snippet, a CI workflow, `CLAUDE.md`, config), `docs/ADOPTION.md`, `docs/CONFIGURATION.md`. Out: creating a project's `pyproject.toml` (the owner runs `uv init` if wanted).
+
+## T34: Tighter permission rules: no route to merge except the gate
+
+- **Status:** agent-ready
+- **Phase:** Phase 4
+- **Depends on:** T28
+- **Area:** scripts
+- **Size:** M
+- **Risk:** high: the agents' permission limits
+
+### Context
+
+The settings snippet denies `gh pr merge`, but it also allows `gh api repos/{owner}/{repo}/...` with any arguments, and that prefix reaches GitHub's REST merge endpoint and can delete comments. It exists mainly for the lead's status check (merged PRs, new comments and reviews, PRs' merge state) and for removing the `triage` label. Moving those reads and that one write into `gc-factory` lets the broad rule go, so "agents can't merge except through `gc-factory tier merge`" becomes a barrier, not only a rule they follow.
+
+### Task
+
+**Summary:** A new `gc-factory status --since <time>` prints what the lead's status check needs, filtering to the owner's comments in code. `gc-factory task triage` removes the `triage` label itself. The snippet then drops its `gh api` allow rules and denies the merge endpoint, using hard deny or argument-matching rules if Claude Code's current documentation supports them.
+
+**Details:**
+- `status` prints merged PRs since the time, the owner's new comments and reviews (time, URL and first line only), a count of other people's comments (not Bots), and each open PR's merge state. Other people's text is never printed.
+- Replace every raw `gh api` call in the briefs and skills with a `gc-factory` command.
+- Check the current documentation for hard deny and argument-matching rules before relying on them, and say in `docs/CONFIGURATION.md` which kind each deny rule is.
+
+### Acceptance examples
+
+- Given an agent session with the snippet applied, when it runs `gh api repos/{owner}/{repo}/pulls/5/merge -X PUT`, then Claude Code refuses it.
+- Given an owner's comment and a stranger's comment since the time, when `gc-factory status --since` runs, then it prints the owner's first line and "1 comment from other accounts", and not the stranger's text.
+- Given the briefs and skills, then none calls `gh api` directly.
+
+### Scope
+
+In: `scripts/gc_factory/` (a new `status` command; `tasks.py` for triage), tests, `skills/lead-start/SKILL.md`, `agents/delivery-manager.md`, `templates/` (the settings snippet), `docs/CONFIGURATION.md`. Out: this repo's own `.claude/settings.json`, which the owner updates after merging.
+
+## T35: Investigate dynamic workflows and routines for Phase 5
+
+- **Status:** agent-ready
+- **Phase:** Phase 5
+- **Depends on:** none
+- **Area:** plugin
+- **Size:** M
+
+### Context
+
+Phase 5 would run the delivery manager's batch loop as a dynamic workflow (a script that runs subagents in a fixed order) and start lead sessions from GitHub events through routines (cloud sessions started on a schedule or by an event), replacing 15-minute polling. Both features are new, and whether they fit is open: whether a plugin and its agents load in a cloud session, how usage pacing behaves there (it reads a local token file), and how an evaluation that needs local data would run. Phase 5's tasks are planned from what this finds.
+
+### Task
+
+**Summary:** Read Claude Code's current documentation on dynamic workflows and routines, and run the smallest local spikes that settle the open questions, then write the findings and a proposed set of Phase 5 tasks in a short document for the owner.
+
+**Details:**
+- Questions: can a plugin ship a workflow script, and can it start the plugin's own agents in worktrees? Which GitHub events can start a routine, and does the plugin load there (project-scope install)? What happens to `gc-factory usage` in a cloud session? What does each cost compared with today's loop?
+- Stop and ask before anything that needs a GitHub App install, a cloud environment, credentials or a paid service.
+
+### Acceptance examples
+
+- Given the findings document, when the owner reads it, then each question has an answer with its source (a documentation page or a spike's result), or is marked unresolved with the reason.
+
+### Scope
+
+In: a findings document in `docs/` and proposed Phase 5 tasks. Out: building either feature.
