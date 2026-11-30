@@ -22,7 +22,7 @@ project_number = 0   # from the board's URL; 0 until `gc-factory bootstrap --cre
 [checks]
 # The CI check names that must pass before an agent merges. Empty: every check reported on
 # the head commit must pass, and there must be at least one. Name them once CI is settled.
-required = []
+required = ["lint", "test"]
 conditional = []                      # must pass when present, may be absent
 
 [tiers]
