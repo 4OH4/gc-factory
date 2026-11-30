@@ -1,7 +1,7 @@
 """`gc-factory <command> ...`: one launcher, so one permission rule covers every script.
 
   gc-factory tier      classify, tests, merge, queue   (the merge gate)
-  gc-factory board     show, set, promote              (task status, either mode)
+  gc-factory board     show                            (task status, either mode)
   gc-factory task      show, list, triage, next-id     (read tasks, either mode)
   gc-factory pr        comments                        (the owner's comments on a PR)
   gc-factory log       show, note, write, where        (the Phase Log, either mode)

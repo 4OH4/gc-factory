@@ -14,7 +14,7 @@ the main checkout:
   that worktree is removed);
 * remove agent worktrees under .claude/worktrees/ whose work is merged and
   clean, and delete local branches that are merged or whose PR was merged;
-* sync the board (closed -> Done, unblocked agent-ready -> Ready);
+* read the board (`gc-factory board show`);
 * print a status summary: open PRs, Ready tasks, and worktrees kept back.
 
 Nothing with uncommitted or unpushed work is ever deleted; it is listed instead.
@@ -34,7 +34,6 @@ import sys
 from pathlib import Path
 
 from . import config as config_mod
-from .board import BOARD_MARKER
 
 TIMEOUT = 180  # seconds; network calls must never hang a session
 CLI = Path(__file__).resolve().parent.parent / "gc_factory_cli.py"
@@ -185,17 +184,12 @@ def tidy_branches(root: Path, merged_heads: set[str], default: str = "main") -> 
     return kept
 
 
-def sync_board(root: Path) -> list[str]:
-    """Promote and read the board in one load (one GraphQL query, not two).
-
-    Returns the board listing for `status_board`; promote's own output is printed.
-    """
-    result = run(sys.executable, str(CLI), "board", "promote", "--show", cwd=root)
-    promoted, _, listing = result.stdout.partition(BOARD_MARKER)
-    print(promoted.strip())
+def read_board(root: Path) -> list[str]:
+    """The board listing for `status_board`; its stderr (the GraphQL allowance) is printed."""
+    result = run(sys.executable, str(CLI), "board", "show", cwd=root)
     if result.stderr.strip():
-        print(result.stderr.strip())  # the remaining GraphQL allowance
-    return listing.strip().splitlines()
+        print(result.stderr.strip())
+    return result.stdout.strip().splitlines()
 
 
 def summary(repo: str) -> None:
@@ -236,8 +230,8 @@ def cmd(kind: str) -> None:
     warnings += tidy_worktrees(root, merged_heads, default)
     warnings += tidy_branches(root, merged_heads, default)
 
-    step("Sync board")
-    board_lines = sync_board(root)
+    step("Read board")
+    board_lines = read_board(root)
 
     step("Status")
     summary(config.repo)
