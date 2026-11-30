@@ -295,3 +295,43 @@ The eval sandbox grants Bash only when `bubblewrap` and `socat` are installed. `
 
 From the first eval run: the fixture carries the factory's `CLAUDE.md`, so the baseline already knows the method, and the difference measures only the plugin's agents and skills. A second fixture without the convention would measure the method itself.
 
+
+## T26: Develop this repo with uv, and run lint and tests in CI
+
+- **Status:** agent-ready
+- **Phase:** Phase 4
+- **Depends on:** none
+- **Area:** plugin
+- **Size:** S
+
+### Context
+
+This repo has no CI and no record of its development tools: agents run whichever pytest and Ruff are installed on the machine, and nothing checks a PR before the owner reads it. The merge gate also needs named CI checks before any agent can merge here. The owner's default toolchain for new projects is uv, Ruff and pytest, so this repo should use it too. The plugin's scripts stay standard library only, so projects that install the plugin still need nothing installed.
+
+### Task
+
+**Summary:** Add a `pyproject.toml` with pytest and Ruff as development tools only, locked with uv, and a GitHub Actions workflow with two jobs, `lint` and `test`, on Python 3.11. Name those jobs as the required checks in `.factory/config.toml`, make `uv sync` the setup command, and change the commands in `CLAUDE.md`, `README.md` and the plan to the `uv run` forms.
+
+**Details:** Pin Ruff below 0.16: later versions turn on more rules by default, and adopting them, with `ruff format`, is a separate formatting-only change (T27).
+
+### Acceptance examples
+
+- Given a fresh clone, when a developer runs `uv sync` and then `uv run pytest -q`, then the tests run with the locked pytest, with no other install step.
+- Given a PR, when CI runs, then the checks `lint` and `test` report, and `gc-factory config get checks` names both as required.
+- Given the plugin installed in another project, when it runs `gc-factory`, then it needs no package from `pyproject.toml`.
+
+### Scope
+
+In: `pyproject.toml`, `uv.lock`, `.github/workflows/ci.yml`, `.factory/config.toml`, `CLAUDE.md`, `README.md`, `docs/PROJECT_PLAN.md`, `docs/AUTOMATION.md` (Project-specific). Out: any change to `scripts/` or `tests/`; `.claude/settings.json`, which the owner edits.
+
+## T27: Adopt Ruff's current defaults and formatter in this repo
+
+- **Status:** triage
+- **Phase:** Phase 4
+- **Depends on:** T26
+- **Area:** scripts
+- **Size:** M
+
+### Original request
+
+From T26: Ruff 0.17 flags 46 issues in `scripts/` and `tests/` that 0.15 passes (import order, `datetime.UTC`, unused `noqa` comments and others), and `ruff format --check` would reformat 27 of the 30 Python files. Upgrade Ruff, fix the findings and apply the formatter, in formatting-only commits kept apart from any logic change, then add `ruff format --check` to the lint command and CI. The plugin's own Python defaults (Phase 4) should match whatever this repo settles on.

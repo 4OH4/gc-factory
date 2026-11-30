@@ -55,4 +55,4 @@ source = ["scripts/*", "bin/*", "agents/*", "skills/*", "hooks/*"]
 
 [lead]
 # Run in the main checkout at each session start and finish, e.g. "uv sync".
-setup_command = ""                    # none: standard library only
+setup_command = "uv sync"            # the pinned test and lint tools

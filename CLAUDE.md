@@ -9,13 +9,14 @@ A Claude Code plugin that installs an agentic delivery method in a GitHub reposi
 ## Commands
 
 ```bash
-python3 -m pytest -q tests        # test: the script tests, offline
-ruff check scripts tests          # lint
+uv sync                           # setup and worktree setup: install the pinned test and lint tools (no git hooks)
+uv run pytest -q                  # test: the script tests, offline
+uv run ruff check scripts tests   # lint
 bin/gc-factory help               # the launcher, from a checkout
 claude plugin validate .          # the manifest and layout (once .claude-plugin/ exists)
 ```
 
-There is no setup step: the scripts use the Python standard library (3.11+), and the tests need only `pytest`.
+The scripts use the Python standard library (3.11+), so the plugin needs no install step. `pyproject.toml` and `uv.lock` pin the development tools only: pytest and Ruff. CI runs the lint and test commands on every PR, on Python 3.11.
 
 ## Rules
 
@@ -47,7 +48,7 @@ Every document except `docs/PROJECT_NARRATIVE.md` and `docs/decisions/` describe
 
 Before opening a PR:
 
-- `python3 -m pytest -q tests` and `ruff check scripts tests` pass;
+- `uv run pytest -q` and `uv run ruff check scripts tests` pass (CI runs both);
 - `claude plugin validate .` passes, once the manifest exists;
 - `grep -rnE 'news-bot|4OH4|newsfeed' --exclude-dir=.git .` finds only the places rule 7 allows (and `factory-extraction-brief.md`, which is not committed).
 
