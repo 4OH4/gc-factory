@@ -39,3 +39,7 @@ PR #12 merged, but its merge commit says 'Closes T25' as well as 'Closes T36': t
 ### 2026-11-30 23:29 UTC
 
 T28 came to 883 source lines and 1,939 total against the size limit of 400 and 1,500, mostly removed code. Lead decision: split into three PRs (T37 stop storing status; T38 read status over REST; T28 briefs, skills, docs, record 0035), each part adding and closing its own backlog entry, as T36 did. No oversized PR and no change to the limit (human-owned). Proposed process change for the milestone: count removed lines at a lower weight in the size limit, because reviewing a deletion costs less than reviewing new code. Cost of failure line: a script that refuses something it should allow is cheap.
+
+### 2026-11-30 23:29 UTC
+
+Friction: PR #13 (T35 findings) had six review defects, fixed by a worker in 4cf01ae; the delivery manager skipped a second review because the rework was docs-only. The method exempts only test-only reworks. Accepted after the fact as cheap (unclear wording in a document), but either the rule or the delivery manager's practice needs settling.
