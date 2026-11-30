@@ -1,6 +1,6 @@
 # 0026: One launcher, `gc-factory`
 
-- **Status:** Proposed (taken on the owner's behalf during extraction; Accepted once the owner merges it)
+- **Status:** Accepted
 - **Date:** 2026-11-29
 - **Related:** [0027](0027-hook-in-the-plugin-permissions-as-a-snippet.md); [extraction map: scripts](../EXTRACTION_MAP.md#scripts); [`bin/gc-factory`](../../bin/gc-factory), [`scripts/gc_factory/cli.py`](../../scripts/gc_factory/cli.py)
 

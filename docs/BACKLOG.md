@@ -273,7 +273,7 @@ Installing by name needs a marketplace listing. That counts as publishing, so it
 
 ## T24: Install socat so the eval sandbox can grant a shell
 
-- **Status:** needs-human
+- **Status:** done
 - **Phase:** Phase 3
 - **Depends on:** none
 - **Area:** eval
@@ -281,7 +281,7 @@ Installing by name needs a marketplace listing. That counts as publishing, so it
 
 ### Context
 
-The eval sandbox grants Bash only when `bubblewrap` and `socat` are installed. `socat` needs a password to install, so the `needs-bash` case (the test author's tests fail before the change) hasn't run. The owner runs `sudo apt install socat`.
+The eval sandbox grants Bash only when `bubblewrap` and `socat` are installed. `socat` needs a password to install, so the owner installed it (`sudo apt install socat`). The `needs-bash` case (the test author's tests fail before the change) can now run with the full suite (T21).
 
 ## T25: Eval cases against a fixture without the convention
 

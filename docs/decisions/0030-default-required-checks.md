@@ -1,6 +1,6 @@
 # 0030: With no checks named, every check must pass
 
-- **Status:** Proposed (taken on the owner's behalf during extraction; Accepted once the owner merges it)
+- **Status:** Accepted
 - **Date:** 2026-11-29
 - **Related:** [0003](0003-risk-tiers-from-the-diff-and-the-merge-gate.md), [0023](0023-config-in-factory-config-toml.md); [extraction map: decisions made on the owner's behalf](../EXTRACTION_MAP.md#decisions-made-on-the-owners-behalf)
 

@@ -1,6 +1,6 @@
 # 0025: The plugin's code is protected by living outside the repo, and by version pinning
 
-- **Status:** Proposed (taken on the owner's behalf during extraction; Accepted once the owner merges it)
+- **Status:** Accepted
 - **Date:** 2026-11-29
 - **Related:** [0003](0003-risk-tiers-from-the-diff-and-the-merge-gate.md), [0024](0024-merge-gate-reads-rules-from-the-default-branch.md); [extraction map: decisions made on the owner's behalf](../EXTRACTION_MAP.md#decisions-made-on-the-owners-behalf); [`skills/lead-milestone/SKILL.md`](../../skills/lead-milestone/SKILL.md)
 

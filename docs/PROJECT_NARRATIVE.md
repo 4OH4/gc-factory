@@ -71,3 +71,7 @@ This repo then adopted the factory in `backlog` mode: `.factory/config.toml`, th
 ## 2026-11-29: the first eval run
 
 An eval suite was added for `claude plugin eval`: a small fixture project in `backlog` mode with five tasks carrying the traps the source project's reviewers caught, and seven cases, each run with the plugin and without it. The first run, one run per case, found both arms passing nearly everything, because the fixture's `CLAUDE.md` already carries the method; the plugin's agents were used only once the prompts asked for a hand-over; and delegating to them cost about 1.5 to 2 times the tokens. The full suite, at three runs per case, waits for the owner's agreement to its cost. Results are in [`evals/RESULTS.md`](../evals/RESULTS.md).
+
+## 2026-11-30: the extraction accepted
+
+The owner merged the four extraction PRs, which accepted the decisions taken on the owner's behalf during extraction ([0023](decisions/0023-config-in-factory-config-toml.md) to [0033](decisions/0033-task-branch-names-in-both-modes.md)); their records now say Accepted. The owner also installed `socat`, so the eval sandbox can grant a shell and the case showing that the test author's tests fail first can run with the full suite.

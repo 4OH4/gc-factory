@@ -1,6 +1,6 @@
 # 0032: Trust the configured owner's login, not the author association
 
-- **Status:** Proposed (taken on the owner's behalf during extraction; Accepted once the owner merges it)
+- **Status:** Accepted
 - **Date:** 2026-11-29
 - **Related:** [0018](0018-tier-c-drafts-and-owner-comment-checks.md), [0023](0023-config-in-factory-config-toml.md); [case study: trusting the owner's login](../case-studies/news-bot.md#trusting-the-owners-login); [extraction map: every hard-coded project value found](../EXTRACTION_MAP.md#every-hard-coded-project-value-found); [`scripts/gc_factory/tier.py`](../../scripts/gc_factory/tier.py)
 

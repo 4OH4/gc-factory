@@ -1,6 +1,6 @@
 # 0024: The merge gate reads its rules from the default branch
 
-- **Status:** Proposed (taken on the owner's behalf during extraction; Accepted once the owner merges it)
+- **Status:** Accepted
 - **Date:** 2026-11-29
 - **Related:** [0003](0003-risk-tiers-from-the-diff-and-the-merge-gate.md), [0023](0023-config-in-factory-config-toml.md), [0025](0025-plugin-code-protected-outside-the-repo.md); [extraction map: decisions made on the owner's behalf](../EXTRACTION_MAP.md#decisions-made-on-the-owners-behalf); [`scripts/gc_factory/config.py`](../../scripts/gc_factory/config.py)
 

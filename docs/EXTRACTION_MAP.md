@@ -198,7 +198,7 @@ The scripts keep both modes behind one set of commands (`task`, `board`, `log`),
 
 ## Decisions made on the owner's behalf
 
-The owner was not available. Each is the most reasonable reading of the brief, and each is recorded as a decision record or noted here for review.
+The owner was not available, so these were taken on the owner's behalf as the most reasonable reading of the brief. Each is recorded as a decision record or noted here, and the owner accepted them by merging the extraction.
 
 1. **Config file: `.factory/config.toml`.** TOML has comments and is easy to read, and Python reads it with the standard library (`tomllib`, Python 3.11 or later). A separate `.factory/` folder keeps it out of `.claude/`, which agents can't write, so `factory-init` can create it, and it can later hold other factory files. It is Tier C.
 2. **The merge gate reads its rules from the default branch.** In news-bot the rules were code in `scripts/tier.py`, itself Tier C. In the plugin the rules are config in the target repo, so a branch could carry a looser copy. `gc-factory tier` therefore reads `.factory/config.toml` from `origin/<default branch>`, and falls back to the working tree only when there is no remote branch yet (a new repo), saying so. Tier rules stay a safety net, not a security boundary.
