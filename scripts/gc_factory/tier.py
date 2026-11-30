@@ -845,7 +845,8 @@ def format_age(minutes: int) -> str:
     return f"{minutes}m" if minutes < 60 else f"{minutes // 60}h{minutes % 60:02d}m"
 
 
-def cmd_queue(as_json: bool) -> None:
+def queue_records() -> list[dict[str, Any]]:
+    """Each open PR's tasks, tier, stage and age, oldest stage first (`queue`, `board show`)."""
     now = datetime.now(timezone.utc)
     records: list[dict[str, Any]] = []
 
@@ -877,6 +878,11 @@ def cmd_queue(as_json: bool) -> None:
             }
         )
     records.sort(key=lambda r: r["age_minutes"], reverse=True)
+    return records
+
+
+def cmd_queue(as_json: bool) -> None:
+    records = queue_records()
     if as_json:
         print(json.dumps(records, indent=2))
         return

@@ -13,7 +13,7 @@ import pytest
 
 from gc_factory import board, bootstrap, config as config_mod, doctor, gh
 from gc_factory.config import Config
-from support import CLEAN_BODY, REPO
+from support import CLEAN_BODY, REPO, fixture_config
 from test_tier_queue import HEAD_SHA, Recorded, delivery, review
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -122,7 +122,10 @@ BRANCH = "task-12-parse-dates"
 
 
 def tier_c_pr(**kwargs: Any) -> Recorded:
-    return Recorded(301, body=OPEN_PR_BODY, filename="scripts/x.py", **kwargs)
+    # Built at collection time too, before the fixture config is in force, so name the
+    # fixture's required checks rather than letting Recorded read whatever config is loaded.
+    checks = {n: ("success", "completed") for n in fixture_config().get("checks", "required")}
+    return Recorded(301, body=OPEN_PR_BODY, filename="scripts/x.py", checks=checks, **kwargs)
 
 
 @pytest.mark.parametrize(
@@ -287,8 +290,10 @@ SEARCHED = [
     *ROOT.glob("hooks/**/*"),
     *ROOT.glob("templates/**/*"),
     *ROOT.glob("scripts/**/*.py"),
+    # Not docs/AUTOMATION.md: this repo's copy of the method lags the template until the
+    # owner's upgrade PR (decision record 0034); templates/docs/AUTOMATION.md is searched.
     *(ROOT / "docs" / n for n in (
-        "ARCHITECTURE.md", "AUTOMATION.md", "CONFIGURATION.md", "DEFERRED_WORK.md", "ADOPTION.md",
+        "ARCHITECTURE.md", "CONFIGURATION.md", "DEFERRED_WORK.md", "ADOPTION.md",
     )),
     ROOT / "README.md",
 ]

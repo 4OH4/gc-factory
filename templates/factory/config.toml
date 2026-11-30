@@ -12,12 +12,8 @@
 repo = "{{REPO}}"                     # owner/name
 owner = "{{OWNER}}"                   # the only login whose issues and comments agents trust
 default_branch = "{{DEFAULT_BRANCH}}"
-tracking = "{{TRACKING_MODE}}"        # "github" (issues and a Project board) or "backlog" (docs/BACKLOG.md)
+tracking = "{{TRACKING_MODE}}"        # "github" (GitHub issues) or "backlog" (docs/BACKLOG.md)
 areas = {{AREAS}}                     # used for area: labels and the issue forms
-
-[github]
-project_owner = "{{OWNER}}"           # who owns the Project board (a user or an organisation)
-project_number = {{PROJECT_NUMBER}}   # from the board's URL; 0 until `gc-factory bootstrap --create-board`
 
 [checks]
 # The CI check names that must have run and passed before an agent merges. Every other check

@@ -90,25 +90,17 @@ def file_map(config: Config, with_action: bool) -> list[tuple[Path, str]]:
 
 def values(config: Config, name: str, source: list[str], setup: str) -> dict[str, str]:
     project = config.data["project"]
-    github = config.data["github"]
     areas = project["areas"]
-    number = int(github["project_number"])
-    owner = github["project_owner"] or project["owner"]
-    board = (
-        f"https://github.com/users/{owner}/projects/{number}" if number else "not created yet: `gc-factory bootstrap --create-board`"
-    )
     return {
         "{{REPO}}": project["repo"],
         "{{OWNER}}": project["owner"],
         "{{DEFAULT_BRANCH}}": project["default_branch"],
         "{{TRACKING_MODE}}": project["tracking"],
         "{{AREAS}}": "[" + ", ".join(f'"{a}"' for a in areas) + "]",
-        "{{PROJECT_NUMBER}}": str(number),
         "{{SOURCE_PATHS}}": "[" + ", ".join(f'"{s}"' for s in source) + "]",
         "{{SETUP_COMMAND}}": setup.replace('"', '\\"'),
         "{{PROJECT_NAME}}": name,
         "{{TODAY}}": dt.date.today().isoformat(),
-        "{{BOARD_URL}}": board,
     }
 
 

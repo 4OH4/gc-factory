@@ -47,10 +47,6 @@ DEFAULTS: dict[str, Any] = {
         "tracking": "github",  # or "backlog"
         "areas": ["core", "docs"],
     },
-    "github": {
-        "project_owner": "",  # defaults to project.owner
-        "project_number": 0,
-    },
     "docs": {
         "claude": "CLAUDE.md",
         "readme": "README.md",
@@ -181,6 +177,9 @@ TIER_C_DOCS = ("automation", "concept", "milestones")
 TIER_B_DOCS = ("plan", "architecture", "review", "decisions")
 FOLDER_DOCS = ("decisions", "phases", "milestones")
 TRACKING_MODES = ("github", "backlog")
+# Sections that earlier versions used and that now mean nothing. A config that still has one
+# loads with a warning, so an upgrade doesn't break it; deleting the section clears it.
+RETIRED_SECTIONS = {"github": "task status is worked out from GitHub, with no Project board"}
 
 
 # Keys the plugin once read and no longer does. A config that still sets one is refused, so a
@@ -321,6 +320,12 @@ def parse(text: str, source: str = CONFIG_PATH) -> Config:
         raw["tiers_infra"] = infra
     elif "tiers_infra" in raw:
         raise ConfigError(f"{source}: unknown section [tiers_infra]; use [tiers.infra]")
+    retired = [
+        f"[{name}] is no longer used ({why}): delete it from {source}"
+        for name, why in RETIRED_SECTIONS.items()
+        if name in raw
+    ]
+    raw = {k: v for k, v in raw.items() if k not in RETIRED_SECTIONS}
     data = copy.deepcopy(DEFAULTS)
     errors: list[str] = []
     _merge(data, raw, "", errors)
@@ -336,8 +341,7 @@ def parse(text: str, source: str = CONFIG_PATH) -> Config:
         config.warnings.append(
             "project.owner is empty: agents trust nobody's issues or comments until it is set"
         )
-    if not data["github"]["project_owner"]:
-        data["github"]["project_owner"] = project["owner"]
+    config.warnings += retired
     return config
 
 

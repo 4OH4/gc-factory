@@ -108,10 +108,11 @@ def test_an_empty_owner_is_a_warning() -> None:
     assert parse("[project]\nowner = 'me'\n").warnings == []
 
 
-def test_the_board_owner_defaults_to_the_project_owner() -> None:
-    assert parse("[project]\nowner = 'me'\n").data["github"]["project_owner"] == "me"
-    config = parse("[project]\nowner = 'me'\n[github]\nproject_owner = 'an-org'\n")
-    assert config.data["github"]["project_owner"] == "an-org"
+def test_the_retired_board_section_loads_with_a_warning() -> None:
+    """A config written before the board went still loads, and says what to delete."""
+    config = parse("[project]\nowner = 'me'\n[github]\nproject_owner = 'me'\nproject_number = 3\n")
+    assert "github" not in config.data
+    assert [w for w in config.warnings if w.startswith("[github] is no longer used")]
 
 
 # --- the default tier tables ------------------------------------------------------------

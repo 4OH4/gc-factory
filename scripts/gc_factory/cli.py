@@ -1,14 +1,14 @@
 """`gc-factory <command> ...`: one launcher, so one permission rule covers every script.
 
   gc-factory tier      classify, tests, merge, queue   (the merge gate)
-  gc-factory board     show, set, promote              (task status, either mode)
+  gc-factory board     show                            (task status, worked out from GitHub)
   gc-factory task      show, list, triage, next-id     (read tasks, either mode)
   gc-factory pr        comments                        (the owner's comments on a PR)
   gc-factory log       show, note, write, where        (the Phase Log, either mode)
   gc-factory phase                                     (the current phase number)
   gc-factory lead      start, finish, context          (session start and tidy-up)
   gc-factory usage                                     (usage limits and parallelism)
-  gc-factory bootstrap                                 (labels, milestones, board)
+  gc-factory bootstrap                                 (labels, milestones)
   gc-factory config    show, get, check                (the merged project config)
   gc-factory doctor                                    (check the project's setup)
   gc-factory init      --owner LOGIN --mode MODE ...   (install the templates; factory-init)
