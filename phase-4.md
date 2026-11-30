@@ -47,3 +47,7 @@ Friction: PR #13 (T35 findings) had six review defects, fixed by a worker in 4cf
 ### 2026-11-30 23:29 UTC
 
 Follow-ups from batch 1: REVIEW.md pattern (a design built on a tool's reference carries over that tool's hard limits; a workflow script has no shell access); Phase 5 proposed tasks T-A to T-E in docs/PHASE_5_FINDINGS.md need adding to the backlog after the owner reads the findings (tied to Claude Code 2.1.333); the findings come from the installed tool's own text, not a documentation read, because agents make no outbound requests. Friction: the harness refused compound git, sed and heredoc commands for several agents; the T35 worktree (only an untracked PR body file) couldn't be removed by the delivery manager or the lead.
+
+### 2026-11-30 23:41 UTC
+
+PR #14 (T37) review: Needs human item: merging part 1 alone would leave briefs and skills on main calling the removed board set/promote, breaking CLAUDE.md rule 3 (a rule changes in one PR across all its homes) until part 3. Lead decision: rule 3 is hard, so no gap accepted; PR #14 reworked to remove the set/promote steps from briefs, skills and templates in the same PR (.md files count only towards the total size), falling back to retired no-op commands if it doesn't fit. PR #14 also adds T38's entry and rewrites T28 as part 3. Lesson for splits: cut by rule, not by file type.
