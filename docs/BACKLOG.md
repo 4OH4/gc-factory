@@ -387,7 +387,7 @@ Today a task's status (Backlog, Ready, In progress, Agent review, Human review, 
 - **Ready:** `agent-ready`, and every dependency is Done.
 - **Backlog:** anything else.
 
-Reads use REST, not GraphQL. Remove: the GraphQL board code, `bootstrap --create-board`, `[github] project_owner` and `project_number`, the `project` scope check in `doctor`, the local status file, the GraphQL-budget warnings in the briefs and the `CLAUDE.md` template, and every `board set` and `board promote` step (11 places in the briefs and skills). Write decision record 0034 (tasks are GitHub issues, with status worked out rather than stored), noting that T29 removes the `backlog` mode.
+Reads use REST, not GraphQL. Remove: the GraphQL board code, `bootstrap --create-board`, `[github] project_owner` and `project_number`, the `project` scope check in `doctor`, the local status file, the GraphQL-budget warnings in the briefs and the `CLAUDE.md` template, and every `board set` and `board promote` step (11 places in the briefs and skills). Write decision record 0035 (tasks are GitHub issues, with status worked out rather than stored), noting that T29 removes the `backlog` mode.
 
 ### Acceptance examples
 
@@ -398,7 +398,7 @@ Reads use REST, not GraphQL. Remove: the GraphQL board code, `bootstrap --create
 
 ### Scope
 
-In: `scripts/gc_factory/board.py`, `tasks.py`, `bootstrap.py`, `doctor.py`, `config.py` and their tests; the briefs and skills that move cards; `templates/` (CLAUDE.md, method, config); `docs/CONFIGURATION.md`, `docs/ARCHITECTURE.md`, `docs/DEFERRED_WORK.md` (the board's Status options entry goes); decision record 0034. Out: removing the `backlog` mode (T29).
+In: `scripts/gc_factory/board.py`, `tasks.py`, `bootstrap.py`, `doctor.py`, `config.py` and their tests; the briefs and skills that move cards; `templates/` (CLAUDE.md, method, config); `docs/CONFIGURATION.md`, `docs/ARCHITECTURE.md`, `docs/DEFERRED_WORK.md` (the board's Status options entry goes); decision record 0035. Out: removing the `backlog` mode (T29).
 
 ## T29: Remove the `backlog` tracking mode
 
@@ -418,7 +418,7 @@ The plugin keeps two ways of tracking tasks, and every task, status and log comm
 
 **Details:**
 - The Phase Log stays an issue, as in `github` mode today.
-- No project uses the plugin yet, so the key is removed outright: a config that still has `tracking` fails with a message saying to delete the line. This repo's config loses it in the same PR.
+- No project uses the plugin yet, so the key is removed outright: a config that still has `tracking` fails with a message saying to delete the line. This repo's config loses it in the upgrade PR at the next pin refresh, not here, so this PR stays out of Tier C.
 - The eval suite's fixture uses the `backlog` mode. Leave it as it is, and say at the top of `evals/README.md` that the suite needs reworking before its next run (the owner put evals on hold).
 - `docs/DEFERRED_WORK.md`: the "deeper no GitHub mode" entry goes, because its premise does.
 - If the PR is over the size limit, split it into a scripts PR and a briefs and documents PR, each complete by itself.
@@ -431,7 +431,7 @@ The plugin keeps two ways of tracking tasks, and every task, status and log comm
 
 ### Scope
 
-In: `scripts/gc_factory/` (`backlog.py` removed; `tasks.py`, `board.py`, `phaselog.py`, `config.py`, `doctor.py`, `setup.py`), their tests, `agents/`, `skills/`, `templates/`, `README.md`, `docs/` (current-state documents), `evals/README.md`, `.factory/config.toml`, record 0031's status line. Out: reworking the eval fixture.
+In: `scripts/gc_factory/` (`backlog.py` removed; `tasks.py`, `board.py`, `phaselog.py`, `config.py`, `doctor.py`, `setup.py`), their tests, `agents/`, `skills/`, `templates/`, `README.md`, `docs/` (current-state documents), `evals/README.md`, record 0031's status line. Out: reworking the eval fixture; this repo's `.factory/config.toml`.
 
 ## T30: Every infrastructure file is Tier C, and one list of CI checks
 
@@ -454,7 +454,7 @@ Two parts of the merge gate are more elaborate than most projects need. Infrastr
 - Remove the infrastructure regexes and `store_resources`, `enabled` and their tests; keep `paths`, now as a plain Tier C list. Add an entry to `docs/DEFERRED_WORK.md`: restore finer rules if a project's Terraform changes swamp the owner.
 - With no checks named, the rule is unchanged (record 0030: every reported check must pass, and there must be at least one).
 - `test_an_unlisted_check_does_not_block_when_checks_are_named` is reversed.
-- Records: 0035 (every infrastructure file is Tier C; supersedes the infrastructure part of 0003) and 0036 (one list of CI checks; supersedes the named-checks part of 0030). This repo's config drops `enabled` in the same PR.
+- Records: 0036 (every infrastructure file is Tier C; supersedes the infrastructure part of 0003) and 0037 (one list of CI checks; supersedes the named-checks part of 0030). This repo's config drops `enabled` in the upgrade PR at the next pin refresh, not here.
 
 ### Acceptance examples
 
@@ -464,7 +464,7 @@ Two parts of the merge gate are more elaborate than most projects need. Infrastr
 
 ### Scope
 
-In: `scripts/gc_factory/tier.py`, `config.py`, their tests, `templates/docs/AUTOMATION.md` §9, `templates/factory/config.toml`, `docs/CONFIGURATION.md`, `docs/DEFERRED_WORK.md`, `.factory/config.toml`, records 0035 and 0036. Out: any other tier rule.
+In: `scripts/gc_factory/tier.py`, `config.py`, their tests, `templates/docs/AUTOMATION.md` §9, `templates/factory/config.toml`, `docs/CONFIGURATION.md`, `docs/DEFERRED_WORK.md`, records 0036 and 0037. Out: any other tier rule; this repo's `.factory/config.toml`.
 
 ## T31: One delivery manager at a time, and no context counter
 
@@ -484,7 +484,7 @@ Two pieces of the lead's coordination cost more than they save. Overlap: when a 
 
 **Details:**
 - Remove the Closing stage's message, `Not yours:`, `Yours now:` and the orphan hand-over rules from `lead-start` and the delivery manager's brief. Open PRs from an ended batch (such as a Tier C PR awaiting the owner) are carried by the next delivery manager, or acted on by the lead's status check when none is running.
-- Records: 0037 (one delivery manager at a time; supersedes the overlap part of 0012) and 0038 (checkpoint every three batches; supersedes the counter part of 0019).
+- Records: 0038 (one delivery manager at a time; supersedes the overlap part of 0012) and 0039 (checkpoint every three batches; supersedes the counter part of 0019).
 
 ### Acceptance examples
 
@@ -494,7 +494,7 @@ Two pieces of the lead's coordination cost more than they save. Overlap: when a 
 
 ### Scope
 
-In: `skills/lead-start/SKILL.md`, `skills/lead-finish/SKILL.md`, `agents/delivery-manager.md`, `templates/docs/AUTOMATION.md` (§5.3, §11), `scripts/gc_factory/context.py` (removed), `cli.py`, `config.py`, their tests, `docs/CONFIGURATION.md`, `docs/ARCHITECTURE.md`, `docs/DEFERRED_WORK.md` (the entry that mentions the 150k checkpoint), records 0037 and 0038. Out: usage pacing, which stays.
+In: `skills/lead-start/SKILL.md`, `skills/lead-finish/SKILL.md`, `agents/delivery-manager.md`, `templates/docs/AUTOMATION.md` (§5.3, §11), `scripts/gc_factory/context.py` (removed), `cli.py`, `config.py`, their tests, `docs/CONFIGURATION.md`, `docs/ARCHITECTURE.md`, `docs/DEFERRED_WORK.md` (the entry that mentions the 150k checkpoint), records 0038 and 0039. Out: usage pacing, which stays.
 
 ## T32: Fewer labels, and a shorter method document
 
@@ -519,7 +519,7 @@ The architect labels each issue with a size (`size:S/M/L`) and an area (`area:<n
 
 ### Scope
 
-In: `scripts/gc_factory/bootstrap.py`, `config.py`, `doctor.py`, their tests, `agents/architect.md`, the issue forms in `templates/`, `templates/docs/AUTOMATION.md`, `docs/` (the moved sections, `CONFIGURATION.md`), `.factory/config.toml`. Out: the other labels.
+In: `scripts/gc_factory/bootstrap.py`, `config.py`, `doctor.py`, their tests, `agents/architect.md`, the issue forms in `templates/`, `templates/docs/AUTOMATION.md`, `docs/` (the moved sections, `CONFIGURATION.md`). Out: the other labels; this repo's `.factory/config.toml` (the upgrade PR drops `areas`).
 
 ## T33: uv, Ruff and pytest as the plugin's defaults, with a CI workflow template
 

@@ -55,7 +55,7 @@ Phases 0 to 3 follow the owner's extraction brief: extract faithfully first, the
 
 - **Why:** the plugin carries the first project's full machinery: two tracking modes, a Project board, pattern rules for one cloud's Terraform, and an intricate overlap between batches. A review on 2026-11-30 measured each feature against what most projects need, and the owner decided what goes and what stays.
 - **Epics and order:**
-  1. Tasks as GitHub issues, with status worked out from GitHub and no Project board (T28). Then this repo moves to issues (T22), before the `backlog` mode it uses is removed (T29).
+  1. Tasks as GitHub issues, with status worked out from GitHub and no Project board (T28). Then the owner refreshes the pinned plugin, so the factory here can run without a board, and this repo moves to issues (T22), before the `backlog` mode it uses is removed (T29).
   2. The merge gate: every infrastructure file is Tier C, and one list of CI checks (T30).
   3. The lead and delivery manager: one delivery manager at a time, and no context counter (T31). Fewer labels, and a shorter method document (T32).
   4. uv, Ruff and pytest as the plugin's defaults, with a CI workflow template (T33), after this repo adopts Ruff's current defaults (T27).
