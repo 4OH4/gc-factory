@@ -1,0 +1,17 @@
+# Phase 4 log
+
+## What's new
+
+## Decisions to confirm
+
+## Friction
+
+## Proposed process changes
+
+## Follow-ups
+
+## Notes
+
+### 2026-11-30 23:14 UTC
+
+Owner agreed in chat (2026-11-30): skip the architect's phase-4.md design step; PR #10's plan section and the backlog entries T22, T27-T34 serve as the design. Phase 4 is the working phase while Phase 3 stays paused.
