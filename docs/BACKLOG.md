@@ -319,7 +319,7 @@ The eval sandbox grants Bash only when `bubblewrap` and `socat` are installed. `
 
 From the first eval run: the fixture carries the factory's `CLAUDE.md`, so the baseline already knows the method, and the difference measures only the plugin's agents and skills. A second fixture without the convention would measure the method itself.
 
-On hold by the owner's decision, with T21.
+On hold with T21 by the owner's decision. It gets specified as a task when evaluation resumes.
 
 
 ## T26: Develop this repo with uv, and run lint and tests in CI
@@ -611,3 +611,28 @@ Phase 5 would run the delivery manager's batch loop as a dynamic workflow (a scr
 ### Scope
 
 In: a findings document in `docs/` and proposed Phase 5 tasks. Out: building either feature.
+
+## T36: Mark T25 on hold
+
+- **Status:** agent-ready
+- **Phase:** Phase 4
+- **Depends on:** none
+- **Area:** docs
+- **Size:** S
+
+### Context
+
+T25 is a rough idea for a second evaluation fixture, one that lacks the factory's conventions, so that the evaluation measures the method and not only the plugin's agents. It sits in the backlog as an unspecified request, and so shows up as work to triage. The owner agreed in chat on 2026-11-30 to take it off the triage list while evaluation work is paused. Marking it on hold keeps the idea and stops it being picked up by mistake.
+
+### Task
+
+**Summary:** In `docs/BACKLOG.md`, set T25's status to `blocked` and say in its entry that it is on hold with T21 by the owner's decision, and that it gets specified as a task when evaluation resumes.
+
+### Acceptance examples
+
+- Given the backlog after the change, when `gc-factory task triage` runs, then T25 is not listed.
+- Given T25's entry, when a reader opens it, then its status is `blocked` and the entry says why.
+
+### Scope
+
+In: `docs/BACKLOG.md`. Out: everything else.
