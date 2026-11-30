@@ -10,10 +10,12 @@ This document describes what is expected to happen, and why. It is not the imple
 
 **Tracking modes.** The project tracks its tasks in one of two modes, set by `[project] tracking` in config and named in `CLAUDE.md`:
 
-- **`github`:** tasks are GitHub issues, their status is a GitHub Project board, phases are GitHub milestones, the Phase Log is an issue, and the owner files rough requests with the "Idea or bug report" issue form. A task ID is an issue number, such as `12`.
-- **`backlog`:** tasks are entries in `docs/BACKLOG.md`, with IDs such as `T12`. Their status comes from `gc-factory board`'s file backend. The Phase Log is a file `phase-<n>.md` on the `factory-log` branch, which only the lead writes. A rough request is a backlog entry with `Status: triage`.
+- **`github`:** tasks are GitHub issues, phases are GitHub milestones, the Phase Log is an issue, and the owner files rough requests with the "Idea or bug report" issue form. A task ID is an issue number, such as `12`.
+- **`backlog`:** tasks are entries in `docs/BACKLOG.md`, with IDs such as `T12`. The Phase Log is a file `phase-<n>.md` on the `factory-log` branch, which only the lead writes. A rough request is a backlog entry with `Status: triage`.
 
 PRs, CI and the merge gate are on GitHub in both modes. The `gc-factory` commands work the same way in both, so most of this document says "task" and "the task's status", and gives the mode only where a step differs.
+
+A task's status is stored nowhere, and no agent moves a card: `gc-factory board show` works it out from GitHub on each call, first match wins. **Done:** the task is closed (in `backlog` mode, its Status is `done` or `dropped`, or a merge closes it). **Human review:** an open PR closes it and waits only for the human (`gc-factory tier queue` stage `awaiting-owner` or `held`). **Agent review:** an open PR closes it, at any other stage. **In progress:** a branch `task-<ID>-*` is pushed, with no open PR. **Ready:** it is `agent-ready`, not `blocked`, and every dependency is Done. **Backlog:** anything else. So a status needs no board, no commit and no per-machine state, and every session sees the same one.
 
 ## 1. The model in brief
 
@@ -171,7 +173,6 @@ A delivery manager works only on its own batch: the tasks in its task message, t
 
 - each time it is resumed, first runs `gc-factory tier queue` (every open PR's stage and age, read-only) and finishes its own reviewed PRs, oldest first, before starting new tasks: it posts the Delivery review for `ready-for-delivery-review` PRs, merges or marks ready the `ready-to-merge` ones, and makes sure every `ci-failing` and `rework` PR has a worker, because a coordinator working from notifications alone never sees all its open PRs together;
 - starts test authors, workers and reviewers, within the limits in §11, using the architect's risk flags to choose models;
-- runs `gc-factory board promote` after each merge and keeps the task's status up to date;
 - routes defects back for rework;
 - paces work against the usage limit (§11);
 - re-runs the checks, posts the "Delivery review" and merges through `gc-factory tier merge`;
@@ -307,7 +308,7 @@ It records them in its "Independent review" comment on a `Checks done:` line, wh
 
 ## 8. The life of a task (Gear 2)
 
-1. **Ready.** `gc-factory board promote` moves the task to Ready once its dependencies are done.
+1. **Ready.** The task is Ready once it is `agent-ready` and its dependencies are done; `gc-factory board show` lists it.
 2. **Red.** The test author creates `task-<ID>-<slug>` and commits failing tests to it.
 3. **Green.** The worker implements the task, verifies it and opens the PR.
 4. **CI.** The checks named in `[checks] required` must have run and passed, and every other check reported on the head commit must have passed too. With none named, there must be at least one.
@@ -402,7 +403,7 @@ The numbers below are defaults. Those the scripts read are set in `[limits]` in 
 - **Parallelism:** the number of tasks in progress depends on 5-hour usage, and `gc-factory usage` prints it as `parallel: <n>`: by default 10 while use is 50% or less, 5 above that, 0 once either limit reaches the pause threshold (90%), and 3 if usage can't be read. Each task uses one test author and then one worker. The delivery manager's own reviewers, the architect and the delivery manager don't count, but one-off workers and reviewers the lead starts during a batch do (the lead tells the delivery manager by message). If the number drops, running tasks carry on and no more start until fewer are in progress. No two in-progress tasks touch the same files. At most two delivery managers run, the older one Closing (§5.3); a Closing one has no test authors or workers, so the limit needs no shared count, and a rare rework worker may briefly exceed it.
 - **Sessions:** while its session is open the lead checks GitHub every 15 minutes (a recurring status check), so a merge or a comment is noticed without the human prompting. It finishes after three quiet checks in a row, 30 to 45 minutes, because restarting is cheaper than reloading a cold session. Each check also runs `gc-factory tier queue`, and if a PR has been `ready-for-delivery-review` or `ready-to-merge` for more than 20 minutes, the lead prompts the delivery manager that owns it (or hands it to one), so a finished PR doesn't sit unnoticed. A usage pause doesn't count as idle: a 5-hour pause keeps the checks but starts no new work, and a weekly pause deletes the check, leaving the allowance to the owner.
 - **Context checkpoint (not fully resolved, see §16):** the lead can't clear or compact its own context, and stopping would end unattended work, so it lets automatic compaction happen and makes sure little depends on the summary. At each batch close it runs `gc-factory lead context`. At the checkpoint (by default 150k tokens, `[limits] checkpoint_tokens`), or after three batches if that can't be read, it curates the Phase Log, rewrites the handoff note, tells the human they can restart to save usage, and starts the next batch. A batch can add tens of thousands of tokens, so compaction may come mid-batch. Agents keep running through it, and the compaction hook sends the lead back to its handoff note, the Phase Log and its open work. The lead also records each batch in the handoff note as it starts. Agents don't depend on the lead's memory: a delivery manager with an unanswered request sends it again.
-- **GitHub API:** GraphQL points (5,000 an hour) are shared across every agent, so prefer REST in loops. In `github` mode the board is the main GraphQL user.
+- **GitHub API:** GraphQL points (5,000 an hour) are shared across every agent, so prefer REST in loops. The `gc-factory` scripts use REST only.
 - **Worktrees:** each agent works in its own, under `.claude/worktrees/`.
 - **Permissions:** agents work within the allow list in `.claude/settings.json`. A plugin can't ship permission rules, so `/gc-factory:factory-init` prints a settings snippet, which the human applies; agents never edit that file. A permission prompt would wait for the human, so the list must cover every routine step, and no agent uses `--dangerously-skip-permissions`.
 - **Credentials:** agents use only the short-lived, limited identity the human sets up (see "Cloud resources"). They never handle keys or secrets directly.
@@ -453,7 +454,7 @@ Each kind of information has one home, and other documents link to it instead of
 | How the project came to be as it is | `docs/PROJECT_NARRATIVE.md` |
 | What a phase delivered, and what the human confirmed | `docs/milestones/phase-<n>.md` |
 | Rules for how agents work | This document, then the plugin's agents and skills, then `CLAUDE.md` |
-| Current work and its status | `github` mode: issues and the Project board. `backlog` mode: `docs/BACKLOG.md` and `gc-factory board show` |
+| Current work and its status | `github` mode: issues. `backlog` mode: `docs/BACKLOG.md`. Status in both: `gc-factory board show` |
 | Decisions, friction and follow-ups for the current phase | The Phase Log (`gc-factory log where`), until the milestone report records them |
 | Work put off on purpose, across phases | `docs/DEFERRED_WORK.md` |
 | What failure costs right now | `CLAUDE.md`, "Cost of failure" |
@@ -490,7 +491,6 @@ Some things are deliberately kept out of the default branch:
 - **Worktrees:** `.claude/worktrees/` is git-ignored.
 - **Local settings and secrets:** `.env` and `.claude/settings.local.json` are git-ignored.
 - **The lead's handoff note:** kept in Claude Code's memory folder, because it describes one session's state.
-- **Task status in `backlog` mode:** In progress, Agent review and Human review are kept in a local file in the git directory, shared by every worktree on the machine and never committed, so a status change never needs a commit and parallel PRs don't conflict on it. Done comes from git, and Ready from the dependencies.
 - **The Phase Log in `backlog` mode:** on the `factory-log` branch (§4).
 
 ## 14. (Reserved)
@@ -538,7 +538,7 @@ What building this way has taught, written as guidance. A project's own learning
 - **A "Resolved" marker is a claim to verify, not evidence.** Later reviews find markers that overclaim.
 - **Agents can't edit their own permission settings.** Plan that change as a human step, and never route round a refusal.
 - **Agents post as the owner's account.** GitHub doesn't notify the owner of those comments, so status must be visible in the lead chat or in the task's status.
-- **Check token scopes after a `gh` re-login.** A GitHub Project board needs the project scope, and an invalid token falls back silently to 60 anonymous calls an hour.
+- **Check the token after a `gh` re-login.** An invalid token falls back silently to 60 anonymous calls an hour.
 - **Reversing a recorded decision needs a new decision record.** Reviewers should catch a decision being overturned without one.
 - **A `Closes` line marks a task done on merge, even if human steps remain.** Put steps the human must take after the merge in a task of their own.
 - **Rebases rewrite SHAs.** Remap "Resolved in" markers afterwards, and use each merge order to limit conflicts on shared files.

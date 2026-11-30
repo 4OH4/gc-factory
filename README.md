@@ -16,7 +16,7 @@ A developer or small team who owns a GitHub repository, uses Claude Code, and wa
 - **`gc-factory`**, a command on the agents' `PATH`: the merge gate (`tier`), task status (`board`), tasks (`task`), the owner's PR comments (`pr`), the Phase Log (`log`), session start and finish (`lead`), usage pacing (`usage`) and the GitHub bootstrap (`bootstrap`). Standard-library Python 3.11+, no install step.
 - **Templates** for the documentation convention every project gets, the issue and PR templates, and a settings snippet the human applies.
 
-Two tracking modes: **`github`** (tasks are issues on a Project board, phases are milestones) and **`backlog`** (tasks live in `docs/BACKLOG.md`, with less setup). PRs, CI and the merge gate use GitHub in both.
+Two tracking modes: **`github`** (tasks are issues, phases are milestones) and **`backlog`** (tasks live in `docs/BACKLOG.md`, with less setup). PRs, CI and the merge gate use GitHub in both, and each task's status is worked out from GitHub rather than stored.
 
 ## Quick start
 
