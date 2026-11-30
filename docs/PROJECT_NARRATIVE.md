@@ -79,3 +79,18 @@ The owner merged the four extraction PRs, which accepted the decisions taken on 
 ## 2026-11-30: uv, Ruff and pytest, and CI
 
 The owner set a direction for the plugin: simple and opinionated, covering what most projects need rather than every case, with uv, Ruff and pytest as the default Python toolchain. This repo now follows it. `pyproject.toml` and `uv.lock` pin pytest and Ruff as development tools only, so the plugin itself still needs no install step, and a CI workflow runs `lint` and `test` on every PR, on Python 3.11. Those two checks are the ones the merge gate requires here. Ruff stays below 0.16 for now, because later versions turn on more rules by default; adopting them and the formatter is a separate change (T27). Making the same toolchain the plugin's default for projects is part of Phase 4.
+
+## 2026-11-30: a simplicity review, and Phases 4 and 5
+
+The owner asked for the plugin to be simple and opinionated: a working approach to what most projects need, not every case. A review measured each feature against that. Most of the plugin came from the first project, where each piece answered a real incident, and the review found the complexity in three places: the merge gate (half of all script and test code), the two tracking modes, and the lead's coordination instructions.
+
+The owner decided:
+
+- **Tasks are GitHub issues only, with no Project board.** Status is worked out from labels, branches and PRs instead of stored. Most of the "less setup" that the `backlog` mode offered came from avoiding the board, and sessions started by GitHub events, planned for Phase 5, can't see a status file on one machine. The `backlog` mode was the owner's own request in the extraction brief; this reverses it.
+- **Usage pacing stays.** The review suggested a fixed number of tasks at once, to remove the one script that reads the Claude Code login token. The owner kept pacing, which follows the decision on the first project that the number of tasks should follow usage.
+- **Every infrastructure file is Tier C.** Infrastructure as code stays part of the method, but the gate no longer reads Terraform diffs to let agents merge "safe" changes, and the rules name no cloud provider's resources.
+- **Five smaller cuts:** one list of CI checks, which is stricter, because an unnamed failing check now blocks; the handoff note every three batches instead of a context counter that read an undocumented file; one delivery manager at a time instead of overlapping batches; no size or area labels, which nothing read; and two sections about the plugin itself moved out of the method document projects install.
+
+The work is planned as two phases. Phase 4, "Simplify and set defaults", makes these cuts, then makes uv, Ruff and pytest the plugin's defaults with a CI workflow template, and tightens the permission rules so that agents have no route to merge except the gate. Phase 5, "Automate the loop", starts with an investigation of dynamic workflows and routines, because both features are new and may not fit; its tasks are planned from what it finds. The owner put the eval suite and the marketplace listing on hold. The suite's fixture uses the `backlog` mode, so it needs reworking before its next run.
+
+Each reversal gets its decision record in the PR that implements it (records 0034 to 0038), so no record describes a rule the code doesn't yet follow.

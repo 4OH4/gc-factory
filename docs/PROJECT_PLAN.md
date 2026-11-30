@@ -1,6 +1,6 @@
 # gc-factory: plan
 
-The plan follows the owner's extraction brief: extract faithfully first, then package, then evaluate. Each phase ends in a PR the owner reviews. Tasks are in `docs/BACKLOG.md`.
+Phases 0 to 3 follow the owner's extraction brief: extract faithfully first, then package, then evaluate. Phases 4 and 5 make the plugin simpler and more automatic: the owner wants it simple and opinionated, covering what most projects need rather than every case. Each phase ends in a milestone the owner reviews. Tasks are in `docs/BACKLOG.md` until this repo moves to GitHub issues (T22).
 
 ## Requirements
 
@@ -8,8 +8,8 @@ The plan follows the owner's extraction brief: extract faithfully first, then pa
 
 - FR-1: every rule of the source project's factory is generalised, made optional, or listed as product-specific in `docs/EXTRACTION_MAP.md`.
 - FR-2: the scripts read every project value from `.factory/config.toml`, with strict defaults.
-- FR-3: both tracking modes (`github`, `backlog`) work behind one set of commands.
-- FR-4: `factory-init` takes a fresh repository to a configured project in either mode, with one command plus the human's settings step.
+- FR-3: tasks are GitHub issues, and their status is worked out from GitHub (labels, branches and PRs) rather than stored on a Project board or in a file.
+- FR-4: `factory-init` takes a fresh repository to a configured project, with one command plus the human's settings step. Its defaults are uv, Ruff and pytest, with a CI workflow whose jobs are the required checks.
 - FR-5: `factory-doctor` checks the setup and offers an upgrade when the method's version is behind the plugin's.
 - FR-6: `claude plugin eval` runs a suite against the plugin and a no-plugin baseline.
 
@@ -18,7 +18,8 @@ The plan follows the owner's extraction brief: extract faithfully first, then pa
 - NFR-1: the scripts use the Python standard library only.
 - NFR-2: nothing from the source project's live data, eval snapshots or article text enters this repo.
 - NFR-3: `usage` never prints or saves the login token, and fails open.
-- NFR-4: anything agents must not change themselves stays owned by the human: Tier C project files and a settings snippet the human applies.
+- NFR-4: anything agents must not change themselves stays owned by the human: Tier C project files and a settings snippet the human applies. The snippet leaves agents no route to merge except `gc-factory tier merge`.
+- NFR-5: one way to do each thing. A feature earns its place by what most projects need; rare cases go to `docs/DEFERRED_WORK.md`, not into options.
 
 ## Phases
 
@@ -48,10 +49,32 @@ The plan follows the owner's extraction brief: extract faithfully first, then pa
 - Epics: the fixture project; cases and graders; the first run against the baseline.
 - **Exit:** `claude plugin eval` runs the suite against the plugin and the baseline, and `evals/RESULTS.md` records the first run.
 - **Milestone demo:** read `evals/RESULTS.md`; run the smallest set with `claude plugin eval . --tag smoke --scaffold --allow-tools Write Edit --runs 1 --no-publish`.
-- **Status:** in progress: the first run is recorded; the full suite waits for the owner (T21).
+- **Status:** paused. The first run is recorded. The owner put the full suite (T21) and a second fixture (T25) on hold. The fixture uses the `backlog` tracking mode, which Phase 4 removes (T29), so the suite needs reworking before its next run.
+
+### Phase 4: Simplify and set defaults
+
+- **Why:** the plugin carries the first project's full machinery: two tracking modes, a Project board, pattern rules for one cloud's Terraform, and an intricate overlap between batches. A review on 2026-11-30 measured each feature against what most projects need, and the owner decided what goes and what stays.
+- **Epics and order:**
+  1. Tasks as GitHub issues, with status worked out from GitHub and no Project board (T28). Then this repo moves to issues (T22), before the `backlog` mode it uses is removed (T29).
+  2. The merge gate: every infrastructure file is Tier C, and one list of CI checks (T30).
+  3. The lead and delivery manager: one delivery manager at a time, and no context counter (T31). Fewer labels, and a shorter method document (T32).
+  4. uv, Ruff and pytest as the plugin's defaults, with a CI workflow template (T33), after this repo adopts Ruff's current defaults (T27).
+  5. Tighter permission rules, after the tracking change, because the lead's GitHub reads change shape with it (T34).
+- **Kept on purpose:** usage pacing (`gc-factory usage`), the merge gate's core, the Tier C rules, the test-change report, the PR queue, the size limit, the optional evaluation step, and the five roles.
+- **Exit:** one tracking mode; `factory-init` takes a fresh repository to a green `factory-doctor` with the uv defaults and the CI template; the settings snippet has no broad `gh api` allow rule and denies the merge endpoint; the tests and CI pass.
+- **Milestone demo:** in an empty repo, run `claude --plugin-dir <this repo>`, then `/gc-factory:factory-init` and `/gc-factory:factory-doctor`; in this repo, run `gc-factory board show` to see task status read from issues and PRs; in an agent session with the snippet applied, see `gh api` refused on a PR's merge endpoint.
+- **Status:** planned.
+
+### Phase 5: Automate the loop
+
+- **Why:** the delivery manager's batch loop is a brief the model follows, and the lead polls GitHub every 15 minutes from a long-running session. A workflow script would make every task follow the same steps in order, and sessions started by GitHub events would react at once and keep each lead session short.
+- **Epics:** first, an investigation of what Claude Code's dynamic workflows and routines support today (T35). Then the delivery manager's loop as a workflow script, and lead sessions started by GitHub events. Those tasks are planned from the investigation's findings.
+- **Exit and milestone demo:** set when the tasks are planned.
+- **Status:** not started; after Phase 4.
 
 ## Risks and open questions
 
 - Plugin features changed a lot during 2026; each one is checked against the current docs before it is relied on.
-- The board's Status options are set by an API call that was not run during extraction (see `DEFERRED_WORK.md`).
+- From T29 until it is reworked, the eval suite doesn't run: its fixture uses the `backlog` mode.
+- Phase 5 rests on Claude Code features that are new and may not fit: whether a plugin loads in a cloud session, and how an evaluation that needs local data would run there, are open (T35).
 - Open questions for the owner are listed at the end of `docs/EXTRACTION_MAP.md`.
