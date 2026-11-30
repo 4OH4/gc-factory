@@ -1,6 +1,6 @@
 # 0028: Architecture rules stay in `CLAUDE.md`
 
-- **Status:** Proposed (taken on the owner's behalf during extraction; Accepted once the owner merges it)
+- **Status:** Accepted
 - **Date:** 2026-11-29
 - **Related:** [0016](0016-cost-of-failure.md), [0020](0020-briefs-are-complete-by-themselves.md); [extraction map: `CLAUDE.md`](../EXTRACTION_MAP.md#claudemd-186-lines)
 

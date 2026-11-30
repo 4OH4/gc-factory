@@ -1,6 +1,6 @@
 # 0033: Branches are named `task-<ID>-<slug>` in both modes
 
-- **Status:** Proposed (taken on the owner's behalf during extraction; Accepted once the owner merges it)
+- **Status:** Accepted
 - **Date:** 2026-11-29
 - **Related:** [0031](0031-the-backlog-tracking-mode.md); [`agents/test-author.md`](../../agents/test-author.md), [`agents/worker.md`](../../agents/worker.md)
 

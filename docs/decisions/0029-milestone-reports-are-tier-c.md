@@ -1,6 +1,6 @@
 # 0029: Milestone reports are Tier C
 
-- **Status:** Proposed (taken on the owner's behalf during extraction; Accepted once the owner merges it)
+- **Status:** Accepted
 - **Date:** 2026-11-29
 - **Related:** [0003](0003-risk-tiers-from-the-diff-and-the-merge-gate.md), [0006](0006-milestone-reviews-with-a-working-demo.md), [0016](0016-cost-of-failure.md); [extraction map: tiers for the documents](../EXTRACTION_MAP.md#tiers-for-the-documents)
 

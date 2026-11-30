@@ -1,12 +1,12 @@
 # 0023: Project settings live in `.factory/config.toml`
 
-- **Status:** Proposed (taken on the owner's behalf during extraction; Accepted once the owner merges it)
+- **Status:** Accepted
 - **Date:** 2026-11-29
 - **Related:** [0024](0024-merge-gate-reads-rules-from-the-default-branch.md), [0003](0003-risk-tiers-from-the-diff-and-the-merge-gate.md); [extraction map: decisions made on the owner's behalf](../EXTRACTION_MAP.md#decisions-made-on-the-owners-behalf); [`scripts/gc_factory/config.py`](../../scripts/gc_factory/config.py)
 
 ## Context
 
-In the source project, every project-specific value was written into the scripts and briefs: the repo name, the owner's login, the board number, document paths, CI check names, path tables for the tiers, size limits, the evaluation step. A plugin used by many projects needs those values in one place per project, which the scripts read. The brief suggested `.factory/config.toml` or similar and asked for the choice to be justified. The owner was not available, so this was decided on the owner's behalf during extraction and is listed in the extraction map for review.
+In the source project, every project-specific value was written into the scripts and briefs: the repo name, the owner's login, the board number, document paths, CI check names, path tables for the tiers, size limits, the evaluation step. A plugin used by many projects needs those values in one place per project, which the scripts read. The brief suggested `.factory/config.toml` or similar and asked for the choice to be justified. The owner was not available, so this was decided on the owner's behalf during extraction and is listed in the extraction map.
 
 ## Decision
 

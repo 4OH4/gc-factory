@@ -1,6 +1,6 @@
 # 0027: The compaction hook ships in the plugin; permissions are a snippet the human applies
 
-- **Status:** Proposed (taken on the owner's behalf during extraction; Accepted once the owner merges it)
+- **Status:** Accepted
 - **Date:** 2026-11-29
 - **Related:** [0019](0019-lead-context-checkpoint-and-compaction-hook.md), [0026](0026-one-gc-factory-launcher.md); [extraction map: settings, hooks and templates](../EXTRACTION_MAP.md#settings-hooks-and-templates); [`hooks/hooks.json`](../../hooks/hooks.json)
 
