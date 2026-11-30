@@ -217,253 +217,38 @@ def test_needs_human_is_tier_c_whatever_the_diff() -> None:
     assert result.reasons[0] == "needs-human PR or task"
 
 
-def test_infra_without_iam_or_billing_is_tier_b() -> None:
-    patch = '@@ -1 +1 @@\n-  schedule = "0 * * * *"\n+  schedule = "30 * * * *"'
-    result = classify(F("infra/terraform/scheduler.tf", 2, patch=patch))
-    assert result.tier == "B"
-
-
-@pytest.mark.parametrize(
-    "line",
-    [
-        '+resource "google_project_iam_member" "deploy" {',
-        '+  role = "roles/run.admin"',
-        '-resource "google_billing_budget" "cap" {',
-        "+gcloud iam service-accounts create deploy",
-        "+  amount = var.budget_gbp",
-        '+resource "google_service_account_key" "deploy" {',
-        '+resource "google_service_account" "runner" {',
-        "+    service_account = var.runner_email",
-        '+data "google_iam_policy" "open" {',
-        "+  members = var.readers",
-        '+  member  = "allUsers"',
-        "+  policy_data = data.google_iam_policy.open.policy_data",
-        '+  permissions = ["storage.objects.get"]',
-        "+  binding {",
-        '+  predefined_acl = "publicRead"',
-        '+resource "google_storage_bucket_acl" "open" {',
-        '+  public_access_prevention = "inherited"',
-        '+resource "google_storage_bucket_access_control" "open" {',
-        '+resource "google_storage_object_access_control" "open" {',
-        '+resource "google_storage_default_object_access_control" "open" {',
-        # Neither name is on the line with `member`, so nothing else catches them.
-        '+  readers = ["allUsers"]',
-        '+  readers = ["allAuthenticatedUsers"]',
-        "+  uniform_bucket_level_access = false",
-    ],
-)
-def test_iam_or_billing_lines_in_any_infra_file_are_tier_c(line: str) -> None:
-    result = classify(F("infra/terraform/deploy.tf", 1, patch=f"@@ -1 +1 @@\n{line}"))
-    assert result.tier == "C"
-    assert (
-        "infra/terraform/deploy.tf changes IAM, access, billing, budgets or service accounts"
-        in result.reasons
-    )
-
-
-@pytest.mark.parametrize(
-    "patch",
-    [
-        '@@ -1 +1,4 @@\n+  lifecycle_rule {\n+    action {\n+      type = "Delete"\n+    }',
-        '@@ -1 +1 @@\n-      type = "SetStorageClass"\n+      type = "Delete"',
-        # Only the age changes: the rule shows in the patch's context lines.
-        '@@ -1,3 +1,3 @@\n   lifecycle_rule {\n     action { type = "Delete" }\n'
-        "-    condition { age = 90 }\n+    condition { age = 7 }",
-        # Only the action shows: `lifecycle_rule` is outside the hunk's context.
-        '@@ -8,3 +8,3 @@\n     action {\n-      type = "SetStorageClass"\n'
-        '+      type = "Delete"\n     }',
-        # The same rule as JSON, for `gsutil lifecycle set`.
-        '@@ -1 +1 @@\n-  "action": {"type": "SetStorageClass"}\n+  "action": {"type": "Delete"}',
-        # Firestore's rule for deleting documents by age.
-        '@@ -1 +1,2 @@\n+  ttl_config {}\n resource "google_firestore_field" "seen" {',
-        # Retention settings, on a changed line or only beside one.
-        "@@ -1,2 +1 @@\n name = var.bucket\n-  retention_policy { retention_period = 90 }",
-        "@@ -1,3 +1,3 @@\n   soft_delete_policy {\n-    retention_duration_seconds = 604800\n"
-        "+    retention_duration_seconds = 0\n  }",
-    ],
-)
-def test_a_delete_rule_is_tier_c(patch: str) -> None:
-    result = classify(F("infra/terraform/storage.tf", 2, patch=patch))
-    assert result.tier == "C"
-    assert result.reasons == [
-        "infra/terraform/storage.tf changes a delete rule, which can delete content"
-    ]
-
-
-@pytest.mark.parametrize(
-    ("name", "description"),
-    [
-        (
-            "content_retention_days",
-            "Days before article content under articles/ is deleted (ADR-0005). "
-            "Also passed to the job.",
-        ),
-        (
-            "feed_copy_retention_days",
-            "Days the timestamped feed copies under feeds/ are kept (ADR-0005 decision 5, "
-            "ADR-0006).",
-        ),
-    ],
-)
-def test_a_shorter_retention_default_is_tier_c(name: str, description: str) -> None:
-    # The hunk infra/terraform/variables.tf gives: only the number is on a changed line.
-    patch = (
-        "@@ -52,7 +52,7 @@\n"
-        f' variable "{name}" {{\n'
-        f'   description = "{description}"\n'
-        "   type        = number\n"
-        "-  default     = 30\n"
-        "+  default     = 1\n"
-        " }"
-    )
-    result = classify(F("infra/terraform/variables.tf", 2, patch=patch))
-    assert result.tier == "C"
-    assert result.reasons == [
-        "infra/terraform/variables.tf changes a delete rule, which can delete content"
-    ]
-
-
-@pytest.mark.parametrize(
-    "patch",
-    [
-        "@@ -1 +1 @@\n-  force_destroy = false\n+  force_destroy = true",
-        "@@ -1 +1,2 @@\n name = var.bucket\n+  force_destroy = true",
-        "@@ -1 +1,2 @@\n name = var.bucket\n+  force_destroy = var.allow_destroy",
-        "@@ -1 +1 @@\n-  deletion_protection = true\n+  deletion_protection = false",
-        '@@ -1,2 +1 @@\n name = var.db\n-  delete_protection_state = "DELETE_PROTECTION_ENABLED"',
-        '@@ -1 +1,2 @@\n name = var.db\n+  deletion_policy = "DELETE"',
-        "@@ -1,2 +1 @@\n name = var.bucket\n-  lifecycle { prevent_destroy = true }",
-        "@@ -1,2 +1 @@\n name = var.bucket\n-  soft_delete_policy { enabled = true }",
-        # Removing a store, whether the file stays or goes.
-        '@@ -1,4 +1 @@\n a = 1\n-resource "google_storage_bucket" "articles" {\n-  name = "a"\n-}',
-        '@@ -1,2 +0,0 @@\n-resource "google_firestore_database" "main" {\n-}',
-        '@@ -1,2 +0,0 @@\n-resource "google_firestore_index" "by_date" {\n-}',
-        '@@ -1,2 +0,0 @@\n-resource "google_project" "dev" {\n-}',
-        '@@ -1,2 +0,0 @@\n-module "storage" {\n-}',
-        # A new label replaces the resource, and these take it away without removing it.
-        '@@ -1 +1 @@\n-resource "google_storage_bucket" "a"\n+resource "google_storage_bucket" "b"',
-        '@@ -1,2 +1,3 @@\n resource "google_storage_bucket" "a" {\n+  count = 0\n   name = "a"',
-        '@@ -1,2 +1,2 @@\n resource "google_firestore_database" "a"\n+  for_each = b',
-        "@@ -1 +1,2 @@\n a = 1\n+removed {\n",
-        # The same, from a shell script.
-        "@@ -1 +1,2 @@\n set -e\n+gsutil -m rm -r gs://app-articles",
-        "@@ -1 +1,2 @@\n set -e\n+gcloud storage rm --recursive gs://app-articles",
-        "@@ -1 +1,2 @@\n set -e\n+gcloud firestore databases delete --database=main",
-        "@@ -1 +1,2 @@\n set -e\n+terraform destroy -auto-approve",
-    ],
-)
-def test_a_change_that_can_destroy_stored_data_is_tier_c(patch: str) -> None:
-    result = classify(F("infra/terraform/storage.tf", 2, patch=patch))
-    assert result.tier == "C"
-    assert result.reasons == ["infra/terraform/storage.tf can destroy stored data or the project"]
-
-
-@pytest.mark.parametrize(
-    "patch",
-    [
-        "@@ -1 +1,2 @@\n name = var.bucket\n+  force_destroy = false",
-        # A protection flag that doesn't change isn't a reason to involve the human.
-        "@@ -1,3 +1,3 @@\n  deletion_protection = true\n-  labels = {}\n+  labels = { a = 1 }",
-        "@@ -1,3 +1,3 @@\n  force_destroy = true\n-  labels = {}\n+  labels = { a = 1 }",
-        # Another bucket setting, a new store, and resources that hold no data.
-        '@@ -1,2 +1,2 @@\n resource "google_storage_bucket" "a"\n-  location = "EU"',
-        '@@ -0,0 +1,2 @@\n+resource "google_storage_bucket" "articles" {\n+}',
-        '@@ -1,2 +0,0 @@\n-resource "google_cloud_run_v2_job" "ingest" {\n-}',
-        '@@ -1,2 +0,0 @@\n-resource "google_storage_bucket_object" "seed" {\n-}',
-        '@@ -1,2 +1,2 @@\n resource "google_cloud_run_v2_job" "ingest"\n-  count = 1\n+  count = 2',
-    ],
-)
-def test_changes_that_destroy_no_data_stay_tier_b(patch: str) -> None:
-    assert classify(F("infra/terraform/storage.tf", 2, patch=patch)).tier == "B"
-
-
-def test_a_member_change_inside_an_iam_resource_is_tier_c() -> None:
-    patch = (
-        '@@ -1,4 +1,4 @@\n resource "google_cloud_run_v2_job_iam_member" "deploy_update" {\n'
-        '   role     = "roles/run.developer"\n'
-        '-  member   = "serviceAccount:${google_service_account.deploy.email}"\n'
-        '+  member   = "allUsers"\n }'
-    )
-    assert classify(F("infra/terraform/deploy.tf", 2, patch=patch)).tier == "C"
-
-
-def test_a_member_change_with_no_iam_in_its_context_is_tier_c() -> None:
-    # The resource line and role are further up than the patch's three lines of context.
-    patch = '@@ -9,3 +9,3 @@\n   name = "x"\n-  member = "a"\n+  member = "b"\n }'
-    assert classify(F("infra/terraform/deploy.tf", 2, patch=patch)).tier == "C"
-
-
-def test_any_change_next_to_iam_counts() -> None:
-    patch = '@@ -1,2 +1,2 @@\n role = "roles/run.admin"\n-a = 1\n+a = 2'
-    assert classify(F("infra/terraform/run_job.tf", 2, patch=patch)).tier == "C"
-
-
-@pytest.mark.parametrize("word", ["miami", "liam", "diagram", "oracle", "miracle"])
-def test_words_containing_iam_or_acl_do_not_count(word: str) -> None:
-    patch = f'@@ -1 +1 @@\n-  region = "a"\n+  region = "{word}"'
-    assert classify(F("infra/terraform/run_job.tf", 2, patch=patch)).tier == "B"
-
-
-@pytest.mark.parametrize("path", ["deploy/run.tf", "backend/job.tf.json", "ops/dev.tfvars"])
-def test_terraform_outside_infra_gets_the_same_checks(path: str) -> None:
-    assert classify(F(path, 1, patch='@@ -1 +1 @@\n-a = 1\n+a = "2"')).tier == "B"
-    assert classify(F(path, 1, patch='@@ -1 +1 @@\n+role = "roles/owner"')).tier == "C"
-
-
-def test_moving_a_file_out_of_infra_keeps_its_checks() -> None:
-    moved = F("docs/old.txt", 1, previous_path="infra/terraform/deploy.tf", patch="+roles/owner")
-    assert classify(moved).tier == "C"
-
-
-def test_infra_change_with_no_readable_diff_is_tier_c() -> None:
-    assert classify(F("infra/terraform/large.tf", 5000)).tier == "C"
-
-
-@pytest.mark.parametrize(
-    ("path", "previous"),
-    [
-        ("infra/terraform/storage.tf.off", "infra/terraform/storage.tf"),
-        ("docs/storage.txt", "infra/terraform/storage.tf"),
-        ("infra/b.tf", "infra/a.tf"),
-        ("infra/terraform/storage.tf", "docs/storage.txt"),
-    ],
-)
-def test_moving_terraform_is_tier_c_with_or_without_edits(path: str, previous: str) -> None:
-    # Terraform stops reading the old name, so what the file defines goes with it.
-    reason = f"{path} moves Terraform from {previous}, which can drop what it defines"
-    assert classify(F(path, 0, previous_path=previous)).reasons == [reason]
-    edited = F(path, 2, previous, "@@ -1 +1 @@\n-a = 1\n+a = 2")
-    assert classify(edited).reasons == [reason]
-
-
-def test_infra_rename_with_no_patch_is_tier_c() -> None:
-    moved = F("infra/run.sh", 0, previous_path="infra/start.sh")
-    assert classify(moved).reasons == [
-        "infra/run.sh: no diff available to check for IAM or billing changes"
-    ]
-
-
-def test_infra_rename_with_a_harmless_readable_diff_stays_tier_b() -> None:
-    patch = "@@ -1 +1 @@\n-set -e\n+set -eu"
-    assert classify(F("infra/run.sh", 2, "infra/start.sh", patch)).tier == "B"
-
-
-def test_infra_mode_change_stays_tier_b() -> None:
-    # GitHub reports 0 changes and no patch for a change of file mode, and no previous name.
-    assert classify(F("infra/bootstrap.sh", 0)).tier == "B"
-
-
 def test_empty_diff_is_tier_b() -> None:
     assert tier.classify([], False).reasons == ["no changed files"]
 
 
-def test_infra_rules_switched_off_leave_infra_files_tier_a() -> None:
-    tier.use_config(fixture_config(tiers_infra__enabled=False))
-    patch = '@@ -1 +1 @@\n+role = "roles/owner"'
-    result = classify(F("infra/terraform/deploy.tf", 1, patch=patch))
-    assert result.tier == "A"
-    # The path tables still apply: this one is in the fixture's [tiers] tier_c.
-    assert classify(F("infra/terraform/iam.tf", 1, patch=patch)).tier == "C"
+# --- infrastructure ([tiers.infra] paths) ---------------------------------------------
+# Every file the infra paths match is Tier C, however harmless its diff looks.
+
+VARIABLE_DEFAULT = (
+    '@@ -1,3 +1,3 @@\n variable "region" {\n-  default = "europe-west1"\n'
+    '+  default = "europe-west2"\n }'
+)
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["infra/main.tf", "infra/bootstrap.sh", "deploy/run.tf", "backend/job.tf.json", "ops/dev.tfvars"],
+)
+def test_every_infra_file_is_tier_c_whatever_it_changes(path: str) -> None:
+    result = classify(F(path, 2, patch=VARIABLE_DEFAULT))
+    assert result.tier == "C"
+    assert any(path in reason for reason in result.reasons)
+
+
+def test_moving_a_file_out_of_infra_is_tier_c() -> None:
+    moved = F("tools/start.sh", 2, previous_path="infra/start.sh", patch=VARIABLE_DEFAULT)
+    assert classify(moved).tier == "C"
+
+
+def test_the_infra_paths_come_from_the_config() -> None:
+    tier.use_config(fixture_config(tiers_infra__paths=["ops/*"]))
+    assert classify(F("ops/deploy.sh", 2, patch=VARIABLE_DEFAULT)).tier == "C"
+    assert classify(F("infra/main.tf", 2, patch=VARIABLE_DEFAULT)).tier == "A"
 
 
 # --- the split TOML file (backend/pyproject.toml) -------------------------------------
@@ -1070,41 +855,30 @@ def test_a_check_that_was_skipped_or_not_done_is_still_refused(line: str) -> Non
     ]
 
 
-# --- gate_failures: conditional checks (terraform) -----------------------------------
-# The infra workflow's only job is `terraform`, so its check run is named "terraform".
+# --- gate_failures: named checks, and every other check that ran ----------------------
+
+NAMED = {"lint": "success", "test": "success"}
 
 
-@pytest.mark.parametrize("state", ["failure", "cancelled", "timed_out"])
-def test_a_failed_terraform_check_blocks_the_merge(state: str) -> None:
-    failures = tier.gate_failures(pr(), TIER_A, {**GREEN, "terraform": state}, REVIEWED)
-    assert failures == [f"check 'terraform' is {state}"]
+@pytest.mark.parametrize("state", ["failure", "cancelled", "in_progress"])
+def test_an_unlisted_check_blocks_when_checks_are_named(state: str) -> None:
+    tier.use_config(fixture_config(checks__required=["lint", "test"]))
+    checks = {**NAMED, "security-scan": state}
+    assert tier.gate_failures(pr(), TIER_A, checks, REVIEWED) == [
+        f"check 'security-scan' is {state}"
+    ]
 
 
-@pytest.mark.parametrize("state", ["in_progress", "queued"])
-def test_a_terraform_check_still_running_blocks_the_merge(state: str) -> None:
-    failures = tier.gate_failures(pr(), TIER_A, {**GREEN, "terraform": state}, REVIEWED)
-    assert failures == [f"check 'terraform' is {state}"]
-
-
-def test_a_pr_where_terraform_never_ran_is_not_blocked() -> None:
-    assert "terraform" not in GREEN
-    assert tier.gate_failures(pr(), TIER_A, GREEN, REVIEWED) == []
-
-
-def test_a_green_terraform_check_does_not_block() -> None:
-    checks = {**GREEN, "terraform": "success"}
-    assert tier.gate_failures(pr(), TIER_A, checks, REVIEWED) == []
-
-
-def test_an_unlisted_check_does_not_block_when_checks_are_named() -> None:
-    assert tier.gate_failures(pr(), TIER_A, {**GREEN, "docs-preview": "failure"}, REVIEWED) == []
+def test_named_checks_passing_with_no_other_check_reported_do_not_block() -> None:
+    tier.use_config(fixture_config(checks__required=["lint", "test"]))
+    assert tier.gate_failures(pr(), TIER_A, NAMED, REVIEWED) == []
 
 
 # --- gate_failures: with no required checks named --------------------------------------
 
 
 def test_with_no_checks_named_every_reported_check_must_pass() -> None:
-    tier.use_config(fixture_config(checks__required=[], checks__conditional=[]))
+    tier.use_config(fixture_config(checks__required=[]))
     checks = {"build": "success", "e2e": "failure", "lint": "in_progress"}
     assert tier.gate_failures(pr(), TIER_A, checks, REVIEWED) == [
         "check 'e2e' is failure",
@@ -1114,7 +888,7 @@ def test_with_no_checks_named_every_reported_check_must_pass() -> None:
 
 
 def test_with_no_checks_named_at_least_one_must_be_reported() -> None:
-    tier.use_config(fixture_config(checks__required=[], checks__conditional=[]))
+    tier.use_config(fixture_config(checks__required=[]))
     assert tier.gate_failures(pr(), TIER_A, {}, REVIEWED) == [
         "no CI checks reported on the head commit"
     ]
@@ -1773,24 +1547,20 @@ def test_deleted_pyproject_is_not_fetched_and_is_tier_c(monkeypatch: pytest.Monk
     assert not any(c.startswith("contents/") for c in calls)
 
 
-def test_patches_reach_the_classifier(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_pr_that_only_changes_an_infra_variable_default_is_tier_c(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     def gh_api(path: str, *extra: str, paginate: bool = False) -> Any:
         if path.startswith("pulls/80/files"):
             return [
-                {
-                    "filename": "infra/terraform/deploy.tf",
-                    "additions": 1,
-                    "deletions": 0,
-                    "patch": '@@ -0,0 +1 @@\n+role = "roles/owner"',
-                }
+                {"filename": "infra/main.tf", "additions": 1, "deletions": 1, "patch": VARIABLE_DEFAULT}
             ]
         return {"labels": []}
 
     monkeypatch.setattr(tier, "gh_api", gh_api)
     result = tier.classify_pr(pr(number=80, body="Closes #71"))
-    assert result.reasons == [
-        "infra/terraform/deploy.tf changes IAM, access, billing, budgets or service accounts"
-    ]
+    assert result.tier == "C"
+    assert any("infra/main.tf" in reason for reason in result.reasons)
 
 
 def test_pr_template_has_evidence_after_for_human_review() -> None:

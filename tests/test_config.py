@@ -42,7 +42,10 @@ def test_the_fixture_is_a_valid_config() -> None:
         ("[checks]\nrequired = ['lint', 3]\n", "checks.required must be a list of strings"),
         ("[project]\nowner = 5\n", "project.owner must be a string"),
         ("project = 'x'\n", "project must be a table"),
-        ("[tiers.infra]\nenabled = 'yes'\n", "must be true or false"),
+        # Removed keys: an old config that sets them is refused, not silently ignored.
+        ("[tiers.infra]\nenabled = false\n", "unknown key tiers.infra.enabled"),
+        ("[tiers.infra]\nstore_resources = []\n", "unknown key tiers.infra.store_resources"),
+        ("[checks]\nconditional = ['e2e']\n", "unknown key checks.conditional"),
         ("[project]\ntracking = 'jira'\n", "project.tracking must be one of github, backlog"),
         ("[project]\nrepo = 'app'\n", "project.repo must look like owner/name"),
         ("[project]\nrepo = 'a/b/c'\n", "project.repo must look like owner/name"),
@@ -64,18 +67,17 @@ def test_every_problem_is_reported_at_once() -> None:
 
 
 def test_infra_rules_are_set_in_tiers_infra() -> None:
-    config = parse("[tiers.infra]\nenabled = false\npaths = ['ops/*']\n")
-    assert not config.infra_enabled
-    assert config.infra_paths() == ("ops/*",)
+    config = parse("[tiers.infra]\npaths = ['ops/*']\n")
+    assert config.data["tiers_infra"] == {"paths": ["ops/*"]}
     # The other [tiers] keys keep their defaults.
     assert config.data["tiers"]["split_toml"] == ["pyproject.toml"]
 
 
 def test_tiers_infra_with_an_underscore_is_refused() -> None:
     with pytest.raises(ConfigError, match=r"use \[tiers\.infra\]"):
-        parse("[tiers_infra]\nenabled = false\n")
+        parse("[tiers_infra]\npaths = []\n")
     with pytest.raises(ConfigError, match=r"not \[tiers_infra\]"):
-        parse("[tiers.infra]\nenabled = false\n[tiers_infra]\nenabled = true\n")
+        parse("[tiers.infra]\npaths = []\n[tiers_infra]\npaths = []\n")
 
 
 def test_an_unknown_key_in_tiers_infra_is_refused() -> None:
@@ -159,7 +161,7 @@ def test_default_tier_b_includes_the_decide_and_record_documents(pattern: str) -
         ("docs/decisions/0001-x.md", "B"),
         ("uv.lock", "B"),
         ("web/package.json", "B"),
-        ("infra/main.tf", "B"),
+        ("infra/main.tf", "C"),
         ("docs/PROJECT_NARRATIVE.md", "A"),
         ("docs/BACKLOG.md", "A"),
         ("docs/phases/phase-1.md", "A"),
