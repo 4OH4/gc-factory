@@ -1,0 +1,96 @@
+---
+name: factory-init
+description: Set up the gc-factory delivery method in this repository. Reads the repo, asks the owner a few questions (tracking mode, purpose, cost of failure), writes .factory/config.toml, the CLAUDE.md sections and the docs/ convention from the plugin's templates, maps existing documents onto the convention, offers the GitHub bootstrap, and prints the permission settings for the human to apply. Use when the user runs /gc-factory:factory-init or asks to add the factory to a repo.
+disable-model-invocation: true
+---
+
+# Set up the factory in this repository
+
+You are installing the gc-factory method in the repository in the current folder. The method is in `${CLAUDE_PLUGIN_ROOT}/templates/docs/AUTOMATION.md`; you don't need to read it all. The templates you install are in `${CLAUDE_PLUGIN_ROOT}/templates/`. The `gc-factory init` command copies them and fills in what it can know; you fill in the rest from the repo and the owner's answers.
+
+Rules for the whole skill:
+- Never edit `.claude/settings.json` or `.claude/settings.local.json`. Permission rules are the human's step (step 8).
+- Never overwrite an existing document. Map it onto the convention, or merge the factory's sections into it (step 5).
+- Ask before anything that changes the repository on GitHub (labels, milestones, a board, a push to the default branch).
+- Every document you write describes the project as it is now. History goes only in `docs/PROJECT_NARRATIVE.md`.
+- Keep it short for the owner: a few questions, then a summary of what you did and the one step left to them.
+
+## 1. Check the repository
+
+- `git rev-parse --show-toplevel`. If this isn't a git repository, offer to run `git init` and stop until the owner agrees.
+- `git remote get-url origin`. The factory needs a GitHub repository for PRs, CI and the merge gate. With no `origin`, ask the owner for the `owner/name` slug and whether the repository exists yet; don't create one yourself.
+- `gh auth status`. Note whether the token has the `project` scope (`github` mode needs it for the board).
+- `python3 --version` must be 3.11 or later.
+- `gc-factory version` confirms the plugin's commands are on the path.
+- If `.factory/config.toml` already exists, the factory is already set up here: run `/gc-factory:factory-doctor` instead, and stop.
+
+## 2. Read the repository
+
+Read, without changing anything:
+- the default branch, the last few commits, and whether the default branch exists on the remote (`git ls-remote --heads origin`);
+- `README.md`, any `CLAUDE.md`, and existing documents that look like a concept, plan, architecture, decision records (`docs/adr/`, `docs/decisions/`), review notes or a deferred list;
+- the languages, package manager and build files, to propose the setup, worktree setup, lint and test commands and the source paths;
+- CI workflows in `.github/workflows/`, for the check names (job names) the merge gate should require;
+- the owner's login: `gh api user --jq .login`.
+
+## 3. Ask the owner
+
+Use AskUserQuestion for the choices, and ask in the chat for the free text. Propose an answer for each from what you read, so the owner can accept it.
+
+1. **Tracking mode**, with this trade-off in one line each:
+   - `github` (recommended when the repo is on GitHub and the owner wants the board): tasks are issues, with a Project board, triage forms and phase milestones on GitHub.
+   - `backlog`: tasks stay in the repo, in `docs/BACKLOG.md`, with less setup. PRs, CI and the merge gate still use GitHub.
+2. **The owner's login**: the only account whose issues and comments agents will trust. Propose the one from `gh api user`.
+3. **What the project is for**: its purpose, its motivations, who it is for, what's in and out of scope, and what success looks like. For an existing repo, draft these from the README and ask the owner to correct them.
+4. **The cost of failure**: the project's stage (for example "development; the owner is the only user"), what failures are cheap, and what failures matter (third parties harmed, a bill, a leaked secret, data that can't be recreated, anything public that shouldn't be). Agents use this to judge how much a problem matters, and the owner confirms it at each milestone.
+5. **The commands and areas**: confirm your proposed setup, worktree setup, lint and test commands, the source paths, and two to six areas for labels.
+6. **For an existing repo only**: how to map each document you found (step 5): keep it where it is and point the config at it (recommended), or move it into the convention.
+
+## 4. Install the templates
+
+Run, with the answers:
+
+```bash
+gc-factory init --owner <login> --mode <github|backlog> --name "<project name>" \
+  --areas <a,b,c> --source "<src/*,lib/*>" --setup-command "<setup command>" [--repo owner/name] [--dry-run]
+```
+
+Run it with `--dry-run` first if the repo already has documents, to see what it would write and what it would keep. Add `--with-action` only if the owner wants the `@claude` GitHub Action. It never overwrites a file; it lists what it kept and the placeholders left to fill.
+
+## 5. Map existing documents
+
+For each document `gc-factory init` kept, or that already plays a convention role under another name:
+
+- **Keep it where it is (default):** set its path in `[docs]` of `.factory/config.toml` (for example `plan = "PROJECT_PLAN.md"`, `decisions = "docs/adr"`), and delete the empty template that `init` wrote at the convention's path, if any. The tier rules follow the config's paths.
+- **Move it:** only if the owner chose to, with `git mv`, so history follows the file.
+- **An existing `CLAUDE.md`:** keep the project's content. Add the factory's sections from `${CLAUDE_PLUGIN_ROOT}/templates/CLAUDE.md`, with their `gc-factory:begin` and `gc-factory:end` markers unchanged, and the "Cost of failure", "Commands" and "Board and tracking" sections. Don't duplicate rules the file already has; where an existing rule conflicts with the method, keep the stricter one and tell the owner.
+- **Content that belongs to two levels** (for example architecture inside a plan): don't split it now. Point the config at the file that holds it, and note the split as a follow-up in `docs/DEFERRED_WORK.md`.
+
+## 6. Fill in the placeholders
+
+Replace every `{{...}}` placeholder `init` listed, from the repo and the owner's answers:
+- `docs/PROJECT_CONCEPT.md`: purpose, motivations, users, scope, success, in the owner's words where possible.
+- `CLAUDE.md`: the project summary, the commands, the cost of failure (stage, cheap, matters). Add the project's architecture rules if the owner has any; otherwise leave that section's comment.
+- `docs/PROJECT_PLAN.md`: a first phase from the owner's goal, with an exit criterion and a milestone demo the owner can run. Mark it `**Status:** not started.` Leave later phases for the owner and the architect.
+- `docs/ARCHITECTURE.md`: for an existing repo, the blocks you can see in the code; for a new one, leave the skeleton.
+- `docs/PROJECT_NARRATIVE.md`: the first entry, "the factory adopted", saying in two or three sentences what the project was before (for a new repo: that it starts with the factory), the tracking mode chosen and why, and which existing documents were mapped where.
+- `.factory/config.toml`: set `[checks] required` to the CI job names you found, if the owner agrees; otherwise leave it empty (every reported check must pass).
+- `docs/BACKLOG.md` (backlog mode): replace the example task with the owner's first rough request, if they gave one, as `Status: triage`; otherwise remove the example and leave the format section.
+
+Then run `grep -rn "{{" CLAUDE.md docs .factory` and fill anything left.
+
+## 7. Commit, and offer the bootstrap
+
+- **If the default branch exists on the remote:** create the branch `task-factory-init`, commit (`chore: set up the gc-factory delivery method`), push it, and open a PR. The files are Tier C, so the owner merges it. Don't merge it yourself.
+- **If the repository has no commits yet:** commit on the default branch locally, and tell the owner to push it (`git push -u origin <branch>`): pushing to the default branch is theirs.
+
+Then offer the GitHub bootstrap, saying exactly what it creates (`gc-factory bootstrap --dry-run` prints it): in `github` mode the labels, one milestone per phase in the plan and, with `--create-board`, a Project board; in `backlog` mode only the labels PRs use. It changes the repository's settings, so run it only if the owner says yes. After `--create-board`, put the number it prints in `[github] project_number` and commit that to the init branch.
+
+## 8. Hand over the settings step
+
+Run `gc-factory settings` and show its output. Tell the owner, in a few lines:
+- merge this into `.claude/settings.json` (create the file if it doesn't exist), adding the project's own build, lint and test commands to `allow`; agents can't make this change, by design;
+- then run `/gc-factory:factory-doctor` to check the setup;
+- then write or confirm the first phase in `docs/PROJECT_PLAN.md` and run `/gc-factory:lead-start`.
+
+Finish with a short summary: the mode, the files written, the documents mapped, the PR link, whether the bootstrap ran, and the settings step left to the owner.

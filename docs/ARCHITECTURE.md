@@ -1,0 +1,84 @@
+# gc-factory: architecture
+
+`gc-factory` is a Claude Code plugin. The plugin holds the method and the machinery; each project it is installed in holds its own config and documents. This file describes the plugin's blocks and which block enforces which rule.
+
+## Overview
+
+```
+plugin (this repo)                         target project
+───────────────────                        ──────────────
+agents/      role briefs ─────────────┐    CLAUDE.md            rules every agent reads (Tier C)
+skills/      lead sessions, init,     │    .factory/config.toml project values (Tier C)
+             doctor                   ├──▶ docs/                the documentation convention
+hooks/       compaction recovery      │    .github/             issue and PR templates
+bin/         gc-factory launcher ─────┤    .claude/settings.json  permissions (the human applies)
+scripts/     the rules, in Python ────┘
+templates/   what factory-init installs ─▶ (copied once, then the project's own)
+```
+
+Claude Code loads the agents, skills and hook while the plugin is enabled, and puts `bin/` on the `PATH` of the agents' shell commands. The scripts read the project's `.factory/config.toml`. Nothing in the plugin names a project.
+
+## Blocks
+
+| Block | What it does | Where it lives | Status |
+|---|---|---|---|
+| Role briefs | One brief per Gear 2 or Gear 1 subagent: architect, delivery manager, test author, worker, reviewer. Each is complete by itself, so no agent needs `AUTOMATION.md` in context | `agents/*.md` | Built |
+| Lead skills | The lead's session start, finish and milestone, with the status check, usage pauses and recovery after compaction | `skills/lead-start`, `lead-finish`, `lead-milestone` | Built |
+| Setup skills | `factory-init` installs the convention and config in a project; `factory-doctor` checks it | `skills/factory-init`, `factory-doctor`, backed by `gc-factory init`, `settings`, `upgrade` and `doctor` | Built |
+| Compaction hook | After compaction, tells the lead to follow its "After compaction" steps | `hooks/hooks.json` | Built |
+| Launcher | `gc-factory <command>`: one entry point, so one permission rule covers every script | `bin/gc-factory` | Built |
+| Scripts | The rules, in standard-library Python (3.11+) | `scripts/gc_factory/` | Built |
+| Templates | The documentation convention, the `CLAUDE.md` sections, the full method, issue and PR templates, the settings snippet and the config | `templates/` | Built |
+| Manifest | Name, version and description; Claude Code finds the other blocks by folder | `.claude-plugin/plugin.json` | Built |
+| Tests | Offline tests for the scripts, in both tracking modes | `tests/` | Built |
+| Eval suite | Seven cases and their graders for `claude plugin eval`, a fixture project in `backlog` mode with planted traps, and a shared set-up script | `evals/` | Built |
+
+## Which script enforces which rule
+
+| Rule (in `templates/docs/AUTOMATION.md`) | Enforced by |
+|---|---|
+| The tier comes from the diff (§9) | `gc-factory tier classify` (`scripts/gc_factory/tier.py`, `classify`) |
+| Agents can't loosen their own limits (principle 6) | The fixed Tier C list in `config.py`; the gate reads config from the default branch (`config.load_for_gate`); the scripts live outside the project |
+| Merge only through the gate, and only when every condition holds (§9) | `gc-factory tier merge` (`gate_failures`), plus the deny rules in the settings snippet |
+| Review states its checks; Defect and Needs human items block (§7.3) | `gate_failures`, `checks_statement_failure`, `unresolved` |
+| Tier B needs a `Confirm later` entry (§6) | `has_confirm_later` |
+| One size limit for every PR (§7.2) | `size_blocks` |
+| Evaluation expectations and the code they score never share a PR (§6) | `classify` blocks; `evaluation_failure` needs the scores |
+| Test changes are visible to the reviewer (§7.3) | `gc-factory tier tests` |
+| Finished PRs don't wait unnoticed (§11) | `gc-factory tier queue` |
+| Tasks move to Ready only when their dependencies are closed (§8) | `gc-factory board promote` |
+| Trust only the owner's text (§4) | `gc-factory task show`, `gc-factory pr comments`, `tier.is_owner` |
+| Parallelism follows usage (§11) | `gc-factory usage` |
+| Checkpoint the lead's context (§11) | `gc-factory lead context` |
+| Never delete unmerged work when tidying (§11) | `gc-factory lead start` / `finish` |
+
+## How the blocks connect
+
+- **Agents to scripts.** Briefs and skills call `gc-factory` commands by name, never paths. Plugin variables such as `${CLAUDE_PLUGIN_ROOT}` are not set in the agents' shell, so the launcher finds the scripts beside itself.
+- **Scripts to the project.** `config.load` reads `.factory/config.toml` from the current checkout; `config.load_for_gate` reads it from the remote default branch. Missing keys take strict defaults (`config.DEFAULTS`).
+- **Two tracking modes, one interface.** `task`, `board` and `log` have a `github` backend (issues, a Project board, a log issue) and a `backlog` backend (`docs/BACKLOG.md`, a local status file in the git directory with Done read from merge commits, and a log file on the `factory-log` branch). Briefs say "the task" and call the same commands either way.
+- **Permissions.** A plugin can't ship permission rules, so `factory-init` prints `templates/settings/settings.json` for the human to merge into `.claude/settings.json`, and `factory-doctor` checks it was applied.
+
+## Design principles
+
+- The method's rules are written once, in `templates/docs/AUTOMATION.md`; briefs, skills and scripts implement them, and a change to a rule changes all of them in the same PR.
+- Strict defaults: a missing config key never loosens a rule.
+- Standard library only, so the plugin needs no install step.
+- Briefs stay complete by themselves.
+
+The hard rules for working on this repo are in `CLAUDE.md`.
+
+## Repository layout
+
+```
+.claude-plugin/   the plugin manifest
+agents/           role briefs
+skills/           skills, one folder each
+hooks/            hooks.json
+bin/              gc-factory launcher
+scripts/          gc_factory package and its entry point
+templates/        what factory-init installs in a project
+tests/            script tests
+evals/            eval cases, graders and the fixture project (Phase 3)
+docs/             this repo's own documents, in the convention
+```

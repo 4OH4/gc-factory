@@ -1,0 +1,61 @@
+"""Helpers shared by the tests: the fixture config, PR bodies, and temporary git repos."""
+
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+from typing import Any
+
+from gc_factory import config as config_mod
+from gc_factory.config import Config
+
+FIXTURE = Path(__file__).resolve().parent / "fixtures" / "project.toml"
+REPO = "example/app"
+OWNER = "owner-login"
+HEAD = "abc1234def5678"
+
+CLEAN_BODY = """Closes #70 · Tier A
+
+## For human review
+- Judgement call: kept the old name as an alias. Recommend merging as is.
+
+## Summary
+Fixes the thing.
+"""
+CHECKS_LINE = "Checks done: red confirmed, mutation, test change report, REVIEW.md"
+
+
+def fixture_config(**changes: Any) -> Config:
+    """The fixture config, with `section__key=value` changes applied after validation."""
+    config = config_mod.parse(FIXTURE.read_text(encoding="utf-8"), str(FIXTURE))
+    for name, value in changes.items():
+        section, key = name.split("__", 1)
+        config.data[section][key] = value
+    return config
+
+
+def owned(*bodies: str, login: str = OWNER) -> list[dict[str, Any]]:
+    """REST issue comments written by `login` (the owner by default)."""
+    return [{"body": b, "user": {"login": login}} for b in bodies]
+
+
+def git(*args: str, cwd: Path) -> str:
+    """Run git for a test's own set-up; use with the `git_env` fixture."""
+    result = subprocess.run(
+        ["git", *args], cwd=cwd, capture_output=True, text=True, check=True
+    )
+    return result.stdout.strip()
+
+
+def make_repo(tmp_path: Path) -> Path:
+    """A clone of a local bare origin, with one commit pushed to main."""
+    origin = tmp_path / "origin.git"
+    git("init", "--bare", "-b", "main", str(origin), cwd=tmp_path)
+    root = tmp_path / "main"
+    git("clone", "--quiet", str(origin), str(root), cwd=tmp_path)
+    (root / "README.md").write_text("hello\n", encoding="utf-8")
+    git("add", "README.md", cwd=root)
+    git("commit", "--quiet", "-m", "init", cwd=root)
+    git("push", "--quiet", "origin", "HEAD:main", cwd=root)
+    git("fetch", "--quiet", "origin", cwd=root)
+    return root

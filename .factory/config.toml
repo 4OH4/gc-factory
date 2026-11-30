@@ -1,0 +1,58 @@
+# gc-factory settings for this project. Written by factory-init; every key is optional and
+# the defaults are strict. The full list, with defaults and reasons, is in the plugin's
+# docs/CONFIGURATION.md (or run `gc-factory config show`).
+#
+# This file is Tier C: agents propose changes in a PR and the human merges them. The merge
+# gate reads it from the default branch, so a branch can't carry a looser copy.
+#
+# Patterns: without a "/" a pattern matches a file name in any folder ("*.lock");
+# with a "/" it matches the whole path from the repo root ("src/*"). "*" crosses folders.
+
+[project]
+repo = "4OH4/gc-factory"                     # owner/name
+owner = "4OH4"                   # the only login whose issues and comments agents trust
+default_branch = "main"
+tracking = "backlog"        # "github" (issues and a Project board) or "backlog" (docs/BACKLOG.md)
+areas = ["scripts", "agents", "skills", "templates", "docs", "eval", "plugin"]                     # used for area: labels and the issue forms
+
+[github]
+project_owner = "4OH4"           # who owns the Project board (a user or an organisation)
+project_number = 0   # from the board's URL; 0 until `gc-factory bootstrap --create-board`
+
+[checks]
+# The CI check names that must pass before an agent merges. Empty: every check reported on
+# the head commit must pass, and there must be at least one. Name them once CI is settled.
+required = []
+conditional = []                      # must pass when present, may be absent
+
+[tiers]
+# Added to the factory's fixed Tier C list (.factory/, .claude/, .github/, CLAUDE.md,
+# .gitignore, docs/AUTOMATION.md, docs/PROJECT_CONCEPT.md, docs/milestones/, the files that
+# define the checks). For example "src/security/*".
+# This repo's product is the factory itself: the briefs, skills, hook, scripts, the templates
+# projects install, and the tests of the merge gate. Agents must not loosen them unaided.
+tier_c = ["Dockerfile", ".dockerignore", "agents/*", "skills/*", "hooks/*", "bin/*", "scripts/*",
+          "tests/*", "templates/*", ".claude-plugin/*"]
+# Added to the decide-and-record documents (plan, architecture, REVIEW.md, decision records).
+# Dependencies and contracts belong here.
+tier_b = ["pyproject.toml", "requirements*.txt", "*.lock", "package.json", "package-lock.json", "Cargo.toml", "go.mod", "go.sum", "Gemfile"]
+
+[tiers.infra]
+# Terraform rules: changes to access, billing, delete rules or data stores are Tier C.
+enabled = true
+
+[size]
+max_source_lines = 400
+max_total_lines = 1500
+source = ["scripts/*", "bin/*", "agents/*", "skills/*", "hooks/*"]
+
+[evaluation]
+# An optional evaluation the lead runs, for projects that score output quality.
+# command = "make eval"
+# triggers = ["src/extract/*"]              # a change here needs an "Evaluation scores" comment
+# expectations = ["eval/expected.yaml"]     # never in the same PR as a trigger path
+# score_name = "overall"
+
+[lead]
+# Run in the main checkout at each session start and finish, e.g. "uv sync".
+setup_command = ""                    # none: standard library only

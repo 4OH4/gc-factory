@@ -1,0 +1,272 @@
+#!/usr/bin/env python3
+"""Standard start-up and tidy-up for a lead development session.
+
+  gc-factory lead start     # before starting work
+  gc-factory lead finish    # before ending the session
+  gc-factory lead context   # at a batch close: is it time to checkpoint?
+
+Both commands are safe to re-run. They run from any worktree, but always act on
+the main checkout:
+
+* bring the main checkout up to date with the default branch (fast-forward only);
+* run [lead] setup_command from .factory/config.toml, if set, and warn if the shared
+  pre-commit hook points into an agent worktree (it then breaks every commit once
+  that worktree is removed);
+* remove agent worktrees under .claude/worktrees/ whose work is merged and
+  clean, and delete local branches that are merged or whose PR was merged;
+* sync the board (closed -> Done, unblocked agent-ready -> Ready);
+* print a status summary: open PRs, Ready tasks, and worktrees kept back.
+
+Nothing with uncommitted or unpushed work is ever deleted; it is listed instead.
+`finish` also warns about anything left that would surprise the next session.
+
+Requirements: Python 3.11+ (standard library only), git, gh (with `project` scope in
+github mode).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import shlex
+import subprocess
+import sys
+from pathlib import Path
+
+from . import config as config_mod
+from .board import BOARD_MARKER
+
+TIMEOUT = 180  # seconds; network calls must never hang a session
+CLI = Path(__file__).resolve().parent.parent / "gc_factory_cli.py"
+
+
+def run(
+    *args: str, cwd: Path | None = None, check: bool = True
+) -> subprocess.CompletedProcess[str]:
+    try:
+        result = subprocess.run(
+            list(args), cwd=cwd, capture_output=True, text=True, encoding="utf-8",
+            timeout=TIMEOUT, check=False,
+        )
+    except subprocess.TimeoutExpired:
+        sys.exit(f"timed out after {TIMEOUT}s: {' '.join(args)}")
+    if check and result.returncode != 0:
+        sys.exit(f"failed: {' '.join(args)}\n{result.stderr.strip()}")
+    return result
+
+
+def out(*args: str, cwd: Path | None = None) -> str:
+    return run(*args, cwd=cwd).stdout.strip()
+
+
+def step(message: str) -> None:
+    print(f"\n== {message}")
+
+
+def main_checkout() -> Path:
+    """The first entry of `git worktree list` is always the main working tree."""
+    first = out("git", "worktree", "list", "--porcelain").splitlines()[0]
+    return Path(first.removeprefix("worktree "))
+
+
+def update_main(root: Path, default: str) -> list[str]:
+    warnings: list[str] = []
+    run("git", "fetch", "--prune", "origin", cwd=root)
+    branch = out("git", "branch", "--show-current", cwd=root)
+    dirty = out("git", "status", "--porcelain", "--untracked-files=no", cwd=root)
+    if branch != default:
+        warnings.append(f"main checkout is on '{branch}', not {default}; left as is")
+    elif dirty:
+        warnings.append("main checkout has uncommitted changes; not updated")
+    else:
+        run("git", "merge", "--ff-only", f"origin/{default}", cwd=root)
+        print(f"{default} at {out('git', 'log', '--oneline', '-1', cwd=root)}")
+    return warnings
+
+
+def ensure_env_and_hook(root: Path, setup_command: str) -> list[str]:
+    """Run the project's setup command in the main checkout, and check the shared hook."""
+    warnings: list[str] = []
+    if setup_command:
+        result = run(*shlex.split(setup_command), cwd=root, check=False)
+        if result.returncode == 0:
+            print(f"ran: {setup_command}")
+        else:
+            warnings.append(f"setup command failed: {setup_command}: {result.stderr.strip()[:200]}")
+    hook = root / ".git" / "hooks" / "pre-commit"
+    if hook.exists() and ".claude/worktrees/" in hook.read_text(encoding="utf-8", errors="replace"):
+        warnings.append(
+            "the shared pre-commit hook points into an agent worktree: reinstall it from "
+            "the main checkout (worktrees must not run a setup that installs hooks)"
+        )
+    return warnings
+
+
+def merged_pr_heads(repo: str) -> set[str]:
+    prs = json.loads(out(
+        "gh", "pr", "list", "--repo", repo, "--state", "merged", "--limit", "200",
+        "--json", "headRefName",
+    ))
+    return {pr["headRefName"] for pr in prs}
+
+
+def is_merged(branch: str, root: Path, merged_heads: set[str], default: str = "main") -> bool:
+    """True only if deleting the branch can't lose work.
+
+    The branch must be fully contained in the remote default branch, and either be the
+    head of a merged PR or a placeholder branch created by the agent tooling
+    (`worktree-agent-*`). A brand-new branch with no commits is also contained in the
+    default branch, so containment alone isn't enough: a worker may be about to use it.
+    """
+    probe = run(
+        "git", "merge-base", "--is-ancestor", branch, f"origin/{default}", cwd=root, check=False
+    )
+    if probe.returncode != 0:
+        return False
+    return branch in merged_heads or branch.startswith("worktree-agent-")
+
+
+def tidy_worktrees(root: Path, merged_heads: set[str], default: str = "main") -> list[str]:
+    kept: list[str] = []
+    blocks = out("git", "worktree", "list", "--porcelain", cwd=root).split("\n\n")
+    for block in blocks:
+        fields = dict(line.split(" ", 1) for line in block.splitlines() if " " in line)
+        path = Path(fields.get("worktree", ""))
+        if ".claude/worktrees/" not in path.as_posix():
+            continue
+        branch = fields.get("branch", "").removeprefix("refs/heads/")
+        if not path.exists():
+            continue  # pruned below
+        label = f"{path.name} ({branch or 'detached'})"
+        status = run("git", "status", "--porcelain", cwd=path, check=False)
+        # A worktree that can't be inspected is never removed.
+        problems: list[str] = []
+        if status.returncode != 0:
+            problems.append(f"git status failed: {status.stderr.strip()}")
+        elif status.stdout.strip():
+            problems.append("uncommitted changes")
+        if branch and not is_merged(branch, root, merged_heads, default):
+            problems.append("not merged yet")
+        if "locked" in fields or "locked" in block.split():
+            reason = fields.get("locked", "").strip()
+            lock = "locked" + (f" ({reason})" if reason else "")
+            kept.append(f"{label}: {', '.join([lock, *problems])}")
+        elif problems:
+            kept.append(f"{label}: {', '.join(problems)}")
+        else:
+            # Never force: a refusal (e.g. a lock taken since listing) is reported.
+            result = run("git", "worktree", "remove", str(path), cwd=root, check=False)
+            if result.returncode == 0:
+                print(f"removed worktree {path.name}")
+            else:
+                kept.append(f"{label}: {result.stderr.strip()}")
+    run("git", "worktree", "prune", cwd=root)
+    return kept
+
+
+def tidy_branches(root: Path, merged_heads: set[str], default: str = "main") -> list[str]:
+    kept: list[str] = []
+    in_use = {
+        line.removeprefix("branch refs/heads/")
+        for line in out("git", "worktree", "list", "--porcelain", cwd=root).splitlines()
+        if line.startswith("branch ")
+    }
+    for branch in out("git", "branch", "--format=%(refname:short)", cwd=root).splitlines():
+        if branch in (default, "factory-log") or branch in in_use:
+            continue
+        if is_merged(branch, root, merged_heads, default):
+            result = run("git", "branch", "-D", branch, cwd=root, check=False)
+            if result.returncode == 0:
+                print(f"deleted branch {branch}")
+            else:
+                kept.append(f"branch {branch}: {result.stderr.strip()}")
+        else:
+            kept.append(f"branch {branch}: not merged")
+    return kept
+
+
+def sync_board(root: Path) -> list[str]:
+    """Promote and read the board in one load (one GraphQL query, not two).
+
+    Returns the board listing for `status_board`; promote's own output is printed.
+    """
+    result = run(sys.executable, str(CLI), "board", "promote", "--show", cwd=root)
+    promoted, _, listing = result.stdout.partition(BOARD_MARKER)
+    print(promoted.strip())
+    if result.stderr.strip():
+        print(result.stderr.strip())  # the remaining GraphQL allowance
+    return listing.strip().splitlines()
+
+
+def summary(repo: str) -> None:
+    prs = json.loads(out(
+        "gh", "pr", "list", "--repo", repo, "--state", "open",
+        "--json", "number,title,isDraft,headRefName",
+    ))
+    print("Open PRs:" if prs else "Open PRs: none")
+    for pr in prs:
+        draft = " (draft)" if pr["isDraft"] else ""
+        print(f"  #{pr['number']}{draft} {pr['title']}  [{pr['headRefName']}]")
+
+
+def status_board(lines: list[str]) -> None:
+    shown, current = [], ""
+    for line in lines:
+        if not line.startswith(" "):
+            current = line.rstrip(":")
+        if current in ("Ready", "In progress", "Agent review", "Human review"):
+            shown.append(line)
+    print("\n".join(shown) if shown else "Board: nothing Ready, In progress or in review")
+
+
+def cmd(kind: str) -> None:
+    root = main_checkout()
+    config = config_mod.load(root)
+    default = config.default_branch
+    warnings: list[str] = list(config.warnings)
+
+    step("Update main checkout")
+    warnings += update_main(root, default)
+
+    step("Setup and pre-commit hook")
+    warnings += ensure_env_and_hook(root, config.get("lead", "setup_command"))
+
+    step("Tidy worktrees and branches")
+    merged_heads = merged_pr_heads(config.repo)
+    warnings += tidy_worktrees(root, merged_heads, default)
+    warnings += tidy_branches(root, merged_heads, default)
+
+    step("Sync board")
+    board_lines = sync_board(root)
+
+    step("Status")
+    summary(config.repo)
+    status_board(board_lines)
+
+    if warnings:
+        step("Kept back / needs attention")
+        for w in warnings:
+            print(f"  - {w}")
+    if kind == "finish":
+        print("\nSession tidy-up complete." if not warnings else
+              "\nSession tidy-up complete; items above were left in place on purpose.")
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(
+        prog="gc-factory lead", description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument("command", choices=["start", "finish", "context"])
+    args = parser.parse_args(argv)
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+    if args.command == "context":
+        from . import context
+
+        root = main_checkout()
+        limit = int(config_mod.load(root).get("limits", "checkpoint_tokens"))
+        context.main(root, limit)
+        return
+    cmd(args.command)

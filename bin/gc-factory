@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# The gc-factory launcher. Claude Code puts the plugin's bin/ on PATH while the plugin is
+# enabled, so agents run `gc-factory <command>`. It finds the scripts beside it, following
+# symlinks, and runs them with the system's python3 (3.11 or later, standard library only).
+set -euo pipefail
+here="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+exec python3 "$here/../scripts/gc_factory_cli.py" "$@"

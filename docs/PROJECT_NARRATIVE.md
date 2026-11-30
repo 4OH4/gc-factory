@@ -1,0 +1,73 @@
+# Project narrative
+
+The major stages in the factory's life: what changed, when and why. This is the one place for history. Every other document, except the decision records in [`docs/decisions/`](decisions/), describes the factory as it is now.
+
+Add an entry when something major changes, at the bottom, headed with its date. Say what changed and why, and link its decision record. The agent that makes the change adds the entry in the same PR.
+
+The factory was built inside a single-user product, and ran there for two milestones before it was extracted into this repo. The evidence for each stage below, with that project's PRs and figures, is in [the case study](case-studies/news-bot.md).
+
+## 2026-10-11: a lead with up to three workers
+
+The factory began as one lead session that ran up to three worker agents in parallel, each on its own branch, with a read-only reviewer for each PR. The human reviewed and merged every PR. Parallel work with independent review was the aim: workers to deliver faster, and a reviewer that hadn't written the code to look for what the tests missed.
+
+The parallel limit and the review rule both still stand, in refined form. The lead running workers directly was replaced by the two-gear model on 2026-10-31.
+
+Decision records: [0001](decisions/0001-parallel-work-limited-by-usage.md), [0002](decisions/0002-independent-review-is-the-acceptance-gate.md).
+
+## 2026-10-17: risk tiers from the diff
+
+To spend the human's attention by risk, each PR got a tier worked out from its diff, and the lead could merge a small set of low-risk PRs itself. The first tiers were drawn too narrowly. Over the following two weeks PRs queued for the human, six of them for 11 days, and of 25 tiered PRs only 3 were eligible for the lead to merge. The tiers were redrawn on 2026-10-31.
+
+Decision record: [0003](decisions/0003-risk-tiers-from-the-diff-and-the-merge-gate.md).
+
+## 2026-10-31: rejecting the daemon, and the two-gear model
+
+A background "daemon" that would run agents through the backlog, gated on passing tests, was proposed and rejected. Measuring the queue showed the bottleneck was the rules on what agents could merge, not a shortage of agents doing work, so more supply would have joined a stuck queue. Its test-only gate would also have missed the defects review was catching: more than 40 in work that had passed its tests.
+
+What replaced it was the model the factory still uses. The lead and an architect plan the phase (Gear 1); a delivery manager runs batches of tasks through a test author, a worker, CI and a reviewer (Gear 2). The tiers were redrawn so agents merge most work through a merge gate, and the files that define the checks became human-merged. Reversible decisions are made and recorded for confirmation, and the human's planned touch point became the milestone, with a working demo. The same day settled test-first development, cloud resources inside a limited scope, evaluations, pacing against usage limits rather than a hard stop, and a light loop for improving the method. The model shipped as one human-merged PR, whose four reviews taught much of the factory's practical advice.
+
+Decision records: [0002](decisions/0002-independent-review-is-the-acceptance-gate.md), [0003](decisions/0003-risk-tiers-from-the-diff-and-the-merge-gate.md), [0004](decisions/0004-reject-the-two-gear-factory-daemon.md), [0005](decisions/0005-the-two-gear-model.md), [0006](decisions/0006-milestone-reviews-with-a-working-demo.md), [0007](decisions/0007-decide-and-record-reversible-decisions.md), [0008](decisions/0008-test-first-by-a-separate-test-author.md), [0009](decisions/0009-cloud-resources-in-a-limited-scope.md), [0010](decisions/0010-agents-run-evaluations.md), [0011](decisions/0011-phase-designs-and-milestone-reports-are-files.md), [0012](decisions/0012-fixed-batches-with-overlap-at-closing.md), [0013](decisions/0013-pace-against-usage-limits.md), [0014](decisions/0014-a-light-improvement-loop.md).
+
+## 2026-11-01: the Phase Log and the cost of failure
+
+The pilot batch and the first milestone showed what was missing. Decisions and friction were being lost between sessions, so the lead now keeps a curated Phase Log as it goes and writes the milestone report from it. Reviewers had no sense of stakes, so rare and cheap cases took four and five review rounds; each project now states its cost of failure in `CLAUDE.md`, confirmed at each milestone, and **Defect:** is reserved for failures that justify rework. The two-review limit had been passed twice with no decision, so it became firm.
+
+The human's merges had overtaken agents twice, once mid-review and once with a comment unactioned, so human-merged PRs became drafts until agents are done, and the lead reads the owner's comments. The same day settled how the lead copes with a filling context (checkpoint and carry on, with a recovery hook after compaction), that no agent needs the method document in context, and that process steps are defaults the human can waive.
+
+Decision records: [0015](decisions/0015-a-curated-phase-log.md), [0016](decisions/0016-cost-of-failure.md), [0017](decisions/0017-a-firm-review-limit.md), [0018](decisions/0018-tier-c-drafts-and-owner-comment-checks.md), [0019](decisions/0019-lead-context-checkpoint-and-compaction-hook.md), [0020](decisions/0020-briefs-are-complete-by-themselves.md), [0021](decisions/0021-process-steps-are-defaults.md).
+
+## 2026-11-07: status checks and usage-based parallelism
+
+Finished work was going unnoticed. The human merged three PRs and the lead didn't notice until told, because its only check was a single idle check after 45 minutes. Reviewed PRs with green CI waited up to an hour, because no one saw all the open PRs together. The lead now checks GitHub every 15 minutes while its session is open, finishes after three quiet checks, and uses a queue of every open PR's stage and age to prompt the delivery manager.
+
+The fixed limit of three parallel tasks left usage allowance unused, so at the human's decision it now follows 5-hour usage: 10 tasks up to 50%, 5 above, none at 90%. A batch that the lead kept growing had run for over 2 hours with about 12 tasks, so batches became fixed when they start.
+
+Decision records: [0001](decisions/0001-parallel-work-limited-by-usage.md), [0012](decisions/0012-fixed-batches-with-overlap-at-closing.md), [0022](decisions/0022-status-checks-and-the-pr-queue.md).
+
+## 2026-11-15: batch ownership and overlap
+
+Fixed batches ended the queue waits, but left a tail at the end of each batch, when only review, rework and merge remain and agents sat idle. Each delivery manager now works only on its own batch and moves through four stages (Building, Closing, Paused, Ended). When one reaches Closing, the next batch may start from tasks that share no files with it, with ownership set only by the lead's messages rather than shared state. At the same milestone, review notes that matter must be fixed before merge, and a rework that only adds tests needs no second review.
+
+Decision records: [0012](decisions/0012-fixed-batches-with-overlap-at-closing.md), [0017](decisions/0017-a-firm-review-limit.md).
+
+## 2026-11-29: extraction into this repo
+
+The factory was extracted from the project it was built in, into this repo, as a Claude Code plugin called `gc-factory`. It was built by hand from the owner's brief, by one session, not by the factory itself. The method, the briefs, the skills and the scripts came across; the project-specific values moved into one config file per project, and the source project's dated decisions became the records in [`docs/decisions/`](decisions/). [The extraction map](EXTRACTION_MAP.md) says where each part landed.
+
+Three things needed new design rather than extraction: a `backlog` tracking mode that keeps tasks in the repo; a merge gate that reads its rules from config on the default branch, since a branch could carry a looser copy; and protecting the plugin's own code now that it lives outside the project. The owner was not available, so these and the other extraction decisions were taken on the owner's behalf and listed for review.
+
+This repo's own [`docs/AUTOMATION.md`](AUTOMATION.md) describes it as built by hand for now. It will adopt the factory once the plugin can install into its own repo.
+
+Decision records: [0023](decisions/0023-config-in-factory-config-toml.md), [0024](decisions/0024-merge-gate-reads-rules-from-the-default-branch.md), [0025](decisions/0025-plugin-code-protected-outside-the-repo.md), [0026](decisions/0026-one-gc-factory-launcher.md), [0027](decisions/0027-hook-in-the-plugin-permissions-as-a-snippet.md), [0028](decisions/0028-architecture-rules-stay-in-claude-md.md), [0029](decisions/0029-milestone-reports-are-tier-c.md), [0030](decisions/0030-default-required-checks.md), [0031](decisions/0031-the-backlog-tracking-mode.md), [0032](decisions/0032-trust-the-configured-owner-login.md), [0033](decisions/0033-task-branch-names-in-both-modes.md).
+
+## 2026-11-29: packaged as a plugin, and adopted here
+
+The extracted factory became a Claude Code plugin, `gc-factory`: a manifest, the five agents and five skills, the compaction hook, and the `gc-factory` launcher on the agents' path. Two skills were added for projects: `factory-init`, which installs the convention through a deterministic `gc-factory init` and fills in the prose from the owner's answers, and `factory-doctor`, which checks a setup. A fresh empty repository went from `factory-init` to a healthy setup in each tracking mode, with one skill run plus the human's settings step.
+
+Loading the plugin in a real session showed that `Write(...)` deny rules are never matched (only `Edit(...)` rules cover file-editing tools), so the settings snippet dropped them; and that a project's allow rules apply only once its folder is trusted, which `docs/ADOPTION.md` now says. The plugin was loaded with `--plugin-dir` rather than installed from a marketplace, because installing would have changed the owner's own Claude Code settings and a marketplace listing counts as publishing.
+
+This repo then adopted the factory in `backlog` mode: `.factory/config.toml`, the method installed as `docs/AUTOMATION.md` with a "Project-specific" section saying the repo is still built by hand from the owner's brief, and the factory's sections in `CLAUDE.md`. The plugin's own scripts, briefs, skills and templates are Tier C here. The settings snippet waits for the owner.
+
+## 2026-11-29: the first eval run
+
+An eval suite was added for `claude plugin eval`: a small fixture project in `backlog` mode with five tasks carrying the traps the source project's reviewers caught, and seven cases, each run with the plugin and without it. The first run, one run per case, found both arms passing nearly everything, because the fixture's `CLAUDE.md` already carries the method; the plugin's agents were used only once the prompts asked for a hand-over; and delegating to them cost about 1.5 to 2 times the tokens. The full suite, at three runs per case, waits for the owner's agreement to its cost. Results are in [`evals/RESULTS.md`](../evals/RESULTS.md).
