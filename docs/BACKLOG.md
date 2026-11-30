@@ -636,3 +636,35 @@ T25 is a rough idea for a second evaluation fixture, one that lacks the factory'
 ### Scope
 
 In: `docs/BACKLOG.md`. Out: everything else.
+
+## T37: Task status, part 1: stop storing it
+
+- **Status:** agent-ready
+- **Phase:** Phase 4
+- **Depends on:** none
+- **Area:** scripts
+- **Size:** M
+- **Risk:** high: the merge gate and briefs read task status
+
+### Context
+
+Today a task's status is stored, and agents move it with `gc-factory board set` and `gc-factory board promote`: on a GitHub Project board in `github` mode, and in a file in the local git directory in `backlog` mode. T28 replaces that with status worked out from GitHub on every call. Built whole, T28 is over the size limit, so it lands in three parts, in order. This is the first: it removes the commands that store status, so nothing writes it any more. T38 then works the status out over REST, and T28 itself removes the remaining steps from the briefs and documents.
+
+### Task
+
+**Summary:** Remove `board set`, `board promote` and the local status file from `scripts/gc_factory/board.py`, and what depends on them directly: `lead start` and `lead finish` read the board with `board show` instead of `board promote --show`, and the tests of the removed code go. `board show` keeps working: in `github` mode it still reads the Project board over GraphQL, and in `backlog` mode, with no file to read, it works out Done and Ready from the backlog file and merges on every call.
+
+**Details:**
+- In `backlog` mode a task is Done when its Status is `done` or `dropped` or a merge closes it; Ready when it is open, `agent-ready`, not `blocked`, and every dependency is Done; Backlog otherwise. In progress and the review stages show from T38.
+- Briefs, skills, templates and documents that mention `board set` or `board promote` change in T28. The Project board code, its config keys and `bootstrap --create-board` go in T38.
+
+### Acceptance examples
+
+- Given `gc-factory board set 12 Ready`, `gc-factory board promote` or `gc-factory board promote --dry-run`, when it runs, then it fails as an unknown command.
+- Given a `backlog` mode task that is `agent-ready` and whose dependencies are all done, when `board show` runs, then it is under Ready, and nothing is written.
+- Given a task whose dependency is still open, or that is `blocked`, then it is under Backlog.
+- Given `gc-factory lead start`, when it reads the board, then it runs `board show` once.
+
+### Scope
+
+In: `scripts/gc_factory/board.py`, `lead.py`, `cli.py` (the help line), `tests/test_board.py`, `tests/test_board_status.py`, `tests/test_lead.py`, this entry. Out: `board show` over REST (T38); briefs, skills, templates, documents and decision record 0035 (T28).
