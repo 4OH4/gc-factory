@@ -41,7 +41,7 @@ Claude Code ignores a project's `allow` rules until the folder is trusted: open 
 
 ## 4. Check it
 
-Run `/gc-factory:factory-doctor`. It checks that the config is valid, the convention's documents are present, the method's version matches the plugin's, the settings snippet is applied, and, in `github` mode, that the labels and board exist and the `gh` token has the project scope; in `backlog` mode, that `docs/BACKLOG.md` parses, task IDs are unique and dependencies point at real tasks.
+Run `/gc-factory:factory-doctor`. It checks that the config is valid, the convention's documents are present, the method's version matches the plugin's, the settings snippet is applied, and that the labels the merge gate puts on PRs exist (the three tier labels, `agent-merged`, `hold` and `needs-human`), in either mode. In `github` mode it also checks the task labels and the board, and that the `gh` token has the project scope; in `backlog` mode, that `docs/BACKLOG.md` parses, task IDs are unique and dependencies point at real tasks.
 
 ## 5. Start
 
