@@ -2,10 +2,10 @@ Closes <!-- the task: #N; one line per task for a chain. This line is the only p
 **Confirm later:** <!-- Each decision the task didn't settle: what you chose, the reason, and how to undo it. A dependency also states its licence and why that package. Required on Tier B. Delete this line if there are none. -->
 
 ## Context
-<!-- The task's opening plain-language Context paragraph, word for word, without its References. For a chain: the first task's paragraph, plus one line for each other task. If the task has none, one short plain paragraph from the task. -->
+<!-- The task's opening plain-language Context paragraph, word for word (reword a phrase that names a task after a closing keyword so it names the task without one), without its References. For a chain: the first task's paragraph, plus one line for each other task. If the task has none, one short plain paragraph from the task. -->
 
 ## Task
-<!-- The task's **Summary:** paragraph from its Task, word for word, without the Details. Same rules for a chain or a missing paragraph. -->
+<!-- The task's **Summary:** paragraph from its Task, word for word (reword a phrase that names a task after a closing keyword so it names the task without one), without the Details. Same rules for a chain or a missing paragraph. -->
 
 ## Summary
 <!-- Two or three plain sentences: what was actually done and why. -->

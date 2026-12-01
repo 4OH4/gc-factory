@@ -20,8 +20,8 @@ phase has several distinct features (usually more than about ten tasks). -->
 
 ```
 <!-- tasks and their dependencies, for example:
-T4 contract ── T5 parser ── T7 report
-          └─── T6 store
+#4 contract ── #5 parser ── #7 report
+          └─── #6 store
 -->
 ```
 

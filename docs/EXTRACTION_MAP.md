@@ -112,7 +112,7 @@ All stay standard-library Python, and run through one launcher, `bin/gc-factory`
 
 | Source | Group | What changes |
 |---|---|---|
-| `scripts/tier.py` (1013) | Parameterise | `REPO`, the required and conditional checks, every path table (Tier B, Tier C, check configuration names, the split `pyproject.toml`, test, source and generated paths, test infrastructure), the size limits, the evaluation paths and the base branch move to config. The Terraform rules are dropped: every file in `[tiers.infra] paths` is Tier C ([0036](decisions/0036-every-infrastructure-file-is-tier-c.md)). The owner check uses the configured login. The merge commit names the task, so `backlog` mode can tell a task is done from git. The legacy-PR note in the docstring is dropped |
+| `scripts/tier.py` (1013) | Parameterise | `REPO`, the required and conditional checks, every path table (Tier B, Tier C, check configuration names, the split `pyproject.toml`, test, source and generated paths, test infrastructure), the size limits, the evaluation paths and the base branch move to config. The Terraform rules are dropped: every file in `[tiers.infra] paths` is Tier C ([0036](decisions/0036-every-infrastructure-file-is-tier-c.md)). The owner check uses the configured login. The legacy-PR note in the docstring is dropped |
 | `scripts/board.py` (412) | Parameterise | Repo and owner from config. Reads status from GitHub on each call, over REST only, and stores nothing (record 0035). |
 | `scripts/lead.py` (257) | Parameterise | `uv sync` and the pre-commit hook check become the optional `[lead] setup_command`; the rest is generic |
 | `scripts/context.py` (80) | Generic | The 150k threshold moves to config |

@@ -12,7 +12,7 @@
   gc-factory bootstrap                                 (labels, milestones)
   gc-factory config    show, get, check                (the merged project config)
   gc-factory doctor                                    (check the project's setup)
-  gc-factory init      --owner LOGIN --mode MODE ...   (install the templates; factory-init)
+  gc-factory init      --owner LOGIN ...               (install the templates; factory-init)
   gc-factory settings                                  (the settings snippet for the human)
   gc-factory upgrade                                   (update the method to the plugin's)
   gc-factory version

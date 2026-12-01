@@ -32,10 +32,12 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - An access check must compare the author's login with the configured owner, never the account type, which is `User` for every person.
 - A rule with no enforcement will be passed. If a limit matters, a script or a gate checks it.
 - A permission rule must be checked against how the installed Claude Code reads it: a rule ending `:*` matches only at a word boundary, so `Bash(git push origin task-:*)` never matches `git push origin task-31-x` (PR #49).
+- A deny rule matches a command's text, so it can't stop an allowed command that runs another command (`git rebase -x`, `git fetch --upload-pack=`, a test or script the agent writes): before relying on a deny rule, list the allowed commands that take a command to run, and record what gets past (PR #49).
 
 ## Agent briefs and skills
 
-- A command in a brief must be checked under the isolation that agent runs with: isolated agents are refused git commands aimed at another worktree, by `git -C` or by `cd`, and compound commands the harness can't verify.
+- A command in a brief must be checked under the isolation that agent runs with: isolated agents are refused git commands aimed at another worktree, by `git -C` or by `cd`, and compound commands the harness can't verify. It must also match the settings snippet's allow list: a command the list doesn't allow is refused in unattended runs, so the brief's fallback becomes its normal path (PR #50).
+- When a change narrows what agents may run, search `templates/CLAUDE.md`, this repo's `CLAUDE.md` and the evaluation fixture for advice to run the removed commands, as well as the briefs and skills: the `gh api` reading advice outlived PR #49 in both `CLAUDE.md` files (PR #51).
 - A brief must call scripts by command name (`gc-factory tier`), not path: plugin variables are not set in the agents' shell.
 - A step that reads something later must name where it is stored, because agent reports and lead sessions don't persist.
 - A promise to record something is not a record: the step that promises it writes it.
@@ -62,5 +64,6 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A test for a guard must reach the guard's line.
 - A test of a rule must use the real input that showed the defect, not a tidied-up copy.
 - A case-insensitive comparison needs a test where the configured value, not only the input, differs in case (PR #45).
+- When a feature is removed, a test that forbids its old text must cover every form the removal takes out, not only the feature's name, and tests in the feature's test file that cover code which stays move to another file rather than going with it (PR #51).
 - Stubs must copy real side effects: a stub that skips a file the real command writes hides the defect that file would show.
 - A mutation spot-check is cheap: break the key line and confirm a test fails.
