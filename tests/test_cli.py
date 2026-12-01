@@ -27,7 +27,8 @@ def test_help_lists_the_commands(argv: list[str], capsys: pytest.CaptureFixture[
     cli.main(argv)
     out = capsys.readouterr().out
     assert out.startswith("`gc-factory <command> ...`")
-    for command in ("tier", "board", "task", "pr", "log", "phase", "lead", "usage", "config"):
+    commands = ("tier", "board", "task", "pr", "status", "log", "phase", "lead", "usage", "config")
+    for command in commands:
         assert f"gc-factory {command}" in out
 
 

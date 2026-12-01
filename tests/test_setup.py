@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import json
+import re
 import tomllib
 from pathlib import Path
 
 import pytest
 
 from gc_factory import cli, config as config_mod, doctor, setup
-from support import git
+from support import fixture_config, git
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def fresh_repo(tmp_path: Path, git_env: None) -> Path:
@@ -111,7 +114,6 @@ def test_settings_snippet_names_the_repo_and_branch(
     snippet = json.loads(capsys.readouterr().out)
     assert "Bash(gc-factory:*)" in snippet["permissions"]["allow"]
     assert "Bash(git push origin main:*)" in snippet["permissions"]["deny"]
-    assert "Bash(gh api repos/example-owner/fresh/:*)" in snippet["permissions"]["allow"]
     assert not any(rule.startswith("Write(") for rule in snippet["permissions"]["deny"])
 
 
@@ -191,3 +193,64 @@ def test_every_template_placeholder_is_known_or_left_for_the_skill() -> None:
         if path.is_file():
             found |= set(setup.PLACEHOLDER_RE.findall(path.read_text(encoding="utf-8")))
     assert found - known - for_skill == set()
+
+
+# --- no route to merge except the gate (#31) ---------------------------------------------
+
+
+def denies(rules: list[str], command: str) -> bool:
+    """Whether a Bash rule matches, read as Claude Code reads them: `Bash(x:*)` is a prefix,
+    `*` elsewhere matches any text, and anything else must be the whole command."""
+    for rule in rules:
+        found = re.fullmatch(r"Bash\((.*)\)", rule, re.DOTALL)
+        if not found:
+            continue
+        pattern = found.group(1)
+        pattern = pattern[:-2] + "*" if pattern.endswith(":*") else pattern
+        if re.fullmatch(".*".join(map(re.escape, pattern.split("*"))), command, re.DOTALL):
+            return True
+    return False
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "gh api repos/{owner}/{repo}/pulls/5/merge -X PUT",
+        'gh api "repos/{owner}/{repo}/pulls/5/merge" -X PUT',
+        "gh api repos/example/app/pulls/5/merge -X PUT",
+        "gh api -X PUT repos/{owner}/{repo}/pulls/5/merge",
+    ],
+)
+def test_snippet_denies_the_rest_merge_endpoint(command: str) -> None:
+    deny = json.loads(setup.snippet(fixture_config()))["permissions"]["deny"]
+    assert denies(deny, command)
+
+
+def test_snippet_allows_no_gh_api_or_gh_project_command() -> None:
+    allow = json.loads(setup.snippet(fixture_config()))["permissions"]["allow"]
+    assert [r for r in allow if r.startswith(("Bash(gh api", "Bash(gh project"))] == []
+
+
+def test_configuration_doc_no_longer_says_the_snippet_allows_the_board_or_rest_api() -> None:
+    text = (ROOT / "docs/CONFIGURATION.md").read_text(encoding="utf-8")
+    section = text.split("## The settings snippet", 1)[1].split("\n## ", 1)[0]
+    [allows] = [ln for ln in section.splitlines() if ln.startswith("- **allows**")]
+    assert "board" not in allows and "REST" not in allows
+
+
+def test_no_brief_or_skill_calls_gh_api_except_factory_inits_user_read() -> None:
+    files = [*ROOT.glob("agents/*.md"), *ROOT.glob("skills/**/*.md")]
+    hits = [
+        f"{p.relative_to(ROOT)}: {text[m.start():m.start() + 60]!r}"
+        for p in files
+        for text in [p.read_text(encoding="utf-8")]
+        for m in re.finditer(r"gh api\b", text)
+        if not (p.parent.name == "factory-init" and text.startswith("gh api user", m.start()))
+    ]
+    assert hits == []
+
+
+@pytest.mark.parametrize("path", ["agents/delivery-manager.md", "templates/docs/AUTOMATION.md"])
+def test_tier_queue_is_not_described_as_listing_every_open_pr(path: str) -> None:
+    lines = (ROOT / path).read_text(encoding="utf-8").splitlines()
+    assert [ln for ln in lines if "tier queue" in ln and "every open PR" in ln] == []
