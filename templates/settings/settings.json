@@ -41,7 +41,10 @@
       "Bash(gh pr edit:*)",
       "Bash(gh pr ready:*)",
       "Bash(gh run view:*)",
-      "Bash(gh run list:*)"
+      "Bash(gh run list:*)",
+      "Bash(uv sync:*)",
+      "Bash(uv run pytest:*)",
+      "Bash(uv run ruff:*)"
     ],
     "deny": [
       "Bash(gh pr merge:*)",

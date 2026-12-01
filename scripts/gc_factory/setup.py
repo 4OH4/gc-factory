@@ -41,6 +41,30 @@ BLOCK_RE = re.compile(
 )
 VERSION_RE = re.compile(r"^Method version: (\S+)", re.MULTILINE)
 PROJECT_SPECIFIC = "\n## Project-specific"
+PYTHON_MARKERS = ("pyproject.toml", "requirements.txt", "setup.py")
+OTHER_MARKERS = (
+    "package.json",
+    "Cargo.toml",
+    "go.mod",
+    "Gemfile",
+    "pom.xml",
+    "build.gradle",
+    "build.gradle.kts",
+    "composer.json",
+    "mix.exs",
+    "CMakeLists.txt",
+)
+UV_COMMANDS = {
+    "{{COMMAND_SETUP}}": "uv sync",
+    "{{COMMAND_WORKTREE_SETUP}}": "uv sync",
+    "{{COMMAND_LINT}}": "uv run ruff check . && uv run ruff format --check .",
+    "{{COMMAND_TEST}}": "uv run pytest -q",
+}
+UV_CHECKS = ["lint", "test"]
+# A repository holding only these counts as empty; anything else without a Python marker is not Python.
+EMPTY_REPO_NAMES = {".git", ".gitignore", ".gitattributes", ".claude"}
+EMPTY_REPO_PREFIXES = ("README", "LICENSE", "LICENCE", "COPYING")
+CI_TARGET = ".github/workflows/ci.yml"
 GITIGNORE_LINES = (".claude/worktrees/", ".claude/settings.local.json", ".env")
 
 
@@ -62,7 +86,22 @@ def plugin_method_version() -> str | None:
     )
 
 
-def file_map(config: Config, with_action: bool) -> list[tuple[Path, str]]:
+def is_python_default(root: Path) -> bool:
+    """Whether init proposes uv, Ruff and pytest: a Python project, or an empty repository."""
+    if any((root / name).exists() for name in PYTHON_MARKERS):
+        return True
+    if any((root / name).exists() for name in OTHER_MARKERS):
+        return False
+    return all(
+        entry.name in EMPTY_REPO_NAMES
+        or entry.name.upper().startswith(EMPTY_REPO_PREFIXES)
+        for entry in root.iterdir()
+    )
+
+
+def file_map(
+    config: Config, with_action: bool, python: bool = False
+) -> list[tuple[Path, str]]:
     """(template, target path) for every file init installs."""
     docs = TEMPLATES / "docs"
     pairs = [
@@ -101,6 +140,8 @@ def file_map(config: Config, with_action: bool) -> list[tuple[Path, str]]:
                 ".github/workflows/claude.yml",
             )
         )
+    if python:
+        pairs.append((TEMPLATES / "github" / "workflows" / "ci.yml", CI_TARGET))
     return pairs
 
 
@@ -171,15 +212,27 @@ def cmd_init(args: argparse.Namespace) -> None:
     config = build_config(args, root)
     name = args.name or root.name
     source = [s.strip() for s in args.source.split(",") if s.strip()] or ["*"]
-    filled = values(config, name, source, args.setup_command)
+    python = is_python_default(root)
+    setup = args.setup_command or ("uv sync" if python else "")
+    filled = values(config, name, source, setup)
+    if python:
+        filled.update(UV_COMMANDS)
+        # the owner's own setup command replaces uv sync in CLAUDE.md and the config
+        if args.setup_command:
+            filled["{{COMMAND_SETUP}}"] = filled["{{COMMAND_WORKTREE_SETUP}}"] = setup
 
+    # Name the required checks only when init installs the workflow that reports them.
+    writes_ci = python and not (root / CI_TARGET).exists()
     written, kept, todo = [], [], {}
-    for template, target in file_map(config, args.with_action):
+    for template, target in file_map(config, args.with_action, python):
         path = root / target
         if path.exists():
             kept.append(target)
             continue
         text = render(template.read_text(encoding="utf-8"), filled)
+        if writes_ci and target == config_mod.CONFIG_PATH:
+            names = ", ".join(f'"{n}"' for n in UV_CHECKS)
+            text = text.replace("required = []", f"required = [{names}]", 1)
         left = remaining(text)
         if left:
             todo[target] = left
