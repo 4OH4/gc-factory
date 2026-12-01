@@ -11,7 +11,14 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A pattern rule must say how it matches: by file name in any folder, or by whole path. In this repo, a pattern without `/` matches the name; with `/`, the whole path (`config.matches`).
 - A rule that moves from code into config must still be judged by the default branch's copy, or a branch can loosen the rules it is judged by.
 
+## Designs
+
+- A design built on a tool's reference carries over the tool's hard limits, so check each limit the reference states before planning on it (for example, a workflow script has no shell access) (PR #13).
+
 ## Gates
+
+- A PR that changes a task's status without finishing it must not close that task, because the merge marks every task it closes as done; it closes a housekeeping task instead (PR #12).
+- A gate rule stricter than GitHub's own handling of a state (such as a `skipped` check, which GitHub treats as passing) needs a test for that state and documentation of how a project avoids it (PR #15).
 
 - A regex that reads one line must not use `\W` or `\s`, which match a newline: an empty field takes its text from the next line, and an empty `Reason:` passes. Use `[^\w\n]` and `[^\S\n]`.
 - Placeholders (`n/a`, `none`, `tbd`) must not satisfy a required field.
@@ -30,6 +37,9 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A promise to record something is not a record: the step that promises it writes it.
 - A brief must stay complete by itself. If a rule moves, every brief that needs it carries it.
 - Mode-specific steps must say which mode they are for, and the common steps must work in both.
+- A change split across PRs must leave the default branch coherent after each merge, in every tracking mode: cut it by rule, not by file type, and check each mode's route to Ready and Done (PR #14).
+- Text that orders one PR against another ("Merge after", "run after") is checked against that PR's state when the PR is opened, because the other PR may have merged or closed since the text was drafted (PR #16).
+- When a rework changes a task's fields (its dependencies, risk or size), check the task's free text for sentences that now contradict them (PR #16).
 
 ## Scripts
 
@@ -37,6 +47,8 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - Network calls must have timeouts, so a session can't hang.
 - A script that tidies must never delete uncommitted or unmerged work; it lists it instead.
 - A file shared by parallel agents is written atomically.
+- A config key refused once it is removed also stops the upgrade command that would fix the config, so the error names the key as removed and says how to fix it (PR #15).
+- A status worked out from GitHub counts only what the owner's account made (its issues and PRs), because on a public repo anyone can open a PR whose body says `Closes #12`, and a status that counts it changes what agents pick up (PR #17).
 
 ## Tests that can fail
 

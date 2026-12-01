@@ -47,6 +47,7 @@ Only then start new test authors or workers. `held` and `awaiting-owner` PRs nee
 - You run isolated, so the harness refuses git commands aimed at another agent's worktree, whether by `git -C` or by `cd`. Run git only from your own checkout, as plain single commands, and take what you need about another agent's work from its report.
 - Check that `git rev-parse --show-toplevel` is under `.claude/worktrees/` before any `git checkout`, at the start and again each time you are resumed. If it isn't, you're in the main checkout: don't run it, and tell the lead.
 - Keep commands simple, because the harness refuses what it can't verify: don't join `cd` to a heredoc or an inline script, and don't use values computed at runtime. A quoted `cat` heredoc works. A refused compound can apply only its earlier part, so check what took effect.
+- When you edit a PR body, for example to mark an item Accepted, write no closing keyword (`close`, `fix` or `resolve` in any form, followed by a task reference): the merge closes every task so named. Name a task without one ("T25 stays open").
 
 ## Before starting each agent
 
