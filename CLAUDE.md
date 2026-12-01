@@ -12,6 +12,7 @@ A Claude Code plugin that installs an agentic delivery method in a GitHub reposi
 uv sync                           # setup and worktree setup: install the pinned test and lint tools (no git hooks)
 uv run pytest -q                  # test: the script tests, offline
 uv run ruff check scripts tests   # lint
+uv run ruff format --check scripts tests   # formatting (drop --check to apply it)
 bin/gc-factory help               # the launcher, from a checkout
 claude plugin validate .          # the manifest and layout (once .claude-plugin/ exists)
 ```
@@ -48,7 +49,7 @@ Every document except `docs/PROJECT_NARRATIVE.md` and `docs/decisions/` describe
 
 Before opening a PR:
 
-- `uv run pytest -q` and `uv run ruff check scripts tests` pass (CI runs both);
+- `uv run pytest -q`, `uv run ruff check scripts tests` and `uv run ruff format --check scripts tests` pass (CI runs all three);
 - `claude plugin validate .` passes, once the manifest exists;
 - `grep -rnE 'news-bot|4OH4|newsfeed' --exclude-dir=.git .` finds only the places rule 7 allows (and `factory-extraction-brief.md`, which is not committed).
 

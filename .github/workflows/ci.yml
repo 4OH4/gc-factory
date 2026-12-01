@@ -22,6 +22,7 @@ jobs:
           python-version: "3.11"
       - run: uv sync --locked
       - run: uv run ruff check scripts tests
+      - run: uv run ruff format --check scripts tests
 
   test:
     name: test

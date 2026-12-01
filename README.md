@@ -41,6 +41,7 @@ Being extracted from the project it was built on, in three phases: extract, pack
 uv sync                        # the pinned test and lint tools
 uv run pytest -q               # the script tests, offline
 uv run ruff check scripts tests
+uv run ruff format --check scripts tests
 bin/gc-factory help
 ```
 
