@@ -158,3 +158,40 @@ def test_the_entry_script_imports_the_package_beside_it(tmp_path: Path) -> None:
         check=False,
     )
     assert result.returncode == 0 and "gc-factory tier" in result.stdout
+
+
+def test_config_get_gate_reads_the_gates_copy(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    gate = config_mod.parse("[limits]\nweekly_resume = true\n")
+    monkeypatch.setattr(config_mod, "load_for_gate", lambda cwd=None: gate)
+    monkeypatch.setattr(config_mod, "load", lambda cwd=None: config_mod.defaults())
+    cli.main(["config", "get", "--gate", "limits.weekly_resume"])
+    assert capsys.readouterr().out == "true\n"
+
+
+def test_config_get_gate_failing_to_read_exits_with_the_gate_message(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def unreadable(cwd: Path | None = None) -> config_mod.Config:
+        raise config_mod.ConfigError("could not reach GitHub")
+
+    monkeypatch.setattr(config_mod, "load_for_gate", unreadable)
+    with pytest.raises(SystemExit, match="the merge gate's rules can't be read"):
+        cli.main(["config", "get", "--gate", "limits.weekly_resume"])
+
+
+def test_config_get_without_gate_reads_the_working_tree(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def no_gate(cwd: Path | None = None) -> config_mod.Config:
+        raise AssertionError("must not read the gate's copy")
+
+    monkeypatch.setattr(config_mod, "load_for_gate", no_gate)
+    monkeypatch.setattr(
+        config_mod,
+        "load",
+        lambda cwd=None: config_mod.parse("[limits]\nweekly_resume = true\n"),
+    )
+    cli.main(["config", "get", "limits.weekly_resume"])
+    assert capsys.readouterr().out == "true\n"
