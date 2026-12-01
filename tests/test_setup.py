@@ -326,6 +326,66 @@ def test_snippet_allows_the_task_branch_pushes_and_archive_the_briefs_use(
     assert allows(command)
 
 
+# --- the briefs' push commands, as the snippet reads them (#77) ---------------------------
+
+# Every file an agent's instructions come from.
+PUSH_SOURCES = ("agents/*.md", "skills/*/SKILL.md", "templates/docs/AUTOMATION.md")
+# The owner's own push of a new repository's default branch, which no agent runs.
+OWNER_PUSHES = {("skills/factory-init/SKILL.md", "git push -u origin <branch>")}
+PLACEHOLDERS = {"<ID>": "12", "<slug>": "x", "<branch>": "task-12-x"}
+
+
+def push_problems(name: str, text: str) -> list[str]:
+    """Each `git push` command in backticks in `text` (from the file `name`) that the snippet
+    doesn't allow exactly as written: no allow rule matches it as typed (so a `timeout` prefix
+    fails), or a deny rule matches it in any form."""
+    rules = json.loads(setup.snippet(fixture_config()))["permissions"]
+    problems = []
+    for span in re.findall(r"`([^`\n]*\bgit push\b[^`\n]*)`", text):
+        if span.startswith("Bash(") or span.strip() == "git push":
+            continue  # a rule or a bare mention, not a command
+        if (name, span) in OWNER_PUSHES:
+            continue
+        command = span
+        for placeholder, value in PLACEHOLDERS.items():
+            command = command.replace(placeholder, value)
+        allowed = any(rule_matches(rule, command) for rule in rules["allow"])
+        if not allowed or denies(rules["deny"], command):
+            problems.append(f"{name}: {span}")
+    return problems
+
+
+def test_every_push_in_the_briefs_skills_and_method_is_allowed_as_written() -> None:
+    files = sorted({p for pattern in PUSH_SOURCES for p in ROOT.glob(pattern)})
+    texts = {str(p.relative_to(ROOT)): p.read_text(encoding="utf-8") for p in files}
+    problems = [
+        bad for name, text in texts.items() for bad in push_problems(name, text)
+    ]
+    assert problems == []
+    briefs = " ".join(t for n, t in texts.items() if n.startswith("agents/"))
+    for form in (
+        "`git push -u origin task-<ID>-<slug>`",
+        "`git push origin task-<ID>-<slug>`",
+        "`git push origin --delete task-<ID>-<slug>`",
+    ):
+        assert form in briefs, form  # the check above found the briefs' pushes
+
+
+@pytest.mark.parametrize(
+    "span",
+    [
+        "timeout 120 git push origin task-<ID>-<slug>",
+        "timeout 120 git push -u origin task-12-x",
+        "git push origin main",
+    ],
+)
+def test_the_push_check_catches_a_push_the_snippet_does_not_allow_as_written(
+    span: str,
+) -> None:
+    text = f"Push the branch (`{span}`) at once."
+    assert push_problems("agents/worker.md", text) == [f"agents/worker.md: {span}"]
+
+
 @pytest.mark.parametrize(
     "command",
     [
