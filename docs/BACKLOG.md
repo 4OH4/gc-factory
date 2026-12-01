@@ -641,7 +641,7 @@ In: `docs/BACKLOG.md`. Out: everything else.
 
 - **Status:** agent-ready
 - **Phase:** Phase 4
-- **Depends on:** none
+- **Depends on:** T28
 - **Area:** scripts
 - **Size:** M
 - **Risk:** high: changes what the merge gate reads before an agent merges
@@ -716,9 +716,10 @@ Out: which checks must pass, or how `skipped` is judged (it still blocks); every
 
 - **Status:** agent-ready
 - **Phase:** Phase 4
-- **Depends on:** none
+- **Depends on:** T28, T39
 - **Area:** scripts
 - **Size:** S
+- **Risk:** high: changes the default Tier C list the gate uses
 
 ### Context
 
@@ -787,7 +788,7 @@ Out: this repo's `.factory/config.toml` (Tier C; it sets no `paths`, so it gets 
 
 - **Status:** agent-ready
 - **Phase:** Phase 4
-- **Depends on:** none
+- **Depends on:** T28
 - **Area:** agents
 - **Size:** S
 
@@ -799,12 +800,12 @@ References: the Phase 4 log, "Friction" (closing keywords) and "Follow-ups"; PRs
 
 ### Task
 
-**Summary:** The method template and every brief or skill that writes a PR body or a commit message say that a closing keyword appears only in the PR header line, and why; a task mentioned anywhere else is named without one ("T25 stays open", "see #12"). The PR template's header comment says the same. Five lines join `docs/REVIEW.md`, each naming the PR that showed it.
+**Summary:** The method template and every brief or skill that writes a PR body or a commit message say that a closing keyword appears only in the PR header line (in a chain, the header line carries one closing line per task), and why; a task mentioned anywhere else is named without one ("T25 stays open", "see #12"). The PR template's header comment says the same. Five lines join `docs/REVIEW.md`, each naming the PR that showed it.
 
 **Details:**
 - **Method template** (`templates/docs/AUTOMATION.md` §5.6, the sentence on the order of a PR body): the header holds the task's closing line, and it is the only place for a closing keyword, because GitHub closes any issue named after one anywhere in a body or a merged commit message, and `gc-factory tier merge` copies every one in the body into the merge commit.
 - **`templates/github/pull_request_template.md`:** the header comment adds that this line is the only place for a closing keyword.
-- **`agents/worker.md`:** the Rules line on scratch files (before `gh pr create` or `gh pr edit`, confirm the body has the closing line in the header and no closing keyword anywhere else); step 8 (no closing keyword in a commit message); step 9's header-line bullet.
+- **`agents/worker.md`:** the Rules line on scratch files (before `gh pr create` or `gh pr edit`, confirm the body has the closing line in the header and no closing keyword anywhere else); step 8 (no closing keyword in a commit message); step 9's header-line bullet (for a chain, that line has one closing line per task, and only those).
 - **`agents/reviewer.md`:** the "Write up" bullet that re-fetches the body: write no closing keyword in "For human review", and list one found outside the header line as a note with the fix.
 - **`agents/delivery-manager.md`:** a new last bullet under "Limits": when it edits a PR body, for example to mark an item Accepted, it writes no closing keyword.
 - **`agents/architect.md`:** the "Deliver" bullet on the design PR's task: the closing line goes in the header line only, and commit messages carry none.
@@ -836,7 +837,7 @@ In: `templates/docs/AUTOMATION.md` (§5.6 only), `templates/github/pull_request_
 
 Out: any script (see Notes); `templates/CLAUDE.md` and this repo's `CLAUDE.md` and `.github/pull_request_template.md`, which are Tier C here (the briefs carry the rule by themselves); `agents/test-author.md`, which writes only `test:` commits that name a behaviour and no PR body, and whose steps the T28 branch renumbers.
 
-**Overlap with the T28 branch:** in `worker.md` it edits steps 1, 11 and 12, Rework and Chains (this task edits the scratch-file Rules line and steps 8 and 9); in `reviewer.md` the last line before "Report back" (this task, the "Write up" bullet); in `delivery-manager.md` the GraphQL bullet under "Limits" and steps 8 and 9 (this task adds a bullet at the end of "Limits"); in `architect.md` the `github`-mode task paragraph and the triage bullet (this task, the "Deliver" bullet); in the method template §4, §5.3, §8, §11, §13 and §15 (this task, §5.6). PR #14 (T37) edits the same briefs in the same places as T28.
+**Overlap with the T28 branch:** in `worker.md` it edits steps 1, 11 and 12, Rework and Chains (this task edits the scratch-file Rules line and steps 8 and 9); in `reviewer.md` the last line before "Report back" (this task, the "Write up" bullet); in `delivery-manager.md` the GraphQL bullet under "Limits" and steps 8 and 9 (this task adds a bullet at the end of "Limits"); in `architect.md` the `github`-mode task paragraph and the triage bullet (this task, the "Deliver" bullet); in the method template §4, §5.3, §8, §11, §13 and §15 (this task, §5.6). PR #14 (T37) was closed without merging; nothing else now edits these briefs apart from T28.
 
 ### Interfaces
 
