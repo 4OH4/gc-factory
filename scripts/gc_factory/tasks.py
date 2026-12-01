@@ -4,6 +4,7 @@
   gc-factory task show T12         # backlog mode: task T12 from docs/BACKLOG.md
   gc-factory task list [--status agent-ready]
   gc-factory task triage           # the owner's rough requests waiting for the architect
+                                   # (github mode: removes `triage` from other accounts')
   gc-factory task next-id          # backlog mode: the next free task ID
   gc-factory pr comments 70        # the owner's comments, review comments and reviews on PR #70
 
@@ -143,7 +144,8 @@ def cmd_list(config: Config, status: str | None) -> None:
 
 
 def cmd_triage(config: Config) -> None:
-    """The owner's open triage requests. Others' are listed by number only."""
+    """The owner's open triage requests. Others' are listed by number only, and their `triage`
+    label is removed so they aren't reported again."""
     if config.tracking == "backlog":
         waiting = [t for t in load_working_backlog(config).tasks if "triage" in t.labels]
         for task in waiting:
@@ -161,7 +163,10 @@ def cmd_triage(config: Config) -> None:
         print("no triage requests from the owner")
     if theirs:
         numbers = ", ".join(f"#{n}" for n in theirs)
-        print(f"not the owner's (don't read them; remove `triage` and tell the owner): {numbers}")
+        print(f"not the owner's (don't read them; tell the owner), removing `triage`: {numbers}",
+              flush=True)
+        for number in theirs:
+            gh.api(config.repo, f"issues/{number}/labels/triage", "-X", "DELETE")
 
 
 def cmd_next_id(config: Config) -> None:
@@ -211,7 +216,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_show.add_argument("task")
     p_list = sub.add_parser("list", help="list open tasks")
     p_list.add_argument("--status", help="only tasks with this label or status")
-    sub.add_parser("triage", help="the owner's rough requests waiting for triage")
+    sub.add_parser("triage", help="the owner's rough requests waiting for triage (removes "
+                   "`triage` from other accounts' requests)")
     sub.add_parser("next-id", help="backlog mode: the next free task ID")
     return parser
 

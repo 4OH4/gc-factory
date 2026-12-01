@@ -4,6 +4,7 @@
   gc-factory board     show                            (task status, worked out from GitHub)
   gc-factory task      show, list, triage, next-id     (read tasks, either mode)
   gc-factory pr        comments                        (the owner's comments on a PR)
+  gc-factory status    --since TIME                    (what changed: the lead's status check)
   gc-factory log       show, note, write, where        (the Phase Log, either mode)
   gc-factory phase                                     (the current phase number)
   gc-factory lead      start, finish, context          (session start and tidy-up)
@@ -93,6 +94,10 @@ def main(argv: list[str] | None = None) -> None:
             from . import tasks
 
             tasks.pr_main(rest)
+        elif command == "status":
+            from . import status
+
+            status.main(rest)
         elif command == "log":
             from . import phaselog
 

@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import json
+import re
+import shlex
 import tomllib
 from pathlib import Path
 
 import pytest
 
 from gc_factory import cli, config as config_mod, doctor, setup
-from support import git
+from support import fixture_config, git
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def fresh_repo(tmp_path: Path, git_env: None) -> Path:
@@ -111,7 +115,6 @@ def test_settings_snippet_names_the_repo_and_branch(
     snippet = json.loads(capsys.readouterr().out)
     assert "Bash(gc-factory:*)" in snippet["permissions"]["allow"]
     assert "Bash(git push origin main:*)" in snippet["permissions"]["deny"]
-    assert "Bash(gh api repos/example-owner/fresh/:*)" in snippet["permissions"]["allow"]
     assert not any(rule.startswith("Write(") for rule in snippet["permissions"]["deny"])
 
 
@@ -191,3 +194,182 @@ def test_every_template_placeholder_is_known_or_left_for_the_skill() -> None:
         if path.is_file():
             found |= set(setup.PLACEHOLDER_RE.findall(path.read_text(encoding="utf-8")))
     assert found - known - for_skill == set()
+
+
+# --- no route to merge except the gate (#31) ---------------------------------------------
+
+
+def spaced(text: str) -> str:
+    """Runs of spaces and tabs read as one space, as Claude Code compares commands and rules."""
+    return re.sub(r"[ \t]{2,}|\t", " ", text.strip())
+
+
+def wildcard(pattern: str) -> re.Pattern[str]:
+    """A wildcard rule as Claude Code 2.1.333 reads it: each `*` matches any text, `\\*` is a
+    literal star, and `x *` (one star, at the end after a space) also matches plain `x`."""
+    pieces = [re.escape(p.replace("\0", "*")) for p in pattern.replace("\\*", "\0").split("*")]
+    if len(pieces) == 2 and pieces[1] == "" and pieces[0].endswith(" "):
+        pieces[0] = pieces[0][:-1] + "(?: |$)"
+    return re.compile(".*".join(pieces), re.DOTALL)
+
+
+def rule_matches(rule: str, command: str) -> bool:
+    """`Bash(x:*)` is a prefix rule, matching `x` or `x ` and more, so `task-:*` never matches
+    `task-31`; a `*` inside it is not expanded. A rule with any other unescaped `*` is a wildcard
+    rule. Anything else must be the whole command. (Claude Code also refuses an allow rule whose
+    `*` abuts the command's name, such as `Bash(python*)`; no rule here does that.)"""
+    found = re.fullmatch(r"Bash\((.*)\)", rule, re.DOTALL)
+    if not found:
+        return False
+    pattern, command = spaced(found.group(1)), spaced(command)
+    if pattern.endswith(":*"):
+        prefix = pattern[:-2]
+        return command == prefix or command.startswith(prefix + " ")
+    if re.search(r"(?<!\\)\*", pattern):
+        return wildcard(pattern).fullmatch(command) is not None
+    return command == pattern
+
+
+def variants(command: str) -> list[str]:
+    """The forms Claude Code checks a command in: as typed, without a leading `timeout <n>`,
+    and (for deny rules) with the shell's quotes removed."""
+    bare = re.sub(r"^timeout\s+\d+[smhd]?\s+", "", command.strip())
+    return [command, bare, " ".join(shlex.split(bare))]
+
+
+def denies(rules: list[str], command: str) -> bool:
+    """Whether any of these rules matches the command, in any form Claude Code checks."""
+    return any(rule_matches(rule, form) for rule in rules for form in variants(command))
+
+
+def allows(command: str) -> bool:
+    """Whether the snippet lets an agent run the command without a prompt: an allow rule matches
+    it as typed or without `timeout`, and no deny rule matches it in any form (deny wins)."""
+    rules = json.loads(setup.snippet(fixture_config()))["permissions"]
+    forms = variants(command)[:2]
+    allowed = any(rule_matches(rule, form) for rule in rules["allow"] for form in forms)
+    return allowed and not denies(rules["deny"], command)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git push origin task-31-status-command",
+        "timeout 120 git push origin task-31-status-command",
+        "git push -u origin task-31-status-command",
+        "timeout 120 git push -u origin task-31-status-command",
+        "git push --force-with-lease origin task-31-status-command",
+        "git push origin --delete task-31-status-command",
+        "timeout 120 git push origin --delete task-31-status-command",
+        "git archive --output=/tmp/scratch/head.tar HEAD",
+        "git archive --output=/tmp/scratch/base.tar 0123abc -- scripts/gc_factory/status.py",
+    ],
+)
+def test_snippet_allows_the_task_branch_pushes_and_archive_the_briefs_use(command: str) -> None:
+    assert allows(command)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        # a refspec whose destination is the default branch
+        "git push origin task-31-x:main",
+        "git push origin task-31-x:refs/heads/main",
+        "git push origin task-31-x:heads/main",
+        "git push -u origin task-31-x:main",
+        "git push -u origin task-31-x:refs/heads/main",
+        "git push --force-with-lease origin task-31-x:main",
+        "git push --force-with-lease origin task-31-x:refs/heads/main",
+        "git push origin HEAD:main",
+        "git push origin HEAD:refs/heads/main",
+        "git push -u origin HEAD:main",
+        "git push origin +HEAD:main",
+        "git push origin :main",
+        "timeout 120 git push origin task-31-x:main",
+        'git push origin "task-31-x:main"',
+        # a second refspec or option after an allowed task branch
+        "git push origin task-31-x main",
+        "git push origin task-31-x HEAD",
+        "git push origin task-31-x :",
+        "git push origin task-31-x +main",
+        "git push origin task-31-x\tmain",
+        "git push origin --delete task-31-x main",
+        "git push origin task-31-x --delete main",
+        # a pattern or shell glob in the task branch
+        "git push origin 'task-*:*'",
+        "git push origin task-*",
+        "git push origin task-x?main",
+        "git push origin task-x[!-]main",
+        # the default branch named directly
+        "git push origin main",
+        "git push -u origin main",
+        "git push origin --delete main",
+        "git push origin -d main",
+        "git push upstream main --no-verify",
+        "git push origin --delete main task-31-x",
+        # an archive fetched from elsewhere, which can run a command
+        "git archive --output=/tmp/scratch/x.tar --remote=/tmp/elsewhere HEAD",
+    ],
+)
+def test_snippet_refuses_pushes_that_reach_the_default_branch(command: str) -> None:
+    assert not allows(command)
+    deny = json.loads(setup.snippet(fixture_config()))["permissions"]["deny"]
+    assert denies(deny, command)
+
+
+def test_snippet_has_no_allow_rule_that_never_matches() -> None:
+    """A prefix rule whose last word is cut short (`task-:*`, `--output=:*`) never matches."""
+    allow = json.loads(setup.snippet(fixture_config()))["permissions"]["allow"]
+    assert [r for r in allow if re.search(r"[-=/]:\*\)$", r)] == []
+
+
+def test_snippet_deny_rules_are_read_as_intended() -> None:
+    """A deny rule ending `:*` is a prefix rule, so its other `*`s would be literal text."""
+    deny = json.loads(setup.snippet(fixture_config()))["permissions"]["deny"]
+    assert [r for r in deny if r.endswith(":*)") and "*" in r[:-3]] == []
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "gh api repos/{owner}/{repo}/pulls/5/merge -X PUT",
+        'gh api "repos/{owner}/{repo}/pulls/5/merge" -X PUT',
+        "gh api repos/example/app/pulls/5/merge -X PUT",
+        "gh api -X PUT repos/{owner}/{repo}/pulls/5/merge",
+        "gh api graphql -f query='mutation { enablePullRequestAutoMerge(input: {pullRequestId: \"x\"}) { clientMutationId } }'",
+        "gh api repos/{owner}/{repo}/merges -f base=main -f head=task-31-x",
+    ],
+)
+def test_snippet_denies_the_rest_merge_endpoint(command: str) -> None:
+    deny = json.loads(setup.snippet(fixture_config()))["permissions"]["deny"]
+    assert denies(deny, command)
+
+
+def test_snippet_allows_no_gh_api_or_gh_project_command() -> None:
+    allow = json.loads(setup.snippet(fixture_config()))["permissions"]["allow"]
+    assert [r for r in allow if r.startswith(("Bash(gh api", "Bash(gh project"))] == []
+
+
+def test_configuration_doc_no_longer_says_the_snippet_allows_the_board_or_rest_api() -> None:
+    text = (ROOT / "docs/CONFIGURATION.md").read_text(encoding="utf-8")
+    section = text.split("## The settings snippet", 1)[1].split("\n## ", 1)[0]
+    [allows] = [ln for ln in section.splitlines() if ln.startswith("- **allows**")]
+    assert "board" not in allows and "REST" not in allows
+
+
+def test_no_brief_or_skill_calls_gh_api_except_factory_inits_user_read() -> None:
+    files = [*ROOT.glob("agents/*.md"), *ROOT.glob("skills/**/*.md")]
+    hits = [
+        f"{p.relative_to(ROOT)}: {text[m.start():m.start() + 60]!r}"
+        for p in files
+        for text in [p.read_text(encoding="utf-8")]
+        for m in re.finditer(r"gh api\b", text)
+        if not (p.parent.name == "factory-init" and text.startswith("gh api user", m.start()))
+    ]
+    assert hits == []
+
+
+@pytest.mark.parametrize("path", ["agents/delivery-manager.md", "templates/docs/AUTOMATION.md"])
+def test_tier_queue_is_not_described_as_listing_every_open_pr(path: str) -> None:
+    lines = (ROOT / path).read_text(encoding="utf-8").splitlines()
+    assert [ln for ln in lines if "tier queue" in ln and "every open PR" in ln] == []

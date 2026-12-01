@@ -39,7 +39,7 @@ Claude Code loads the agents, skills and hook while the plugin is enabled, and p
 |---|---|
 | The tier comes from the diff (§9) | `gc-factory tier classify` (`scripts/gc_factory/tier.py`, `classify`) |
 | Agents can't loosen their own limits (principle 6) | The fixed Tier C list in `config.py`; the gate reads config from the default branch (`config.load_for_gate`); the scripts live outside the project |
-| Merge only through the gate, and only when every condition holds (§9) | `gc-factory tier merge` (`gate_failures`), plus the deny rules in the settings snippet |
+| Merge only through the gate, and only when every condition holds (§9) | `gc-factory tier merge` (`gate_failures`), plus the settings snippet, which allows no `gh api` command and denies `gh pr merge` and `gh api` calls that name a merge |
 | Review states its checks; Defect and Needs human items block (§7.3) | `gate_failures`, `checks_statement_failure`, `unresolved` |
 | Tier B needs a `Confirm later` entry (§6) | `has_confirm_later` |
 | One size limit for every PR (§7.2) | `size_blocks` |
@@ -47,7 +47,7 @@ Claude Code loads the agents, skills and hook while the plugin is enabled, and p
 | Test changes are visible to the reviewer (§7.3) | `gc-factory tier tests` |
 | Finished PRs don't wait unnoticed (§11) | `gc-factory tier queue` |
 | A task is Ready only when it is `agent-ready`, not `blocked`, and its dependencies are done (the owner's closed issues or merged PRs), and its status is worked out, never stored (§1, §8) | `gc-factory board show` (`board.status_of`, with each PR's stage from `tier.queue_records`) |
-| Trust only the owner's text (§4) | `gc-factory task show`, `gc-factory pr comments`, `gc-factory board show`, `gc-factory tier queue` and `gc-factory lead start` (`tier.is_owner`, `tier.not_owners_line`) |
+| Trust only the owner's text (§4) | `gc-factory task show`, `gc-factory task triage`, `gc-factory pr comments`, `gc-factory status`, `gc-factory board show`, `gc-factory tier queue` and `gc-factory lead start` (`tier.is_owner`, `tier.not_owners_line`) |
 | Parallelism follows usage (§11) | `gc-factory usage` |
 | Checkpoint the lead's context (§11) | `gc-factory lead context` |
 | Never delete unmerged work when tidying (§11) | `gc-factory lead start` / `finish` |

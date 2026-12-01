@@ -31,6 +31,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - Moving a section of a template changes where a parser finds its end: test with the real template's shape, not a shortened body.
 - An access check must compare the author's login with the configured owner, never the account type, which is `User` for every person.
 - A rule with no enforcement will be passed. If a limit matters, a script or a gate checks it.
+- A permission rule must be checked against how the installed Claude Code reads it: a rule ending `:*` matches only at a word boundary, so `Bash(git push origin task-:*)` never matches `git push origin task-31-x` (PR #49).
 
 ## Agent briefs and skills
 

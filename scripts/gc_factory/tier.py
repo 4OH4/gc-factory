@@ -25,10 +25,11 @@ The tier comes from the diff, not from anyone's judgement. The rules come from
 can't relax them without the human merging that. They are a safety net against mistakes,
 not a security boundary.
 
-`merge` is the only way an agent may merge a PR. That is a rule in CLAUDE.md, not a
-technical barrier: `gh pr merge` is denied in the settings snippet, but the REST merge
-endpoint is reachable through the allowed `gh api` prefix. It refuses unless every
-condition in `gate_failures` holds, and pins the merge to the head SHA it checked.
+`merge` is the only way an agent may merge a PR. That is a rule in CLAUDE.md, which the
+settings snippet backs up: it allows no `gh api` command, and denies `gh pr merge` and any
+`gh api` command that names a merge (rules that match the command's text, so a command that
+hides the endpoint can still get past them). It refuses unless every condition in
+`gate_failures` holds, and pins the merge to the head SHA it checked.
 
 Uses the REST API only (separate allowance from GraphQL).
 Requirements: Python 3.11+ (standard library only), git, gh.
