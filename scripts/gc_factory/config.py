@@ -74,6 +74,7 @@ DEFAULTS: dict[str, Any] = {
             "package-lock.json",
             "Cargo.toml",
             "go.mod",
+            ".terraform.lock.hcl",
             "go.sum",
             "Gemfile",
         ],
@@ -123,7 +124,7 @@ DEFAULTS: dict[str, Any] = {
         # change billing or destroy stored data, and reading that from the diff is
         # provider-specific (decision record 0036). Terraform and infra/ only: a project
         # that uses another tool adds its files to its own list, which replaces this one.
-        "paths": ["infra/*", "*.tf", "*.tf.json", "*.tfvars", "*.tfvars.json"],
+        "paths": ["infra/*", "*.tf", "*.tf.json", "*.tfvars", "*.tfvars.json", "*.tftpl"],
     },
     "checks": {
         # CI check names that must have run and passed. Every other check reported on the head

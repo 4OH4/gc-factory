@@ -37,6 +37,7 @@ tier_b = [
     "backend/uv.lock",
     "client/package.json",
     "client/package-lock.json",
+    ".terraform.lock.hcl",  # the provider lock
     "config/interests.yaml",
     "config/sources.yaml",
 ]

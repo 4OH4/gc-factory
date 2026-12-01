@@ -47,7 +47,7 @@ The documentation convention's paths. Change them only to map an existing repo's
 | Key | Default | Meaning |
 |---|---|---|
 | `tier_c` | `["Dockerfile", ".dockerignore"]` | Added to the fixed Tier C list. For example a security-sensitive module, or the code that talks to third parties |
-| `tier_b` | `pyproject.toml`, `requirements*.txt`, `*.lock`, `package.json`, `package-lock.json`, `Cargo.toml`, `go.mod`, `go.sum`, `Gemfile` | Added to the decide-and-record documents (`architecture`, `plan`, `review`, `decisions`). Dependencies and contracts belong here |
+| `tier_b` | `pyproject.toml`, `requirements*.txt`, `*.lock`, `package.json`, `package-lock.json`, `Cargo.toml`, `go.mod`, `.terraform.lock.hcl`, `go.sum`, `Gemfile` | Added to the decide-and-record documents (`architecture`, `plan`, `review`, `decisions`). Dependencies and contracts belong here |
 | `test_infrastructure` | `conftest.py` under `tests/` folders | Tier B, because it keeps every other test honest. Also exempt from `check_config_names` |
 | `check_config_names` | `Makefile`, `.pre-commit-config.yaml`, `conftest.py`, `pyproject.toml`, `pytest.ini`, `tox.ini`, `setup.cfg`, `ruff.toml`, `mypy.ini`, `pyrightconfig.json`, `.coveragerc`, `tsconfig*.json`, ESLint, Prettier, Jest, Vitest and Playwright configuration, and their dotted forms | The files that define the checks, Tier C by name in any folder, because each tool takes the nearest one it finds: a two-line `pytest.ini` can replace the test settings |
 | `split_toml` | `["pyproject.toml"]` | Exact paths of TOML files where a change inside a `[tool.*]` table, or to a table header, is Tier C, and anything else (such as dependencies) follows the other rules. The gate reads the file at the head to tell, because a patch's context lines don't show which table a line is in. Renaming the file away is Tier C |
@@ -58,13 +58,13 @@ Infrastructure files. Every change to one is Tier C, whatever it changes, includ
 
 | Key | Default | Meaning |
 |---|---|---|
-| `paths` | `infra/*`, `*.tf`, `*.tf.json`, `*.tfvars`, `*.tfvars.json` | Infrastructure files, added to the Tier C list |
+| `paths` | `infra/*`, `*.tf`, `*.tf.json`, `*.tfvars`, `*.tfvars.json`, `*.tftpl` | Infrastructure files, added to the Tier C list |
 
-The default covers an `infra/` folder and Terraform's own files. A project that uses another tool (OpenTofu, Terragrunt, Packer, Bicep, Pulumi, CDK, CloudFormation and so on) keeps its files under `infra/` or adds them to its own `paths`. Setting `paths` replaces the default list, so keep its entries and add yours:
+The default covers an `infra/` folder and Terraform's own files, including the template files (`*.tftpl`) that `templatefile()` reads. `gc-factory config get tiers.infra.paths` prints the list in force: the default until the project sets its own. A name can't show that Terraform reads a file with `file()`, so keep such files under `infra/` or add them to `paths`. Terraform's provider lock file, `.terraform.lock.hcl`, is Tier B like any other dependency lock, so a routine provider upgrade doesn't wait for the owner. A project that uses another tool (OpenTofu, Terragrunt, Packer, Bicep, Pulumi, CDK, CloudFormation and so on) keeps its files under `infra/` or adds them to its own `paths`. Setting `paths` replaces the default list, so keep its entries and add yours:
 
 ```toml
 [tiers.infra]
-paths = ["infra/*", "*.tf", "*.tf.json", "*.tfvars", "*.tfvars.json", "*.bicep", "Pulumi.*.yaml"]
+paths = ["infra/*", "*.tf", "*.tf.json", "*.tfvars", "*.tfvars.json", "*.tftpl", "*.bicep", "Pulumi.*.yaml"]
 ```
 
 The gate matches file names only; it doesn't read a file to decide whether it is infrastructure. The config `factory-init` writes leaves `paths` unset, so a project follows the plugin's default until it sets its own.
