@@ -177,9 +177,6 @@ TIER_C_DOCS = ("automation", "concept", "milestones")
 TIER_B_DOCS = ("plan", "architecture", "review", "decisions")
 FOLDER_DOCS = ("decisions", "phases", "milestones")
 TRACKING_MODES = ("github", "backlog")
-# Sections that earlier versions used and that now mean nothing. A config that still has one
-# loads with a warning, so an upgrade doesn't break it; deleting the section clears it.
-RETIRED_SECTIONS = {"github": "task status is worked out from GitHub, with no Project board"}
 
 
 # Keys the plugin once read and no longer does. A config that still sets one is refused, so a
@@ -189,6 +186,8 @@ REMOVED_KEYS = {
     "tiers.infra.enabled": "every infrastructure file is Tier C (decision record 0036)",
     "tiers.infra.store_resources": "every infrastructure file is Tier C (decision record 0036)",
     "checks.conditional": "every reported check must pass (decision record 0037)",
+    # A whole section: every key in it went.
+    "github": "task status is worked out from GitHub, with no board (decision record 0035)",
 }
 
 
@@ -270,7 +269,10 @@ def _merge(base: dict[str, Any], override: dict[str, Any], where: str, errors: l
     for key, value in override.items():
         if key not in base:
             name = f"{where.replace('tiers_infra.', 'tiers.infra.')}{key}"
-            if name in REMOVED_KEYS:
+            if name in REMOVED_KEYS and isinstance(value, dict):
+                reason = REMOVED_KEYS[name]
+                errors.append(f"removed section [{name}]: delete it and its lines, as {reason}")
+            elif name in REMOVED_KEYS:
                 reason = REMOVED_KEYS[name]
                 errors.append(f"removed key {name}: delete the line, as {reason}")
             else:
@@ -320,12 +322,6 @@ def parse(text: str, source: str = CONFIG_PATH) -> Config:
         raw["tiers_infra"] = infra
     elif "tiers_infra" in raw:
         raise ConfigError(f"{source}: unknown section [tiers_infra]; use [tiers.infra]")
-    retired = [
-        f"[{name}] is no longer used ({why}): delete it from {source}"
-        for name, why in RETIRED_SECTIONS.items()
-        if name in raw
-    ]
-    raw = {k: v for k, v in raw.items() if k not in RETIRED_SECTIONS}
     data = copy.deepcopy(DEFAULTS)
     errors: list[str] = []
     _merge(data, raw, "", errors)
@@ -341,7 +337,6 @@ def parse(text: str, source: str = CONFIG_PATH) -> Config:
         config.warnings.append(
             "project.owner is empty: agents trust nobody's issues or comments until it is set"
         )
-    config.warnings += retired
     return config
 
 

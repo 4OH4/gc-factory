@@ -18,7 +18,7 @@ Each project's factory settings live in one file, `.factory/config.toml`, which 
 | `tracking` | `"github"` | `"github"`: tasks are issues, phases are milestones, the Phase Log is an issue. `"backlog"`: tasks are entries in `docs/BACKLOG.md`, the Phase Log is a file on the `factory-log` branch. PRs and the gate are on GitHub in both, and `gc-factory board show` works out each task's status from GitHub in both |
 | `areas` | `["core", "docs"]` | `area:` labels, and the Area options in the issue forms |
 
-A config that still has a `[github]` section, which held the Project board's owner and number before status was worked out from GitHub ([decision record 0035](decisions/0035-tasks-are-issues-with-status-worked-out.md)), loads with a warning to delete it.
+A config that still has a `[github]` section, which held the Project board's owner and number before status was worked out from GitHub ([decision record 0035](decisions/0035-tasks-are-issues-with-status-worked-out.md)), is refused like a removed key, with a message that says to delete the section and its lines.
 
 ## `[docs]`
 
