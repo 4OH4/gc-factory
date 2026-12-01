@@ -712,7 +712,7 @@ Out: which checks must pass, or how `skipped` is judged (it still blocks); every
 - `fix(tier)`: test-first, with a separate test author.
 - The cost of reading statuses is one more REST call per PR in `tier merge` and `tier queue`, on REST's own allowance.
 
-## T40: Default infrastructure paths that cover the common tools
+## T40: Infrastructure paths: Terraform by default, other tools by config
 
 - **Status:** agent-ready
 - **Phase:** Phase 4
@@ -722,36 +722,36 @@ Out: which checks must pass, or how `skipped` is judged (it still blocks); every
 
 ### Context
 
-Since T30, every infrastructure file is Tier C, so the owner merges it: a one-line change can open access to the public, change who pays or destroy stored data (decision record 0036). But "infrastructure file" means only what `[tiers.infra] paths` matches, which by default is `infra/` and Terraform's own files (`*.tf`, `*.tfvars`, `*.tf.json`). OpenTofu files, Terragrunt and Packer files, Azure Bicep files, and a Pulumi or CDK project's settings outside `infra/` are Tier A or B today, so agents could merge a change the owner should see. The paths are now the only protection for infrastructure, so the default should cover the tools a project is likely to use. And `factory-init` copies the default list into each project's config, so a widened default would never reach the projects that already exist.
+Since T30, every infrastructure file is Tier C, so the owner merges it: a one-line change can open access to the public, change who pays or destroy stored data (decision record 0036). But "infrastructure file" means only what `[tiers.infra] paths` matches, which by default is `infra/` and Terraform's own files (`*.tf`, `*.tfvars`, `*.tf.json`). Terraform's JSON variables file (`*.tfvars.json`) is missing from that list, so a change to it is Tier A or B today. Projects that use other tools need to add their files to their own list, and `docs/CONFIGURATION.md` doesn't say so. And `factory-init` copies the default list into each project's config, so a corrected default would never reach the projects that already exist.
 
 References: PR #15's notes ("Lower priority"); decision records 0009 and 0036; `docs/REVIEW.md`, "a rule must match the whole class of change".
 
 ### Task
 
-**Summary:** Widen the default `[tiers.infra] paths` to the infrastructure files that can be told by name or extension in any folder, and leave everything else to `infra/` or a project's own list. The config template stops copying the list, so a new project follows the plugin's default. Record 0009 gets the status line that says which part record 0036 superseded.
+**Summary:** Keep the default `[tiers.infra] paths` to the tools the owner named, Terraform and an `infra/` folder, adding only Terraform's JSON variables file. Say in `docs/CONFIGURATION.md` that any other tool goes in a project's own `paths`, with an example. The config template stops copying the list, so a new project follows the plugin's default. Record 0009 gets the status line that says which part record 0036 superseded.
 
 **Details:**
-- **The new default**, in this order: `infra/*`, `*.tf`, `*.tf.json`, `*.tfvars`, `*.tfvars.json`, `*.tofu`, `*.tofu.json`, `*.hcl`, `*.bicep`, `Pulumi.yaml`, `Pulumi.*.yaml`, `cdk.json`.
-- **Why these.** Each is a name or extension that means infrastructure in a widely used tool, so the pattern can't miss one and rarely catches anything else. OpenTofu reads `.tofu` files as Terraform reads `.tf`; `*.tfvars.json` is Terraform's JSON variable file. `*.hcl` covers Terragrunt (`terragrunt.hcl`) and Packer (`*.pkr.hcl`), and also Terraform's provider lock file (`.terraform.lock.hcl`), which makes a provider upgrade Tier C: accepted, because it is rare and a human merge is the cheap way to be wrong. `*.bicep` is Azure's own infrastructure language. `Pulumi.yaml` and `Pulumi.<stack>.yaml` hold a Pulumi project's settings and each stack's cloud settings and encrypted secrets. `cdk.json` says how a CDK app runs and holds its feature flags.
-- **Why not more.** CloudFormation and SAM templates have no fixed name or extension (any `*.yaml` or `*.json`), so matching them would make every workflow and config file Tier C. CDK and Pulumi program code is ordinary TypeScript or Python with no fixed name. Kubernetes manifests, Helm charts, Ansible playbooks and Serverless files deploy applications more than cloud accounts, and their names vary. A project that uses any of these keeps them under `infra/` or adds their folder to `paths`. The gate matches names only; it doesn't read a file's content to decide.
-- **Config template** (`templates/factory/config.toml`, `[tiers.infra]`): comment out the `paths` line and show the default in the comment, with one line: setting `paths` replaces the default list, so keep its entries and add yours; CloudFormation templates and CDK or Pulumi program code go under `infra/` or here. An existing project's config is not changed.
-- **`docs/CONFIGURATION.md`, `[tiers.infra]`:** the new default, and the "why not more" paragraph in two or three sentences.
-- **Method template** (`templates/docs/AUTOMATION.md` §9, the "Infrastructure" paragraph): replace the inline list of defaults with "by default `infra/` and the files of common infrastructure tools that can be told by name (`gc-factory config get tiers.infra.paths` prints them)", so the method needn't change when the list does.
+- **The new default**, in this order: `infra/*`, `*.tf`, `*.tf.json`, `*.tfvars`, `*.tfvars.json`. The only addition is `*.tfvars.json`, Terraform's own variables file in JSON.
+- **Other tools** (OpenTofu, Terragrunt, Packer, Bicep, Pulumi, CDK, CloudFormation and so on) are not in the default. A project that uses one adds its files to its own `[tiers.infra] paths`, or keeps them under `infra/`. The gate matches names only; it doesn't read a file's content to decide.
+- **Config template** (`templates/factory/config.toml`, `[tiers.infra]`): comment out the `paths` line and show the default in the comment, with one line: setting `paths` replaces the default list, so keep its entries and add yours for other tools. An existing project's config is not changed.
+- **`docs/CONFIGURATION.md`, `[tiers.infra]`:** the new default, and a short paragraph saying that other tools go in the project's own `paths`, with an example such as `paths = ["infra/*", "*.tf", "*.tf.json", "*.tfvars", "*.tfvars.json", "*.bicep", "Pulumi.*.yaml"]` (the default list plus the project's own entries, because setting `paths` replaces the default).
+- **Method template** (`templates/docs/AUTOMATION.md` §9, the "Infrastructure" paragraph): replace the inline list of defaults with "by default `infra/` and Terraform's files (`gc-factory config get tiers.infra.paths` prints them)", so the method needn't change when the list does.
 - **Record 0009's status line:** "Accepted; its position that infrastructure changes needn't wait for the human superseded by [0036](0036-every-infrastructure-file-is-tier-c.md)", matching the lines on records 0003 and 0030. The record's body stays as it is.
-- Add a `docs/PROJECT_NARRATIVE.md` entry: what the default now covers and why it stops there.
+- Add a `docs/PROJECT_NARRATIVE.md` entry: what the default covers and why other tools are left to a project's own list.
 
 ### Acceptance examples
 
-- Given a PR that changes only `live/prod/terragrunt.hcl`, when the gate classifies it, then it is Tier C, with a reason naming the file. The same for `network/main.tofu`, `images/base.pkr.hcl`, `envs/dev.tfvars.json`, `azure/main.bicep`, `Pulumi.prod.yaml`, `Pulumi.yaml` and `cdk.json` in the repo root or any folder.
-- Given a PR that changes only `config/settings.yaml` or `src/stack.ts`, then the infrastructure paths don't make it Tier C.
-- Given a project config with `paths = ["ops/*"]`, then `ops/deploy.sh` is Tier C and `cdk.json` is not made Tier C by the infrastructure rule (the project's list replaces the default, as today).
+- Given a PR that changes only `envs/dev.tfvars.json`, `network/main.tf` or `infra/deploy.sh`, when the gate classifies it, then it is Tier C, with a reason naming the file.
+- Given a PR that changes only `config/settings.yaml`, `src/stack.ts` or `azure/main.bicep`, then the default infrastructure paths don't make it Tier C.
+- Given a project config with `paths = ["ops/*"]`, then `ops/deploy.sh` is Tier C and `network/main.tf` is not made Tier C by the infrastructure rule (the project's list replaces the default, as today).
 - Given a fresh repository, when `gc-factory init` writes its config, then the file sets no `paths` under `[tiers.infra]`, and the loaded config's infrastructure paths equal the plugin's default.
 - Given record 0009, when a reader opens it, then its status line names record 0036 and the part it superseded.
 
 ### Acceptance criteria
 
-- [ ] The default list is exactly the twelve entries above, and `docs/CONFIGURATION.md` and `gc-factory config get tiers.infra.paths` agree with it.
-- [ ] Every example path above is Tier C, and the two ordinary files are not made Tier C by this rule.
+- [ ] The default list is exactly the five entries above, and `docs/CONFIGURATION.md` and `gc-factory config get tiers.infra.paths` agree with it.
+- [ ] Every Tier C example path above is Tier C, and the three other files are not made Tier C by this rule.
+- [ ] `docs/CONFIGURATION.md` says that other tools go in a project's own `paths`, and gives an example.
 - [ ] A config written by `gc-factory init` doesn't set `paths`, and gets the default.
 - [ ] Record 0009's status line, the method template's §9 paragraph and a narrative entry are updated.
 
@@ -774,13 +774,13 @@ Out: this repo's `.factory/config.toml` (Tier C; it sets no `paths`, so it gets 
 ### How to verify
 
 - `uv run pytest -q` and `uv run ruff check scripts tests`.
-- `bin/gc-factory config get tiers.infra.paths` from a checkout with no config prints the twelve entries.
-- Mutation: drop `*.hcl` from the default; a test must fail.
+- `bin/gc-factory config get tiers.infra.paths` from a checkout with no config prints the five entries.
+- Mutation: drop `*.tfvars.json` from the default; a test must fail.
 
 ### Notes
 
 - `fix(tier)`: test-first, with a separate test author.
-- Not marked high risk: the change only adds Tier C patterns. The reviewer checks that no existing default entry was dropped.
+- Not marked high risk: the change only adds Tier C patterns. The reviewer checks that no existing default entry was dropped, and that no entry for another tool was added.
 - PR #15's note on the dead true-or-false branch in `config._merge` is left out on purpose: no default is true or false today, but removing the branch would make a future true-or-false key refuse every value, because Python counts `True` as a number.
 
 ## T41: Closing keywords only in the PR header line, and five review patterns
@@ -866,7 +866,7 @@ Phase 4's first batch left follow-ups in the Phase Log: two gaps in the merge ga
 
 ### Task
 
-**Summary:** Add T39 (the gate reads every check run and commit status), T40 (default infrastructure paths that cover the common tools) and T41 (closing keywords only in the PR header line, and five review patterns) to `docs/BACKLOG.md`, folding in PR #15's cheap notes where a task touches the same file, and record the notes left out.
+**Summary:** Add T39 (the gate reads every check run and commit status), T40 (infrastructure paths: Terraform by default, other tools by config) and T41 (closing keywords only in the PR header line, and five review patterns) to `docs/BACKLOG.md`, folding in PR #15's cheap notes where a task touches the same file, and record the notes left out.
 
 ### Acceptance examples
 
