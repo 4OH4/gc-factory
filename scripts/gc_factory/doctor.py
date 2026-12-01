@@ -154,7 +154,8 @@ def check_settings(root: Path, config: Config) -> list[Check]:
         if missing_deny:
             shown = ", ".join(missing_deny[:5])
             more = f", and {len(missing_deny) - 5} more" if len(missing_deny) > 5 else ""
-            parts.append(f"deny lacks {len(missing_deny)} rules: {shown}{more}")
+            noun = "rule" if len(missing_deny) == 1 else "rules"
+            parts.append(f"deny lacks {len(missing_deny)} {noun}: {shown}{more}")
         detail = "; ".join(parts)
         return [Check("settings snippet", FAIL, f"{detail}: apply `gc-factory settings` to .claude/settings.json")]
     return [Check("settings snippet", OK, "applied")]

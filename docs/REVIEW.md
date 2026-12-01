@@ -56,6 +56,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A script that tidies must never delete uncommitted or unmerged work; it lists it instead.
 - A file shared by parallel agents is written atomically.
 - A config key refused once it is removed also stops the upgrade command that would fix the config, so the error names the key as removed and says how to fix it (PR #15).
+- Before an upgrade PR for this repo's own config, check the open PRs that remove or refuse a config key: if one merges first, the refreshed plugin refuses the config the upgrade PR leaves (PRs #59 and #61).
 - A status worked out from GitHub counts only what the owner's account made (its issues and PRs), because on a public repo anyone can open a PR whose body says `Closes #12`, and a status that counts it changes what agents pick up (PR #17).
 
 ## Tests that can fail
@@ -65,5 +66,6 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A test of a rule must use the real input that showed the defect, not a tidied-up copy.
 - A case-insensitive comparison needs a test where the configured value, not only the input, differs in case (PR #45).
 - When a feature is removed, a test that forbids its old text must cover every form the removal takes out, not only the feature's name, and tests in the feature's test file that cover code which stays move to another file rather than going with it (PR #51).
+- A guard test's pattern needs tests of its own, with text it must catch and text it must leave alone, or a form it misses passes unnoticed: the old-mode guard missed "mode-specific" (PR #60).
 - Stubs must copy real side effects: a stub that skips a file the real command writes hides the defect that file would show.
 - A mutation spot-check is cheap: break the key line and confirm a test fails.
