@@ -12,8 +12,6 @@
 repo = "4OH4/gc-factory"                     # owner/name
 owner = "4OH4"                   # the only login whose issues and comments agents trust
 default_branch = "main"
-tracking = "github"        # "github" (GitHub issues)
-areas = ["scripts", "agents", "skills", "templates", "docs", "eval", "plugin"]                     # used for area: labels and the issue forms
 
 [checks]
 # The CI check names that must have run and passed before an agent merges. Every other check
@@ -30,8 +28,8 @@ required = ["lint", "test"]
 # plugin, so a merged change reaches no agent until the owner reviews it and refreshes the pin.
 tier_c = []
 # Added to the decide-and-record documents (plan, architecture, REVIEW.md, decision records).
-# Dependencies and contracts belong here.
-tier_b = ["pyproject.toml", "requirements*.txt", "*.lock", "package.json", "package-lock.json", "Cargo.toml", "go.mod", "go.sum", "Gemfile"]
+# Dependencies and contracts belong here. No key here: the plugin's default list applies
+# (`gc-factory config get tiers.tier_b`).
 
 [size]
 max_source_lines = 400
