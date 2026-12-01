@@ -97,3 +97,13 @@ def test_doctor_warns_only_when_sign_off_is_off(toml: str, warned: bool) -> None
     config = use_small_project(toml)
     lines = [c for c in doctor.check_autonomy(config) if c.name == "milestone sign-off"]
     assert [c.status for c in lines] == ([doctor.WARN] if warned else [])
+
+
+def test_with_sign_off_none_and_early_project_each_reason_names_its_setting() -> None:
+    use_small_project(SIGN_OFF_NONE + "\n[tiers]\nearly_project = true\n")
+    result = classify(REPORT, ".github/workflows/ci.yml")
+    assert result.tier == "B"
+    assert result.reasons == [
+        "touches .github/workflows/ci.yml (Tier B: [tiers] early_project)",
+        REPORT_TIER_B,
+    ]

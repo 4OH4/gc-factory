@@ -18,8 +18,12 @@ Tiers (the project's docs/AUTOMATION.md §9):
 * Tier B: the delivery manager merges, with a `Confirm later` entry. Decide-and-record
   changes: the plan, the architecture, REVIEW.md, decision records, anything in [tiers]
   tier_b (dependencies, contracts), test infrastructure and the evaluation expectations.
-  With the owner-set [milestones] sign_off "none", the milestone reports too, the reason
-  naming the setting.
+  Two owner-set settings add to it, and each reason they give names the setting:
+  [milestones] sign_off "none" adds the milestone reports; [tiers] early_project adds the
+  files that define the checks, .gitignore, the plugin's default [tiers] tier_c entries
+  (Dockerfile, .dockerignore) and the workflows under .github/workflows/ other than
+  claude* (`Config.early_project_tier_b`). Neither releases a file another Tier C rule
+  still matches.
 * Tier A: the delivery manager merges. Everything else.
 
 The tier comes from the diff, not from anyone's judgement. The rules come from
@@ -60,6 +64,7 @@ HOLD_LABEL = "hold"
 MERGED_LABEL = "agent-merged"
 NEEDS_HUMAN_LABEL = "needs-human"
 # The ending of a Tier B reason that an owner-set autonomy setting gives.
+EARLY_PROJECT = "(Tier B: [tiers] early_project)"
 SIGN_OFF_NONE = '(Tier B: [milestones] sign_off is "none")'
 
 # --- Config ----------------------------------------------------------------------
@@ -308,11 +313,24 @@ def classify(files: list[ChangedFile], needs_human: bool) -> Classification:
             "changes the evaluation expectations or scorer alongside the code they score"
         )
 
-    tier_c = config.tier_c_paths()
-    c_reasons = [
-        f"touches {p}" for p in paths if matches(p, tier_c) or defines_checks(p)
-    ]
-    c_reasons += [risk for f in files if (risk := split_toml_risk(f))]
+    # With [tiers] early_project on, the files it releases are Tier B, each reason naming it.
+    early = config.early_project
+    c_reasons: list[str] = []
+    released: list[str] = []  # paths the setting moves to Tier B
+    for p in paths:
+        if config.is_tier_c_path(p):
+            c_reasons.append(f"touches {p}")
+        elif config.early_project_tier_b(p) or (early and defines_checks(p)):
+            released.append(p)
+        elif defines_checks(p):
+            c_reasons.append(f"touches {p}")
+    b_reasons = [f"touches {p} {EARLY_PROJECT}" for p in released]
+    for f in files:
+        if risk := split_toml_risk(f):
+            if early:
+                b_reasons.append(f"{risk} {EARLY_PROJECT}")
+            else:
+                c_reasons.append(risk)
     if needs_human:
         c_reasons.insert(0, "needs-human PR or task")
     if c_reasons:
@@ -321,9 +339,8 @@ def classify(files: list[ChangedFile], needs_human: bool) -> Classification:
     # With [milestones] sign_off "none", the reports folder is in tier_b_paths.
     reports = config.doc_pattern("milestones") if config.sign_off == "none" else None
     tier_b = config.tier_b_paths()
-    b_reasons: list[str] = []
     for p in paths:
-        if not matches(p, tier_b):
+        if p in released or not matches(p, tier_b):
             continue
         named = reports is not None and matches(p, (reports,))
         b_reasons.append(f"touches {p} {SIGN_OFF_NONE}" if named else f"touches {p}")

@@ -169,3 +169,48 @@ def test_doctor_warns_only_when_early_project_is_on(toml: str, warned: bool) -> 
     assert [c.status for c in lines] == ([doctor.WARN] if warned else [])
     if warned:
         assert "turn it off as the project matures" in lines[0].detail
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        ".github/workflows/Claude.yml",  # the Action's prefix, in any case
+        ".github/actions/setup/action.yml",
+        ".github/.gitignore",
+        ".factory/.gitignore",
+        "infra/.gitignore",
+        "infra/Dockerfile",
+        "docs/milestones/.gitignore",
+    ],
+)
+def test_with_the_setting_on_a_released_name_in_a_kept_folder_stays_tier_c(
+    path: str,
+) -> None:
+    use_small_project(ON)
+    assert classify(path).tier == "C"
+
+
+def test_a_project_tier_c_entry_for_gitignore_keeps_it_tier_c() -> None:
+    use_small_project('[tiers]\nearly_project = true\ntier_c = [".gitignore"]\n')
+    assert classify(".gitignore").tier == "C"
+
+
+def test_a_project_tier_c_entry_for_a_workflow_keeps_it_tier_c() -> None:
+    entries = '"Dockerfile", ".github/workflows/deploy.yml"'
+    use_small_project(f"[tiers]\nearly_project = true\ntier_c = [{entries}]\n")
+    assert classify(".github/workflows/deploy.yml").tier == "C"
+    assert classify(CI).tier == "B"
+
+
+def test_with_the_setting_on_tier_c_paths_is_unchanged() -> None:
+    assert use_small_project(ON).tier_c_paths() == use_small_project().tier_c_paths()
+
+
+def test_is_tier_c_path_and_early_project_tier_b_agree() -> None:
+    config = use_small_project(ON)
+    assert config.early_project_tier_b(CI) and not config.is_tier_c_path(CI)
+    kept = ".github/workflows/claude.yml"
+    assert config.is_tier_c_path(kept) and not config.early_project_tier_b(kept)
+    assert not config.early_project_tier_b("src/app.py")
+    off = use_small_project()
+    assert off.is_tier_c_path(CI) and not off.early_project_tier_b(CI)

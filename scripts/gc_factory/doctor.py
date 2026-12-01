@@ -329,6 +329,15 @@ def check_autonomy(config: Config) -> list[Check]:
                 "without you",
             )
         )
+    if config.early_project:
+        checks.append(
+            Check(
+                "early project",
+                WARN,
+                "on: check configuration, .gitignore, Dockerfile and CI workflows are "
+                "Tier B; turn it off as the project matures",
+            )
+        )
     return checks
 
 
