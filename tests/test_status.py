@@ -201,3 +201,31 @@ def test_status_refuses_a_time_that_is_not_iso_8601_utc(
     monkeypatch.setattr(gh, "api", GitHub([]).api)
     with pytest.raises(SystemExit, match="ISO-8601"):
         status.main(["--since", "an hour ago"], config=fixture_config())
+
+
+def test_status_lists_only_prs_merged_strictly_after_the_time(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    closed = pr(298, "fix: closed without merging", OWNER)
+    closed.update(state="closed", closed_at=AFTER, updated_at=AFTER)
+    github = GitHub([
+        closed,
+        pr(297, "fix: merged at the very time", OWNER, merged_at=SINCE),
+        pr(300, "fix: owner merged today", OWNER, merged_at=AFTER),
+    ])
+    out = run_status(monkeypatch, capsys, github)
+    assert "fix: owner merged today" in lines_naming(out, 300)[0]
+    for text in ("298", "closed without merging", "297", "merged at the very time"):
+        assert text not in out
+
+
+def test_status_does_not_print_a_review_posted_before_the_time_again(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    old = {"id": 7, "body": "Reviewed this yesterday.", "user": {"login": OWNER, "type": "User"},
+           "submitted_at": BEFORE, "html_url": f"https://github.com/{REPO}/pull/301#review-7"}
+    new = comment(OWNER, "Reviewed again today.", 8)
+    github = GitHub([pr(301, "feat: parse dates", OWNER)], reviews={301: [old, new]})
+    out = run_status(monkeypatch, capsys, github)
+    assert "Reviewed again today." in out
+    assert "Reviewed this yesterday." not in out and old["html_url"] not in out
