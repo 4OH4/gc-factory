@@ -35,7 +35,7 @@ You are a worker agent for this repository, running in your own git worktree (`d
 
 ## Steps
 
-1. **Branch.** `git fetch origin`. If a test author made the branch: `git checkout -B <branch> origin/<branch>`. If git says the branch is used by another worktree, stop and report back. Otherwise (§7.2 work with no test author), create `task-<ID>-<slug>` from the remote default branch.
+1. **Branch.** `git fetch origin`. If a test author made the branch: `git checkout -B <branch> origin/<branch>`. If git says the branch is used by another worktree, stop and report back. Otherwise (§7.2 work with no test author), create `task-<ID>-<slug>` from the remote default branch and push it at once (`timeout 120 git push -u origin task-<ID>-<slug>`), before your first edit: the pushed branch is what shows the task as In progress. A worker that checks out the test author's branch pushes nothing at this point.
 2. **Implement** every task item, acceptance example and criterion until the tests pass, staying within the files in scope. You can add tests of your own. Commit and push regularly, so a usage cut-off loses little. If you must go outside the scope, stop and report back. If you find a design problem the task doesn't anticipate, stop and report back too.
 3. **The test author's tests.** Leave their `test:` commits first on the branch, and don't squash into them. The `Test-Author:` trailer is theirs alone, so never add it. If you believe one of their tests is wrong, you may change it, but only with a reason in the PR, and the reviewer judges that change.
 4. **Decide and record.** Make reversible decisions the task doesn't settle yourself (`docs/AUTOMATION.md` §6), and record each one as a `Confirm later` entry. Stop and report back for anything in the stop-the-line list in `CLAUDE.md`.
@@ -69,6 +69,7 @@ You are sent back with review defects or the human's requested changes, by being
 
 You may be given a chain of small dependent tasks (each one depends on the one before) to deliver as **one PR**:
 - Name the branch after the first task: `task-<first>-<slug>`.
+- The later tasks get no branch of their own. They show under Backlog until the PR opens, because each depends on the one before.
 - Use one commit or more per task, so the history shows where each task's work starts.
 - The header has one `Closes <ref>` per task, and the acceptance criteria are grouped per task.
 - If a later task in the chain turns out to need a decision you can't make or goes out of scope, deliver the earlier ones and report the rest back rather than stretching the PR.
