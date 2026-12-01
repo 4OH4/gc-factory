@@ -12,9 +12,7 @@ It checks:
   * CLAUDE.md has the factory's sections, and a filled-in cost of failure;
   * the settings snippet is applied: .claude/settings.json allows gc-factory and denies what
     agents must never do;
-  * the labels the factory uses exist on GitHub (in github mode, the task labels too);
-  * backlog mode: docs/BACKLOG.md parses, task IDs are unique, and dependencies point at real
-    tasks.
+  * the labels the factory uses exist on GitHub, the task labels too.
 """
 
 from __future__ import annotations
@@ -27,7 +25,6 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-from . import backlog as backlog_mod
 from . import config as config_mod
 from . import gh
 from .config import Config
@@ -54,8 +51,6 @@ class Check:
 def documents(config: Config) -> list[str]:
     keys = ["claude", "readme", "concept", "architecture", "plan", "automation", "review",
             "deferred", "narrative"]
-    if config.tracking == "backlog":
-        keys.append("backlog")
     return [config.doc(k) for k in keys]
 
 
@@ -69,7 +64,7 @@ def check_config(root: Path) -> tuple[Config | None, list[Check]]:
         return None, [Check("config", FAIL, str(err))]
     if not config.repo:
         config.data["project"]["repo"] = config_mod.detect_repo(root)
-    checks = [Check("config", OK, f"{config.tracking} mode, repo {config.repo or '?'}")]
+    checks = [Check("config", OK, f"repo {config.repo or '?'}")]
     if not config.owner:
         checks.append(Check("owner", FAIL, "[project] owner is empty: agents trust nobody"))
     else:
@@ -163,16 +158,6 @@ def check_settings(root: Path, config: Config) -> list[Check]:
     return [Check("settings snippet", OK, "applied")]
 
 
-def check_backlog(root: Path, config: Config) -> list[Check]:
-    path = root / config.doc("backlog")
-    if not path.exists():
-        return []
-    parsed = backlog_mod.parse(path.read_text(encoding="utf-8"))
-    if parsed.problems:
-        return [Check("backlog", FAIL, "; ".join(parsed.problems))]
-    return [Check("backlog", OK, f"{len(parsed.tasks)} tasks, IDs unique, dependencies valid")]
-
-
 def check_github(config: Config) -> list[Check]:
     from .bootstrap import labels_for
 
@@ -201,8 +186,6 @@ def run_checks(root: Path, offline: bool) -> list[Check]:
     checks += check_method_version(root, config)
     checks += check_claude(root, config)
     checks += check_settings(root, config)
-    if config.tracking == "backlog":
-        checks += check_backlog(root, config)
     if not offline:
         checks += check_github(config)
     return checks

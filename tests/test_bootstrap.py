@@ -28,11 +28,6 @@ def test_github_mode_creates_task_pr_and_area_labels_once_each() -> None:
     ]
 
 
-def test_backlog_mode_creates_only_the_labels_prs_use() -> None:
-    labels = names(bootstrap.labels_for(fixture_config(project__tracking="backlog")))
-    assert labels == ["tier:A", "tier:B", "tier:C", "agent-merged", "hold", "needs-human"]
-
-
 def test_every_label_has_a_colour_and_a_description() -> None:
     for name, colour, description in bootstrap.labels_for(fixture_config()):
         assert len(colour) == 6 and int(colour, 16) >= 0, name

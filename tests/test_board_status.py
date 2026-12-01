@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from gc_factory import backlog, board, bootstrap, config as config_mod, doctor, gh, tasks, tier
+from gc_factory import board, bootstrap, config as config_mod, doctor, gh, tier
 from gc_factory.config import Config
 from support import CHECKS_PATH_RE, CLEAN_BODY, OWNER, REPO, fixture_config
 from test_tier_queue import HEAD_SHA, STRANGER, STRANGER_TEXT, Recorded, delivery, review
@@ -240,7 +240,6 @@ def test_github_mode_reaches_ready_and_done_with_nothing_run_after_a_merge(
 ) -> None:
     """Nothing moves a task after a merge (there is no `promote`): closing the issue alone makes
     it Done, and makes the task that depends on it Ready, on the next `board show`."""
-    assert project_config.tracking == "github"
     before = show(github, capsys, project_config, FakeGitHub([issue(11, "agent-ready"), TASK]))
     after = show(github, capsys, project_config, FakeGitHub([DONE_DEP, TASK]))
     assert (before[11], before[12]) == ("Ready", "Backlog")
@@ -292,20 +291,6 @@ def test_the_status_follows_the_task_through_its_life(
 
 
 # --- only the owner's issues and PRs count (#33) -----------------------------------------
-
-
-def test_backlog_mode_a_pr_from_another_account_does_not_put_the_task_in_review(
-    github: list[FakeGitHub], capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    config = fixture_config(project__tracking="backlog")
-    tier.use_config(config)  # PR bodies say `Closes T12` in backlog mode
-    text = "# Backlog\n\n## T12: Parse dates\n\n- **Status:** agent-ready\n- **Depends on:** none\n"
-    monkeypatch.setattr(tasks, "load_backlog", lambda config=None: backlog.parse(text))
-    monkeypatch.setattr(board, "merged_task_ids", lambda config: set())
-    body = CLEAN_BODY.replace("Closes #70", "Closes T12")
-    pr = Recorded(301, body=body, comments=[], user=STRANGER)
-    found = show(github, capsys, config, FakeGitHub([], prs=(pr,)))
-    assert found[12] not in ("Agent review", "Human review")
 
 
 def test_show_with_no_owner_login_stops_naming_the_key(

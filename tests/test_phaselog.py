@@ -1,14 +1,13 @@
-"""Tests for gc_factory.phaselog: the current phase from the plan, and the log file's summary
-and notes in backlog mode (no network)."""
+"""Tests for gc_factory.phaselog: the current phase from the plan, and which issue is a
+Phase Log (no network)."""
 
 from __future__ import annotations
 
-from pathlib import Path
 
 import pytest
 
 from gc_factory import phaselog
-from support import fixture_config, git, make_repo
+from support import fixture_config
 
 PLAN = """# Project plan
 
@@ -84,76 +83,6 @@ def test_phase_or_current_with_every_phase_done_exits(monkeypatch: pytest.Monkey
     monkeypatch.setattr(phaselog, "read_plan", lambda config: "### Phase 0: A\n**Status:** done\n")
     with pytest.raises(SystemExit, match="no current phase: PROJECT_PLAN.md"):
         phaselog.phase_or_current(fixture_config(), None)
-
-
-# --- summary and notes --------------------------------------------------------------------
-
-SUMMARY = phaselog.SKELETON.format(n=3).replace("## Friction\n", "## Friction\n\n- Slow CI.\n")
-
-
-def test_split_notes_separates_the_summary_from_the_notes() -> None:
-    text = phaselog.join_notes(SUMMARY, "### 2026-11-29 10:00 UTC\n\nFirst note.\n")
-    summary, notes = phaselog.split_notes(text)
-    assert summary.rstrip() == SUMMARY.rstrip()
-    assert notes.strip() == "### 2026-11-29 10:00 UTC\n\nFirst note."
-
-
-def test_split_and_join_round_trip() -> None:
-    text = phaselog.join_notes(SUMMARY, "### a\n\nOne.\n\n### b\n\nTwo.\n")
-    assert phaselog.join_notes(*phaselog.split_notes(text)) == text
-
-
-def test_a_log_with_no_notes_is_all_summary() -> None:
-    assert phaselog.split_notes(SUMMARY) == (SUMMARY.rstrip() + "\n", "")
-
-
-def test_join_notes_puts_one_notes_heading_after_the_summary() -> None:
-    text = phaselog.join_notes("# Phase 3 log\n\n\n", "\n\nA note.\n\n")
-    assert text == "# Phase 3 log\n\n## Notes\n\nA note.\n"
-    assert text.count(phaselog.NOTES_HEADING) == 1
-
-
-def test_rewriting_the_summary_keeps_the_notes() -> None:
-    old = phaselog.join_notes(SUMMARY, "### a\n\nKeep me.\n")
-    _, notes = phaselog.split_notes(old)
-    new = phaselog.join_notes("# Phase 3 log\n\n## What's new\n\n- Rewritten.\n", notes)
-    assert "Rewritten." in new and "Keep me." in new and "Slow CI." not in new
-
-
-# --- backlog mode: the log branch ---------------------------------------------------------
-
-
-def test_notes_and_summary_go_to_the_log_branch_without_touching_the_checkout(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    git_env: None,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    root = make_repo(tmp_path)
-    monkeypatch.chdir(root)
-    config = fixture_config(project__tracking="backlog")
-    head = git("rev-parse", "HEAD", cwd=root)
-
-    phaselog.cmd_note(config, 3, "First note.")
-    phaselog.cmd_note(config, 3, "Second note.")
-    summary = tmp_path / "summary.md"
-    summary.write_text("# Phase 3 log\n\n## What's new\n\n- Curated.\n", encoding="utf-8")
-    phaselog.cmd_write(config, 3, summary.read_text(encoding="utf-8"))
-
-    git("fetch", "--quiet", "origin", "factory-log", cwd=root)
-    text = git("show", "origin/factory-log:phase-3.md", cwd=root)
-    head_summary, notes = phaselog.split_notes(text + "\n")
-    assert "- Curated." in head_summary and "## Friction" not in head_summary
-    assert notes.index("First note.") < notes.index("Second note.")
-    assert git("log", "--format=%s", "origin/factory-log", cwd=root).splitlines() == [
-        "log: curate phase 3",
-        "log: note on phase 3",
-        "log: note on phase 3",
-    ]
-    # The working tree, index and branch are as they were.
-    assert git("rev-parse", "HEAD", cwd=root) == head
-    assert git("status", "--porcelain", cwd=root) == ""
-    assert "noted in factory-log:phase-3.md" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(

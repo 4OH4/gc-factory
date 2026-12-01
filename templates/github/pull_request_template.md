@@ -1,4 +1,4 @@
-Closes <!-- the task: #N in github mode, T<n> in backlog mode; one line per task for a chain. This line is the only place for a closing keyword (close, fix or resolve followed by a task reference): name any other task without one, e.g. "T25 stays open" --> · **Tier** <!-- A/B/C, from `gc-factory tier classify <PR>` --> · **Merge after:** <!-- "any order", or the PRs that must merge first -->
+Closes <!-- the task: #N; one line per task for a chain. This line is the only place for a closing keyword (close, fix or resolve followed by a task reference): name any other task without one, e.g. "task 25 stays open" --> · **Tier** <!-- A/B/C, from `gc-factory tier classify <PR>` --> · **Merge after:** <!-- "any order", or the PRs that must merge first -->
 **Confirm later:** <!-- Each decision the task didn't settle: what you chose, the reason, and how to undo it. A dependency also states its licence and why that package. Required on Tier B. Delete this line if there are none. -->
 
 ## Context

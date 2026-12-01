@@ -30,8 +30,8 @@ Claude Code loads the agents, skills and hook while the plugin is enabled, and p
 | Scripts | The rules, in standard-library Python (3.11+) | `scripts/gc_factory/` | Built |
 | Templates | The documentation convention, the `CLAUDE.md` sections, the full method, issue and PR templates, the settings snippet and the config | `templates/` | Built |
 | Manifest | Name, version and description; Claude Code finds the other blocks by folder | `.claude-plugin/plugin.json` | Built |
-| Tests | Offline tests for the scripts, in both tracking modes | `tests/` | Built |
-| Eval suite | Seven cases and their graders for `claude plugin eval`, a fixture project in `backlog` mode with planted traps, and a shared set-up script | `evals/` | Built |
+| Tests | Offline tests for the scripts | `tests/` | Built |
+| Eval suite | Seven cases and their graders for `claude plugin eval`, a fixture project with planted traps, and a shared set-up script | `evals/` | Built |
 
 ## Which script enforces which rule
 
@@ -56,7 +56,7 @@ Claude Code loads the agents, skills and hook while the plugin is enabled, and p
 
 - **Agents to scripts.** Briefs and skills call `gc-factory` commands by name, never paths. Plugin variables such as `${CLAUDE_PLUGIN_ROOT}` are not set in the agents' shell, so the launcher finds the scripts beside itself.
 - **Scripts to the project.** `config.load` reads `.factory/config.toml` from the current checkout; `config.load_for_gate` reads it from the remote default branch. Missing keys take strict defaults (`config.DEFAULTS`).
-- **Two tracking modes, one interface.** `task`, `board` and `log` have a `github` backend (issues and a log issue) and a `backlog` backend (`docs/BACKLOG.md`, with Done also read from merge commits, and a log file on the `factory-log` branch). In both, `board` works out each status from the task, the remote's `task-*` branches and the owner's open PRs, over REST. Briefs say "the task" and call the same commands either way.
+- **Tasks are issues.** `task`, `board` and `log` read GitHub issues, with a log issue for the Phase Log. `board` works out each status from the task, the remote's `task-*` branches and the owner's open PRs, over REST. Briefs say "the task" and call these commands.
 - **Permissions.** A plugin can't ship permission rules, so `factory-init` prints `templates/settings/settings.json` for the human to merge into `.claude/settings.json`, and `factory-doctor` checks it was applied.
 
 ## Design principles

@@ -103,7 +103,6 @@ TEST_AUTHOR_TRAILER_RE = re.compile(r"^Test-Author:[^\S\n]*\S", re.IGNORECASE | 
 
 CLOSE_WORDS = r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)"
 CLOSES_ISSUE_RE = re.compile(rf"{CLOSE_WORDS}[^\S\n]+#(\d+)", re.IGNORECASE)
-CLOSES_TASK_RE = re.compile(rf"{CLOSE_WORDS}[^\S\n]+(T\d+)\b", re.IGNORECASE)
 SECTION_RE = re.compile(r"^##\s+For human review\s*$(.*?)(?=^##\s|\Z)", re.MULTILINE | re.DOTALL)
 SECTION_HEADING_RE = re.compile(r"^#+\s+For human review", re.MULTILINE | re.IGNORECASE)
 FIRST_SECTION_RE = re.compile(r"^##\s", re.MULTILINE)
@@ -298,15 +297,9 @@ def classify(files: list[ChangedFile], needs_human: bool) -> Classification:
     return Classification("A", ["no Tier B or C paths"], blocks, touches_eval)
 
 
-def closes_re() -> re.Pattern[str]:
-    """`Closes #N` in github mode, `Closes T<n>` in backlog mode."""
-    return CLOSES_TASK_RE if cfg().tracking == "backlog" else CLOSES_ISSUE_RE
-
-
 def closed_tasks(body: str) -> list[str]:
-    """The task IDs a PR body closes, in order, as the mode writes them (`12` or `T12`)."""
-    found = closes_re().findall(body)
-    return sorted({f.upper() for f in found}, key=lambda t: int(t.lstrip("T")))
+    """The issue numbers a PR body closes (`Closes #12`), in order."""
+    return sorted(set(CLOSES_ISSUE_RE.findall(body)), key=int)
 
 
 def human_review_section(body: str) -> str | None:
@@ -437,9 +430,8 @@ def gate_failures(
     failures += check_failures(checks)
 
     body = pr.get("body") or ""
-    if not closes_re().search(body):
-        ref = "T<n>" if config.tracking == "backlog" else "#N"
-        failures.append(f"body has no 'Closes {ref}'")
+    if not CLOSES_ISSUE_RE.search(body):
+        failures.append("body has no 'Closes #N'")
     section = human_review_section(body)
     if len(SECTION_HEADING_RE.findall(body)) > 1:
         failures.append("body has more than one 'For human review' section")
@@ -606,13 +598,8 @@ def fetch_text(path: str, sha: str) -> str | None:
 
 
 def linked_task_labels(body: str) -> list[set[str]]:
-    """The labels (github) or statuses (backlog) of each task the PR body closes."""
+    """The labels of each task the PR body closes."""
     ids = closed_tasks(body)
-    if cfg().tracking == "backlog":
-        from . import tasks  # here, so tier works without a backlog file in github mode
-
-        found = tasks.load_backlog()
-        return [(found.get(t).labels if found.get(t) else set()) for t in ids]
     return [{label["name"] for label in gh_api(f"issues/{n}")["labels"]} for n in ids]
 
 
@@ -714,17 +701,6 @@ def cmd_tests(number: int) -> None:
         print("\n".join(f"  - {ln}" for ln in notes))
 
 
-def merge_message(pr: dict[str, Any]) -> list[str]:
-    """Extra merge arguments. In backlog mode the merge commit names the tasks it closes,
-    which is how `gc-factory board` tells a task is done from git alone."""
-    if cfg().tracking != "backlog":
-        return []
-    ids = closed_tasks(pr.get("body") or "")
-    title = f"{pr.get('title') or 'Merge'} (#{pr['number']})"
-    message = "\n".join(f"Closes {t}" for t in ids)
-    return ["-f", f"commit_title={title}", "-f", f"commit_message={message}"]
-
-
 def cmd_merge(number: int, dry_run: bool) -> None:
     pr = fetch_pr(number)
     result = classify_pr(pr)
@@ -747,7 +723,6 @@ def cmd_merge(number: int, dry_run: bool) -> None:
         "merge_method=merge",
         "-f",
         f"sha={sha}",
-        *merge_message(pr),
     )
     gh_api(f"issues/{number}/labels", "-X", "POST", "-f", f"labels[]={MERGED_LABEL}")
     print(f"PR #{number}: merged at {sha[:7]} and labelled {MERGED_LABEL}")
@@ -931,9 +906,8 @@ def cmd_queue(as_json: bool) -> None:
     if as_json:
         print(json.dumps(records, indent=2))
         return
-    prefix = "" if cfg().tracking == "backlog" else "#"
     for r in records:
-        closes = ",".join(f"{prefix}{n}" for n in r["tasks"]) or "-"
+        closes = ",".join(f"#{n}" for n in r["tasks"]) or "-"
         age = format_age(r["age_minutes"])
         print(f"#{r['pr']}  closes {closes}  {r['tier']}  {r['stage']}  {age}")
     if not records:

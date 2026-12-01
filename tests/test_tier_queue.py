@@ -318,17 +318,6 @@ def test_line_names_the_issue_the_pr_closes_and_its_tier(
     assert re.search(r"(?<![\w])A(?![\w])", line)
 
 
-def test_backlog_mode_line_names_the_task_the_pr_closes(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    tier.use_config(fixture_config(project__tracking="backlog"))
-    monkeypatch.setattr(tier, "linked_task_labels", lambda body: [set()])
-    serve(monkeypatch, Recorded(301, body=CLEAN_BODY.replace("Closes #70", "Closes T12")))
-    line = line_for(run_queue(capsys), 301)
-    assert "closes T12 " in line
-    assert "#T12" not in line
-
-
 def test_age_is_time_since_the_review_for_ready_for_delivery_review(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

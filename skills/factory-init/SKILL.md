@@ -1,6 +1,6 @@
 ---
 name: factory-init
-description: Set up the gc-factory delivery method in this repository. Reads the repo, asks the owner a few questions (tracking mode, purpose, cost of failure), writes .factory/config.toml, the CLAUDE.md sections and the docs/ convention from the plugin's templates, maps existing documents onto the convention, offers the GitHub bootstrap, and prints the permission settings for the human to apply. Use when the user runs /gc-factory:factory-init or asks to add the factory to a repo.
+description: Set up the gc-factory delivery method in this repository. Reads the repo, asks the owner a few questions (purpose, cost of failure), writes .factory/config.toml, the CLAUDE.md sections and the docs/ convention from the plugin's templates, maps existing documents onto the convention, offers the GitHub bootstrap, and prints the permission settings for the human to apply. Use when the user runs /gc-factory:factory-init or asks to add the factory to a repo.
 disable-model-invocation: true
 ---
 
@@ -38,13 +38,10 @@ Read, without changing anything:
 
 Use AskUserQuestion for the choices, and ask in the chat for the free text. Propose an answer for each from what you read, so the owner can accept it.
 
-1. **Tracking mode**, with this trade-off in one line each:
-   - `github` (recommended when the repo is on GitHub): tasks are issues, with triage forms and phase milestones on GitHub, and each task's status worked out from its labels, branches and PRs.
-   - `backlog`: tasks stay in the repo, in `docs/BACKLOG.md`, with less setup. PRs, CI and the merge gate still use GitHub.
-2. **The owner's login**: the only account whose issues and comments agents will trust. Propose the one from `gh api user`.
-3. **What the project is for**: its purpose, its motivations, who it is for, what's in and out of scope, and what success looks like. For an existing repo, draft these from the README and ask the owner to correct them.
-4. **The cost of failure**: the project's stage (for example "development; the owner is the only user"), what failures are cheap, and what failures matter (third parties harmed, a bill, a leaked secret, data that can't be recreated, anything public that shouldn't be). Agents use this to judge how much a problem matters, and the owner confirms it at each milestone.
-5. **The commands and areas**: confirm your proposed setup, worktree setup, lint and test commands, the source paths, and two to six areas for labels.
+1. **The owner's login**: the only account whose issues and comments agents will trust. Propose the one from `gh api user`.
+2. **What the project is for**: its purpose, its motivations, who it is for, what's in and out of scope, and what success looks like. For an existing repo, draft these from the README and ask the owner to correct them.
+3. **The cost of failure**: the project's stage (for example "development; the owner is the only user"), what failures are cheap, and what failures matter (third parties harmed, a bill, a leaked secret, data that can't be recreated, anything public that shouldn't be). Agents use this to judge how much a problem matters, and the owner confirms it at each milestone.
+4. **The commands and areas**: confirm your proposed setup, worktree setup, lint and test commands, the source paths, and two to six areas for labels.
 6. **Infrastructure tool**: does the project use an infrastructure tool other than Terraform (for example OpenTofu, Terragrunt, Pulumi, CloudFormation, Bicep or CDK)? Propose what step 2 found. If yes, propose the tool's file patterns for the owner to confirm; step 4 uses them. For a tool whose program is ordinary code (Pulumi, CDK), settings files alone are not enough: also propose the folder holding the program (for example `deploy/*`), or moving it under `infra/`. If no, leave `paths` unset, so the project follows the plugin's default.
 7. **For an existing repo only**: how to map each document you found (step 5): keep it where it is and point the config at it (recommended), or move it into the convention.
 
@@ -53,7 +50,7 @@ Use AskUserQuestion for the choices, and ask in the chat for the free text. Prop
 Run, with the answers:
 
 ```bash
-gc-factory init --owner <login> --mode <github|backlog> --name "<project name>" \
+gc-factory init --owner <login> --name "<project name>" \
   --areas <a,b,c> --source "<src/*,lib/*>" --setup-command "<setup command>" [--repo owner/name] [--dry-run]
 ```
 
@@ -77,9 +74,8 @@ Replace every `{{...}}` placeholder `init` listed, from the repo and the owner's
 - `CLAUDE.md`: the project summary, the commands, the cost of failure (stage, cheap, matters). Add the project's architecture rules if the owner has any; otherwise leave that section's comment.
 - `docs/PROJECT_PLAN.md`: a first phase from the owner's goal, with an exit criterion and a milestone demo the owner can run. Mark it `**Status:** not started.` Leave later phases for the owner and the architect.
 - `docs/ARCHITECTURE.md`: for an existing repo, the blocks you can see in the code; for a new one, leave the skeleton.
-- `docs/PROJECT_NARRATIVE.md`: the first entry, "the factory adopted", saying in two or three sentences what the project was before (for a new repo: that it starts with the factory), the tracking mode chosen and why, and which existing documents were mapped where.
+- `docs/PROJECT_NARRATIVE.md`: the first entry, "the factory adopted", saying in two or three sentences what the project was before (for a new repo: that it starts with the factory), and which existing documents were mapped where.
 - `.factory/config.toml`: set `[checks] required` to the CI job names you found, if the owner agrees; otherwise leave it empty (every reported check must pass).
-- `docs/BACKLOG.md` (backlog mode): replace the example task with the owner's first rough request, if they gave one, as `Status: triage`; otherwise remove the example and leave the format section.
 
 Then run `grep -rn "{{" CLAUDE.md docs .factory` and fill anything left.
 
@@ -88,7 +84,7 @@ Then run `grep -rn "{{" CLAUDE.md docs .factory` and fill anything left.
 - **If the default branch exists on the remote:** create the branch `task-factory-init`, commit (`chore: set up the gc-factory delivery method`), push it, and open a PR. The files are Tier C, so the owner merges it. Don't merge it yourself.
 - **If the repository has no commits yet:** commit on the default branch locally, and tell the owner to push it (`git push -u origin <branch>`): pushing to the default branch is theirs.
 
-Then offer the GitHub bootstrap, saying exactly what it creates (`gc-factory bootstrap --dry-run` prints it): in `github` mode the labels and one milestone per phase in the plan; in `backlog` mode only the labels PRs use. It changes the repository's settings, so run it only if the owner says yes.
+Then offer the GitHub bootstrap, saying exactly what it creates (`gc-factory bootstrap --dry-run` prints it): the labels and one milestone per phase in the plan. It changes the repository's settings, so run it only if the owner says yes.
 
 ## 8. Hand over the settings step
 

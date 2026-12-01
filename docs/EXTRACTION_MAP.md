@@ -12,7 +12,7 @@ Each source file, or section of one, is sorted into one of three groups:
 
 The method itself is generic. What ties it to news-bot is a thin layer of values: the repo name and owner login, the board number, document paths, the CI check names, the build and test commands, the size-limit path sets, the evaluation step, and the Terraform and GCP rules. Nearly all of that layer sits in `scripts/tier.py`'s path tables, the `--repo 4OH4/news-bot` arguments in the briefs, and `CLAUDE.md`.
 
-The plugin keeps the method, the briefs, the skills and the scripts. It moves the values into one config file per project. The scripts read the config, and the briefs call the scripts instead of naming values. Three things needed new design rather than extraction, and each is recorded below: the `backlog` tracking mode, reading the merge-gate rules from config (rather than from code that agents could not change), and how the plugin's own files are protected now that they live outside the target repo.
+The plugin keeps the method, the briefs, the skills and the scripts. It moves the values into one config file per project. The scripts read the config, and the briefs call the scripts instead of naming values. Two things needed new design rather than extraction, and each is recorded below: reading the merge-gate rules from config (rather than from code that agents could not change), and how the plugin's own files are protected now that they live outside the target repo.
 
 ## Files and sections
 
@@ -59,7 +59,7 @@ It becomes `templates/CLAUDE.md`, whose sections are marked either **factory** (
 | Code conventions | Product-specific | Template placeholder |
 | Testing (no network, synthetic fixtures, test-first, `REVIEW.md`) | Mostly generic | Template keeps no network, synthetic fixtures and test-first. Evaluation snapshots and `NEWSFEED_FIXTURES_DIR` go to the case study |
 | Workflow: writing issues, picking up work, branches, commits, PRs, who decides, the human's role | Generic | Template, factory section. "Issue" becomes "task"; branch names come from the task ID; the PR rules name `gc-factory tier`. Adds the current-state rule and the narrative step |
-| Workflow: board and GitHub | Parameterise | Template, with one short section per tracking mode. There is no board: status is worked out from GitHub (record 0035). The owner login and the REST examples come from config |
+| Workflow: board and GitHub | Parameterise | Template, with one short section on tasks as issues. There is no board: status is worked out from GitHub (record 0035). The owner login and the REST examples come from config |
 | Workflow: shared files | Product-specific | Template placeholder |
 | Things agents must not do | Mixed | Generic items stay in the factory section (credentials, weakening checks, `--dangerously-skip-permissions`, merging other than through the gate, editing settings). Product items (IAM, production, eval files, article content, client tracking) become examples |
 | Decisions | Parameterise | `docs/adr/` becomes `docs/decisions/` from config |
@@ -113,7 +113,7 @@ All stay standard-library Python, and run through one launcher, `bin/gc-factory`
 | Source | Group | What changes |
 |---|---|---|
 | `scripts/tier.py` (1013) | Parameterise | `REPO`, the required and conditional checks, every path table (Tier B, Tier C, check configuration names, the split `pyproject.toml`, test, source and generated paths, test infrastructure), the size limits, the evaluation paths and the base branch move to config. The Terraform rules are dropped: every file in `[tiers.infra] paths` is Tier C ([0036](decisions/0036-every-infrastructure-file-is-tier-c.md)). The owner check uses the configured login. The merge commit names the task, so `backlog` mode can tell a task is done from git. The legacy-PR note in the docstring is dropped |
-| `scripts/board.py` (412) | Parameterise | Repo and owner from config. Reads status from GitHub on each call, over REST only, and stores nothing (record 0035). Keeps a file backend for tasks in `backlog` mode behind the same commands |
+| `scripts/board.py` (412) | Parameterise | Repo and owner from config. Reads status from GitHub on each call, over REST only, and stores nothing (record 0035). |
 | `scripts/lead.py` (257) | Parameterise | `uv sync` and the pre-commit hook check become the optional `[lead] setup_command`; the rest is generic |
 | `scripts/context.py` (80) | Generic | The 150k threshold moves to config |
 | `scripts/usage.py` (126) | Generic | The thresholds move to config. The token handling is unchanged: never printed or saved, fail-open |
@@ -132,7 +132,6 @@ All stay standard-library Python, and run through one launcher, `bin/gc-factory`
 | `PROJECT_PLAN.md` §4, §6 | `docs/PROJECT_PLAN.md` | No |
 | `AUTOMATION.md` | `docs/AUTOMATION.md` | No |
 | `REVIEW.md` | `docs/REVIEW.md` | No |
-| (none: news-bot uses `github` mode) | `docs/BACKLOG.md` | Yes |
 | `DEFERRED_WORK.md` | `docs/DEFERRED_WORK.md` | No |
 | (none) | `docs/PROJECT_NARRATIVE.md` | Yes |
 | `docs/adr/` | `docs/decisions/` | No: renamed |
@@ -147,9 +146,7 @@ The brief's defaults are confirmed, with two adjustments:
 
 - **Tier C:** `CLAUDE.md`, `docs/AUTOMATION.md`, `docs/PROJECT_CONCEPT.md`, the config file, `.claude/`, `.github/`, the files that define the checks, and **also `docs/milestones/`**. A milestone report is the human's sign-off and confirms the cost of failure, so agents must never merge one. news-bot already has it in Tier C.
 - **Tier B:** `docs/PROJECT_PLAN.md`, `docs/ARCHITECTURE.md`, `docs/REVIEW.md`, `docs/decisions/`.
-- **Tier A:** `docs/BACKLOG.md`, `docs/DEFERRED_WORK.md`, `docs/PROJECT_NARRATIVE.md`, `docs/phases/` and the rest of `docs/`.
-
-Adjustment two: **`docs/BACKLOG.md` is Tier A only for status and new tasks.** That can't be told from the path, so the file stays Tier A, and the reviewer checks that no task's acceptance examples were loosened (an existing `REVIEW.md` line covers this: a deleted or loosened assertion needs a reason).
+- **Tier A:** `docs/DEFERRED_WORK.md`, `docs/PROJECT_NARRATIVE.md`, `docs/phases/` and the rest of `docs/`.
 
 ## Every hard-coded project value found
 
@@ -177,24 +174,9 @@ Adjustment two: **`docs/BACKLOG.md` is Tier A only for status and new tasks.** T
 | Thresholds: parallel 10/5/0/3 at 50% and 90%, 150k context, 15-minute check, 20-minute queue prompt, three quiet checks, batches of 5–8 issues | `usage.py`, `context.py`, skills, briefs | `[limits]` for what scripts read; the skill-only numbers stay in the skills as defaults the lead may change |
 | Model choices (Opus for lead, architect, reviewer; Sonnet for the rest) | agent frontmatter, `AUTOMATION.md` §5 | Kept as the agents' defaults |
 
-## The `backlog` tracking mode
+## Tasks are issues
 
-`github` mode keeps tasks as GitHub issues. `backlog` mode keeps tasks in the repo. What each part of the factory needs:
-
-| Part | `github` mode | `backlog` mode |
-|---|---|---|
-| A task | An issue in the agent-task shape; ID `#12` | A section `## T12: Title` in `docs/BACKLOG.md` with the same fields; ID `T12` |
-| Reading a task | `gc-factory task show 12` (the body and the owner's comments only) | `gc-factory task show T12` (the section) |
-| Branches, commits, PRs | `task-12-<slug>`, `Closes #12` | `task-T12-<slug>`, `Closes T12` (GitHub ignores it; the gate reads it) |
-| Status | Worked out from GitHub on each `gc-factory board show` and stored nowhere; the rule is the same in both modes (record 0035) | The same rule. **Done:** the issue is closed (in `backlog` mode, its Status is `done` or `dropped`, or a merge closes it). **Human review** and **Agent review:** an open PR closes it, by its `tier queue` stage. **In progress:** a branch `task-<ID>-*` is pushed. **Ready:** `agent-ready`, not `blocked`, every dependency Done. No status change needs a commit or a per-machine file, so parallel PRs don't conflict on it |
-| Promotion | None: closing a task makes it Done and its dependants Ready on the next `board show` | The same: no promote step |
-| The Phase Log | An issue, "Phase N log" | A file `phase-N.md` on a branch `factory-log`, which only the lead writes, pushed straight to that branch through `gc-factory log`. Updates need no PR and can't conflict with work branches. The human reads it on GitHub or with `gc-factory log show` |
-| Triage | The "Idea or bug report" form | The owner adds a task with `Status: triage` (a rough request; the architect rewrites it in the task shape, keeping the original text) |
-| Phase milestones | GitHub milestones | The `Phase:` field on each task |
-| `bootstrap` | Labels, milestones | Labels only (`tier:*`, `hold`, `agent-merged`, `needs-human`), because PRs still use them |
-| PRs, CI and the merge gate | GitHub | **Still GitHub.** `backlog` mode keeps PRs, CI, `gc-factory tier merge` and its labels. A deeper "no GitHub" mode with local branches and a local merge gate is recorded in `docs/DEFERRED_WORK.md`, not built |
-
-The scripts keep both modes behind one set of commands (`task`, `board`, `log`), so the briefs say "the task" and "the task's status" and call the same commands either way.
+Tasks are GitHub issues in the agent-task shape (ID `#12`), read with `gc-factory task show 12`. Branches are `task-12-<slug>` and PRs say `Closes #12`. Status is worked out from GitHub on each `gc-factory board show` and stored nowhere (record 0035). The Phase Log is an issue, "Phase N log". The owner files rough requests with the "Idea or bug report" form, phases are GitHub milestones, and `bootstrap` creates the labels and milestones. PRs, CI and the merge gate are GitHub too. A second mode that kept tasks in the repo was built first and removed (record 0038).
 
 ## Decisions made on the owner's behalf
 
@@ -208,7 +190,7 @@ The owner was not available, so these were taken on the owner's behalf as the mo
 6. **Architecture rules stay in `CLAUDE.md`.** `docs/ARCHITECTURE.md` describes the blocks and links to the rules.
 7. **`docs/milestones/` is Tier C** (above).
 8. **Default required checks.** With no checks named in config, every check reported on the head commit, run or status, must have passed, and there must be at least one. A project names its checks once it has a ruleset.
-9. **Branches are `task-<ID>-<slug>` in both modes** (news-bot used `issue-<N>-<slug>`), so one push rule in the settings snippet covers both modes.
+9. **Branches are `task-<ID>-<slug>`** (news-bot used `issue-<N>-<slug>`), so one push rule in the settings snippet covers every task.
 10. **The infrastructure rule applies by default** rather than "when `*.tf` files exist": it only ever matches infrastructure files, so in a repo with none it never fires, which is the same outcome without a repo scan.
 11. **Stacked PRs.** Each phase of this brief is one PR, based on the previous phase's branch, so each diff reads on its own. They merge in order.
 

@@ -6,7 +6,7 @@ How to add `gc-factory` to a new or existing repository. It takes one skill run 
 
 - Claude Code with plugin support (`claude plugin --help`).
 - Python 3.11 or later as `python3`, git, and the GitHub CLI (`gh`), logged in.
-- A GitHub repository with an `origin` remote. Both tracking modes use GitHub for PRs, CI and the merge gate.
+- A GitHub repository with an `origin` remote. Tasks, PRs, CI and the merge gate all use GitHub.
 
 ## 1. Install the plugin
 
@@ -23,12 +23,10 @@ Each person who works in the repo installs the plugin once per clone. Committing
 
 In the repository, run `/gc-factory:factory-init`. It:
 
-1. reads the repo (remote, default branch, existing documents, languages, CI checks) and asks a few questions: the project's purpose and motivations, its stage and what failure costs, the owner's login, and the tracking mode:
-   - **`github`** gives triage forms and phase milestones on GitHub;
-   - **`backlog`** keeps tasks in the repo, with less setup;
+1. reads the repo (remote, default branch, existing documents, languages, CI checks) and asks a few questions: the project's purpose and motivations, its stage and what failure costs, and the owner's login;
 2. writes `.factory/config.toml`, the `CLAUDE.md` sections and the `docs/` convention from `templates/`, filling in `docs/PROJECT_CONCEPT.md` from your answers;
 3. for an existing repo, maps the documents already there onto the convention instead of duplicating them (it sets `[docs]` paths, or moves files only if you agree), and records the adoption as the first entry in `docs/PROJECT_NARRATIVE.md`;
-4. offers to run the GitHub bootstrap (`gc-factory bootstrap`): labels, and phase milestones in `github` mode. This changes the repository's settings, so it asks first;
+4. offers to run the GitHub bootstrap (`gc-factory bootstrap`): labels and phase milestones. This changes the repository's settings, so it asks first;
 5. prints the settings snippet.
 
 It commits its changes to a branch and opens a PR for you to merge: the files it writes are Tier C.
@@ -41,7 +39,7 @@ Claude Code ignores a project's `allow` rules until the folder is trusted: open 
 
 ## 4. Check it
 
-Run `/gc-factory:factory-doctor`. It checks that the config is valid, the convention's documents are present, the method's version matches the plugin's, the settings snippet is applied, and that the labels the merge gate puts on PRs exist (the three tier labels, `agent-merged`, `hold` and `needs-human`), in either mode. In `github` mode it also checks the task labels; in `backlog` mode, that `docs/BACKLOG.md` parses, task IDs are unique and dependencies point at real tasks.
+Run `/gc-factory:factory-doctor`. It checks that the config is valid, the convention's documents are present, the method's version matches the plugin's, the settings snippet is applied, and that the labels the merge gate puts on PRs exist (the three tier labels, `agent-merged`, `hold` and `needs-human`), and the task labels.
 
 ## 5. Start
 

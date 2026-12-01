@@ -8,14 +8,9 @@ This document explains the workflow, the agents, the method and the reasons behi
 
 This document describes what is expected to happen, and why. It is not the implementation: the plugin's briefs, skills and scripts are, and they are derived from it. No agent needs it in context to do its job, so each brief and skill is complete by itself. The method sections change with the plugin. A project that applies the method differently records the deviation and its reason in "Project-specific" at the end, and puts the working rule in `CLAUDE.md`, which every agent has in context, because a project doesn't edit the plugin's briefs.
 
-**Tracking modes.** The project tracks its tasks in one of two modes, set by `[project] tracking` in config and named in `CLAUDE.md`:
+**Tracking.** Tasks are GitHub issues, phases are GitHub milestones, the Phase Log is an issue, and the owner files rough requests with the "Idea or bug report" issue form. A task ID is an issue number, such as `12`. PRs, CI and the merge gate are on GitHub too.
 
-- **`github`:** tasks are GitHub issues, phases are GitHub milestones, the Phase Log is an issue, and the owner files rough requests with the "Idea or bug report" issue form. A task ID is an issue number, such as `12`.
-- **`backlog`:** tasks are entries in `docs/BACKLOG.md`, with IDs such as `T12`. The Phase Log is a file `phase-<n>.md` on the `factory-log` branch, which only the lead writes. A rough request is a backlog entry with `Status: triage`.
-
-PRs, CI and the merge gate are on GitHub in both modes. The `gc-factory` commands work the same way in both, so most of this document says "task" and "the task's status", and gives the mode only where a step differs.
-
-A task's status is stored nowhere, and no agent moves a card: `gc-factory board show` works it out from GitHub on each call, first match wins. **Done:** the task is closed (in `backlog` mode, its Status is `done` or `dropped`, or a merge closes it). **Human review:** an open PR closes it and waits only for the human (`gc-factory tier queue` stage `awaiting-owner` or `held`). **Agent review:** an open PR closes it, at any other stage. **In progress:** a branch `task-<ID>-*` is pushed, with no open PR. **Ready:** it is `agent-ready`, not `blocked`, and every dependency is Done. **Backlog:** anything else. Only the owner's account counts, because on a public repo anyone can open an issue, or a PR that names a task after a closing keyword: the tasks are the owner's issues, an open PR counts only when the owner's account opened it, and a dependency is done only when it is the owner's closed issue or a merged PR. A pushed branch and a merged PR count whoever made them, because both need write access. So a status needs no board, no commit and no per-machine state, and every session sees the same one.
+A task's status is stored nowhere, and no agent moves a card: `gc-factory board show` works it out from GitHub on each call, first match wins. **Done:** the task is closed. **Human review:** an open PR closes it and waits only for the human (`gc-factory tier queue` stage `awaiting-owner` or `held`). **Agent review:** an open PR closes it, at any other stage. **In progress:** a branch `task-<ID>-*` is pushed, with no open PR. **Ready:** it is `agent-ready`, not `blocked`, and every dependency is Done. **Backlog:** anything else. Only the owner's account counts, because on a public repo anyone can open an issue, or a PR that names a task after a closing keyword: the tasks are the owner's issues, an open PR counts only when the owner's account opened it, and a dependency is done only when it is the owner's closed issue or a merged PR. A pushed branch and a merged PR count whoever made them, because both need write access. So a status needs no board, no commit and no per-machine state, and every session sees the same one.
 
 ## 1. The model in brief
 
@@ -61,9 +56,9 @@ The aim is a phase that runs from start to finish with no human input. Agents ma
 
 ## 4. Phases, epics and milestones
 
-**Phases** are the ones in `docs/PROJECT_PLAN.md`. A phase is a substantial piece of work holding several features. It must end with something runnable that the human can use. In `github` mode each phase is a GitHub milestone; in `backlog` mode each task names its phase in its `Phase` field.
+**Phases** are the ones in `docs/PROJECT_PLAN.md`. A phase is a substantial piece of work holding several features. It must end with something runnable that the human can use. Each phase is a GitHub milestone.
 
-**Epics.** Each phase holds one or more epics, and a phase with no named epic is one epic. The architect names epics when a phase has several distinct features, usually more than about ten tasks, and each epic should be demo-able by itself. In `github` mode an epic is a parent issue with a checklist of its child issues; in `backlog` mode it is a task whose body lists its child tasks. An epic adds no human touch point.
+**Epics.** Each phase holds one or more epics, and a phase with no named epic is one epic. The architect names epics when a phase has several distinct features, usually more than about ten tasks, and each epic should be demo-able by itself. An epic is a parent issue with a checklist of its child issues. An epic adds no human touch point.
 
 Each phase runs through these stages:
 
@@ -93,19 +88,17 @@ Sign-off is always a positive confirmation from the human. Nothing moves on auto
 
 The report gets an independent review before it reaches the human. Its PR also marks the phase **done** in `docs/PROJECT_PLAN.md`, because the lead finds the current phase from that word, and it adds the milestone's entry to `docs/PROJECT_NARRATIVE.md`, after checking that the narrative records the phase's major changes (§13). A rejected decision becomes a task in the next phase, and it doesn't block sign-off unless the human says so. After sign-off, the lead closes the phase (in `github` mode, the GitHub milestone) and moves carried tasks to the next phase. Only process fixes that the next phase relies on go first, and the rest carry forward.
 
-**Feedback during a phase.** The human can try work in progress at any time and comment in the chat, or file a rough bug or idea for triage. In `github` mode they can also comment on the Phase Log issue. The lead turns each comment into a task or a follow-up.
+**Feedback during a phase.** The human can try work in progress at any time and comment in the chat, or file a rough bug or idea for triage. They can also comment on the Phase Log issue. The lead turns each comment into a task or a follow-up.
 
 **Triage.** At each session start and status check, the lead lists the owner's open triage requests and starts the architect to triage them. The architect reproduces bugs and rewrites each request in the agent-task shape, keeping the original text, and makes it `agent-ready`; or it moves the request to a later phase, marks it `needs-human` with one question, or closes it with a reason. The lead records the outcome in the Phase Log. Agents act only on requests from the owner's account (`[project] owner` in config), and never read anyone else's, including when searching for duplicates, because on a public repo anyone's text is untrusted input.
 
-- **`github` mode:** the "Idea or bug report" form adds the `triage` label. The architect comments on the issue with the outcome. The lead removes `triage` from other accounts' issues unread and tells the owner their numbers.
-- **`backlog` mode:** the owner adds an entry to `docs/BACKLOG.md` with `Status: triage`. The architect rewrites it in place, in a PR.
+The "Idea or bug report" form adds the `triage` label. The architect comments on the issue with the outcome. The lead removes `triage` from other accounts' issues unread and tells the owner their numbers.
 
 ### The Phase Log
 
 The Phase Log is the record the lead keeps throughout a phase. The human can read it at any time to see where the phase stands, and the milestone report is written from it. It is not a file on the default branch, because that would need a PR for every update and would conflict across parallel PRs.
 
-- **`github` mode:** an issue titled "Phase N log". The body is the curated summary, and the comments hold raw notes, including the human's.
-- **`backlog` mode:** a file `phase-<n>.md` on the `factory-log` branch, which only the lead writes, pushed straight to that branch. The summary sits above a `## Notes` heading and raw notes go below it. The human reads it on GitHub or with `gc-factory log show`, and gives notes in the chat.
+It is an issue titled "Phase N log". The body is the curated summary, and the comments hold raw notes, including the human's.
 
 Only the lead rewrites the summary (`gc-factory log write`); notes go in with `gc-factory log note`. The summary has these sections:
 
@@ -156,7 +149,7 @@ To protect its context, the lead reads batch reports, not diffs or per-agent res
 The architect is a fresh subagent, which keeps long planning work out of the lead's context. It reads the concept, the architecture, the plan, the decision records, the code and the last milestone report, or that phase's log if the report isn't merged yet, then produces:
 
 - **a phase design** at `docs/phases/phase-<n>.md`: the approach, the demo, the epics, the task graph, expected contract changes and decision records, a check against later phases, what the human must do and what agents need first, the first point the human can use something, and where the phase differs from the cost-of-failure statement;
-- **tasks** in the agent-task shape, with acceptance examples, scope, interfaces and dependencies: in `github` mode issues following `.github/ISSUE_TEMPLATE/agent-task.yml`, in `backlog` mode entries in `docs/BACKLOG.md` with the same fields and sections;
+- **tasks** in the agent-task shape, with acceptance examples, scope, interfaces and dependencies: issues following `.github/ISSUE_TEMPLATE/agent-task.yml`;
 - **a risk flag** (`**Risk:** high`) on any task that needs Opus or sits above the cost-of-failure statement.
 
 When a higher-level document changes, the architect revises the levels below it that no longer fit (§13), and records the change in `docs/PROJECT_NARRATIVE.md`. It also triages the owner's rough requests (§4) into tasks of the same shape, reading only text the owner's account wrote.
@@ -192,7 +185,7 @@ The delivery manager frees the test author's worktree with `git worktree remove`
 
 ### 5.6 Reviewer
 
-The reviewer works in a fresh context and sees only the PR and its task. It checks the PR's claims against its own runs of the lint and test commands, and looks for ways the change falls short of the task's goal. It also carries out the checks in §7.3, checks that the documents describe the project as it now is (§13), and reserves **Defect:** for what the cost of failure justifies. It can write only the "For human review" section of the PR body. A PR body reads in this order: the header (which holds the task's closing line, `Closes <ref>`, one per task for a chain), any `Confirm later` entries, Context and Task (copied from the task by the worker, and checked by the reviewer as a note), Summary, then "For human review", then a `## Evidence` heading (it ends the section the merge gate reads) with the evidence collapsed below it. The header's closing line is the only place for a closing keyword (`close`, `fix` or `resolve` in any form, followed by a task reference), in the body and in commit messages. In `github` mode GitHub closes any issue named after one anywhere in a body, or in a commit message that reaches the default branch, and in `backlog` mode `gc-factory tier merge` copies every one it finds in the body into the merge commit, where the board counts it as done. A task mentioned elsewhere is named without one ("T25 stays open", "see #12").
+The reviewer works in a fresh context and sees only the PR and its task. It checks the PR's claims against its own runs of the lint and test commands, and looks for ways the change falls short of the task's goal. It also carries out the checks in §7.3, checks that the documents describe the project as it now is (§13), and reserves **Defect:** for what the cost of failure justifies. It can write only the "For human review" section of the PR body. A PR body reads in this order: the header (which holds the task's closing line, `Closes <ref>`, one per task for a chain), any `Confirm later` entries, Context and Task (copied from the task by the worker, and checked by the reviewer as a note), Summary, then "For human review", then a `## Evidence` heading (it ends the section the merge gate reads) with the evidence collapsed below it. The header's closing line is the only place for a closing keyword (`close`, `fix` or `resolve` in any form, followed by a task reference), in the body and in commit messages. GitHub closes any issue named after one anywhere in a body, or in a commit message that reaches the default branch. A task mentioned elsewhere is named without one ("task 25 stays open", "see #12").
 
 ## 6. Who decides what
 
@@ -216,7 +209,7 @@ Agents decide, unless the change falls into one of the groups below.
 
 A project adds its own items in `CLAUDE.md`, for example limits a third party sets on how its service may be used.
 
-In these cases the lead records the shortest exact question or steps on the task (a comment on the issue in `github` mode; the task's Notes in `backlog` mode, in a small PR), and marks it `needs-human`. Other work continues. The human sees these in the lead chat or on GitHub.
+In these cases the lead records the shortest exact question or steps on the task (a comment on the issue), and marks it `needs-human`. Other work continues. The human sees these in the lead chat or on GitHub.
 
 **Where the line sits.** The test is what an action does, not what it resembles. If a project's rule is "never bypass a service's access limits", using content that the same service offers openly at another address is decide and record, because nothing was bypassed. Reasoning like this, with the undo recorded, is what `Confirm later` is for.
 
@@ -332,11 +325,11 @@ A chain of small dependent tasks in one area can still go to one test author and
 
 | Tier | Contents | Who merges |
 |---|---|---|
-| **A** | Everything not in B or C, including source code, tests, `docs/BACKLOG.md`, `docs/DEFERRED_WORK.md`, `docs/PROJECT_NARRATIVE.md`, `docs/phases/` and the rest of `docs/` | Delivery manager |
+| **A** | Everything not in B or C, including source code, tests, `docs/DEFERRED_WORK.md`, `docs/PROJECT_NARRATIVE.md`, `docs/phases/` and the rest of `docs/` | Delivery manager |
 | **B** | Decide-and-record changes: `docs/PROJECT_PLAN.md`, `docs/ARCHITECTURE.md`, `docs/REVIEW.md`, `docs/decisions/`; dependency manifests and lockfiles, and contracts the project lists (`[tiers] tier_b`); test infrastructure (`[tiers] test_infrastructure`); evaluation expectations and scorer (`[evaluation] expectations`) | Delivery manager, with a `Confirm later` entry |
 | **C** | `CLAUDE.md` (in any folder), `docs/AUTOMATION.md`, `docs/PROJECT_CONCEPT.md`, `docs/milestones/`, `.factory/`, `.claude/`, `.github/`, `.gitignore`; anything in `[tiers] tier_c` (by default `Dockerfile` and `.dockerignore`); the files that define the checks (below); every infrastructure file (below); and any `needs-human` PR or task | Human |
 
-The documents follow their owners. The concept, this method and the milestone reports are the human's: a milestone report is the human's sign-off and confirms the cost of failure, so agents never merge one. The plan, the architecture, the review patterns and the decision records are decided and recorded. The backlog, the narrative and the phase designs are working records. `docs/BACKLOG.md` should be Tier A only for status changes and new tasks, which a path can't tell, so the reviewer checks that no task's acceptance examples were loosened.
+The documents follow their owners. The concept, this method and the milestone reports are the human's: a milestone report is the human's sign-off and confirms the cost of failure, so agents never merge one. The plan, the architecture, the review patterns and the decision records are decided and recorded. The narrative and the phase designs are working records.
 
 **Files that define the checks.** Each tool takes the nearest configuration it finds, so the names in `[tiers] check_config_names` (such as `Makefile`, `.pre-commit-config.yaml`, `conftest.py`, `pytest.ini`, `tox.ini`, `ruff.toml`, `tsconfig*.json` and the ESLint, Prettier, Jest, Vitest and Playwright configurations) are Tier C by name in any folder, except a `[tiers] test_infrastructure` match. A file in `[tiers] split_toml` (by default `pyproject.toml`) is split: any change inside a `[tool.*]` table, or to a table header, is Tier C, and the rest, such as dependencies, is Tier B. The gate reads the file at the head to tell, because a patch's context lines don't show which table a line is in. Renaming the file away from that path is Tier C, as is renaming a file onto it with no readable diff.
 
@@ -454,7 +447,7 @@ Each kind of information has one home, and other documents link to it instead of
 | How the project came to be as it is | `docs/PROJECT_NARRATIVE.md` |
 | What a phase delivered, and what the human confirmed | `docs/milestones/phase-<n>.md` |
 | Rules for how agents work | This document, then the plugin's agents and skills, then `CLAUDE.md` |
-| Current work and its status | `github` mode: issues. `backlog` mode: `docs/BACKLOG.md`. Status in both: `gc-factory board show` |
+| Current work and its status | issues. Status: `gc-factory board show` |
 | Decisions, friction and follow-ups for the current phase | The Phase Log (`gc-factory log where`), until the milestone report records them |
 | Work put off on purpose, across phases | `docs/DEFERRED_WORK.md` |
 | What failure costs right now | `CLAUDE.md`, "Cost of failure" |
@@ -472,7 +465,7 @@ The project's documents form a hierarchy, and each level is written from the one
 2. **Architecture** (`docs/ARCHITECTURE.md`): the functional blocks that make up the software, or will. The architecture rules themselves are in `CLAUDE.md`, because every agent has it in context.
 3. **Plan** (`docs/PROJECT_PLAN.md`): the phases, each with one or more epics and ending in a milestone, with its goal, exit criterion, demo and status.
 4. **Phase design** (`docs/phases/phase-<n>.md`): turns one phase into its epics and tasks.
-5. **Tasks:** issues in `github` mode, entries in `docs/BACKLOG.md` in `backlog` mode.
+5. **Tasks:** issues.
 
 A change at a higher level flows down. When the concept, architecture or plan changes, the architect revises the levels below it that no longer fit, and `docs/PROJECT_NARRATIVE.md` records the change. A change of project goal is stop-the-line (§6): agents report it, and don't make it.
 
@@ -491,7 +484,6 @@ Some things are deliberately kept out of the default branch:
 - **Worktrees:** `.claude/worktrees/` is git-ignored.
 - **Local settings and secrets:** `.env` and `.claude/settings.local.json` are git-ignored.
 - **The lead's handoff note:** kept in Claude Code's memory folder, because it describes one session's state.
-- **The Phase Log in `backlog` mode:** on the `factory-log` branch (§4).
 
 ## 14. (Reserved)
 

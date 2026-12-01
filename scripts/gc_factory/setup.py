@@ -1,13 +1,13 @@
 """Install, upgrade and print the factory's project files. Used by the factory-init skill.
 
-  gc-factory init --owner LOGIN --mode github|backlog [--name NAME] [--areas a,b]
+  gc-factory init --owner LOGIN [--name NAME] [--areas a,b]
                   [--source src/*] [--setup-command CMD] [--with-action] [--dry-run]
   gc-factory settings                 # the settings snippet for the human, filled in
   gc-factory upgrade [--dry-run]      # replace the method and CLAUDE.md's factory sections
 
 `init` copies the plugin's templates into the repository: `.factory/config.toml`,
 `CLAUDE.md`, the `docs/` convention (at the `[docs]` paths) and the GitHub templates. It
-fills in what it can know (the repo, owner, branch, mode, areas, today's date) and leaves
+fills in what it can know (the repo, owner, branch, areas, today's date) and leaves
 the prose placeholders, such as `{{PURPOSE}}`, for the skill to fill from the owner's
 answers. It never overwrites a file: one that exists is kept and listed, so the skill can
 map it onto the convention or merge the factory's sections into it.
@@ -60,7 +60,7 @@ def plugin_method_version() -> str | None:
 
 
 def file_map(config: Config, with_action: bool) -> list[tuple[Path, str]]:
-    """(template, target path) for every file init installs, in the config's mode."""
+    """(template, target path) for every file init installs."""
     docs = TEMPLATES / "docs"
     pairs = [
         (TEMPLATES / "factory" / "config.toml", config_mod.CONFIG_PATH),
@@ -78,11 +78,8 @@ def file_map(config: Config, with_action: bool) -> list[tuple[Path, str]]:
         (docs / "milestones" / "phase-N.md", f"{config.doc('milestones')}/phase-N.md"),
         (TEMPLATES / "github" / "pull_request_template.md", ".github/pull_request_template.md"),
     ]
-    if config.tracking == "backlog":
-        pairs.append((docs / "BACKLOG.md", config.doc("backlog")))
-    else:
-        for name in ("agent-task.yml", "needs-human.yml", "idea-or-bug.yml", "config.yml"):
-            pairs.append((TEMPLATES / "github" / "ISSUE_TEMPLATE" / name, f".github/ISSUE_TEMPLATE/{name}"))
+    for name in ("agent-task.yml", "needs-human.yml", "idea-or-bug.yml", "config.yml"):
+        pairs.append((TEMPLATES / "github" / "ISSUE_TEMPLATE" / name, f".github/ISSUE_TEMPLATE/{name}"))
     if with_action:
         pairs.append((TEMPLATES / "github" / "workflows" / "claude.yml", ".github/workflows/claude.yml"))
     return pairs
@@ -95,7 +92,6 @@ def values(config: Config, name: str, source: list[str], setup: str) -> dict[str
         "{{REPO}}": project["repo"],
         "{{OWNER}}": project["owner"],
         "{{DEFAULT_BRANCH}}": project["default_branch"],
-        "{{TRACKING_MODE}}": project["tracking"],
         "{{AREAS}}": "[" + ", ".join(f'"{a}"' for a in areas) + "]",
         "{{SOURCE_PATHS}}": "[" + ", ".join(f'"{s}"' for s in source) + "]",
         "{{SETUP_COMMAND}}": setup.replace('"', '\\"'),
@@ -135,7 +131,6 @@ def build_config(args: argparse.Namespace, root: Path) -> Config:
             f'repo = "{repo}"',
             f'owner = "{args.owner}"',
             f'default_branch = "{branch}"',
-            f'tracking = "{args.mode}"',
             "areas = [" + ", ".join(f'"{a}"' for a in areas) + "]",
         ]
     )
@@ -179,7 +174,7 @@ def cmd_init(args: argparse.Namespace) -> None:
     ignore_added = ensure_gitignore(root, args.dry_run)
 
     verb = "would write" if args.dry_run else "wrote"
-    print(f"{verb} ({config.tracking} mode, owner {config.owner}, repo {config.repo}):")
+    print(f"{verb} (owner {config.owner}, repo {config.repo}):")
     print("\n".join(f"  {t}" for t in written) or "  nothing")
     if ignore_added:
         print(f"  .gitignore: {verb.split()[-1]} {', '.join(ignore_added)}")
@@ -275,7 +270,6 @@ def main(command: str, argv: list[str]) -> None:
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     if command == "init":
         parser.add_argument("--owner", required=True)
-        parser.add_argument("--mode", choices=config_mod.TRACKING_MODES, default="github")
         parser.add_argument("--name", default="")
         parser.add_argument("--repo", default="")
         parser.add_argument("--default-branch", default="")

@@ -40,8 +40,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A step that reads something later must name where it is stored, because agent reports and lead sessions don't persist.
 - A promise to record something is not a record: the step that promises it writes it.
 - A brief must stay complete by itself. If a rule moves, every brief that needs it carries it.
-- Mode-specific steps must say which mode they are for, and the common steps must work in both.
-- A change split across PRs must leave the default branch coherent after each merge, in every tracking mode: cut it by rule, not by file type, and check each mode's route to Ready and Done (PR #14).
+- A change split across PRs must leave the default branch coherent after each merge: cut it by rule, not by file type, and check the route to Ready and Done (PR #14).
 - Text that orders one PR against another ("Merge after", "run after") is checked against that PR's state when the PR is opened, because the other PR may have merged or closed since the text was drafted (PR #16).
 - When a rework changes a task's fields (its dependencies, risk or size), check the task's free text for sentences that now contradict them (PR #16).
 - Moving a step earlier in a brief, such as pushing the branch before the work, changes what every stop or abandon path leaves behind: check each exit path (PR #19).

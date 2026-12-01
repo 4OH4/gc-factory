@@ -49,7 +49,7 @@ Phases 0 to 3 follow the owner's extraction brief: extract faithfully first, the
 - Epics: the fixture project; cases and graders; the first run against the baseline.
 - **Exit:** `claude plugin eval` runs the suite against the plugin and the baseline, and `evals/RESULTS.md` records the first run.
 - **Milestone demo:** read `evals/RESULTS.md`; run the smallest set with `claude plugin eval . --tag smoke --scaffold --allow-tools Write Edit --runs 1 --no-publish`.
-- **Status:** paused. The first run is recorded. The owner put the full suite (#22) and a second fixture (#25) on hold. The fixture uses the `backlog` tracking mode, which Phase 4 removes (#27), so the suite needs reworking before its next run.
+- **Status:** paused. The first run is recorded. The owner put the full suite (#22) and a second fixture (#25) on hold. The fixture uses the `backlog` tracking mode, which Phase 4 removed (#27), so the suite needs reworking before its next run.
 
 ### Phase 4: Simplify and set defaults
 
