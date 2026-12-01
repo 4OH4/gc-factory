@@ -4,7 +4,7 @@ Each project's factory settings live in one file, `.factory/config.toml`, which 
 
 **Why TOML in `.factory/`.** TOML has comments and is easy to read, and Python reads it with the standard library (Python 3.11 or later), so the plugin needs no install step. A folder of its own keeps it out of `.claude/`, which agents can't write, so `factory-init` can create it.
 
-**Who owns it.** The file is Tier C: agents propose changes in a PR, and the human merges them. The merge gate reads it from the default branch on the remote, not from the branch it is judging, so a branch can't carry a looser copy. The gate takes that branch's name from GitHub (`gh api repos/<repo>`, for the `origin` remote's repository) and fetches it from `origin`. It reads that branch with the checkout's replace refs (`git replace`) ignored, whatever the checkout's `core.useReplaceRefs` says, so a local replacement can't change what the branch's config reads as. Until the default branch has a config file (a new repo), the gate uses the working tree's and says so. If it can't read the branch at all (GitHub unreachable, the fetch failing or timing out, no such branch on `origin`, an invalid file there, or a `[project] repo` that differs from the `origin` remote's), `gc-factory tier`, `board show`, `status` and `config show --gate` stop with a one-line error rather than judge by the working tree's copy, so they don't work offline.
+**Who owns it.** The file is Tier C: agents propose changes in a PR, and the human merges them. The merge gate reads it from the default branch on the remote, not from the branch it is judging, so a branch can't carry a looser copy. The gate takes that branch's name from GitHub (`gh api repos/<repo>`, for the `origin` remote's repository) and fetches it from `origin`. It reads that branch with the checkout's replace refs (`git replace`) ignored, whatever the checkout's `core.useReplaceRefs` says, so a local replacement can't change what the branch's config reads as. Until the default branch has a config file (a new repo), the gate uses the working tree's and says so. If it can't read the branch at all (GitHub unreachable, the fetch failing or timing out, no such branch on `origin`, an invalid file there, or a `[project] repo` that differs from the `origin` remote's), `gc-factory tier`, `board show`, `status`, `config show --gate` and `config get --gate` stop with a one-line error rather than judge by the working tree's copy, so they don't work offline.
 
 **Patterns.** One rule throughout: a pattern without a `/` matches a file's name in any folder (`CLAUDE.md`, `*.lock`); a pattern with a `/` matches the whole path from the repo root (`src/*`). `*` matches across folders, so `src/*` covers everything under `src/`.
 
@@ -107,7 +107,7 @@ For projects that score output quality with a command (an extraction benchmark, 
 
 ## `[limits]`
 
-`gc-factory config get --gate <key>` prints a value as the merge gate reads it, from the default branch on GitHub, as `config show --gate` does. The lead reads the autonomy settings this way, so a branch's copy of the config can't turn one on.
+`gc-factory config get --gate <key>` prints a value as the merge gate reads it, from the default branch on GitHub, as `config show --gate` does. The milestone report reads the autonomy settings this way, and `gc-factory usage` reads `weekly_resume` the same way, so neither a branch's copy of the config nor an uncommitted edit can turn one on.
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -117,7 +117,7 @@ For projects that score output quality with a command (an extraction benchmark, 
 | `parallel_high` | `5` | Tasks in progress at once above `low_usage_at` |
 | `parallel_unreadable` | `3` | Tasks in progress when usage can't be read |
 | `checkpoint_tokens` | `150000` | Lead context size at which it checkpoints its handoff note at a batch close |
-| `weekly_resume` | `false` | `true`: after a weekly usage pause the lead resumes at the reset without waiting for the owner, for a low-risk project run with no oversight. `gc-factory usage` prints which case applies. Owner-set: the file is Tier C |
+| `weekly_resume` | `false` | `true`: after a weekly usage pause the lead resumes at the reset without waiting for the owner, for a low-risk project run with no oversight. `gc-factory usage` prints which case applies, reading the key from the default branch as the merge gate does; if that read fails, the lead waits. Owner-set: the file is Tier C |
 
 ## `[lead]`
 

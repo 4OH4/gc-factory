@@ -11,6 +11,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A pattern rule must say how it matches: by file name in any folder, or by whole path. In this repo, a pattern without `/` matches the name; with `/`, the whole path (`config.matches`).
 - Changing a default list means checking every shipped copy of it, such as an active key in the config template or a test fixture, because a list set in config replaces the default rather than adding to it (PR #48).
 - A rule that moves from code into config must still be judged by the default branch's copy, or a branch can loosen the rules it is judged by.
+- A setting described as read the way the merge gate reads it must be read that way where it takes effect, not only where it is reported: the lead resumed on `gc-factory usage`'s read of the working tree, while only the milestone report used `config get --gate` (PR #86).
 - A read meant to come from the default branch must take the branch's name from somewhere a branch can't change (GitHub's `default_branch`), not from the working tree's config, which the branch controls (PR #72).
 
 ## Designs
@@ -75,4 +76,5 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A guard test's pattern needs tests of its own, with text it must catch and text it must leave alone, or a form it misses passes unnoticed: the old-mode guard missed "mode-specific" (PR #60).
 - Stubs must copy real side effects: a stub that skips a file the real command writes hides the defect that file would show.
 - A mutation spot-check is cheap: break the key line and confirm a test fails.
+- A fixture that runs before every test and sets a module-level value hides that value's default from every test: a test of the default then can't fail. Restore the import-time value instead (PR #86).
 - A new check inside a command that tests run whole (`doctor.run_checks`) must isolate every file outside the repo it reads: adding a `~/.claude` read made nine existing tests read the developer's real settings (PR #81).
