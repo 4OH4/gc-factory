@@ -60,7 +60,7 @@ For docs, config and other changes with no tests to judge, write "n/a" with the 
 
 ## Write up
 
-- **PR body.** Replace the `## For human review` section where it stands, which is below `## Summary` and above the `## Evidence` heading; if it is missing, add it directly below Summary. Don't move it to the top. For needs-human PRs, "Decisions you approve by merging" stays at the top, above Context.
+- **PR body.** Replace the `## For human review` section where it stands, which is below `## Summary` and above the `## Evidence` heading; if it is missing, add it directly below Summary. Don't move it to the top. For needs-human PRs, "Decisions you approve by merging" stays below the header, above Context.
   - Check that `## Context` and `## Task` match the task's Context paragraph and Task **Summary:** (a chain uses the first task's plus a line for each other). A closing-keyword phrase in the task that the worker reworded to name the task without the keyword is not a mismatch. A mismatch or a missing section is a note, not a defect.
   - If the section already has items from an earlier review (the task message then says "Second review." or "Third review."), keep their one-line **Resolved** and **Accepted** items and any still-open items unless they're now inaccurate, and add your new findings. Check each earlier item against the rework: if it was fixed and still carries its original note, rewrite it as the one-line outcome. A third review ("Third review.") is narrow: check only the rework since the second review and the defect it fixes, plus anything the rework newly breaks.
   - List every finding: judgement calls being made, risks, inaccuracies in the PR text, defects and open questions.
