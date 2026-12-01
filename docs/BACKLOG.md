@@ -734,7 +734,7 @@ References: PR #15's notes ("Lower priority"); decision records 0009 and 0036; `
 **Details:**
 - **The new default**, in this order: `infra/*`, `*.tf`, `*.tf.json`, `*.tfvars`, `*.tfvars.json`. The only addition is `*.tfvars.json`, Terraform's own variables file in JSON.
 - **Other tools** (OpenTofu, Terragrunt, Packer, Bicep, Pulumi, CDK, CloudFormation and so on) are not in the default. A project that uses one adds its files to its own `[tiers.infra] paths`, or keeps them under `infra/`. The gate matches names only; it doesn't read a file's content to decide.
-- **Config template** (`templates/factory/config.toml`, `[tiers.infra]`): comment out the `paths` line and show the default in the comment, with one line: setting `paths` replaces the default list, so keep its entries and add yours for other tools. An existing project's config is not changed.
+- **Config template** (`templates/factory/config.toml`, `[tiers.infra]`): comment out the `paths` line and, in the comment, point to `gc-factory config get tiers.infra.paths` for the default (the list itself is not copied, so it can't go stale), with one line: setting `paths` replaces the default list, so keep its entries and add yours for other tools. An existing project's config is not changed.
 - **`docs/CONFIGURATION.md`, `[tiers.infra]`:** the new default, and a short paragraph saying that other tools go in the project's own `paths`, with an example such as `paths = ["infra/*", "*.tf", "*.tf.json", "*.tfvars", "*.tfvars.json", "*.bicep", "Pulumi.*.yaml"]` (the default list plus the project's own entries, because setting `paths` replaces the default).
 - **Method template** (`templates/docs/AUTOMATION.md` §9, the "Infrastructure" paragraph): replace the inline list of defaults with "by default `infra/` and Terraform's files (`gc-factory config get tiers.infra.paths` prints them)", so the method needn't change when the list does.
 - **Record 0009's status line:** "Accepted; its position that infrastructure changes needn't wait for the human superseded by [0036](0036-every-infrastructure-file-is-tier-c.md)", matching the lines on records 0003 and 0030. The record's body stays as it is.
@@ -781,7 +781,7 @@ Out: this repo's `.factory/config.toml` (Tier C; it sets no `paths`, so it gets 
 ### Notes
 
 - `fix(tier)`: test-first, with a separate test author.
-- Not marked high risk: the change only adds Tier C patterns. The reviewer checks that no existing default entry was dropped, and that no entry for another tool was added.
+- The reviewer checks that no existing default entry was dropped, and that no entry for another tool was added.
 - PR #15's note on the dead true-or-false branch in `config._merge` is left out on purpose: no default is true or false today, but removing the branch would make a future true-or-false key refuse every value, because Python counts `True` as a number.
 
 ## T41: Closing keywords only in the PR header line, and five review patterns
