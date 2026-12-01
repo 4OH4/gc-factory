@@ -117,7 +117,7 @@ All stay standard-library Python, and run through one launcher, `bin/gc-factory`
 | `scripts/lead.py` (257) | Parameterise | `uv sync` and the pre-commit hook check become the optional `[lead] setup_command`; the rest is generic |
 | `scripts/context.py` (80) | Generic | The 150k threshold moves to config |
 | `scripts/usage.py` (126) | Generic | The thresholds move to config. The token handling is unchanged: never printed or saved, fail-open |
-| `scripts/bootstrap_github.py` (795) | Mostly product-specific | Keeps labels and milestones; drops the board and the 21 seed issues. Milestones come from the phases in `docs/PROJECT_PLAN.md`; area labels from config |
+| `scripts/bootstrap_github.py` (795) | Mostly product-specific | Keeps labels and milestones; drops the board and the 21 seed issues. Milestones come from the phases in `docs/PROJECT_PLAN.md` |
 | `backend/tests/scripts/test_{tier,tier_queue,board,lead,context,usage}.py` | Parameterise | Ported to `tests/`, made to run against the config-driven scripts, with news-bot paths replaced by a test config |
 | `test_deploy_image.py`, `test_client_makefile.py` | Product-specific | Stay behind |
 
