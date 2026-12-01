@@ -7,6 +7,10 @@
   - PR #13 (Tier B): T35, the Phase 5 investigation, in `docs/PHASE_5_FINDINGS.md`, with five proposed tasks (T-A to T-E).
   - PR #15 (Tier B): T30. Every infrastructure file is Tier C, and the CI rule is one list: named checks must pass, and every other reported check must pass too. Records 0036 and 0037.
   - PR #14 (Tier C, draft, `hold`): the first of three parts split out of T28 (task status worked out from GitHub). Held while the owner chooses between one oversized PR and further splitting.
+- **Batch 2** (2026-12-01, about 1 hour): T28 as one PR over the size limit, by the owner's decision.
+  - PR #16 (Tier A, merged): follow-up tasks T39 (the gate reads every check run and commit status), T40 (infrastructure paths: Terraform and `infra/` by default, other tools by config, per the owner's correction), T41 (closing keywords only in the PR header; review patterns).
+  - PR #17 (Tier C, ready, waiting for the owner): T28, task status worked out from GitHub, no Project board. 815 source and 1,853 total lines; the gate's size refusal is expected. Record 0035 supersedes 0031.
+  - PR #14 closed in favour of PR #17.
 - The design step was skipped by the owner's agreement: PR #10's plan section and the backlog entries serve as Phase 4's design.
 
 ## Decisions to confirm
@@ -15,36 +19,44 @@
 - PR #15: a skipped CI job blocks the merge, named or not. Undo: treat an unnamed `skipped` check as absent in `check_failures` and `ci_state`.
 - PR #15: records 0036 and 0037 Accepted; 0003 and 0030 carry status lines saying which part each supersedes.
 - PR #15: removed config keys are refused with a "removed key" message. This repo's `.factory/config.toml` and the eval fixture's config still set them, so the upgrade PR at the next pin refresh must drop them.
-- T28 split (lead): no change to the size limit without the owner. Referred to the owner on 2026-12-01: one oversized T28 PR, or carry on splitting.
+- PR #17: one-off size waiver for T28 (owner's decision, 2026-12-01). Splitting a removal broke rule 3 at every cut, and every part was Tier C anyway.
+- PR #17: an old `[github]` config section is refused, not warned about, matching T30's removed keys. Undo: `git revert a52f445`.
+- PR #17: a `blocked` task is never Ready, in both modes; the method, the CLAUDE.md template, ARCHITECTURE.md and the extraction map say so.
+- PR #17: record 0035 Accepted, superseding 0031.
+- PR #16 (architect): T39 counts commit statuses with the worse state winning, so a failing optional status blocks the merge; T40's config template stops copying the default list; T41 is brief text only, no gate check.
 - PR #12 (lead): T25 shows Done on the board because the merge commit says "Closes T25"; left as is (cost of failure: cheap, the task is on hold).
 
 ## Friction
 
+- **Rework rounds on documents (5, PRs #16 and #17).** PR #16 took three rounds (the owner's T40 correction, dependency and risk fields, stale PR text); PR #17 two, both stale extraction-map text. One worker reported updating a PR body when it hadn't; a reviewer caught it.
 - **Splitting a large change (3 occurrences, PR #14).** Each cut of T28 left main inconsistent in a new way: briefs calling removed commands, then no route to Ready in `github` mode. The template edits made every part Tier C, so the split saved the owner no merges.
 - **Closing keywords (2, PRs #12 and #12's merge).** The gate needs a closing line and the board counts that task Done, so a status change needs a housekeeping task; and `tier merge` copies every "Closes T<n>" in the body, including prose.
 - **Second review skipped for a docs-only rework (1, PR #13).** The method exempts only test-only reworks. Accepted after the fact as cheap.
 - **Harness refusals (many, every agent).** Compound commands, heredocs joined to git, gh or uv, process substitution, `HOME=...` prefixes and force-pushes were refused; agents re-ran steps one at a time. Worktrees holding untracked files can't be removed by agents or the lead.
 - **`gc-factory phase` reports Phase 3 (1, lead).** It treats only "done" as finished, not "paused", so log commands need `--phase 4`.
-- **Pinned copy lags the plugin (1, PR #15).** The branch's own `bin/gc-factory` refuses this repo's config; reviewers used the pinned one.
+- **Pinned copy lags the plugin (3, PRs #15 to #17).** Worktrees' own `bin/gc-factory` refuses this repo's config (T30's removed keys); reviewers used the pinned copy.
+- **Worker started on a stale commit (1, PR #17).** Its commit landed on the wrong branch; it reset and re-pushed.
 - **`tier classify` prints no size (1).** Workers measured size by hand.
 - **No outbound network for agents (1, T35).** Documentation pages couldn't be read.
 
 ## Proposed process changes
 
 - Count removed lines at a lower weight in the size limit, or let a PR that is mostly deletions through as one. Reviewing a deletion costs less than reviewing new code, and splitting a removal produced three defects.
-- Settle whether a docs-only rework needs a second review.
+- Settle whether a docs-only rework needs a second review (PRs #13 and #17 skipped one).
 - `tier classify` prints the counted size against the limit.
 - `gc-factory phase` skips a paused phase.
 
 ## Follow-ups
 
-- Briefs: write closing keywords only in the PR header line (GitHub closes any issue named after one anywhere in the body). Undecided: small task.
-- `docs/REVIEW.md` lines: a design built on a tool's reference carries over its hard limits (PR #13); a PR that changes a task's status without finishing it doesn't close it (PR #12); a split change leaves main coherent at every merge and checks every tracking mode (PR #14); a gate rule stricter than GitHub's handling of a check state needs a test and docs (PR #15); a refused removed key must say how to fix it (PR #15). Undecided: small task.
-- PR #15 notes: `fetch_checks` reads only the first 100 check runs and ignores commit statuses (a failing check reported as a status wouldn't block); default infrastructure paths miss `*.tofu`, `*.hcl`, CloudFormation, CDK and Pulumi outside `infra/`; CONFIGURATION.md wording on push-only workflows reporting `skipped`; a `skipped` case in the `ci_state` tests; record 0009 status line; method template version still 0.1.0; dead branch in `config._merge`; the config template copies default `paths` into each project; this repo's docs/AUTOMATION.md §6 still lists infrastructure as decide-and-record. Undecided: the first two matter (gate could let something through), the rest cheap.
+- Closing keywords only in the PR header line, and the batch 1 review patterns: task T41.
+- The gate reads every check run and commit status: task T39.
+- Infrastructure paths, Terraform by default: task T40.
+- PR #15's cheap notes: placed in T39 and T40, or dropped with reasons (dead `config._merge` branch; method version bump at phase end; this repo's docs/AUTOMATION.md §6 follows the pin refresh). Recorded in T42's notes.
+- Batch 2 follow-ups, being written as tasks by the architect: status from GitHub counts only the owner's PRs (matters: trust rule); a task being built shows Ready until its branch is pushed; T34 drops the `gh project` allow rules; T22 drops `[github]` and T30's removed keys from this repo's config and checks T25; the eval fixture's board mentions; surviving mutations in PR #17; three more REVIEW.md lines for T41.
 - Phase 5 tasks T-A to T-E: add to the backlog after the owner reads the findings. Undecided.
-- T28: one oversized PR or carry on splitting. Waiting for the owner.
+- T28: PR #17, waiting for the owner's merge.
 - T27 (Ruff reformat): held until T28 lands, so T28 doesn't rebase through a reformat. Carried to the next batch.
-- Leftover worktrees (agent-afd8fbb7854993cda, agent-a36b6fadd510c7549 and others): owner to remove.
+- Leftover worktrees (agent-afd8fbb7854993cda, agent-a36b6fadd510c7549, agent-a73d96d00a02b2027 and others): owner to remove.
 
 ## Notes
 
