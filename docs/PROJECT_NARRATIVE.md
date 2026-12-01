@@ -168,3 +168,9 @@ The method document every project installs also lost two parts that describe the
 PR #49's second review found that allowed commands that run other commands, such as `git rebase -x` or a test an agent writes and runs, can still reach `main`, whatever the deny rules say. The owner merged PR #49 accepting that at the development stage, with branch protection on the default branch deferred (PR #54, `docs/DEFERRED_WORK.md`). The plan (NFR-4), the architecture, the method's section 9 and section 11, and the configuration reference now say what the deny rules stop and what gets past them.
 
 `doctor` now checks every deny rule of the current settings snippet, not a fixed three. A project that had applied the snippet before PR #49 kept the route that pushes a task branch onto the default branch (`git push origin task-x:main`), and doctor reported the settings as applied. The owner now re-applies the snippet after any pin refresh that changes it.
+
+## 2026-12-01: a `merge-now` label on every PR the owner can merge now
+
+The owner learned that a Tier C PR was ready only when the lead said so in the chat, so a ready PR could sit unnoticed, and with several waiting the owner had to work out which could go first. A `merge-now` label now marks each open PR the owner can merge right away: agents are done with it (stage `awaiting-owner`) and every PR in its "Merge after" field is merged. One GitHub filter on the label shows them, and they can be merged in any order. A number in "Merge after" that isn't a merged PR keeps the label off.
+
+A script owns the label, not agents: `gc-factory tier queue --label` adds and removes it, run by the lead's status check and by the delivery manager. An agent setting it by hand could leave it on a PR that has since gone back to draft, which is the staleness the label exists to remove. The limit is that it updates only while a lead session or delivery manager runs. `bootstrap` creates the label.

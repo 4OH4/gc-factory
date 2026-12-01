@@ -113,8 +113,13 @@ class Recorded:
         return check_pages(endpoint, runs if endpoint == "check-runs" else self.statuses, paginate)
 
 
-def serve(monkeypatch: pytest.MonkeyPatch, *prs: Recorded) -> list[str]:
-    """Answer the REST calls `queue` makes from the recorded data; return the paths asked."""
+def serve(
+    monkeypatch: pytest.MonkeyPatch, *prs: Recorded, outside: dict[int, dict[str, Any]] | None = None
+) -> list[str]:
+    """Answer the REST calls `queue` makes from the recorded data; return the paths asked.
+
+    `outside` holds PRs that aren't in the open list, by number; any other number not in
+    `prs` is a 404 (the real `gh_api` exits)."""
     asked: list[str] = []
     by_number = {p.number: p for p in prs}
 
@@ -123,6 +128,10 @@ def serve(monkeypatch: pytest.MonkeyPatch, *prs: Recorded) -> list[str]:
         if re.fullmatch(r"pulls(\?.*)?", path):
             return [p.pr for p in prs]
         if found := re.match(r"pulls/(\d+)(?:/(\w+))?", path):
+            if int(found.group(1)) not in by_number:
+                if int(found.group(1)) in (outside or {}) and not found.group(2):
+                    return (outside or {})[int(found.group(1))]
+                raise SystemExit("failed: gh api: HTTP 404")
             rec = by_number[int(found.group(1))]
             return {
                 None: rec.pr,
@@ -152,7 +161,12 @@ def run_queue(capsys: pytest.CaptureFixture[str], *flags: str) -> str:
 
 
 def line_for(out: str, number: int) -> str:
-    lines = [ln for ln in out.splitlines() if re.search(rf"(?<!\d){number}(?!\d)", ln)]
+    summary = ("merge now:", "merge-now added:", "merge-now removed:")  # name PRs, but aren't a PR's line
+    lines = [
+        ln
+        for ln in out.splitlines()
+        if re.search(rf"(?<!\d){number}(?!\d)", ln) and not ln.startswith(summary)
+    ]
     assert len(lines) == 1, out
     return lines[0]
 
@@ -533,3 +547,273 @@ def test_queue_with_no_owner_login_stops_naming_the_key(
         tier.main(["queue"])
     assert raised.value.code not in (0, None)
     assert "[project] owner" in f"{raised.value.code}{capsys.readouterr().err}"
+
+
+# --- merge-now: the PRs the owner can merge right now (#58) -----------------------------------
+
+HEADER = "Closes #70 · **Tier** C · **Merge after:** "
+FILTER = f"https://github.com/{REPO}/pulls?q=is%3Apr+is%3Aopen+label%3Amerge-now"
+Writes = list[tuple[str, tuple[str, ...]]]
+
+
+def owner_ready(
+    number: int = 301, after: str = "any order", *, labels: tuple[str, ...] = (), **kw: Any
+) -> Recorded:
+    """A Tier C PR agents are done with, as `awaiting-owner` needs."""
+    body = CLEAN_BODY.replace("Closes #70 · Tier A", HEADER + after)
+    return Recorded(
+        number,
+        body=body,
+        filename="scripts/x.py",
+        labels=labels,
+        comments=[review(HEAD_SHA), delivery(HEAD_SHA)],
+        **kw,
+    )
+
+
+def label_writes(monkeypatch: pytest.MonkeyPatch) -> Writes:
+    """Spy on the REST writes (`-X`) made after `serve`."""
+    writes: Writes = []
+    inner = tier.gh_api
+
+    def spy(path: str, *extra: str, paginate: bool = False) -> Any:
+        if "-X" in extra:
+            writes.append((path, extra))
+        return inner(path, *extra, paginate=paginate)
+
+    monkeypatch.setattr(tier, "gh_api", spy)
+    return writes
+
+
+def added(writes: Writes, number: int) -> bool:
+    return any(
+        p == f"issues/{number}/labels" and "labels[]=merge-now" in e and "POST" in e
+        for p, e in writes
+    )
+
+
+def removed(writes: Writes, number: int) -> bool:
+    return any(p == f"issues/{number}/labels/merge-now" and "DELETE" in e for p, e in writes)
+
+
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        ("Closes #70 · **Tier** C · **Merge after:** any order\n\nText", []),
+        ("Closes #70 · **Tier** C · **Merge after:** PR #51\n", [51]),
+        ("Closes #70 · **Tier** C · **Merge after:** #51 and PR #52, then #9\n", [51, 52, 9]),
+        ("Closes #70 · **Tier** C\n", []),
+        ("Closes #70 · Tier C\n\n**Merge after:** PR #51\n", []),  # not the header line
+        ("Closes #70 · **Tier** C · **Merge after:** \nSee PR #51\n", []),
+    ],
+)
+def test_merge_after_reads_the_pr_numbers_in_the_header_line(
+    body: str, expected: list[int]
+) -> None:
+    assert tier.merge_after(body) == expected
+
+
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        ("Closes #45 · **Tier** C · **Merge after:** any order (#31 and #27 depend on this one)", []),
+        ("Closes #37 · **Tier** C · **Merge after:** any order (#32 edits §9 of the same template; no overlap)", []),
+        ("Closes #17 · **Tier** C · **Merge after:** Any order (PR #16 edits only the brief)", []),
+        ("Closes #57\n**Tier:** C · **Merge after:** nothing; it may merge before or after #61 (task #29)", []),
+        ("Closes #57\n**Tier:** C · **Merge after:** None (#61)", []),
+        ("Closes #62 · Tier C · Merge after: PR #51", [51]),
+        ("Closes #62 · Tier C · merge after: PR #51, PR #52", [51, 52]),
+        ("Closes #62 · **Tier** C · **MERGE AFTER:** #51", [51]),
+        ("Closes #50, Closes #51\n**Tier** C\n**Merge after:** PR #48\n\nSee #99", [48]),
+        ("Closes #50\n\n**Merge after:** PR #48", []),
+    ],
+)
+def test_merge_after_reads_the_header_forms_agents_really_write(
+    body: str, expected: list[int]
+) -> None:
+    assert tier.merge_after(body) == expected
+
+
+@pytest.mark.parametrize(
+    ("stage", "after", "merged", "expected"),
+    [
+        ("awaiting-owner", [], set(), True),
+        ("awaiting-owner", [51], {51}, True),
+        ("awaiting-owner", [51, 52], {51}, False),
+        ("awaiting-owner", [51], set(), False),
+        ("ready-to-merge", [], set(), False),
+        ("held", [], set(), False),
+        ("ready-for-delivery-review", [], set(), False),
+    ],
+)
+def test_merge_now_needs_awaiting_owner_and_every_merge_after_pr_merged(
+    stage: str, after: list[int], merged: set[int], expected: bool
+) -> None:
+    assert tier.merge_now(stage, after, lambda n: n in merged) is expected
+
+
+def test_the_label_is_named_merge_now() -> None:
+    assert tier.MERGE_NOW_LABEL == "merge-now"
+
+
+def test_pr_merged_is_true_only_for_a_merged_pr(monkeypatch: pytest.MonkeyPatch) -> None:
+    serve(
+        monkeypatch,
+        outside={
+            51: {"number": 51, "state": "closed", "merged": True},
+            52: {"number": 52, "state": "closed", "merged": False},
+            53: {"number": 53, "state": "open", "merged": False},
+        },
+    )
+    assert [tier.pr_merged(n) for n in (51, 52, 53)] == [True, False, False]
+    assert tier.pr_merged(54) is False  # a 404: an issue, or nothing
+
+
+def test_a_ready_tier_c_pr_gets_merge_now_and_the_last_line_links_the_filter(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    serve(monkeypatch, owner_ready(301))
+    writes = label_writes(monkeypatch)
+    out = run_queue(capsys, "--label")
+    assert added(writes, 301)
+    assert "merge-now added: PR #301" in out.splitlines()
+    assert line_for(out, 301).startswith("#301 ") and line_for(out, 301).endswith("merge-now")
+    assert out.splitlines()[-1] == f"merge now: PR #301: {FILTER}"
+
+
+def test_a_held_pr_loses_merge_now(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    serve(monkeypatch, owner_ready(301, labels=("hold", "merge-now")))
+    writes = label_writes(monkeypatch)
+    out = run_queue(capsys, "--label")
+    assert removed(writes, 301) and not added(writes, 301)
+    assert "merge-now removed: PR #301" in out.splitlines()
+    assert "merge now:" not in out
+
+
+def test_a_pr_put_back_to_draft_loses_merge_now(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    serve(monkeypatch, owner_ready(301, labels=("merge-now",), draft=True))
+    writes = label_writes(monkeypatch)
+    run_queue(capsys, "--label")
+    assert removed(writes, 301)
+
+
+def test_merge_after_an_open_pr_waits_until_it_merges(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    other = Recorded(351)
+    serve(monkeypatch, owner_ready(301, "PR #351"), other)
+    writes = label_writes(monkeypatch)
+    out = run_queue(capsys, "--label")
+    assert not added(writes, 301)
+    assert "merge-now" not in line_for(out, 301)
+    serve(monkeypatch, owner_ready(301, "PR #351"), outside={351: {**other.pr, "merged": True}})
+    writes = label_writes(monkeypatch)
+    run_queue(capsys, "--label")
+    assert added(writes, 301)
+
+
+@pytest.mark.parametrize(
+    "outside",
+    [
+        {},  # an issue, or a missing number: REST says 404
+        {351: {"number": 351, "state": "closed", "merged": False}},  # closed unmerged
+    ],
+)
+def test_merge_after_a_number_that_is_not_a_merged_pr_fails_closed(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    outside: dict[int, dict[str, Any]],
+) -> None:
+    serve(monkeypatch, owner_ready(301, "PR #351"), outside=outside)
+    writes = label_writes(monkeypatch)
+    run_queue(capsys, "--label")
+    assert not added(writes, 301)
+
+
+@pytest.mark.parametrize("filename", ["docs/x.md", "PROJECT_PLAN.md"])
+def test_tier_a_and_b_prs_never_get_merge_now(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], filename: str
+) -> None:
+    rec = Recorded(
+        body=TIER_B_BODY, filename=filename, comments=[review(HEAD_SHA), delivery(HEAD_SHA)]
+    )
+    serve(monkeypatch, rec)
+    writes = label_writes(monkeypatch)
+    out = run_queue(capsys, "--label")
+    assert "ready-to-merge" in line_for(out, 301)
+    assert not added(writes, 301) and "merge now:" not in out
+
+
+def test_two_independent_ready_prs_both_get_merge_now(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    serve(monkeypatch, owner_ready(301), owner_ready(302))
+    writes = label_writes(monkeypatch)
+    out = run_queue(capsys, "--label")
+    assert added(writes, 301) and added(writes, 302)
+    last = out.splitlines()[-1]
+    assert last.startswith("merge now: ") and "PR #301" in last and "PR #302" in last
+    assert last.endswith(FILTER)
+
+
+def test_another_accounts_pr_is_never_labelled_or_unlabelled(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    other = stranger_pr(302)
+    other.pr["labels"] = [{"name": "merge-now"}]
+    serve(monkeypatch, owner_ready(301), other)
+    writes = label_writes(monkeypatch)
+    run_queue(capsys, "--label")
+    assert added(writes, 301)
+    assert not [w for w in writes if "302" in w[0]]
+
+
+def test_a_correctly_labelled_pr_causes_no_label_call(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    serve(monkeypatch, owner_ready(301, labels=("merge-now",)))
+    writes = label_writes(monkeypatch)
+    out = run_queue(capsys, "--label")
+    assert writes == [] and "merge-now added" not in out and "merge-now removed" not in out
+
+
+def test_a_failed_label_call_keeps_the_queue_output_and_the_other_changes(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    serve(monkeypatch, owner_ready(301), owner_ready(302))
+    inner = tier.gh_api
+
+    def failing(path: str, *extra: str, paginate: bool = False) -> Any:
+        if "-X" in extra and path == "issues/301/labels":
+            raise SystemExit("gh: HTTP 500")
+        return inner(path, *extra, paginate=paginate)
+
+    monkeypatch.setattr(tier, "gh_api", failing)
+    out = run_queue(capsys, "--label")
+    assert [n for n in (301, 302) if any(x.startswith(f"#{n} ") for x in out.splitlines())] == [301, 302]
+    assert "merge-now change failed: PR #301" in out.splitlines()
+    assert "merge-now added: PR #302" in out.splitlines()
+
+
+def test_queue_without_label_shows_merge_now_but_changes_no_label(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    serve(monkeypatch, owner_ready(301), owner_ready(302, labels=("hold", "merge-now")))
+    writes = label_writes(monkeypatch)
+    out = run_queue(capsys)
+    assert writes == []
+    assert line_for(out, 301).endswith("merge-now")
+    assert out.splitlines()[-1] == f"merge now: PR #301: {FILTER}"
+
+
+def test_json_records_carry_merge_after_and_merge_now(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    serve(monkeypatch, owner_ready(301), owner_ready(302, "PR #351"))
+    records = {r["pr"]: r for r in json.loads(run_queue(capsys, "--json"))}
+    assert (records[301]["merge_after"], records[301]["merge_now"]) == ([], True)
+    assert (records[302]["merge_after"], records[302]["merge_now"]) == ([351], False)
