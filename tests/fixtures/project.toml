@@ -7,7 +7,6 @@
 repo = "example/app"
 owner = "owner-login"
 default_branch = "main"
-tracking = "github"
 areas = ["backend", "client", "infra", "docs"]
 
 [docs]

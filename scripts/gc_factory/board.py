@@ -4,8 +4,7 @@
 
 A task's status, first match wins:
 
-  Done          the issue is closed (backlog mode: its Status is `done` or `dropped`, or a
-                merge on the default branch closes it)
+  Done          the issue is closed
   Human review  an open PR closes it, and its `gc-factory tier queue` stage is
                 `awaiting-owner` or `held`
   Agent review  an open PR closes it, at any other stage
@@ -18,13 +17,11 @@ issue, or a PR that says `Closes #12`. So the tasks are the owner's issues, with
 Phase Log issue; an open PR counts only if the owner opened it; and a `Depends on #N` is done
 when #N is the owner's closed issue or a merged PR (only an account with write access can
 merge). A dependency on another account's issue never counts, and a line on standard error
-says so, by number only. A remote branch counts whoever pushed it, and so does a merged PR's
-`Closes T<n>` in backlog mode, because both need write access.
+says so, by number only. A remote branch counts whoever pushed it, because pushing needs
+write access.
 
 It reads over REST only: the issues, the remote's `task-*` branches, and each of the owner's
-open PRs as `gc-factory tier queue` reads it. backlog mode reads the tasks from
-docs/BACKLOG.md as merged on the default branch, and the branches and PRs from GitHub in the
-same way.
+open PRs as `gc-factory tier queue` reads it.
 
 Requirements: Python 3.11+ (standard library only); gh, authenticated.
 """
@@ -44,15 +41,14 @@ from .config import Config
 STATUSES = ["Backlog", "Ready", "In progress", "Agent review", "Human review", "Done"]
 HUMAN_STAGES = frozenset({"awaiting-owner", "held"})
 DEPENDS_RE = re.compile(r"^Depends on #(\d+)", re.MULTILINE)
-CLOSES_TASK_RE = re.compile(r"^Closes (T\d+)\b", re.MULTILINE | re.IGNORECASE)
 
 
 @dataclass
 class Item:
     """One task, as `show` lists it."""
 
-    id: str  # as branch names and PR bodies write it: "12" (github) or "T12" (backlog)
-    ref: str  # as `show` prints it: "#12" or "T12"
+    id: str  # as branch names and PR bodies write it: "12"
+    ref: str  # as `show` prints it: "#12"
     title: str
     closed: bool
     labels: set[str] = field(default_factory=set)
@@ -125,56 +121,6 @@ def warn_untrusted_dependencies(items: list[Item], others: set[str]) -> None:
                 )
 
 
-def backlog_items(config: Config, quiet: bool) -> list[Item]:
-    from . import tasks as tasks_mod  # here, so github mode needs no backlog file
-
-    backlog = tasks_mod.load_backlog(config)
-    for problem in [] if quiet else backlog.problems:
-        print(f"warning: {problem}", file=sys.stderr)
-    merged = merged_task_ids(config)
-    return [
-        Item(
-            id=t.id,
-            ref=t.id,
-            title=t.title,
-            closed=t.closed or t.id in merged,
-            labels=set(t.labels),
-            depends_on=t.depends_on,
-        )
-        for t in backlog.tasks
-    ]
-
-
-def merged_task_ids(config: Config) -> set[str]:
-    """backlog mode: tasks closed by a merge on the default branch.
-
-    Two sources: merge commits that say `Closes T<n>` (which `gc-factory tier merge` writes),
-    and the bodies of merged PRs, because a PR the human merges in GitHub gets GitHub's own
-    merge message, which leaves out the PR's body. If GitHub can't be read, git alone counts.
-    """
-    branch = config.default_branch
-    config_mod.git("fetch", "--quiet", "origin", branch)
-    log = config_mod.git("log", f"origin/{branch}", "--format=%B%x00")
-    if log.returncode != 0:
-        log = config_mod.git("log", branch, "--format=%B%x00")
-    found = {m.upper() for m in CLOSES_TASK_RE.findall(log.stdout)} if log.returncode == 0 else set()
-    return found | merged_pr_task_ids(config)
-
-
-def merged_pr_task_ids(config: Config) -> set[str]:
-    """`Closes T<n>` in the bodies of the last 100 closed PRs merged into the default branch."""
-    if not config.repo:
-        return set()
-    path = f"pulls?state=closed&base={config.default_branch}&sort=updated&direction=desc&per_page=100"
-    try:
-        prs = gh.api(config.repo, path)
-    except SystemExit:
-        print("warning: can't read merged PRs; Done comes from git alone", file=sys.stderr)
-        return set()
-    bodies = [pr.get("body") or "" for pr in prs or [] if pr.get("merged_at")]
-    return {m.upper() for body in bodies for m in tier.CLOSES_TASK_RE.findall(body)}
-
-
 # --- Working out the status ------------------------------------------------------------
 
 
@@ -228,7 +174,7 @@ def render_show(items: list[Item]) -> list[str]:
     """The tasks grouped by status, one line per task."""
     lines: list[str] = []
     for status in STATUSES:
-        rows = sorted((i for i in items if i.status == status), key=lambda i: int(i.id.lstrip("Tt")))
+        rows = sorted((i for i in items if i.status == status), key=lambda i: int(i.id))
         if not rows:
             continue
         lines.append(f"{status}:")
@@ -244,13 +190,9 @@ def render_show(items: list[Item]) -> list[str]:
 def cmd_show(config: Config, args: argparse.Namespace) -> None:
     if not config.owner:
         sys.exit("no owner login: set [project] owner in .factory/config.toml")
-    done = None
-    if config.tracking == "backlog":
-        items = backlog_items(config, args.quiet)
-    else:
-        listing = read_listing(config)
-        items, done = listing.items(), listing.done()
-        warn_untrusted_dependencies(items, listing.others)
+    listing = read_listing(config)
+    items, done = listing.items(), listing.done()
+    warn_untrusted_dependencies(items, listing.others)
     print("\n".join(render_show(work_out(items, task_branches(config), pr_stages(), done))))
 
 
@@ -259,15 +201,8 @@ def build_parser() -> argparse.ArgumentParser:
         prog="gc-factory board", description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    common = argparse.ArgumentParser(add_help=False)
-    # SUPPRESS so a flag given before the subcommand isn't overwritten by the default
-    common.add_argument(
-        "--quiet", action="store_true", default=argparse.SUPPRESS,
-        help="don't print warnings about the backlog file",
-    )
-    parser.add_argument("--quiet", action="store_true", help=argparse.SUPPRESS)
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("show", parents=[common], help="list tasks grouped by status").set_defaults(fn=cmd_show)
+    sub.add_parser("show", help="list tasks grouped by status").set_defaults(fn=cmd_show)
     return parser
 
 

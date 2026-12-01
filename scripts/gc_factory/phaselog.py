@@ -1,4 +1,4 @@
-"""The lead's Phase Log, the same way in both tracking modes.
+"""The lead's Phase Log.
 
   gc-factory log show [--phase N]            # the curated summary and the raw notes
   gc-factory log note "text" [--phase N]     # add a raw note, at the moment it happens
@@ -11,30 +11,21 @@ The log has a curated summary (What's new, Decisions to confirm, Friction, Propo
 changes, Follow-ups), which only the lead rewrites, and raw notes, which anyone may add,
 including the human. The milestone report is written from it.
 
-github mode: one issue titled "Phase N log". The body is the summary, the comments are the
+The log is one issue titled "Phase N log". The body is the summary, the comments are the
 notes. Updates need no PR and can't conflict with other work.
-
-backlog mode: a file `phase-N.md` on the branch `factory-log`, written only by the lead and
-pushed straight to that branch (never to the default branch). The summary sits above a
-`## Notes` heading and notes are appended below it. Like the issue, updates need no PR and
-can't conflict with work branches. The human reads it on GitHub, or with `log show`.
 """
 
 from __future__ import annotations
 
 import argparse
 import re
-import subprocess
 import sys
-from datetime import datetime, timezone
 from pathlib import Path
 
 from . import config as config_mod
 from . import gh
 from .config import Config
 
-LOG_BRANCH = "factory-log"
-NOTES_HEADING = "## Notes"
 PHASE_HEADING_RE = re.compile(r"^#{2,4}[^\S\n]+Phase[^\S\n]+(\d+)\b[^\n]*$", re.MULTILINE)
 # "done" must be the status itself, the first word after the colon: `**Status:** done.` or
 # `**Status (2026-10-17): done, go.**`, never `**Status:** not done yet`.
@@ -103,7 +94,7 @@ def phase_or_current(config: Config, phase: int | None) -> int:
     return found
 
 
-# --- github mode: an issue ---------------------------------------------------------------
+# --- The log issue ---------------------------------------------------------------
 
 
 def title(phase: int) -> str:
@@ -142,71 +133,6 @@ def ensure_issue(config: Config, phase: int) -> dict:
     return created
 
 
-# --- backlog mode: a file on the log branch ---------------------------------------------
-
-
-def git_ok(*args: str, input_text: str | None = None) -> str:
-    result = subprocess.run(
-        ["git", *args], input=input_text, capture_output=True, text=True,
-        encoding="utf-8", timeout=config_mod.TIMEOUT, check=False,
-    )
-    if result.returncode != 0:
-        sys.exit(f"failed: git {' '.join(args)}\n{result.stderr.strip()}")
-    return result.stdout.strip()
-
-
-def read_branch_file(name: str) -> tuple[str | None, str | None]:
-    """The file's text on origin/factory-log and that branch's head, or Nones."""
-    config_mod.git("fetch", "--quiet", "origin", LOG_BRANCH)
-    head = config_mod.git("rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{LOG_BRANCH}")
-    if head.returncode != 0:
-        return None, None
-    sha = head.stdout.strip()
-    shown = config_mod.git("show", f"{sha}:{name}")
-    return (shown.stdout if shown.returncode == 0 else None), sha
-
-
-def write_branch_file(name: str, text: str, message: str, parent: str | None) -> None:
-    """Commit one file to the log branch without a checkout, and push it there.
-
-    Plumbing only, so the lead's working tree and index are never touched.
-    """
-    blob = git_ok("hash-object", "-w", "--stdin", input_text=text)
-    entries = []
-    if parent:
-        for line in git_ok("ls-tree", parent).splitlines():
-            if not line.endswith(f"\t{name}"):
-                entries.append(line)
-    entries.append(f"100644 blob {blob}\t{name}")
-    tree = git_ok("mktree", input_text="\n".join(entries) + "\n")
-    args = ["commit-tree", tree, "-m", message]
-    if parent:
-        args[2:2] = ["-p", parent]
-    commit = git_ok(*args)
-    pushed = config_mod.git("push", "--quiet", "origin", f"{commit}:refs/heads/{LOG_BRANCH}")
-    if pushed.returncode != 0:
-        sys.exit(
-            f"push to {LOG_BRANCH} refused (someone else wrote the log?): run the command again\n"
-            f"{pushed.stderr.strip()}"
-        )
-
-
-def split_notes(text: str) -> tuple[str, str]:
-    """(summary, notes) of a log file."""
-    index = text.find(f"\n{NOTES_HEADING}\n")
-    if index < 0:
-        return text.rstrip() + "\n", ""
-    return text[: index + 1], text[index + len(NOTES_HEADING) + 2 :]
-
-
-def join_notes(summary: str, notes: str) -> str:
-    return f"{summary.rstrip()}\n\n{NOTES_HEADING}\n\n{notes.strip()}\n".replace("\n\n\n", "\n\n")
-
-
-def stamp() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-
-
 # --- Commands -------------------------------------------------------------------------
 
 
@@ -219,10 +145,6 @@ def read_text_arg(args: argparse.Namespace) -> str:
 
 
 def cmd_show(config: Config, phase: int) -> None:
-    if config.tracking == "backlog":
-        text, _ = read_branch_file(f"phase-{phase}.md")
-        print(text if text is not None else f"no log for phase {phase} yet")
-        return
     issue = find_issue(config, phase)
     if issue is None:
         print(f"no '{title(phase)}' issue yet")
@@ -236,36 +158,18 @@ def cmd_show(config: Config, phase: int) -> None:
 
 
 def cmd_note(config: Config, phase: int, text: str) -> None:
-    if config.tracking == "backlog":
-        name = f"phase-{phase}.md"
-        current, parent = read_branch_file(name)
-        summary, notes = split_notes(current or SKELETON.format(n=phase))
-        notes = f"{notes.rstrip()}\n\n### {stamp()}\n\n{text.strip()}\n"
-        write_branch_file(name, join_notes(summary, notes), f"log: note on phase {phase}", parent)
-        print(f"noted in {LOG_BRANCH}:{name}")
-        return
     issue = ensure_issue(config, phase)
     gh.api(config.repo, f"issues/{issue['number']}/comments", "-X", "POST", "-f", f"body={text}")
     print(f"noted on {issue['html_url']}")
 
 
 def cmd_write(config: Config, phase: int, text: str) -> None:
-    if config.tracking == "backlog":
-        name = f"phase-{phase}.md"
-        current, parent = read_branch_file(name)
-        _, notes = split_notes(current or "")
-        write_branch_file(name, join_notes(text, notes), f"log: curate phase {phase}", parent)
-        print(f"summary rewritten in {LOG_BRANCH}:{name}")
-        return
     issue = ensure_issue(config, phase)
     gh.api(config.repo, f"issues/{issue['number']}", "-X", "PATCH", "-f", f"body={text}")
     print(f"summary rewritten on {issue['html_url']}")
 
 
 def cmd_where(config: Config, phase: int) -> None:
-    if config.tracking == "backlog":
-        print(f"https://github.com/{config.repo}/blob/{LOG_BRANCH}/phase-{phase}.md")
-        return
     issue = find_issue(config, phase)
     print(issue["html_url"] if issue else f"no '{title(phase)}' issue yet")
 
@@ -290,7 +194,7 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> None:
     args = build_parser().parse_args(argv)
     config = config_mod.load()
-    if config.tracking == "github" and not config.owner:
+    if not config.owner:
         sys.exit("no owner login: set [project] owner in .factory/config.toml")
     phase = phase_or_current(config, args.phase)
     if args.command == "show":

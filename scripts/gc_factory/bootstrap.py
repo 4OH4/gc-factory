@@ -3,16 +3,13 @@
   gc-factory bootstrap --dry-run            # print what would be created; no changes
   gc-factory bootstrap                      # labels and milestones
 
-github mode creates:
+It creates:
   * labels: agent-ready, needs-human, blocked, triage, process, size:S/M/L, tier:A/B/C,
     agent-merged, hold, and area:<name> for each [project] areas entry;
   * one milestone per phase in docs/PROJECT_PLAN.md ("Phase 0", "Phase 1", ...).
 
 There is no board to create: `gc-factory board show` works out each task's status from
 GitHub.
-
-backlog mode keeps tasks in the repo, but PRs still use labels, so it creates only tier:A/B/C,
-agent-merged, hold and needs-human.
 
 Safe to re-run: labels are upserted and existing milestones are kept. It never creates
 issues. It needs the owner's agreement, because it changes the repository's settings.
@@ -54,8 +51,6 @@ PHASE_RE = re.compile(
 
 
 def labels_for(config: Config) -> list[tuple[str, str, str]]:
-    if config.tracking == "backlog":
-        return PR_LABELS
     areas = [(f"area:{a}", "BFD4F2", f"Area: {a}") for a in config.data["project"]["areas"]]
     seen: set[str] = set()
     result = []
@@ -104,15 +99,14 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit("no repository: set [project] repo, or add an origin remote")
     labels = labels_for(config)
     milestones: list[tuple[str, str]] = []
-    if config.tracking == "github":
-        root = config_mod.repo_root()
-        plan = root / config.doc("plan") if root else None
-        if plan and plan.exists():
-            milestones = milestones_from_plan(plan.read_text(encoding="utf-8"))
-        else:
-            print(f"warning: {config.doc('plan')} not found, so no milestones", file=sys.stderr)
+    root = config_mod.repo_root()
+    plan = root / config.doc("plan") if root else None
+    if plan and plan.exists():
+        milestones = milestones_from_plan(plan.read_text(encoding="utf-8"))
+    else:
+        print(f"warning: {config.doc('plan')} not found, so no milestones", file=sys.stderr)
     if args.dry_run:
-        print(f"repository: {config.repo} ({config.tracking} mode)")
+        print(f"repository: {config.repo}")
         print("labels: " + ", ".join(name for name, _, _ in labels))
         print("milestones: " + (", ".join(f"{t} ({d})" for t, d in milestones) or "none"))
         print("(dry run: nothing changed)")

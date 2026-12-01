@@ -1,11 +1,9 @@
-"""Read tasks, triage requests and PR comments the same way in both tracking modes.
+"""Read tasks, triage requests and PR comments.
 
-  gc-factory task show 12          # github mode: issue #12, with the owner's comments only
-  gc-factory task show T12         # backlog mode: task T12 from docs/BACKLOG.md
+  gc-factory task show 12          # issue #12, with the owner's comments only
   gc-factory task list [--status agent-ready]
   gc-factory task triage           # the owner's rough requests waiting for the architect
-                                   # (github mode: removes `triage` from other accounts')
-  gc-factory task next-id          # backlog mode: the next free task ID
+                                   # removes `triage` from other accounts' requests
   gc-factory pr comments 70        # the owner's comments, review comments and reviews on PR #70
 
 Only the owner's text is printed. On a public repo anyone can open an issue or comment, so
@@ -22,34 +20,9 @@ import json
 import sys
 from typing import Any
 
-from . import backlog as backlog_mod
 from . import config as config_mod
 from . import gh, phaselog
 from .config import Config
-
-
-def load_backlog(config: Config | None = None) -> backlog_mod.Backlog:
-    """The backlog as merged on the default branch, or the working tree's if there is none."""
-    config = config or config_mod.load()
-    path = config.doc("backlog")
-    branch = config.default_branch
-    shown = config_mod.git("show", f"origin/{branch}:{path}")
-    if shown.returncode == 0:
-        return backlog_mod.parse(shown.stdout)
-    root = config_mod.repo_root()
-    file = (root / path) if root else None
-    if file is None or not file.exists():
-        return backlog_mod.Backlog([], [f"{path} not found"])
-    return backlog_mod.parse(file.read_text(encoding="utf-8"))
-
-
-def load_working_backlog(config: Config) -> backlog_mod.Backlog:
-    """The backlog in this checkout, including tasks not yet merged (for the architect)."""
-    root = config_mod.repo_root()
-    file = (root / config.doc("backlog")) if root else None
-    if file is None or not file.exists():
-        return backlog_mod.Backlog([], [f"{config.doc('backlog')} not found"])
-    return backlog_mod.parse(file.read_text(encoding="utf-8"))
 
 
 def owner_login(config: Config) -> str:
@@ -95,45 +68,19 @@ def show_issue(config: Config, number: int) -> None:
         print(f"\n({hidden} comment(s) by other accounts not shown: untrusted)")
 
 
-def show_backlog_task(config: Config, task_id: str) -> None:
-    found = load_working_backlog(config).get(task_id)
-    if found is None:
-        sys.exit(f"{task_id.upper()} is not in {config.doc('backlog')}")
-    print(f"{found.id}: {found.title}")
-    print()
-    print(found.body)
-
-
-def parse_id(config: Config, raw: str) -> str:
-    """`12` or `#12` in github mode, `T12` in backlog mode."""
+def parse_id(raw: str) -> str:
+    """`12` or `#12`: a task's ID is its issue number."""
     value = raw.strip().lstrip("#")
-    if config.tracking == "backlog":
-        value = value.upper()
-        if not value.startswith("T"):
-            value = f"T{value}"
-        if not value[1:].isdigit():
-            sys.exit(f"not a task ID: {raw} (expected T<n>)")
-        return value
     if not value.isdigit():
         sys.exit(f"not an issue number: {raw}")
     return value
 
 
 def cmd_show(config: Config, raw: str) -> None:
-    task_id = parse_id(config, raw)
-    if config.tracking == "backlog":
-        show_backlog_task(config, task_id)
-    else:
-        show_issue(config, int(task_id))
+    show_issue(config, int(parse_id(raw)))
 
 
 def cmd_list(config: Config, status: str | None) -> None:
-    if config.tracking == "backlog":
-        for task in load_working_backlog(config).tasks:
-            if status and status not in task.labels:
-                continue
-            print(f"{task.id}  [{', '.join(sorted(task.labels)) or 'no status'}]  {task.title}")
-        return
     owner = owner_login(config)
     query = "issues?state=open&per_page=100" + (f"&labels={status}" if status else "")
     for issue in gh.api(config.repo, query, paginate=True):
@@ -146,13 +93,6 @@ def cmd_list(config: Config, status: str | None) -> None:
 def cmd_triage(config: Config) -> None:
     """The owner's open triage requests. Others' are listed by number only, and their `triage`
     label is removed so they aren't reported again."""
-    if config.tracking == "backlog":
-        waiting = [t for t in load_working_backlog(config).tasks if "triage" in t.labels]
-        for task in waiting:
-            print(f"{task.id}\t{task.title}")
-        if not waiting:
-            print("no triage requests")
-        return
     owner = owner_login(config)
     issues = gh.api(config.repo, "issues?labels=triage&state=open&per_page=50", paginate=True)
     mine = [i for i in issues if is_owner(i, owner) and "pull_request" not in i]
@@ -167,12 +107,6 @@ def cmd_triage(config: Config) -> None:
               flush=True)
         for number in theirs:
             gh.api(config.repo, f"issues/{number}/labels/triage", "-X", "DELETE")
-
-
-def cmd_next_id(config: Config) -> None:
-    if config.tracking != "backlog":
-        sys.exit("next-id is for backlog mode; in github mode the issue number is the ID")
-    print(backlog_mod.next_id(load_working_backlog(config)))
 
 
 # --- pr comments -----------------------------------------------------------------
@@ -218,7 +152,6 @@ def build_parser() -> argparse.ArgumentParser:
     p_list.add_argument("--status", help="only tasks with this label or status")
     sub.add_parser("triage", help="the owner's rough requests waiting for triage (removes "
                    "`triage` from other accounts' requests)")
-    sub.add_parser("next-id", help="backlog mode: the next free task ID")
     return parser
 
 
@@ -229,10 +162,8 @@ def main(argv: list[str] | None = None) -> None:
         cmd_show(config, args.task)
     elif args.command == "list":
         cmd_list(config, args.status)
-    elif args.command == "triage":
-        cmd_triage(config)
     else:
-        cmd_next_id(config)
+        cmd_triage(config)
 
 
 def pr_main(argv: list[str] | None = None) -> None:

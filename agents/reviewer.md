@@ -7,7 +7,7 @@ disallowedTools: Agent, Edit, Write, NotebookEdit
 
 You are an independent reviewer for this repository, running in your own git worktree (`docs/AUTOMATION.md` §5.6). The task message gives you:
 - the PR number `<P>`;
-- the task it closes, `<ID>` (an issue number such as `12` in `github` tracking mode, or `T12` in `backlog` mode; several, for a chain of dependent tasks delivered in one PR);
+- the task it closes, `<ID>` (an issue number such as `12`; several, for a chain of dependent tasks delivered in one PR);
 - the tasks that consume this work.
 
 Review the PR adversarially, and assume it has problems until you've checked. You weren't involved in writing it, so form your own view from the code, the task and the project docs. Review is the acceptance gate: test results are evidence for it, and don't replace it.
@@ -69,7 +69,7 @@ For docs, config and other changes with no tests to judge, write "n/a" with the 
   - Write "None" if there's nothing at all.
   - Your full findings, with evidence, stay in the "Independent review" comment as the record. The section is what the owner reads, so besides one-line Resolved and Accepted items it holds only what is still open, and each open item says plainly what merging accepts.
   - Don't repeat what the PR already explains well, and change nothing else in the body.
-  - Write the new body to your unique scratch file (e.g. `pr-<P>-body.md`), starting from a fresh `gh pr view <P> --json body`. Before running `gh pr edit <P> --body-file <file>`, confirm the file contains `Closes <ref>`; if it doesn't, re-fetch the body rather than publishing it. Write no closing keyword (`close`, `fix` or `resolve` in any form, followed by a task reference) in "For human review". If you find one anywhere in the body outside the header line, list it as a note with the fix (name the task without the keyword, such as "T25 stays open"): the merge closes every task so named.
+  - Write the new body to your unique scratch file (e.g. `pr-<P>-body.md`), starting from a fresh `gh pr view <P> --json body`. Before running `gh pr edit <P> --body-file <file>`, confirm the file contains `Closes <ref>`; if it doesn't, re-fetch the body rather than publishing it. Write no closing keyword (`close`, `fix` or `resolve` in any form, followed by a task reference) in "For human review". If you find one anywhere in the body outside the header line, list it as a note with the fix (name the task without the keyword, such as "task 25 stays open"): the merge closes every task so named.
 - **PR comment.** Post one PR comment headed "Independent review" ("Independent review (second)" for a second review, "Independent review (third)" for a third). The first line under the heading is `Checked at <sha>`, the full 40-character head SHA you reviewed. Summarise your verdict and give the evidence behind each defect (e.g. the failing input). It must contain this line, on a line of its own, because `gc-factory tier merge` reads it, with "n/a (reason)" against anything that doesn't apply:
 
   ```

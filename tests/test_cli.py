@@ -65,7 +65,7 @@ def use_fixture_config(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.mark.parametrize(
     ("key", "expected"),
     [
-        ("project.tracking", "github"),
+        ("project.default_branch", "main"),
         ("project.owner", "owner-login"),
         ("checks.required", '["lint", "test", "docker"]'),
         ("size.max_source_lines", "400"),
@@ -105,10 +105,10 @@ def test_config_show_prints_the_merged_config(
 
 def test_config_check_reports_an_invalid_file(monkeypatch: pytest.MonkeyPatch) -> None:
     def broken(cwd: Path | None = None) -> config_mod.Config:
-        return config_mod.parse("[project]\ntracking = 'jira'\n", "x.toml")
+        return config_mod.parse("[project]\nrepo = 'app'\n", "x.toml")
 
     monkeypatch.setattr(config_mod, "load", broken)
-    with pytest.raises(SystemExit, match="project.tracking must be one of"):
+    with pytest.raises(SystemExit, match="project.repo must look like"):
         cli.main(["config", "check"])
 
 

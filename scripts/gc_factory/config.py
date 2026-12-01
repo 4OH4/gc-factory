@@ -44,7 +44,6 @@ DEFAULTS: dict[str, Any] = {
         "repo": "",  # owner/name; read from the `origin` remote when empty
         "owner": "",  # the only login whose issues and comments agents trust
         "default_branch": "main",
-        "tracking": "github",  # or "backlog"
         "areas": ["core", "docs"],
     },
     "docs": {
@@ -55,7 +54,6 @@ DEFAULTS: dict[str, Any] = {
         "plan": "docs/PROJECT_PLAN.md",
         "automation": "docs/AUTOMATION.md",
         "review": "docs/REVIEW.md",
-        "backlog": "docs/BACKLOG.md",
         "deferred": "docs/DEFERRED_WORK.md",
         "narrative": "docs/PROJECT_NARRATIVE.md",
         "decisions": "docs/decisions",
@@ -178,7 +176,6 @@ DEFAULTS: dict[str, Any] = {
 TIER_C_DOCS = ("automation", "concept", "milestones")
 TIER_B_DOCS = ("plan", "architecture", "review", "decisions")
 FOLDER_DOCS = ("decisions", "phases", "milestones")
-TRACKING_MODES = ("github", "backlog")
 
 
 # Keys the plugin once read and no longer does. A config that still sets one is refused, so a
@@ -188,6 +185,8 @@ REMOVED_KEYS = {
     "tiers.infra.enabled": "every infrastructure file is Tier C (decision record 0036)",
     "tiers.infra.store_resources": "every infrastructure file is Tier C (decision record 0036)",
     "checks.conditional": "every reported check must pass (decision record 0037)",
+    "project.tracking": "tasks are always GitHub issues (decision record 0038)",
+    "docs.backlog": "tasks are always GitHub issues, so there is no backlog file (decision record 0038)",
     # A whole section: every key in it went.
     "github": "task status is worked out from GitHub, with no board (decision record 0035)",
 }
@@ -219,10 +218,6 @@ class Config:
         return self.data[section][key]
 
     # --- Convenience accessors used by the scripts -------------------------------------
-
-    @property
-    def tracking(self) -> str:
-        return str(self.data["project"]["tracking"])
 
     @property
     def repo(self) -> str:
@@ -328,8 +323,6 @@ def parse(text: str, source: str = CONFIG_PATH) -> Config:
     errors: list[str] = []
     _merge(data, raw, "", errors)
     project = data["project"]
-    if project["tracking"] not in TRACKING_MODES:
-        errors.append(f"project.tracking must be one of {', '.join(TRACKING_MODES)}")
     if project["repo"] and project["repo"].count("/") != 1:
         errors.append("project.repo must look like owner/name")
     if errors:

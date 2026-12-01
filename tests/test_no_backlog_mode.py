@@ -61,7 +61,7 @@ def test_init_asks_no_tracking_question_and_sets_up_issues(
     assert "tracking" not in text
     config_mod.parse(text)
     claude = (root / "CLAUDE.md").read_text(encoding="utf-8")
-    assert "backlog" not in claude.lower()
+    assert not OLD_MODE.search(claude)  # "Backlog" is still the name of a status
     assert "both modes" not in claude
 
 

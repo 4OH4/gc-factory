@@ -170,7 +170,7 @@ def tidy_branches(root: Path, merged_heads: set[str], default: str = "main") -> 
         if line.startswith("branch ")
     }
     for branch in out("git", "branch", "--format=%(refname:short)", cwd=root).splitlines():
-        if branch in (default, "factory-log") or branch in in_use:
+        if branch == default or branch in in_use:
             continue
         if is_merged(branch, root, merged_heads, default):
             result = run("git", "branch", "-D", branch, cwd=root, check=False)

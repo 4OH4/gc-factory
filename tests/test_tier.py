@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from gc_factory import backlog, tasks, tier
+from gc_factory import tier
 from support import (
     CHECKS_LINE,
     CHECKS_PATH_RE,
@@ -1052,11 +1052,7 @@ def test_scores_need_both_numbers() -> None:
     ]
 
 
-# --- both tracking modes: what a PR closes -------------------------------------------
-
-
-def use_backlog_mode() -> None:
-    tier.use_config(fixture_config(project__tracking="backlog"))
+# --- what a PR closes -------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -1069,104 +1065,16 @@ def use_backlog_mode() -> None:
         ("see #70", []),
     ],
 )
-def test_github_mode_closes_issue_numbers(body: str, expected: list[str]) -> None:
-    assert tier.closes_re() is tier.CLOSES_ISSUE_RE
+def test_a_pr_closes_issue_numbers(body: str, expected: list[str]) -> None:
     assert tier.closed_tasks(body) == expected
 
 
-@pytest.mark.parametrize(
-    ("body", "expected"),
-    [
-        ("Closes T12", ["T12"]),
-        ("fixes t3, Resolves T12 and closes T3", ["T3", "T12"]),
-        ("Closes #70", []),
-        ("Closes T12x", []),
-        ("Closes\nT12", []),
-    ],
-)
-def test_backlog_mode_closes_task_ids(body: str, expected: list[str]) -> None:
-    use_backlog_mode()
-    assert tier.closes_re() is tier.CLOSES_TASK_RE
-    assert tier.closed_tasks(body) == expected
-
-
-def test_backlog_mode_gate_needs_closes_a_task_id() -> None:
-    use_backlog_mode()
-    body = CLEAN_BODY.replace("Closes #70", "Closes T12")
-    assert tier.gate_failures(pr(body=body), TIER_A, GREEN, REVIEWED) == []
-    assert tier.gate_failures(pr(), TIER_A, GREEN, REVIEWED) == ["body has no 'Closes T<n>'"]
-
-
-def test_github_mode_gate_refuses_a_task_id() -> None:
+def test_the_gate_refuses_a_task_id() -> None:
     body = CLEAN_BODY.replace("Closes #70", "Closes T12")
     assert tier.gate_failures(pr(body=body), TIER_A, GREEN, REVIEWED) == ["body has no 'Closes #N'"]
 
 
-def test_merge_message_is_empty_in_github_mode() -> None:
-    assert tier.merge_message(pr()) == []
-
-
-def test_merge_message_names_the_closed_tasks_in_backlog_mode() -> None:
-    use_backlog_mode()
-    data = pr(title="feat(rank): boost", body="Fixes t3 and closes T12.\n")
-    assert tier.merge_message(data) == [
-        "-f",
-        "commit_title=feat(rank): boost (#70)",
-        "-f",
-        "commit_message=Closes T3\nCloses T12",
-    ]
-
-
-BACKLOG = """# Backlog
-
-## T71: Needs the owner
-
-- **Status:** agent-ready, needs-human
-- **Depends on:** none
-
-## T72: Plain
-
-- **Status:** agent-ready
-- **Depends on:** none
-"""
-
-
-def test_backlog_mode_reads_task_statuses_from_the_backlog(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    use_backlog_mode()
-    monkeypatch.setattr(tasks, "load_backlog", lambda config=None: backlog.parse(BACKLOG))
-    assert tier.linked_task_labels("Closes T72, closes T71 and T99; closes T99") == [
-        {"agent-ready", "needs-human"},
-        {"agent-ready"},
-        set(),
-    ]
-
-
-def test_backlog_mode_needs_human_task_makes_the_pr_tier_c(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    use_backlog_mode()
-    monkeypatch.setattr(tasks, "load_backlog", lambda config=None: backlog.parse(BACKLOG))
-    asked: list[str] = []
-
-    def gh_api(path: str, *extra: str, paginate: bool = False) -> Any:
-        asked.append(path)
-        if path.startswith("pulls/80/files"):
-            return [{"filename": "docs/x.md", "additions": 9, "deletions": 0}]
-        raise AssertionError(f"backlog mode must not ask GitHub for {path}")
-
-    monkeypatch.setattr(tier, "gh_api", gh_api)
-    assert tier.classify_pr(pr(number=80, body="Closes T71")).tier == "C"
-    assert tier.classify_pr(pr(number=80, body="Closes T72")).tier == "A"
-    assert all(p.startswith("pulls/80/files") for p in asked)
-
-
-def test_github_mode_does_not_read_the_backlog(monkeypatch: pytest.MonkeyPatch) -> None:
-    def no_backlog(config: Any = None) -> Any:
-        raise AssertionError("github mode must not read docs/BACKLOG.md")
-
-    monkeypatch.setattr(tasks, "load_backlog", no_backlog)
+def test_linked_task_labels_come_from_the_issues(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(tier, "gh_api", lambda path, *a, **k: {"labels": [{"name": "x"}]})
     assert tier.linked_task_labels("Closes #71") == [{"x"}]
 
@@ -1476,31 +1384,6 @@ def test_merge_pins_the_checked_head_sha_and_labels(monkeypatch: pytest.MonkeyPa
     merge = [extra for path, extra in calls if path == "pulls/70/merge"]
     assert merge == [("-X", "PUT", "-f", "merge_method=merge", "-f", f"sha={HEAD}")]
     assert ("issues/70/labels", ("-X", "POST", "-f", "labels[]=agent-merged")) in calls
-
-
-def test_merge_in_backlog_mode_writes_the_closed_tasks_into_the_merge_commit(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    use_backlog_mode()
-    monkeypatch.setattr(tasks, "load_backlog", lambda config=None: backlog.parse(BACKLOG))
-    body = CLEAN_BODY.replace("Closes #70", "Closes T72")
-    calls = fake_github(monkeypatch, pr(title="docs: x", body=body), REVIEWED)
-    tier.cmd_merge(70, dry_run=False)
-    merge = [extra for path, extra in calls if path == "pulls/70/merge"]
-    assert merge == [
-        (
-            "-X",
-            "PUT",
-            "-f",
-            "merge_method=merge",
-            "-f",
-            f"sha={HEAD}",
-            "-f",
-            "commit_title=docs: x (#70)",
-            "-f",
-            "commit_message=Closes T72",
-        )
-    ]
 
 
 def test_merge_merges_tier_b_with_its_entry(monkeypatch: pytest.MonkeyPatch) -> None:

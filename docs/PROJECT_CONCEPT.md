@@ -29,7 +29,7 @@ A developer or small team who owns a repository on GitHub, uses Claude Code, and
 - The role briefs (lead, architect, delivery manager, test author, worker, reviewer) and the lead's session skills.
 - The scripts that enforce the rules: the merge gate, the board, tasks, the Phase Log, session start and finish, usage pacing, the GitHub bootstrap.
 - A documentation convention every project gets, and the skills that install and check it.
-- Two tracking modes: tasks as GitHub issues, or as entries in a file in the repo.
+- Tasks as GitHub issues, with phases as milestones and status worked out from GitHub.
 - An eval suite that measures the plugin against working without it.
 
 ### Out of scope
@@ -40,4 +40,4 @@ A developer or small team who owns a repository on GitHub, uses Claude Code, and
 
 ## What success looks like
 
-A fresh repository goes from `factory-init` to a configured project, in either tracking mode, with one command plus the human's settings step; `factory-doctor` reports it healthy; and the eval suite shows the plugin catching defects, refusing unsafe merges and leaving the human's decisions to the human more often than the same model without it.
+A fresh repository goes from `factory-init` to a configured project with one command plus the human's settings step; `factory-doctor` reports it healthy; and the eval suite shows the plugin catching defects, refusing unsafe merges and leaving the human's decisions to the human more often than the same model without it.
