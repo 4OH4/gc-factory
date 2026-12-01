@@ -199,15 +199,19 @@ def test_every_template_placeholder_is_known_or_left_for_the_skill() -> None:
 
 
 def denies(rules: list[str], command: str) -> bool:
-    """Whether a Bash rule matches, read as Claude Code reads them: `Bash(x:*)` is a prefix,
-    `*` elsewhere matches any text, and anything else must be the whole command."""
+    """Whether a Bash rule matches, read as Claude Code 2.1.333 reads them: `Bash(x:*)` is a
+    literal prefix, matching `x` or `x ` and more (a `*` inside it is not expanded); any other
+    `*` matches any text; and anything else must be the whole command."""
     for rule in rules:
         found = re.fullmatch(r"Bash\((.*)\)", rule, re.DOTALL)
         if not found:
             continue
         pattern = found.group(1)
-        pattern = pattern[:-2] + "*" if pattern.endswith(":*") else pattern
-        if re.fullmatch(".*".join(map(re.escape, pattern.split("*"))), command, re.DOTALL):
+        if pattern.endswith(":*"):
+            prefix = pattern[:-2]
+            if command == prefix or command.startswith(prefix + " "):
+                return True
+        elif re.fullmatch(".*".join(map(re.escape, pattern.split("*"))), command, re.DOTALL):
             return True
     return False
 

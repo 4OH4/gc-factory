@@ -40,16 +40,12 @@
       "Bash(gh pr edit:*)",
       "Bash(gh pr ready:*)",
       "Bash(gh run view:*)",
-      "Bash(gh run list:*)",
-      "Bash(gh project item-list:*)",
-      "Bash(gh project item-add:*)",
-      "Bash(gh api repos/{owner}/{repo}/:*)",
-      "Bash(gh api \"repos/{owner}/{repo}/:*)",
-      "Bash(gh api repos/{{REPO}}/:*)",
-      "Bash(gh api -X DELETE repos/{owner}/{repo}/issues/:*)"
+      "Bash(gh run list:*)"
     ],
     "deny": [
       "Bash(gh pr merge:*)",
+      "Bash(gh api *merge*)",
+      "Bash(gh api *Merge*)",
       "Bash(gh pr review --approve:*)",
       "Bash(git push origin {{DEFAULT_BRANCH}}:*)",
       "Bash(git push -u origin {{DEFAULT_BRANCH}}:*)",
