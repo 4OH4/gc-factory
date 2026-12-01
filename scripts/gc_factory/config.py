@@ -182,6 +182,11 @@ DEFAULTS: dict[str, Any] = {
         "checkpoint_tokens": 150_000,
         "weekly_resume": False,  # resume by itself after a weekly pause (owner-set)
     },
+    "milestones": {
+        # Owner-set. "owner": the owner signs off each phase by merging its report (Tier C).
+        # "none": agents merge the report (Tier B) and start the next phase.
+        "sign_off": "owner",
+    },
     "lead": {
         # Run in the main checkout by `gc-factory lead start` and `finish`, e.g.
         # "uv --directory backend sync". Empty skips the step.
@@ -194,6 +199,9 @@ DEFAULTS: dict[str, Any] = {
 TIER_C_DOCS = ("automation", "concept", "milestones")
 TIER_B_DOCS = ("plan", "architecture", "review", "decisions")
 FOLDER_DOCS = ("decisions", "phases", "milestones")
+
+# String keys that take one of a fixed set of values, matched exactly.
+CHOICES = {"milestones.sign_off": ("owner", "none")}
 
 
 # Keys the plugin once read and no longer does. A config that still sets one is refused, so a
@@ -262,18 +270,30 @@ class Config:
         path = self.doc(key).rstrip("/")
         return f"{path}/*" if key in FOLDER_DOCS else path
 
+    @property
+    def sign_off(self) -> str:
+        return str(self.data["milestones"]["sign_off"])
+
+    def tier_c_docs(self) -> tuple[str, ...]:
+        """The [docs] keys of the documents the human owns. The milestone reports leave them
+        when [milestones] sign_off is "none"."""
+        if self.sign_off == "none":
+            return tuple(k for k in TIER_C_DOCS if k != "milestones")
+        return TIER_C_DOCS
+
     def tier_c_paths(self) -> tuple[str, ...]:
-        docs = [self.doc_pattern(k) for k in TIER_C_DOCS]
         return (
             *FIXED_TIER_C,
             self.doc("claude"),
-            *docs,
+            *(self.doc_pattern(k) for k in self.tier_c_docs()),
             *self.data["tiers"]["tier_c"],
             *self.infra_paths(),
         )
 
     def tier_b_paths(self) -> tuple[str, ...]:
         docs = [self.doc_pattern(k) for k in TIER_B_DOCS]
+        if self.sign_off == "none":
+            docs.append(self.doc_pattern("milestones"))
         return (
             *docs,
             *self.data["tiers"]["tier_b"],
@@ -304,7 +324,14 @@ def _merge(
                 errors.append(f"unknown key {name}")
             continue
         default = base[key]
-        if isinstance(default, dict):
+        allowed = CHOICES.get(f"{where}{key}")
+        if allowed is not None:
+            if not isinstance(value, str) or value not in allowed:
+                names = " or ".join(f'"{a}"' for a in allowed)
+                errors.append(f"{where}{key} must be {names}")
+            else:
+                base[key] = value
+        elif isinstance(default, dict):
             if not isinstance(value, dict):
                 errors.append(f"{where}{key} must be a table")
                 continue

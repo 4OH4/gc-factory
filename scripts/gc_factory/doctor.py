@@ -320,6 +320,15 @@ def check_autonomy(config: Config) -> list[Check]:
                 "without waiting for you",
             )
         )
+    if config.sign_off == "none":
+        checks.append(
+            Check(
+                "milestone sign-off",
+                WARN,
+                "none: agents merge milestone reports and start the next phase "
+                "without you",
+            )
+        )
     return checks
 
 

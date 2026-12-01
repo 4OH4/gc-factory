@@ -11,13 +11,15 @@ Tiers (the project's docs/AUTOMATION.md §9):
 
 * Tier C: the human merges. The factory's own files (.factory/, .claude/, .github/,
   CLAUDE.md, .gitignore), the documents the human owns (docs/AUTOMATION.md,
-  docs/PROJECT_CONCEPT.md, milestone reports), the files that define the checks
-  ([tiers] check_config_names, and [tool.*] tables in the [tiers] split_toml files),
-  anything in [tiers] tier_c, every infrastructure file ([tiers.infra] paths), and any
-  needs-human PR or task.
+  docs/PROJECT_CONCEPT.md, and the milestone reports unless [milestones] sign_off is
+  "none"), the files that define the checks ([tiers] check_config_names, and [tool.*]
+  tables in the [tiers] split_toml files), anything in [tiers] tier_c, every
+  infrastructure file ([tiers.infra] paths), and any needs-human PR or task.
 * Tier B: the delivery manager merges, with a `Confirm later` entry. Decide-and-record
   changes: the plan, the architecture, REVIEW.md, decision records, anything in [tiers]
   tier_b (dependencies, contracts), test infrastructure and the evaluation expectations.
+  With the owner-set [milestones] sign_off "none", the milestone reports too, the reason
+  naming the setting.
 * Tier A: the delivery manager merges. Everything else.
 
 The tier comes from the diff, not from anyone's judgement. The rules come from
@@ -57,6 +59,8 @@ TIER_LABELS = ("tier:A", "tier:B", "tier:C")
 HOLD_LABEL = "hold"
 MERGED_LABEL = "agent-merged"
 NEEDS_HUMAN_LABEL = "needs-human"
+# The ending of a Tier B reason that an owner-set autonomy setting gives.
+SIGN_OFF_NONE = '(Tier B: [milestones] sign_off is "none")'
 
 # --- Config ----------------------------------------------------------------------
 
@@ -314,8 +318,15 @@ def classify(files: list[ChangedFile], needs_human: bool) -> Classification:
     if c_reasons:
         return Classification("C", c_reasons, blocks, touches_eval)
 
+    # With [milestones] sign_off "none", the reports folder is in tier_b_paths.
+    reports = config.doc_pattern("milestones") if config.sign_off == "none" else None
     tier_b = config.tier_b_paths()
-    b_reasons = [f"touches {p}" for p in paths if matches(p, tier_b)]
+    b_reasons: list[str] = []
+    for p in paths:
+        if not matches(p, tier_b):
+            continue
+        named = reports is not None and matches(p, (reports,))
+        b_reasons.append(f"touches {p} {SIGN_OFF_NONE}" if named else f"touches {p}")
     if not files:
         b_reasons.append("no changed files")
     if b_reasons:
