@@ -131,3 +131,7 @@ Owner merged PR #18 and refreshed the pin to 72c4059 (2026-12-01). The pinned gc
 ### 2026-12-01 00:56 UTC
 
 Architect opened PR #19 (Tier A, docs/BACKLOG.md only, closes housekeeping T45): T43 (status and PR queue count only the owner's account; also hides other accounts' issue and PR titles; depends on T28, T39; high risk), T44 (push the task branch as soon as it is created; depends on T41); edits to T34 (drop gh project allow rules; the owner removes the matching lines from this repo's .claude/settings.json), T22 (T25 moves as an open issue labelled blocked; config now a check), T21 (what the eval rework must update), T41 (eight REVIEW.md lines). Confirm later in its header: T43 widened to titles; commands stop with no owner login; T43 leaves templates/CLAUDE.md alone to stay Tier B; dependencies added to keep files apart; eval note in T21, not T29. T39 and T40's overlap paragraphs still call the T28 branch unmerged.
+
+### 2026-12-01 00:58 UTC
+
+Batch 3 started: carried PR #19 (T45, backlog follow-ups), T39 (gate reads every check run and status), T41 (closing keywords only in the PR header; review patterns; starts after #19 merges because #19 edits T41). T34 waits for the next batch: it shares agents/delivery-manager.md with T41 and docs/CONFIGURATION.md with T39. T27 (Ruff reformat) stays last, alone.
