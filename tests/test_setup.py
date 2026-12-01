@@ -66,6 +66,7 @@ def test_the_written_config_is_valid_and_strict(
     tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = fresh_repo(tmp_path, git_env)
+    (root / "package.json").write_text("{}\n", encoding="utf-8")
     run_init(root, monkeypatch, "--source", "src/*,lib/*")
     config = config_mod.parse(
         (root / ".factory/config.toml").read_text(encoding="utf-8")
@@ -588,3 +589,102 @@ def test_doctor_says_rule_not_rules_when_one_deny_rule_is_missing(
     assert "1 rules" not in check.detail
     write_settings(root, deny[:-2])
     assert "deny lacks 2 rules: " in settings_check(root).detail
+
+
+UV_COMMANDS = (
+    "uv sync",
+    "uv run ruff check .",
+    "uv run ruff format --check .",
+    "uv run pytest -q",
+)
+
+
+def job_names(workflow: str) -> list[str]:
+    """The names of the top-level jobs in a workflow file (`jobs:` children, two-space indent)."""
+    jobs = workflow.split("\njobs:\n", 1)[1]
+    return re.findall(r"^  ([\w-]+):\s*$", jobs, re.MULTILINE)
+
+
+@pytest.mark.parametrize("marker", [None, "pyproject.toml"])
+def test_init_defaults_to_uv_ruff_and_pytest_with_a_ci_workflow(
+    tmp_path: Path,
+    git_env: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    marker: str | None,
+) -> None:
+    # An empty repository and a Python one get the same defaults.
+    root = fresh_repo(tmp_path, git_env)
+    if marker:
+        (root / marker).write_text("[project]\nname = 'fresh'\n", encoding="utf-8")
+    run_init(root, monkeypatch)
+    claude = (root / "CLAUDE.md").read_text(encoding="utf-8")
+    for command in UV_COMMANDS:
+        assert command in claude
+    assert not any(f"{{{{COMMAND_{n}}}}}" in claude for n in ("SETUP", "LINT", "TEST"))
+    workflow = (root / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    assert {"lint", "test"} <= set(job_names(workflow))
+    capsys.readouterr()
+    cli.main(["config", "get", "checks"])
+    assert json.loads(capsys.readouterr().out)["required"] == ["lint", "test"]
+    capsys.readouterr()
+    cli.main(["config", "get", "lead.setup_command"])
+    assert capsys.readouterr().out.strip() == "uv sync"
+
+
+def test_init_proposes_no_uv_for_a_project_that_is_not_python(
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = fresh_repo(tmp_path, git_env)
+    (root / "package.json").write_text("{}\n", encoding="utf-8")
+    run_init(root, monkeypatch)
+    assert "uv " not in (root / "CLAUDE.md").read_text(encoding="utf-8")
+    assert not (root / ".github/workflows/ci.yml").exists()
+    config = config_mod.parse(
+        (root / ".factory/config.toml").read_text(encoding="utf-8")
+    )
+    assert config.data["checks"]["required"] == []
+    assert "uv" not in config.get("lead", "setup_command")
+
+
+def test_the_template_config_leaves_required_checks_empty() -> None:
+    # Record 0030: only init writes the names, alongside the workflow it installs.
+    text = (ROOT / "templates/factory/config.toml").read_text(encoding="utf-8")
+    filled = setup.render(
+        text,
+        {
+            "{{REPO}}": "o/r",
+            "{{OWNER}}": "o",
+            "{{DEFAULT_BRANCH}}": "main",
+            "{{SOURCE_PATHS}}": '["*"]',
+            "{{SETUP_COMMAND}}": "",
+        },
+    )
+    assert tomllib.loads(filled)["checks"]["required"] == []
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "uv sync",
+        "uv run pytest -q",
+        "uv run ruff check .",
+        "uv run ruff format --check .",
+    ],
+)
+def test_snippet_allows_the_uv_commands_by_name(command: str) -> None:
+    assert allows(command)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "uv run python -c 'print(1)'",
+        "uv run ./deploy.sh",
+        "uv run",
+        "uv pip install x",
+        "uv add x",
+    ],
+)
+def test_snippet_does_not_allow_other_uv_commands(command: str) -> None:
+    assert not allows(command)
