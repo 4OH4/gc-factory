@@ -130,7 +130,7 @@ Tasks are GitHub issues in the agent-task shape, and a task ID is the issue numb
 - `gc-factory board show`: tasks grouped by status. Statuses are Backlog, Ready, In progress, Agent review, Human review, Done. Nothing stores a status and no one moves a card: each call works it out from GitHub. A task is Done when it is closed; Human review when an open PR closes it and waits only for the human (`gc-factory tier queue` stage `awaiting-owner` or `held`); Agent review when an open PR closes it at any other stage; In progress when a branch `task-<ID>-*` is pushed with no PR; Ready when it is `agent-ready`, not `blocked`, and every dependency is Done; Backlog otherwise.
 - `gc-factory log show|note|write`: the lead's Phase Log.
 
-Prefer REST (`gh api repos/{owner}/{repo}/pulls/<n>`, `.../issues/<n>`) for reading PRs and issues in loops. Don't call `gc-factory board show` repeatedly: it reads every open PR.
+Read PRs and issues through `gc-factory` (`gc-factory status --since <time>` for open PRs' merge states) and the `gh` commands the settings allow. Don't call `gc-factory board show` repeatedly: it reads every open PR.
 <!-- gc-factory:end tracking -->
 
 **Shared files.** <!-- project: files several tasks touch (lockfiles, a CLI entry point, a build file). Rebase just before pushing, and resolve lockfile conflicts by taking the default branch's version and re-running the lock command. -->
