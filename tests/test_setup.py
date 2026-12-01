@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from gc_factory import cli, config as config_mod, doctor, setup
+from gc_factory.config import Config
 from support import fixture_config, git
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -191,9 +192,10 @@ def spaced(text: str) -> str:
 def wildcard(pattern: str) -> re.Pattern[str]:
     """A wildcard rule as Claude Code 2.1.333 reads it: each `*` matches any text, `\\*` is a
     literal star, and `x *` (one star, at the end after a space) also matches plain `x`."""
-    pieces = [re.escape(p.replace("\0", "*")) for p in pattern.replace("\\*", "\0").split("*")]
-    if len(pieces) == 2 and pieces[1] == "" and pieces[0].endswith(" "):
-        pieces[0] = pieces[0][:-1] + "(?: |$)"
+    raw = pattern.replace("\\*", "\0").split("*")
+    pieces = [re.escape(p.replace("\0", "*")) for p in raw]
+    if len(raw) == 2 and raw[1] == "" and raw[0].endswith(" "):
+        pieces[0] = re.escape(raw[0][:-1]) + "(?: |$)"
     return re.compile(".*".join(pieces), re.DOTALL)
 
 
@@ -226,10 +228,10 @@ def denies(rules: list[str], command: str) -> bool:
     return any(rule_matches(rule, form) for rule in rules for form in variants(command))
 
 
-def allows(command: str) -> bool:
+def allows(command: str, config: Config | None = None) -> bool:
     """Whether the snippet lets an agent run the command without a prompt: an allow rule matches
     it as typed or without `timeout`, and no deny rule matches it in any form (deny wins)."""
-    rules = json.loads(setup.snippet(fixture_config()))["permissions"]
+    rules = json.loads(setup.snippet(config or fixture_config()))["permissions"]
     forms = variants(command)[:2]
     allowed = any(rule_matches(rule, form) for rule in rules["allow"] for form in forms)
     return allowed and not denies(rules["deny"], command)
@@ -357,3 +359,123 @@ def test_no_brief_or_skill_calls_gh_api_except_factory_inits_user_read() -> None
 def test_tier_queue_is_not_described_as_listing_every_open_pr(path: str) -> None:
     lines = (ROOT / path).read_text(encoding="utf-8").splitlines()
     assert [ln for ln in lines if "tier queue" in ln and "every open PR" in ln] == []
+
+
+def test_wildcard_rule_with_one_trailing_star_after_a_space_matches_the_bare_command() -> None:
+    pattern = wildcard("git status *")
+    assert pattern.fullmatch("git status")
+    assert pattern.fullmatch("git status -s")
+    assert not pattern.fullmatch("git statusx")
+
+
+TRUNK_PUSHES = [
+    "git push origin task-31-x:trunk",
+    "git push origin task-31-x:refs/heads/trunk",
+    "git push -u origin HEAD:trunk",
+    "git push --force-with-lease origin task-31-x:trunk",
+    "git push origin :trunk",
+    "timeout 120 git push origin task-31-x:trunk",
+    "git push origin task-31-x trunk",
+    "git push origin trunk",
+    "git push -u origin trunk",
+    "git push origin --delete trunk",
+    "git push origin -d trunk",
+    "git push origin --delete trunk task-31-x",
+]
+
+
+def test_snippet_for_another_default_branch_names_only_that_branch() -> None:
+    trunk = fixture_config(project__default_branch="trunk")
+    deny = json.loads(setup.snippet(trunk))["permissions"]["deny"]
+    assert [r for r in deny if re.search(r"\bmain\b", r)] == []
+    for command in TRUNK_PUSHES:
+        assert denies(deny, command), command
+        assert not allows(command, trunk), command
+    for command in ("git push origin task-31-x", "git push origin --delete task-31-x"):
+        assert allows(command, trunk), command
+
+
+def settings_repo(tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch, *extra: str) -> Path:
+    root = fresh_repo(tmp_path, git_env)
+    run_init(root, monkeypatch, *extra)
+    (root / ".claude").mkdir()
+    return root
+
+
+def write_settings(root: Path, deny: list[str], allow: list[str] | None = None, name: str = "settings.json") -> None:
+    rules = {"allow": ["Bash(gc-factory:*)"] if allow is None else allow, "deny": deny}
+    (root / ".claude" / name).write_text(json.dumps({"permissions": rules}), encoding="utf-8")
+
+
+def settings_check(root: Path) -> doctor.Check:
+    (check,) = [c for c in doctor.run_checks(root, offline=True) if c.name == "settings snippet"]
+    return check
+
+
+def snippet_deny(root: Path) -> list[str]:
+    return json.loads(setup.snippet(config_mod.load(root)))["permissions"]["deny"]
+
+
+def test_doctor_fails_settings_that_hold_only_the_pre_widening_deny_rules(
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = settings_repo(tmp_path, git_env, monkeypatch)
+    old = ["Bash(gh pr merge:*)", "Edit(./.claude/settings.json)", "Bash(git push origin main:*)"]
+    write_settings(root, old)
+    check = settings_check(root)
+    assert check.status == doctor.FAIL
+    missing = len(snippet_deny(root)) - len(old)
+    assert f"{missing}" in check.detail
+    assert "Bash(git push *:main*)" in check.detail
+    assert "gc-factory settings" in check.detail
+
+
+def test_doctor_accepts_the_whole_snippet_plus_a_project_rule(
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = settings_repo(tmp_path, git_env, monkeypatch)
+    write_settings(root, [*snippet_deny(root), "Bash(rm -rf:*)"])
+    assert settings_check(root).status == doctor.OK
+
+
+def test_doctor_reads_deny_rules_split_across_both_settings_files(
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = settings_repo(tmp_path, git_env, monkeypatch)
+    deny = snippet_deny(root)
+    write_settings(root, deny[::2])
+    write_settings(root, deny[1::2], allow=[], name="settings.local.json")
+    assert settings_check(root).status == doctor.OK
+
+
+def test_doctor_checks_the_snippet_for_the_projects_default_branch(
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = settings_repo(tmp_path, git_env, monkeypatch, "--default-branch", "trunk")
+    deny = snippet_deny(root)
+    assert any("trunk" in r for r in deny)
+    write_settings(root, deny)
+    assert settings_check(root).status == doctor.OK
+    write_settings(root, [r.replace("trunk", "main") for r in deny])
+    assert settings_check(root).status == doctor.FAIL
+
+
+def test_doctor_names_five_missing_deny_rules_and_counts_the_rest(
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = settings_repo(tmp_path, git_env, monkeypatch)
+    deny = snippet_deny(root)
+    write_settings(root, deny[:-7])
+    check = settings_check(root)
+    assert check.status == doctor.FAIL
+    assert all(rule in check.detail for rule in deny[-7:-2])
+    assert not any(rule in check.detail for rule in deny[-2:])
+    assert "and 2 more" in check.detail
+
+
+def test_doctor_still_fails_settings_without_the_gc_factory_allow_rule(
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = settings_repo(tmp_path, git_env, monkeypatch)
+    write_settings(root, snippet_deny(root), allow=[])
+    assert settings_check(root).status == doctor.FAIL
