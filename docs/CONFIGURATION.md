@@ -15,7 +15,6 @@ Each project's factory settings live in one file, `.factory/config.toml`, which 
 | `repo` | the `origin` remote | `owner/name` on GitHub |
 | `owner` | empty | The only GitHub login whose issues, PRs and comments agents trust. While empty, the gate trusts no review, and the task commands, `gc-factory board show` and `gc-factory tier queue` refuse to run. Agents post as the owner's account too, so this is also whose reviews the gate reads |
 | `default_branch` | `"main"` | The branch PRs merge into |
-| `areas` | `["core", "docs"]` | `area:` labels, and the Area options in the issue forms |
 
 A config that still has `[project] tracking` (tasks are always GitHub issues, so there is nothing to choose; [decision record 0038](decisions/0038-tasks-are-always-github-issues.md)) or `[docs] backlog` is refused the same way, with a message that says to delete the line. A config that still has a `[github]` section, which held the Project board's owner and number before status was worked out from GitHub ([decision record 0035](decisions/0035-tasks-are-issues-with-status-worked-out.md)), is refused like a removed key, with a message that says to delete the section and its lines.
 
@@ -176,7 +175,6 @@ How the factory's first project would be configured, for comparison with its ori
 [project]
 repo = "4OH4/news-bot"
 owner = "4OH4"
-areas = ["ingest", "extract", "rank", "store", "api", "client", "infra", "eval", "docs"]
 
 [docs]
 plan = "PROJECT_PLAN.md"

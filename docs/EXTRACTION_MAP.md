@@ -42,8 +42,8 @@ The method is the product, so this file becomes `templates/docs/AUTOMATION.md`: 
 | §13 Where things live | Parameterise | Template §13, rewritten to the documentation convention, with paths from config |
 | §14 Decisions | Generic content, dated form | One record per lasting decision in `docs/decisions/`, with superseded entries merged into the record that stands. The story goes into `docs/PROJECT_NARRATIVE.md` |
 | §15 Learnings | Generic | Template §15, with PR numbers replaced by the general lesson. The PR evidence goes to the case study |
-| §16 Open questions (the lead's context) | Generic | Template §16, kept as an open question. The news-bot evidence goes to the case study |
-| Appendix A: the compaction hook | Generic | `hooks/hooks.json` in the plugin, explained in `docs/ARCHITECTURE.md` |
+| §16 Open questions (the lead's context) | Generic | The plugin's `docs/LEAD_CONTEXT.md`, kept as an open question. The news-bot evidence goes to the case study |
+| Appendix A: the compaction hook | Generic | `hooks/hooks.json` in the plugin, explained in `docs/LEAD_CONTEXT.md` |
 
 ### `CLAUDE.md` (186 lines)
 

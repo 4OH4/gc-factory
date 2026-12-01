@@ -9,6 +9,7 @@ It checks:
   * the convention's documents are present, with no placeholders left unfilled;
   * the method's version in docs/AUTOMATION.md matches the plugin's (an upgrade is offered
     with `gc-factory upgrade` if it is behind);
+  * the four issue forms are installed and have no unfilled placeholder (GitHub rejects such a form);
   * CLAUDE.md has the factory's sections, and a filled-in cost of failure;
   * the settings snippet is applied: .claude/settings.json allows gc-factory and denies what
     agents must never do;
@@ -36,6 +37,7 @@ REQUIRED_DENY = (
     "Bash(gh pr merge:*)",
     "Edit(./.claude/settings.json)",
 )
+ISSUE_FORMS = ("agent-task.yml", "needs-human.yml", "idea-or-bug.yml", "config.yml")
 FACTORY_SECTIONS = ("testing", "workflow", "tracking", "must-not", "decisions")
 COST_RE = re.compile(r"^## Cost of failure\s*$(.*?)(?=^## |\Z)", re.MULTILINE | re.DOTALL)
 PLACEHOLDER_RE = re.compile(r"\{\{[A-Z0-9_]+\}\}")
@@ -178,12 +180,30 @@ def check_github(config: Config) -> list[Check]:
     return checks
 
 
+def check_issue_forms(root: Path) -> list[Check]:
+    """One line per issue form: missing warns, an unfilled placeholder fails."""
+    checks = []
+    for name in ISSUE_FORMS:
+        path = root / ".github/ISSUE_TEMPLATE" / name
+        label = f"issue form {name}"
+        if not path.exists():
+            checks.append(Check(label, WARN, f"missing: .github/ISSUE_TEMPLATE/{name} (gc-factory init installs it)"))
+            continue
+        left = sorted(set(PLACEHOLDER_RE.findall(path.read_text(encoding="utf-8", errors="replace"))))
+        if left:
+            checks.append(Check(label, FAIL, f"{name} still holds {', '.join(left)}: GitHub rejects the form"))
+        else:
+            checks.append(Check(label, OK, "filled in"))
+    return checks
+
+
 def run_checks(root: Path, offline: bool) -> list[Check]:
     config, checks = check_config(root)
     if config is None:
         return checks
     checks += check_documents(root, config)
     checks += check_method_version(root, config)
+    checks += check_issue_forms(root)
     checks += check_claude(root, config)
     checks += check_settings(root, config)
     if not offline:

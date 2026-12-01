@@ -12,7 +12,6 @@
 repo = "{{REPO}}"                     # owner/name
 owner = "{{OWNER}}"                   # the only login whose issues and comments agents trust
 default_branch = "{{DEFAULT_BRANCH}}"
-areas = {{AREAS}}                     # used for area: labels and the issue forms
 
 [checks]
 # The CI check names that must have run and passed before an agent merges. Every other check

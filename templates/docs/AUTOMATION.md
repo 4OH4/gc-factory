@@ -395,7 +395,7 @@ The numbers below are defaults. Those the scripts read are set in `[limits]` in 
 
 - **Parallelism:** the number of tasks in progress depends on 5-hour usage, and `gc-factory usage` prints it as `parallel: <n>`: by default 10 while use is 50% or less, 5 above that, 0 once either limit reaches the pause threshold (90%), and 3 if usage can't be read. Each task uses one test author and then one worker. The delivery manager's own reviewers, the architect and the delivery manager don't count, but one-off workers and reviewers the lead starts during a batch do (the lead tells the delivery manager by message). If the number drops, running tasks carry on and no more start until fewer are in progress. No two in-progress tasks touch the same files. At most two delivery managers run, the older one Closing (§5.3); a Closing one has no test authors or workers, so the limit needs no shared count, and a rare rework worker may briefly exceed it.
 - **Sessions:** while its session is open the lead checks GitHub every 15 minutes (a recurring status check), so a merge or a comment is noticed without the human prompting. It finishes after three quiet checks in a row, 30 to 45 minutes, because restarting is cheaper than reloading a cold session. Each check also runs `gc-factory tier queue`, and if a PR has been `ready-for-delivery-review` or `ready-to-merge` for more than 20 minutes, the lead prompts the delivery manager that owns it (or hands it to one), so a finished PR doesn't sit unnoticed. A usage pause doesn't count as idle: a 5-hour pause keeps the checks but starts no new work, and a weekly pause deletes the check, leaving the allowance to the owner.
-- **Context checkpoint (not fully resolved, see §16):** the lead can't clear or compact its own context, and stopping would end unattended work, so it lets automatic compaction happen and makes sure little depends on the summary. At each batch close it runs `gc-factory lead context`. At the checkpoint (by default 150k tokens, `[limits] checkpoint_tokens`), or after three batches if that can't be read, it curates the Phase Log, rewrites the handoff note, tells the human they can restart to save usage, and starts the next batch. A batch can add tens of thousands of tokens, so compaction may come mid-batch. Agents keep running through it, and the compaction hook sends the lead back to its handoff note, the Phase Log and its open work. The lead also records each batch in the handoff note as it starts. Agents don't depend on the lead's memory: a delivery manager with an unanswered request sends it again.
+- **Context checkpoint (not fully resolved; the plugin's `docs/LEAD_CONTEXT.md` has the open question):** the lead can't clear or compact its own context, and stopping would end unattended work, so it lets automatic compaction happen and makes sure little depends on the summary. At each batch close it runs `gc-factory lead context`. At the checkpoint (by default 150k tokens, `[limits] checkpoint_tokens`), or after three batches if that can't be read, it curates the Phase Log, rewrites the handoff note, tells the human they can restart to save usage, and starts the next batch. A batch can add tens of thousands of tokens, so compaction may come mid-batch. Agents keep running through it, and the compaction hook sends the lead back to its handoff note, the Phase Log and its open work. The lead also records each batch in the handoff note as it starts. Agents don't depend on the lead's memory: a delivery manager with an unanswered request sends it again.
 - **GitHub API:** GraphQL points (5,000 an hour) are shared across every agent, so prefer REST in loops. The `gc-factory` scripts use REST only.
 - **Worktrees:** each agent works in its own, under `.claude/worktrees/`.
 - **Permissions:** agents work within the allow list in `.claude/settings.json`. A plugin can't ship permission rules, so `/gc-factory:factory-init` prints a settings snippet, which the human applies; agents never edit that file. A permission prompt would wait for the human, so the list must cover every routine step, and no agent uses `--dangerously-skip-permissions`.
@@ -403,7 +403,7 @@ The numbers below are defaults. Those the scripts read are set in `[limits]` in 
 
 ### The compaction hook
 
-The plugin ships a `SessionStart` hook with the `compact` matcher, in its `hooks/hooks.json`, which Claude Code runs when a session restarts from compaction. Appendix A has the code. It prints one line, which is added to the new context:
+The plugin ships a `SessionStart` hook with the `compact` matcher, in its `hooks/hooks.json`, which Claude Code runs when a session restarts from compaction. The plugin's `docs/LEAD_CONTEXT.md` has the code. It prints one line, which is added to the new context:
 
 > Context was just compacted. If this session ran /gc-factory:lead-start, follow its After compaction section before anything else. Subagents and any other session: ignore this.
 
@@ -424,7 +424,7 @@ Two limits apply: a 5-hour window and a weekly one. Agents are cut off when eith
 - **Workers and test authors:** commit and push regularly, so a cut-off loses little.
 - **Human:** shares both limits, and can tell the lead to pause or to carry on past the threshold.
 
-If an agent is cut off, its branch and worktree remain, and a new worker carries on from there. A scheduled check only fires while the lead's session is open. Otherwise, the next `/gc-factory:lead-start` picks the work up, and no timer outside the session restarts it, because that needs a safe unattended setup (§16).
+If an agent is cut off, its branch and worktree remain, and a new worker carries on from there. A scheduled check only fires while the lead's session is open. Otherwise, the next `/gc-factory:lead-start` picks the work up, and no timer outside the session restarts it, because that needs a safe unattended setup (the open question in the plugin's `docs/LEAD_CONTEXT.md`).
 
 ## 12. (Reserved)
 
@@ -538,61 +538,6 @@ What building this way has taught, written as guidance. A project's own learning
 - **A promise to record something is not a record.** A slip reported to the human as recorded, but kept only in the handoff note, is lost when the next session overwrites it. Write it down in the same step, and reconcile before finishing.
 - **Measure agent context from the transcript.** Claude Code records token counts per turn. The lead's context grows by tens of thousands of tokens a batch, and most of that is its own work, not file reads.
 - **The git stash list is shared across worktrees.** Never use bare stash commands in a shared repo.
-
-## 16. Open questions
-
-### How the lead keeps working as its context fills
-
-**Status: not fully resolved.** §11 describes the current approach, which is a working choice and not a settled answer. Each project reviews it at its first mid-batch compaction, and at its first milestone at the latest, with the evidence in the Phase Log.
-
-The problem: the lead's context grows with every batch, and most of the growth is its own work. Automatic compaction summarises the context at an unplanned moment, and a large context uses the usage limits faster, because every turn re-sends it. The lead can't clear or compact its own context, and a timer can't either: scheduled prompts run skills, but built-in commands reach the model as plain text. So a timer can resume work in the same session, but it can't empty the context.
-
-| Option | For | Against |
-|---|---|---|
-| **Checkpoint and carry on, with a recovery hook (current)** | Unattended work continues, no new infrastructure, and little depends on the summary | Compaction can land mid-batch, and the context stays large between compactions, which costs more usage |
-| **Stop at a threshold and wait for the human** | A clean handoff at a chosen moment, and a small context | Ends unattended work after a few batches, against the aim in §1. Rejected, though the human can still choose to restart when present |
-| **Restart from outside the session** | Clean restarts with no human, and the only unattended way to keep context small | Needs a spike: a headless `claude -p` session waits only a limited time for background agents, a permission prompt has nobody to answer it, the human can't follow the session in the chat, and the machine must stay on. Cloud scheduled tasks lack the local state a project may need |
-| **Leave compaction to happen unaided** | The simplest | Nothing makes sure the record is fresh, or brings the lead back to its open work |
-| **Use less lead context per batch** | Delays the problem, and also saves usage | Moves decisions away from the agent keeping the overview, and doesn't remove the limit |
-
-Still unknown:
-
-- whether recovery works when automatic compaction lands mid-batch, which only a real case can show (a manual `/compact` mid-batch leaves the delivery manager, its agents and the status check running);
-- whether scheduled checks always survive compaction, on which the docs are silent;
-- how much usage a large context really costs;
-- whether 150k tokens is the right checkpoint for a given project.
-
-If compaction proves costly, the next step is a spike on restarting from outside the session.
-
-## Appendix A: the compaction hook
-
-§11 explains why this exists. The plugin ships it in `hooks/hooks.json`, so a project needs to add nothing.
-
-**1. The hook.** Its output is added to the context after compaction.
-
-```json
-{
-  "hooks": {
-    "SessionStart": [
-      {
-        "matcher": "compact",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "echo 'Context was just compacted. If this session ran /gc-factory:lead-start, follow its After compaction section before anything else. Subagents and any other session: ignore this.'"
-          }
-        ]
-      }
-    ]
-  }
-}
-```
-
-**2. The recovery steps.** The "After compaction" section of `/gc-factory:lead-start` has them: read the handoff note and the Phase Log; check the running delivery managers (`ListAgents`) against the batches in the handoff note, and start no second one for a batch; re-create the status check and any usage-pause check if they are gone (`CronList`); and check the open PRs for anything waiting on the lead. If the handoff is out of date, the board and GitHub win. Another orchestrating session that keeps its state outside the conversation can reuse the pattern with its own start skill and steps.
-
-**To test it,** start a new session, because hooks load at session start, run `/gc-factory:lead-start`, then run `/compact`. The session should follow the steps. Other sessions should ignore the message.
-
-**Limits.** The hook needs `SessionStart` with the `compact` matcher, because `PostCompact` can't add to the context. It fires only when compaction happens, and neither the model nor a timer can trigger that. It tells the session where to look, so it helps only if the state there is current.
 
 ## Project-specific
 

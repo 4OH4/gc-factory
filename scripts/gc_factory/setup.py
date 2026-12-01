@@ -1,13 +1,13 @@
 """Install, upgrade and print the factory's project files. Used by the factory-init skill.
 
-  gc-factory init --owner LOGIN [--name NAME] [--areas a,b]
+  gc-factory init --owner LOGIN [--name NAME]
                   [--source src/*] [--setup-command CMD] [--with-action] [--dry-run]
   gc-factory settings                 # the settings snippet for the human, filled in
   gc-factory upgrade [--dry-run]      # replace the method and CLAUDE.md's factory sections
 
 `init` copies the plugin's templates into the repository: `.factory/config.toml`,
 `CLAUDE.md`, the `docs/` convention (at the `[docs]` paths) and the GitHub templates. It
-fills in what it can know (the repo, owner, branch, areas, today's date) and leaves
+fills in what it can know (the repo, owner, branch, today's date) and leaves
 the prose placeholders, such as `{{PURPOSE}}`, for the skill to fill from the owner's
 answers. It never overwrites a file: one that exists is kept and listed, so the skill can
 map it onto the convention or merge the factory's sections into it.
@@ -87,12 +87,10 @@ def file_map(config: Config, with_action: bool) -> list[tuple[Path, str]]:
 
 def values(config: Config, name: str, source: list[str], setup: str) -> dict[str, str]:
     project = config.data["project"]
-    areas = project["areas"]
     return {
         "{{REPO}}": project["repo"],
         "{{OWNER}}": project["owner"],
         "{{DEFAULT_BRANCH}}": project["default_branch"],
-        "{{AREAS}}": "[" + ", ".join(f'"{a}"' for a in areas) + "]",
         "{{SOURCE_PATHS}}": "[" + ", ".join(f'"{s}"' for s in source) + "]",
         "{{SETUP_COMMAND}}": setup.replace('"', '\\"'),
         "{{PROJECT_NAME}}": name,
@@ -100,15 +98,9 @@ def values(config: Config, name: str, source: list[str], setup: str) -> dict[str
     }
 
 
-def render(text: str, filled: dict[str, str], areas: list[str]) -> str:
-    """Fill the known placeholders. `- {{AREA}}` lines become one option per area."""
-    lines = []
-    for line in text.splitlines(keepends=True):
-        if "{{AREA}}" in line:
-            lines += [line.replace("{{AREA}}", area) for area in areas]
-        else:
-            lines.append(line)
-    out = "".join(lines)
+def render(text: str, filled: dict[str, str]) -> str:
+    """Fill the known placeholders."""
+    out = text
     for key, value in filled.items():
         out = out.replace(key, value)
     return out
@@ -124,14 +116,12 @@ def build_config(args: argparse.Namespace, root: Path) -> Config:
     if not repo:
         sys.exit("no GitHub repository: add an origin remote first, or pass --repo owner/name")
     branch = args.default_branch or default_branch(root)
-    areas = [a.strip() for a in args.areas.split(",") if a.strip()]
     text = "\n".join(
         [
             "[project]",
             f'repo = "{repo}"',
             f'owner = "{args.owner}"',
             f'default_branch = "{branch}"',
-            "areas = [" + ", ".join(f'"{a}"' for a in areas) + "]",
         ]
     )
     return config_mod.parse(text, "init arguments")
@@ -155,7 +145,6 @@ def cmd_init(args: argparse.Namespace) -> None:
     name = args.name or root.name
     source = [s.strip() for s in args.source.split(",") if s.strip()] or ["*"]
     filled = values(config, name, source, args.setup_command)
-    areas = config.data["project"]["areas"]
 
     written, kept, todo = [], [], {}
     for template, target in file_map(config, args.with_action):
@@ -163,7 +152,7 @@ def cmd_init(args: argparse.Namespace) -> None:
         if path.exists():
             kept.append(target)
             continue
-        text = render(template.read_text(encoding="utf-8"), filled, areas)
+        text = render(template.read_text(encoding="utf-8"), filled)
         left = remaining(text)
         if left:
             todo[target] = left
@@ -221,7 +210,7 @@ def upgrade_automation(current: str, template: str) -> str:
 
 def upgrade_claude(current: str, template: str, filled: dict[str, str]) -> tuple[str, list[str]]:
     """Each factory section replaced by the template's; returns the text and the sections changed."""
-    fresh = {m.group("name"): render(m.group(0), filled, []) for m in BLOCK_RE.finditer(template)}
+    fresh = {m.group("name"): render(m.group(0), filled) for m in BLOCK_RE.finditer(template)}
     changed: list[str] = []
 
     def swap(match: re.Match[str]) -> str:
@@ -273,7 +262,6 @@ def main(command: str, argv: list[str]) -> None:
         parser.add_argument("--name", default="")
         parser.add_argument("--repo", default="")
         parser.add_argument("--default-branch", default="")
-        parser.add_argument("--areas", default="core,docs")
         parser.add_argument("--source", default="*")
         parser.add_argument("--setup-command", default="")
         parser.add_argument("--with-action", action="store_true", help="also install the @claude workflow")
