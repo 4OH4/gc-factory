@@ -127,3 +127,7 @@ PR #17 (T28) merged by the owner. Lead opened PR #18, the upgrade PR for the pin
 ### 2026-12-01 00:51 UTC
 
 Owner merged PR #18 and refreshed the pin to 72c4059 (2026-12-01). The pinned gc-factory reads this repo's config, and board show now works status out from GitHub: Ready are T27, T34, T39, T41.
+
+### 2026-12-01 00:56 UTC
+
+Architect opened PR #19 (Tier A, docs/BACKLOG.md only, closes housekeeping T45): T43 (status and PR queue count only the owner's account; also hides other accounts' issue and PR titles; depends on T28, T39; high risk), T44 (push the task branch as soon as it is created; depends on T41); edits to T34 (drop gh project allow rules; the owner removes the matching lines from this repo's .claude/settings.json), T22 (T25 moves as an open issue labelled blocked; config now a check), T21 (what the eval rework must update), T41 (eight REVIEW.md lines). Confirm later in its header: T43 widened to titles; commands stop with no owner login; T43 leaves templates/CLAUDE.md alone to stay Tier B; dependencies added to keep files apart; eval note in T21, not T29. T39 and T40's overlap paragraphs still call the T28 branch unmerged.
