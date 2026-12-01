@@ -4,11 +4,11 @@ Phase 4 started without a design file, by the owner's agreement: the plan's Phas
 
 ## Approach
 
-Two PRs wait for the owner: PR #68 (task 64, this repo's upgrade to the current templates) and PR #67 (task 26, Ruff's defaults and formatter). PR #67 reformats every Python file, so no task that touches Python starts before it merges.
+PR #68 (task 64, this repo's upgrade to the current templates) and PR #67 (task 26, Ruff's defaults and formatter) have merged. PR #67 reformatted every Python file, so Python tasks start from the formatted code.
 
-After that, three tasks:
+Three tasks remain:
 
-- **#30, uv, Ruff and pytest as the plugin's defaults**, with a CI workflow template. Ready once #26 is done.
+- **#30, uv, Ruff and pytest as the plugin's defaults**, with a CI workflow template. Ready, because #26 is done.
 - **#71, the last review notes**: where a needs-human PR's decisions section goes, three `docs/REVIEW.md` lessons, and a blame-ignore file for PR #67's formatting commit. Docs and briefs only; it shares no file with #30, so it runs beside it.
 - **#70, GitHub settings.** A new `gc-factory protect` command applies a repository ruleset named `gc-factory` on the default branch (a pull request required, with 0 approvals; no force pushes; no deletion) and turns on "automatically delete head branches". The admin bypass is a per-project setting, `[branch_protection] admin_bypass`: missing means no bypass, `factory-init` proposes one and writes the owner's answer, and this repo sets it on. The command only creates or tightens, never loosens or removes, and reads the setting from the default branch. `factory-init` shows the dry run and applies on the owner's yes; `factory-doctor` checks both settings. It shares `skills/factory-init/SKILL.md`, `setup.py`, the config template, `docs/ADOPTION.md` and `docs/CONFIGURATION.md` with #30, so it follows #30. Record 0039 has the reasoning.
 
@@ -40,9 +40,8 @@ One epic: the tasks above. No epic issue.
 ## Task graph
 
 ```
-PR #68 (#64, owner merges) ─────────────────────────────────────────────┐
-PR #67 (#26, owner merges) ─┬─ #30 uv defaults ── #70 GitHub settings ──┼─ owner: refresh pin, gc-factory protect ── milestone
-                            └─ #71 review notes ─────────────────────────┘
+#30 uv defaults ── #70 GitHub settings ──┬─ owner: refresh pin, gc-factory protect ── milestone
+#71 review notes ───────────────────────┘
 ```
 
 ## Contract changes and decision records
@@ -59,7 +58,7 @@ PR #67 (#26, owner merges) ─┬─ #30 uv defaults ── #70 GitHub settings 
 
 ## What the human and agents need first
 
-- The owner merges PRs #67 and #68, so #30 and #71 can start.
+- Nothing before #70: PRs #67 and #68 have merged, so #30 and #71 can start.
 - Agents need nothing new: `gc-factory protect` runs under the existing `Bash(gc-factory:*)` rule, with the owner's `gh` login, which is an admin of this repo.
 - After #70: the owner merges it, refreshes the pin (`git -C /home/rst/repo/_ref/gc-factory-pinned pull --ff-only`, then restarts the lead), and from the main checkout runs `/home/rst/repo/_ref/gc-factory-pinned/bin/gc-factory protect --dry-run`, then the same without `--dry-run`.
 - The demo needs an empty public repository, or a private one on a paid plan.
