@@ -5,7 +5,7 @@
 
 It creates:
   * labels: agent-ready, needs-human, blocked, triage, process, tier:A/B/C,
-    agent-merged, hold;
+    agent-merged, hold, merge-now;
   * one milestone per phase in docs/PROJECT_PLAN.md ("Phase 0", "Phase 1", ...).
 
 There is no board to create: `gc-factory board show` works out each task's status from
@@ -41,6 +41,7 @@ PR_LABELS: list[tuple[str, str, str]] = [
     ("agent-merged", "5319E7", "Merged by an agent through gc-factory tier merge"),
     ("hold", "000000", "Don't merge: stops agents merging the PR"),
     ("needs-human", "D93F0B", "Needs a human decision, credentials or judgement"),
+    ("merge-now", "0E8A16", "The owner can merge this PR right now (set by gc-factory tier queue --label)"),
 ]
 PHASE_RE = re.compile(
     r"^#{2,4}[^\S\n]+Phase[^\S\n]+(\d+)\b(?:[^\S\n]*[:.\-–][^\S\n]*(.*?))?[^\S\n]*$", re.MULTILINE

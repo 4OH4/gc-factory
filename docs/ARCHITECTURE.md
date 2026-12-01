@@ -45,7 +45,7 @@ Claude Code loads the agents, skills and hook while the plugin is enabled, and p
 | One size limit for every PR (§7.2) | `size_blocks` |
 | Evaluation expectations and the code they score never share a PR (§6) | `classify` blocks; `evaluation_failure` needs the scores |
 | Test changes are visible to the reviewer (§7.3) | `gc-factory tier tests` |
-| Finished PRs don't wait unnoticed (§11) | `gc-factory tier queue` |
+| Finished PRs don't wait unnoticed (§11) | `gc-factory tier queue --label`, which keeps the `merge-now` label on the PRs the owner can merge now |
 | A task is Ready only when it is `agent-ready`, not `blocked`, and its dependencies are done (the owner's closed issues or merged PRs), and its status is worked out, never stored (§1, §8) | `gc-factory board show` (`board.status_of`, with each PR's stage from `tier.queue_records`) |
 | Trust only the owner's text (§4) | `gc-factory task show`, `gc-factory task triage`, `gc-factory pr comments`, `gc-factory status`, `gc-factory board show`, `gc-factory tier queue` and `gc-factory lead start` (`tier.is_owner`, `tier.not_owners_line`) |
 | Parallelism follows usage (§11) | `gc-factory usage` |

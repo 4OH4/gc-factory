@@ -161,7 +161,12 @@ def run_queue(capsys: pytest.CaptureFixture[str], *flags: str) -> str:
 
 
 def line_for(out: str, number: int) -> str:
-    lines = [ln for ln in out.splitlines() if re.search(rf"(?<!\d){number}(?!\d)", ln)]
+    summary = ("merge now:", "merge-now added:", "merge-now removed:")  # name PRs, but aren't a PR's line
+    lines = [
+        ln
+        for ln in out.splitlines()
+        if re.search(rf"(?<!\d){number}(?!\d)", ln) and not ln.startswith(summary)
+    ]
     assert len(lines) == 1, out
     return lines[0]
 

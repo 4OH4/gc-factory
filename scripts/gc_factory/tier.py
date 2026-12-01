@@ -5,7 +5,7 @@
   gc-factory tier tests 70               # print the test change report
   gc-factory tier merge 70 --dry-run     # check the merge gate only
   gc-factory tier merge 70               # check the gate, then merge
-  gc-factory tier queue [--json]         # the owner's open PRs' stages and ages (read-only)
+  gc-factory tier queue [--json] [--label]  # the owner's open PRs' stages and ages; --label sets merge-now
 
 Tiers (the project's docs/AUTOMATION.md §9):
 
@@ -660,6 +660,47 @@ def set_tier_label(number: int, tier: str, current: set[str]) -> None:
         gh_api(f"issues/{number}/labels", "-X", "POST", "-f", f"labels[]={wanted}")
 
 
+MERGE_NOW_LABEL = "merge-now"
+
+
+def merge_after(body: str) -> list[int]:
+    """The PR numbers named after `**Merge after:**` in the body's header line (its first
+    line), in order. "any order", or no field, names none."""
+    lines = body.splitlines()
+    _, marker, rest = (lines[0] if lines else "").partition("**Merge after:**")
+    return [int(n) for n in re.findall(r"#(\d+)", rest)] if marker else []
+
+
+def pr_merged(number: int) -> bool:
+    """True only when REST says the PR is merged. A 404 (an issue, or nothing), another
+    error or an unmerged PR is False, so the rule fails closed."""
+    try:
+        return bool(gh_api(f"pulls/{number}").get("merged"))
+    except SystemExit:
+        return False
+
+
+def merge_now(stage: str, after: list[int], is_merged: Callable[[int], bool]) -> bool:
+    """Whether the owner can merge the PR right now."""
+    return stage == "awaiting-owner" and all(is_merged(n) for n in after)
+
+
+def sync_merge_now(prs: list[dict[str, Any]], records: list[dict[str, Any]]) -> list[str]:
+    """Make each PR's `merge-now` label match its record; return the lines for the changes."""
+    wanted = {r["pr"]: r["merge_now"] for r in records}
+    changes: list[str] = []
+    for pr in prs:
+        number = pr["number"]
+        has = MERGE_NOW_LABEL in {label["name"] for label in pr.get("labels", [])}
+        if wanted[number] and not has:
+            gh_api(f"issues/{number}/labels", "-X", "POST", "-f", f"labels[]={MERGE_NOW_LABEL}")
+            changes.append(f"{MERGE_NOW_LABEL} added: PR #{number}")
+        elif has and not wanted[number]:
+            gh_api(f"issues/{number}/labels/{MERGE_NOW_LABEL}", "-X", "DELETE")
+            changes.append(f"{MERGE_NOW_LABEL} removed: PR #{number}")
+    return changes
+
+
 def fetch_commits(number: int) -> list[dict[str, Any]]:
     """The PR's commits, oldest first, each with its files."""
     listed = gh_api(f"pulls/{number}/commits?per_page=100", paginate=True)
@@ -868,6 +909,12 @@ def queue_records() -> list[dict[str, Any]]:
 def records_for(prs: list[dict[str, Any]]) -> list[dict[str, Any]]:
     now = datetime.now(timezone.utc)
     records: list[dict[str, Any]] = []
+    merged: dict[int, bool] = {}
+
+    def is_merged(n: int) -> bool:
+        if n not in merged:
+            merged[n] = pr_merged(n)
+        return merged[n]
 
     def cached(n: int) -> Callable[[], dict[str, Any]]:
         """Fetch the full PR (with `mergeable_state`) at most once."""
@@ -887,6 +934,7 @@ def records_for(prs: list[dict[str, Any]]) -> list[dict[str, Any]]:
         comments = gh_api(f"issues/{number}/comments?per_page=100", paginate=True)
         commits = gh_api(f"pulls/{number}/commits?per_page=100", paginate=True)
         stage, since = queue_stage(pr, classification, checks, comments, commits, cached(number))
+        after = merge_after(pr.get("body") or "")
         records.append(
             {
                 "pr": number,
@@ -894,26 +942,38 @@ def records_for(prs: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "tier": classification.tier,
                 "stage": stage,
                 "age_minutes": max(0, int((now - since).total_seconds() // 60)),
+                "merge_after": after,
+                "merge_now": merge_now(stage, after, is_merged),
             }
         )
     records.sort(key=lambda r: r["age_minutes"], reverse=True)
     return records
 
 
-def cmd_queue(as_json: bool) -> None:
+def cmd_queue(as_json: bool, label: bool = False) -> None:
     mine, others = open_prs()
     records = records_for(mine)
+    changes = sync_merge_now(mine, records) if label else []
     if as_json:
+        for change in changes:
+            print(change, file=sys.stderr)
         print(json.dumps(records, indent=2))
         return
     for r in records:
         closes = ",".join(f"#{n}" for n in r["tasks"]) or "-"
         age = format_age(r["age_minutes"])
-        print(f"#{r['pr']}  closes {closes}  {r['tier']}  {r['stage']}  {age}")
+        mark = f"  {MERGE_NOW_LABEL}" if r["merge_now"] else ""
+        print(f"#{r['pr']}  closes {closes}  {r['tier']}  {r['stage']}  {age}{mark}")
     if not records:
         print("no open PRs from the owner" if others else "no open PRs")
     if others:
         print(not_owners_line(others))
+    for change in changes:
+        print(change)
+    ready = [f"PR #{r['pr']}" for r in records if r["merge_now"]]
+    if ready:
+        url = f"https://github.com/{cfg().repo}/pulls?q=is%3Apr+is%3Aopen+label%3A{MERGE_NOW_LABEL}"
+        print(f"merge now: {', '.join(ready)}: {url}")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -931,8 +991,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_merge = sub.add_parser("merge", help="merge a Tier A or B PR if the gate passes")
     p_merge.add_argument("pr", type=int)
     p_merge.add_argument("--dry-run", action="store_true", help="check the gate only")
-    p_queue = sub.add_parser("queue", help="list the owner's open PRs' stages and ages (read-only)")
+    p_queue = sub.add_parser("queue", help="list the owner's open PRs' stages and ages")
     p_queue.add_argument("--json", action="store_true", help="print JSON records")
+    p_queue.add_argument(
+        "--label", action="store_true", help=f"make the {MERGE_NOW_LABEL} label match (the only write)"
+    )
     return parser
 
 
@@ -944,6 +1007,6 @@ def main(argv: list[str] | None = None) -> None:
     elif args.command == "tests":
         cmd_tests(args.pr)
     elif args.command == "queue":
-        cmd_queue(args.json)
+        cmd_queue(args.json, args.label)
     else:
         cmd_merge(args.pr, args.dry_run)
