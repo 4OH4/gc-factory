@@ -12,18 +12,14 @@
 repo = "4OH4/gc-factory"                     # owner/name
 owner = "4OH4"                   # the only login whose issues and comments agents trust
 default_branch = "main"
-tracking = "backlog"        # "github" (issues and a Project board) or "backlog" (docs/BACKLOG.md)
+tracking = "backlog"        # "github" (GitHub issues) or "backlog" (docs/BACKLOG.md)
 areas = ["scripts", "agents", "skills", "templates", "docs", "eval", "plugin"]                     # used for area: labels and the issue forms
 
-[github]
-project_owner = "4OH4"           # who owns the Project board (a user or an organisation)
-project_number = 0   # from the board's URL; 0 until `gc-factory bootstrap --create-board`
-
 [checks]
-# The CI check names that must pass before an agent merges. Empty: every check reported on
-# the head commit must pass, and there must be at least one. Name them once CI is settled.
+# The CI check names that must have run and passed before an agent merges. Every other check
+# reported on the head commit must have passed too. Empty: there must also be at least one
+# check. Name them once CI is settled.
 required = ["lint", "test"]
-conditional = []                      # must pass when present, may be absent
 
 [tiers]
 # Added to the factory's fixed Tier C list (.factory/, .claude/, .github/, CLAUDE.md,
@@ -36,10 +32,6 @@ tier_c = []
 # Added to the decide-and-record documents (plan, architecture, REVIEW.md, decision records).
 # Dependencies and contracts belong here.
 tier_b = ["pyproject.toml", "requirements*.txt", "*.lock", "package.json", "package-lock.json", "Cargo.toml", "go.mod", "go.sum", "Gemfile"]
-
-[tiers.infra]
-# Terraform rules: changes to access, billing, delete rules or data stores are Tier C.
-enabled = true
 
 [size]
 max_source_lines = 400
