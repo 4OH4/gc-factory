@@ -19,7 +19,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 
 - A PR that changes a task's status without finishing it must not close that task, because the merge marks every task it closes as done; it closes a housekeeping task instead (PR #12).
 - A gate rule stricter than GitHub's own handling of a state (such as a `skipped` check, which GitHub treats as passing) needs a test for that state and documentation of how a project avoids it (PR #15).
-- A template the plugin ships must pass the plugin's own gate. For a shipped workflow, check every event it listens to and where its check result lands: a result that attaches to a different commit or PR than the gate reads is never seen (PR #44).
+- A template the plugin ships must pass the plugin's own gate. For a shipped workflow, check every event it listens to and where its check result lands: a `skipped` or failing run reported on a PR's head commit blocks that PR at the gate, though nothing in the PR caused it (PR #44).
 
 - A regex that reads one line must not use `\W` or `\s`, which match a newline: an empty field takes its text from the next line, and an empty `Reason:` passes. Use `[^\w\n]` and `[^\S\n]`.
 - Placeholders (`n/a`, `none`, `tbd`) must not satisfy a required field.
@@ -56,6 +56,6 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A test must fail when the behaviour it covers is broken. Break the code and watch it fail.
 - A test for a guard must reach the guard's line.
 - A test of a rule must use the real input that showed the defect, not a tidied-up copy.
-- A case-insensitive comparison needs a test where the configured value differs in case from the input, not only the input (PR #45).
+- A case-insensitive comparison needs a test where the configured value, not only the input, differs in case (PR #45).
 - Stubs must copy real side effects: a stub that skips a file the real command writes hides the defect that file would show.
 - A mutation spot-check is cheap: break the key line and confirm a test fails.
