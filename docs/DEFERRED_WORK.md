@@ -1,6 +1,6 @@
 # Deferred work
 
-Work or decisions that were looked at and put off on purpose, so they stay in one place instead of moving from report to report. Anything with a task stays in `docs/BACKLOG.md` and isn't repeated here.
+Work or decisions that were looked at and put off on purpose, so they stay in one place instead of moving from report to report. Anything with a task stays as an issue and isn't repeated here.
 
 Each entry is reviewed at the milestone that its "Look again when" names. An entry that is due gets a new decision: address it, accept it and remove it, or keep it with a new date.
 

@@ -32,7 +32,7 @@ Apply the settings snippet it prints, then run `/gc-factory:factory-doctor`. The
 
 ## Status
 
-Being extracted from the project it was built on, in three phases: extract, package, evaluate ([`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md)). Tasks are in [`docs/BACKLOG.md`](docs/BACKLOG.md).
+Being extracted from the project it was built on, in three phases: extract, package, evaluate ([`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md)). Tasks are [GitHub issues](https://github.com/4OH4/gc-factory/issues).
 
 ## Developing
 

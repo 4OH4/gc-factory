@@ -12,7 +12,7 @@
 repo = "4OH4/gc-factory"                     # owner/name
 owner = "4OH4"                   # the only login whose issues and comments agents trust
 default_branch = "main"
-tracking = "backlog"        # "github" (GitHub issues) or "backlog" (docs/BACKLOG.md)
+tracking = "github"        # "github" (GitHub issues)
 areas = ["scripts", "agents", "skills", "templates", "docs", "eval", "plugin"]                     # used for area: labels and the issue forms
 
 [checks]

@@ -86,7 +86,7 @@ Agents write most new tasks. The human reads a task first to understand what is 
 - Stay within the files and modules listed in the task's scope. If you need to change something out of scope, stop and report it rather than expanding the change.
 
 ### Branches and worktrees
-- One task per branch, named `task-<ID>-<short-slug>` (e.g. `task-13-parse-dates`, or `task-T13-parse-dates` in `backlog` mode). The exception is a chain, with one branch and one PR named after the first task.
+- One task per branch, named `task-<ID>-<short-slug>` (e.g. `task-13-parse-dates`). The exception is a chain, with one branch and one PR named after the first task.
 - Each agent works in its own git worktree, under `.claude/worktrees/` (git-ignored). Never `git add` them.
 - Rebase on the default branch before opening a PR.
 - In a worktree, install dependencies with the worktree setup command, never with a setup that installs git hooks: a hook written into the shared `.git/hooks/` points at that worktree and breaks commits everywhere once it is removed.
@@ -123,15 +123,13 @@ Agents do all the preparation, and the human uses a working demo at each milesto
 ## Board and tracking
 
 <!-- gc-factory:begin tracking -->
-This project uses **`backlog`** tracking mode. The `gc-factory` commands work the same way in both modes; only where tasks live differs.
+This project uses **`github`** tracking mode. The `gc-factory` commands work the same way in both modes; only where tasks live differs.
 
 - `gc-factory task show <ID>`: a task, with the owner's comments only. `gc-factory task list`, `gc-factory task triage`.
 - `gc-factory board show`: tasks grouped by status. Statuses are Backlog, Ready, In progress, Agent review, Human review, Done. Nothing stores a status and no one moves a card: each call works it out from GitHub. A task is Done when it is closed; Human review when an open PR closes it and waits only for the human (`gc-factory tier queue` stage `awaiting-owner` or `held`); Agent review when an open PR closes it at any other stage; In progress when a branch `task-<ID>-*` is pushed with no PR; Ready when it is `agent-ready`, not `blocked`, and every dependency is Done; Backlog otherwise.
 - `gc-factory log show|note|write`: the lead's Phase Log.
 
 **github mode.** Tasks are GitHub issues in the agent-task shape, and a task ID is the issue number. Dependencies are `Depends on #N` lines. Phases are GitHub milestones. The owner files rough requests with the "Idea or bug report" form (label `triage`). Prefer REST (`gh api repos/{owner}/{repo}/pulls/<n>`, `.../issues/<n>`) for reading PRs and issues in loops. Don't call `gc-factory board show` repeatedly: it reads every open PR.
-
-**backlog mode.** Tasks are entries in `docs/BACKLOG.md`, and a task ID looks like `T12`. Dependencies are the `Depends on` field. Phases are the `Phase` field. A task is Done when its Status is `done` or `dropped`, or a merge on the default branch closes it; the other statuses are worked out from branches and PRs as in github mode. The owner files rough requests as entries with `Status: triage`. PRs, CI and the merge gate are on GitHub as in github mode; PRs say `Closes T12`.
 <!-- gc-factory:end tracking -->
 
 <!-- gc-factory:begin must-not -->

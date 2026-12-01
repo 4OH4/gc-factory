@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 
 import pytest
 
@@ -134,12 +133,6 @@ def test_next_id_is_one_past_the_highest_and_never_reuses_one() -> None:
     assert backlog.next_id(backlog.parse(task(1) + task(7) + task(3))) == "T8"
     assert backlog.next_id(backlog.parse("# Empty\n")) == "T1"
 
-
-def test_this_repos_own_backlog_parses_cleanly() -> None:
-    text = (Path(__file__).resolve().parents[1] / "docs" / "BACKLOG.md").read_text(encoding="utf-8")
-    found = backlog.parse(text)
-    assert found.problems == []
-    assert found.tasks and found.tasks[0].id == "T1"
 
 
 # --- tasks.parse_id ---------------------------------------------------------------------
