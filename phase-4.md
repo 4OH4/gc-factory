@@ -135,3 +135,7 @@ Architect opened PR #19 (Tier A, docs/BACKLOG.md only, closes housekeeping T45):
 ### 2026-12-01 00:58 UTC
 
 Batch 3 started: carried PR #19 (T45, backlog follow-ups), T39 (gate reads every check run and status), T41 (closing keywords only in the PR header; review patterns; starts after #19 merges because #19 edits T41). T34 waits for the next batch: it shares agents/delivery-manager.md with T41 and docs/CONFIGURATION.md with T39. T27 (Ruff reformat) stays last, alone.
+
+### 2026-12-01 01:00 UTC
+
+Owner confirmed in chat (2026-12-01 ~01:05 UTC): agents may create this repo's labels and the Phase 4 and Phase 5 milestones for T22 (move to GitHub issues). This settles T22's needs-human question. Lead plan: T22 runs alone once batch 3 has closed and PR #19 has merged, so no PR is open with a 'Closes T<n>' line when the task IDs become issue numbers, and docs/BACKLOG.md isn't deleted under an open edit. The task message carries the confirmation, since T22's entry still says needs-human and the move deletes the file.
