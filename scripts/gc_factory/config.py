@@ -11,11 +11,11 @@ root. `*` matches across folders, so `src/*` covers everything under `src/`.
 The merge gate must not take its rules from the branch it is judging, because a branch could
 carry a looser copy. `load_for_gate` therefore asks GitHub which branch is the default (the
 working tree's `[project] default_branch` is the branch's to change), fetches that branch
-from `origin`, and reads its config, ignoring the checkout's replace refs. It falls back to
-the working tree only when the branch resolves to a commit with no config, as for a new
-repository's first PRs. In every other case it can't read the branch (GitHub unreachable,
-the fetch failing or timing out, no such ref) it raises `DefaultBranchUnreadable`, and the
-gate stops. `gc-factory protect` uses the same read.
+from `origin`, and reads its config, ignoring the checkout's replace refs and its
+`core.useReplaceRefs`. It falls back to the working tree only when the branch resolves to a
+commit with no config, as for a new repository's first PRs. In every other case it can't
+read the branch (GitHub unreachable, the fetch failing or timing out, no such ref) it raises
+`DefaultBranchUnreadable`, and the gate stops. `gc-factory protect` uses the same read.
 
 Requirements: Python 3.11+ (standard library only: `tomllib`).
 """
@@ -35,6 +35,9 @@ from . import gh
 
 CONFIG_PATH = ".factory/config.toml"
 TIMEOUT = 60
+# Git's options for reading as if the checkout had no replace refs: the flag, and the
+# setting, in case the checkout's own `core.useReplaceRefs` would turn them back on.
+IGNORE_REPLACE_REFS = ("--no-replace-objects", "-c", "core.useReplaceRefs=false")
 
 # The factory's own files. These are Tier C in every project, whatever the config adds, so
 # agents can't loosen their own limits (principle 6). Paths that come from [docs] are added
@@ -464,14 +467,15 @@ def load_default_branch(branch: str, cwd: Path | None = None) -> Config:
     PRs, falls back to the working tree's config, with a warning. An invalid file raises
     ConfigError. Either way `project.default_branch` is `branch`. Every read ignores the
     checkout's replace refs (`git replace`), which would otherwise change what the branch's
-    commit and its config read as in this checkout only.
+    commit and its config read as in this checkout only, whatever the checkout's
+    `core.useReplaceRefs` says.
     """
     ref = f"refs/remotes/origin/{branch}"  # in full, so a local `origin/<branch>` can't win
     unreadable = f"can't read the default branch {branch!r} from origin"
 
     def read(*args: str) -> subprocess.CompletedProcess[str]:
         try:
-            return git("--no-replace-objects", *args, cwd=cwd)
+            return git(*IGNORE_REPLACE_REFS, *args, cwd=cwd)
         except subprocess.TimeoutExpired:
             raise DefaultBranchUnreadable(
                 f"{unreadable}: git {args[0]} timed out after {TIMEOUT}s"

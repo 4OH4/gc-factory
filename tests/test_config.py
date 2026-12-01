@@ -636,6 +636,7 @@ def test_a_replace_ref_for_mains_commit_does_not_decide(
     )
     loose = local_commit(gate_repo, config)
     git("replace", git("rev-parse", "main", cwd=gate_repo), loose, cwd=gate_repo)
+    git("config", "core.useReplaceRefs", "true", cwd=gate_repo)
     write_config(gate_repo, LOOSE.replace("[size]", "default_branch = 'nope'\n[size]"))
     gate = config_mod.load_for_gate(gate_repo)
     assert (gate.source, gate.get("size", "max_source_lines")) == (ON_MAIN, 400)
@@ -652,9 +653,45 @@ def test_a_replace_ref_for_mains_config_blob_does_not_decide(
     loose = git("hash-object", "-w", str(loose_file), cwd=gate_repo)
     blob = git("rev-parse", "main:.factory/config.toml", cwd=gate_repo)
     git("replace", "-f", blob, loose, cwd=gate_repo)
+    git("config", "core.useReplaceRefs", "true", cwd=gate_repo)
     write_config(gate_repo, LOOSE)
     gate = config_mod.load_for_gate(gate_repo)
     assert gate.get("size", "max_source_lines") == 400
+
+
+def git_command(args: tuple[str, ...]) -> str:
+    """The git subcommand in `args`, past the global options and `-c`'s value."""
+    rest = iter(args)
+    for arg in rest:
+        if arg == "-c":
+            next(rest)
+        elif not arg.startswith("-"):
+            return arg
+    raise AssertionError(f"no git command in {args}")
+
+
+def test_every_read_of_main_turns_replace_refs_off_whatever_the_checkout_sets(
+    gate_repo: Path, github: FakeGitHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A checkout's `core.useReplaceRefs = true` must not turn replace refs back on. Git 2.43
+    # already lets `--no-replace-objects` win, so this checks each read carries the setting.
+    commit_config(
+        gate_repo, "[project]\nowner = 'owner-login'\n[size]\nmax_source_lines = 400\n"
+    )
+    git("config", "core.useReplaceRefs", "true", cwd=gate_repo)
+    real = config_mod.git
+    calls: list[tuple[str, ...]] = []
+
+    def record(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
+        calls.append(args)
+        return real(*args, cwd=cwd)
+
+    monkeypatch.setattr(config_mod, "git", record)
+    assert config_mod.load_default_branch("main", gate_repo).source == ON_MAIN
+    reads = {git_command(args): args for args in calls if args[0].startswith("-")}
+    assert sorted(reads) == ["fetch", "ls-tree", "rev-parse", "show"]
+    for args in reads.values():
+        assert args[:3] == ("--no-replace-objects", "-c", "core.useReplaceRefs=false")
 
 
 def fail_git_step(
@@ -664,7 +701,7 @@ def fail_git_step(
     real = config_mod.git
 
     def run(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
-        command = next(arg for arg in args if not arg.startswith("-"))
+        command = git_command(args)
         if command != step or "--show-toplevel" in args:
             return real(*args, cwd=cwd)
         if failure is not None:
