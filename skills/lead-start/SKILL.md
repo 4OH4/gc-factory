@@ -82,7 +82,7 @@ Add the batch's tasks, its stage (Building) and the start time of the last statu
 
 - **Usage unavailable:** pacing is off, because the delivery manager can't see either limit. Run `gc-factory usage` yourself, watch usage until it's readable again, and mention it in your report to the human.
 - **Design problem:** decide it, or call in the architect.
-- **Evaluation request** for PR `<P>`: subagents may not be able to run the project's evaluation, so you do. In a checkout of the PR's branch, run the evaluation command in `CLAUDE.md` ("Commands"), commit its generated results to the branch if the project keeps them, push, then post this comment. Before is the score named in `CLAUDE.md` from the default branch's latest results, and After is the new one. A fall needs a `Reason:` line, which also goes in the Phase Log.
+- **Evaluation request** for PR `<P>`: subagents may not be able to run the project's evaluation, so you do. In a checkout of the PR's branch, run the evaluation command in `CLAUDE.md` ("Commands"), commit its generated results to the branch if the project keeps them, push (`git push origin task-<ID>-<slug>`), then post this comment. Before is the score named in `CLAUDE.md` from the default branch's latest results, and After is the new one. A fall needs a `Reason:` line, which also goes in the Phase Log.
 
   ```
   ## Evaluation scores

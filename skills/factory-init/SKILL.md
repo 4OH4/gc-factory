@@ -82,7 +82,7 @@ Then run `grep -rn "{{" CLAUDE.md docs .factory` and fill anything left.
 
 ## 7. Commit, and offer the bootstrap
 
-- **If the default branch exists on the remote:** create the branch `task-factory-init`, commit (`chore: set up the gc-factory delivery method`), push it, and open a PR. The files are Tier C, so the owner merges it. Don't merge it yourself.
+- **If the default branch exists on the remote:** create the branch `task-factory-init`, commit (`chore: set up the gc-factory delivery method`), push it (`git push -u origin task-factory-init`), and open a PR. The files are Tier C, so the owner merges it. Don't merge it yourself.
 - **If the repository has no commits yet:** commit on the default branch locally, and tell the owner to push it (`git push -u origin <branch>`): pushing to the default branch is theirs.
 
 Then offer the GitHub bootstrap, saying exactly what it creates (`gc-factory bootstrap --dry-run` prints it): the labels and one milestone per phase in the plan. It changes the repository's settings, so run it only if the owner says yes.

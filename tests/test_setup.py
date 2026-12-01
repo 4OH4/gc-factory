@@ -299,10 +299,10 @@ def denies(rules: list[str], command: str) -> bool:
 
 def allows(command: str, config: Config | None = None) -> bool:
     """Whether the snippet lets an agent run the command without a prompt: an allow rule matches
-    it as typed or without `timeout`, and no deny rule matches it in any form (deny wins)."""
+    it as typed (so a `timeout` prefix fails), and no deny rule matches it in any form (deny
+    wins)."""
     rules = json.loads(setup.snippet(config or fixture_config()))["permissions"]
-    forms = variants(command)[:2]
-    allowed = any(rule_matches(rule, form) for rule in rules["allow"] for form in forms)
+    allowed = any(rule_matches(rule, command) for rule in rules["allow"])
     return allowed and not denies(rules["deny"], command)
 
 
@@ -310,12 +310,9 @@ def allows(command: str, config: Config | None = None) -> bool:
     "command",
     [
         "git push origin task-31-status-command",
-        "timeout 120 git push origin task-31-status-command",
         "git push -u origin task-31-status-command",
-        "timeout 120 git push -u origin task-31-status-command",
         "git push --force-with-lease origin task-31-status-command",
         "git push origin --delete task-31-status-command",
-        "timeout 120 git push origin --delete task-31-status-command",
         "git archive --output=/tmp/scratch/head.tar HEAD",
         "git archive --output=/tmp/scratch/base.tar 0123abc -- scripts/gc_factory/status.py",
     ],
@@ -369,6 +366,11 @@ def test_every_push_in_the_briefs_skills_and_method_is_allowed_as_written() -> N
         "`git push origin --delete task-<ID>-<slug>`",
     ):
         assert form in briefs, form  # the check above found the briefs' pushes
+    for name, form in (
+        ("skills/lead-start/SKILL.md", "`git push origin task-<ID>-<slug>`"),
+        ("skills/factory-init/SKILL.md", "`git push -u origin task-factory-init`"),
+    ):
+        assert form in texts[name], name  # each skill's push is a command the check reads
 
 
 @pytest.mark.parametrize(
