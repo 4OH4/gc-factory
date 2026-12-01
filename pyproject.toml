@@ -8,7 +8,7 @@ requires-python = ">=3.11"
 dependencies = []
 
 [dependency-groups]
-dev = ["pytest>=9.1", "ruff>=0.15,<0.16"]  # Ruff 0.16+ widens its default rules; upgrade in its own PR
+dev = ["pytest>=9.1", "ruff>=0.17,<0.18"]  # a Ruff upgrade changes its default rules; do it in its own PR
 
 [tool.uv]
 package = false
