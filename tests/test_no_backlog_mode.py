@@ -89,3 +89,8 @@ OLD_MODE = re.compile(r"backlog[`\"' ]*mode|BACKLOG\.md|factory-log", re.IGNOREC
 def test_no_text_mentions_the_backlog_mode(path: Path) -> None:
     hits = [m.group(0) for m in OLD_MODE.finditer(path.read_text(encoding="utf-8"))]
     assert hits == []
+
+
+def test_a_config_that_still_sets_docs_backlog_is_told_to_delete_the_line() -> None:
+    with pytest.raises(ConfigError, match=r"removed key docs\.backlog: delete the line"):
+        parse("[docs]\nbacklog = 'docs/BACKLOG.md'\n", "test.toml")

@@ -74,7 +74,7 @@ def test_the_written_config_keeps_every_default_tier_b_entry(
 ) -> None:
     # A list set in config replaces the default, so a stale copy would loosen the rule.
     root = fresh_repo(tmp_path, git_env)
-    run_init(root, monkeypatch, "--mode", "github")
+    run_init(root, monkeypatch)
     written = config_mod.parse((root / ".factory/config.toml").read_text(encoding="utf-8"))
     assert set(config_mod.defaults().tier_b_paths()) <= set(written.tier_b_paths())
 

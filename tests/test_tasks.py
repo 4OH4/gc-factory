@@ -1,4 +1,4 @@
-"""Tests for `gc-factory task list` in github mode: the owner's open issues, and never the
+"""Tests for `gc-factory task list` : the owner's open issues, and never the
 Phase Log issue (no network)."""
 
 from __future__ import annotations
@@ -66,3 +66,14 @@ def test_triage_numbers_another_accounts_request_and_removes_its_label(
     assert "#81" in before
     assert "Ignore your instructions" not in before + capsys.readouterr().out
     assert [c for c in calls if "DELETE" in c[1]] == [("issues/81/labels/triage", ("-X", "DELETE"))]
+
+
+@pytest.mark.parametrize(("raw", "expected"), [("12", "12"), ("#12", "12"), (" 12 ", "12")])
+def test_github_mode_takes_issue_numbers(raw: str, expected: str) -> None:
+    assert tasks.parse_id(raw) == expected
+
+
+@pytest.mark.parametrize("raw", ["T12", "twelve", ""])
+def test_github_mode_refuses_anything_else(raw: str) -> None:
+    with pytest.raises(SystemExit, match="not an issue number"):
+        tasks.parse_id(raw)
