@@ -105,6 +105,10 @@ def test_the_entry_allows_task_branch_pushes_and_excludes_the_owners_limits() ->
     assert "task-<ID>-<slug>" in allowed and "--force-with-lease" in allowed
     for limit in (
         "the default branch (main or any other name)",
+        (
+            "any push that does not name its task branch, such as git push or git push "
+            "origin HEAD"
+        ),
         "force-pushing anything else",
         "repository settings",
         "rulesets",

@@ -24,7 +24,8 @@ ENTRY = (
     "doing assigned work; every change still goes through a PR, the owner reviews it, and "
     "merges go only through gc-factory tier merge or the owner. This does not cover pushing "
     "to the default branch (main or any other name), whether by name or as the target of a "
-    "refspec such as task-x:main, force-pushing anything else, or changing repository "
+    "refspec such as task-x:main, or any push that does not name its task branch, such as "
+    "git push or git push origin HEAD; force-pushing anything else; or changing repository "
     "settings, rulesets, branch protection or Claude Code's permission settings."
 )
 SHOWN_PATH = "~/.claude/settings.json"

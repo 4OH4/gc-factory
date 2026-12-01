@@ -370,7 +370,8 @@ def test_every_push_in_the_briefs_skills_and_method_is_allowed_as_written() -> N
         ("skills/lead-start/SKILL.md", "`git push origin task-<ID>-<slug>`"),
         ("skills/factory-init/SKILL.md", "`git push -u origin task-factory-init`"),
     ):
-        assert form in texts[name], name  # each skill's push is a command the check reads
+        # each skill's push is a command the check above reads
+        assert form in texts[name], name
 
 
 @pytest.mark.parametrize(
