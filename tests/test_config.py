@@ -7,7 +7,6 @@ import copy
 from pathlib import Path
 
 import pytest
-
 from gc_factory import config as config_mod
 from gc_factory import tier
 from gc_factory.config import ConfigError, defaults, matches, parse

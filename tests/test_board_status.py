@@ -10,11 +10,18 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-
-from gc_factory import board, bootstrap, config as config_mod, doctor, gh, tier
+from gc_factory import board, bootstrap, doctor, gh, tier
+from gc_factory import config as config_mod
 from gc_factory.config import Config
 from support import CHECKS_PATH_RE, CLEAN_BODY, OWNER, REPO, fixture_config
-from test_tier_queue import HEAD_SHA, STRANGER, STRANGER_TEXT, Recorded, delivery, review
+from test_tier_queue import (
+    HEAD_SHA,
+    STRANGER,
+    STRANGER_TEXT,
+    Recorded,
+    delivery,
+    review,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 OPEN_PR_BODY = CLEAN_BODY.replace("Closes #70", "Closes #12")

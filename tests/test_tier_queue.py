@@ -9,7 +9,6 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
-
 from gc_factory import tier
 from support import (
     CHECKS_LINE,

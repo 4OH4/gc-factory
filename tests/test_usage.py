@@ -8,10 +8,9 @@ import time
 from collections.abc import Iterator
 from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import Any, Self
 
 import pytest
-
 from gc_factory import config as config_mod
 from gc_factory import usage
 
@@ -150,7 +149,7 @@ def test_request_sends_the_token_only_in_the_header(monkeypatch: pytest.MonkeyPa
     seen: dict[str, Any] = {}
 
     class Reply(io.BytesIO):
-        def __enter__(self) -> Reply:
+        def __enter__(self) -> Self:
             return self
 
         def __exit__(self, *exc: object) -> None:

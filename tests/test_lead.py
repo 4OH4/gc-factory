@@ -10,7 +10,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-
 from gc_factory import context, lead
 from support import OWNER, git, make_repo
 

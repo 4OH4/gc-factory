@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import re
 
-from gc_factory import config as config_mod, setup
+from gc_factory import config as config_mod
+from gc_factory import setup
 
 TEMPLATE = setup.TEMPLATES / "github" / "workflows" / "claude.yml"
 

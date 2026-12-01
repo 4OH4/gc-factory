@@ -43,10 +43,11 @@ import json
 import re
 import sys
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from itertools import takewhile
-from typing import Any, Callable
+from typing import Any
 
 from . import config as config_mod
 from . import gh
@@ -233,11 +234,11 @@ def split_toml_risk(f: ChangedFile) -> str | None:
     path = next((p for p in (f.path, f.previous_path) if p in split), None)
     if path is None or (f.changes == 0 and not f.previous_path):
         return None
-    if f.previous_path and f.path != f.previous_path:
-        # Moving the file away changes which config the tools find; moving one onto it with
-        # no readable diff can't be checked.
-        if f.previous_path in split or f.patch is None:
-            return f"{path}: renamed, which changes the checks' configuration"
+    # Moving the file away changes which config the tools find; moving one onto it with no
+    # readable diff can't be checked.
+    moved = f.previous_path and f.path != f.previous_path
+    if moved and (f.previous_path in split or f.patch is None):
+        return f"{path}: renamed, which changes the checks' configuration"
     if f.patch is None or f.text is None:
         return f"{path}: file not readable, so no way to check its [tool.*] tables"
     if tool_settings_changed(f.patch, f.text):
@@ -794,7 +795,7 @@ SHA_LEN = 7
 
 
 def parse_time(stamp: str) -> datetime:
-    return datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    return datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
 
 
 def ci_state(checks: dict[str, str]) -> str:
@@ -862,7 +863,7 @@ def queue_stage(
     section = human_review_section(pr.get("body") or "")
 
     def entered(stage: str) -> tuple[str, datetime]:
-        return stage, max(since) if since else datetime.now(timezone.utc)
+        return stage, max(since) if since else datetime.now(UTC)
 
     if HOLD_LABEL in {label["name"] for label in pr["labels"]}:
         return entered("held")
@@ -926,7 +927,7 @@ def queue_records() -> list[dict[str, Any]]:
 
 
 def records_for(prs: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     records: list[dict[str, Any]] = []
     merged: dict[int, bool] = {}
 

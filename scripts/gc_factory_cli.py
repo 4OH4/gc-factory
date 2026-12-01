@@ -4,10 +4,10 @@ sys.path, so the package beside it is the one imported, whatever the current dir
 
 import sys
 
-if sys.version_info < (3, 11):
+if sys.version_info < (3, 11):  # noqa: UP036 - the check is for a system python3 older than the minimum
     sys.exit("gc-factory needs Python 3.11 or later (it reads TOML with the standard library)")
 
-from gc_factory.cli import main  # noqa: E402
+from gc_factory.cli import main
 
 if __name__ == "__main__":
     main()

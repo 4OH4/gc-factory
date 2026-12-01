@@ -3,9 +3,7 @@ Phase Log (no network)."""
 
 from __future__ import annotations
 
-
 import pytest
-
 from gc_factory import phaselog
 from support import fixture_config
 

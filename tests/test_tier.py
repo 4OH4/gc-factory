@@ -12,7 +12,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-
 from gc_factory import tier
 from support import (
     CHECKS_LINE,
@@ -333,8 +332,10 @@ def pyproject_tier(patch: str | None, text: str | None = PYPROJECT_TEXT) -> Any:
     [
         # A new dependency, in both lists, with the next table's header in the context.
         '@@ -3,2 +3,3 @@\n dependencies = [\n+    "httpx>=0.28.1",\n     "feedparser>=6.0.14",',
-        '@@ -11,3 +11,4 @@\n     "ruff>=0.17.0",\n     "pytest-socket>=0.7.0",\n+    "mypy>=2.4.0",'
-        "\n ]\n\n [tool.ruff]",
+        (
+            '@@ -11,3 +11,4 @@\n     "ruff>=0.17.0",\n     "pytest-socket>=0.7.0",\n+    "mypy>=2.4.0",'
+            "\n ]\n\n [tool.ruff]"
+        ),
         # A bumped and a removed dependency.
         '@@ -4 +4 @@\n-    "feedparser>=6.0.14",\n+    "feedparser>=6.1",',
         '@@ -4,2 +4 @@\n-    "feedparser>=6.0.14",\n     "typer>=0.27.3",',
@@ -850,12 +851,18 @@ def test_checks_must_be_on_the_latest_review() -> None:
 @pytest.mark.parametrize(
     "line",
     [
-        "Checks done: red, mutation (flipped the status from `skipped` to failed), "
-        "test change report, REVIEW.md",
-        "Checks done: red, mutation (also-replace ok, partial, paywalled, `skipped`, pending "
-        "all caught), test change report, REVIEW.md",
-        "Checks done: red, mutation (made `skipped` articles count as failed), "
-        "test change report, REVIEW.md",
+        (
+            "Checks done: red, mutation (flipped the status from `skipped` to failed), "
+            "test change report, REVIEW.md"
+        ),
+        (
+            "Checks done: red, mutation (also-replace ok, partial, paywalled, `skipped`, pending "
+            "all caught), test change report, REVIEW.md"
+        ),
+        (
+            "Checks done: red, mutation (made `skipped` articles count as failed), "
+            "test change report, REVIEW.md"
+        ),
     ],
 )
 def test_naming_the_skipped_article_status_is_not_a_skipped_check(line: str) -> None:
@@ -870,8 +877,10 @@ def test_naming_the_skipped_article_status_is_not_a_skipped_check(line: str) -> 
         "Checks done: red, skipped mutation, test change report, REVIEW.md",
         "Checks done: red, mutation was skipped, test change report, REVIEW.md",
         "Checks done: red, test change report, REVIEW.md, mutation not done",
-        "Checks done: red, mutation (also-replace ok, partial, paywalled, skipped, pending "
-        "all caught), test change report, REVIEW.md",
+        (
+            "Checks done: red, mutation (also-replace ok, partial, paywalled, skipped, pending "
+            "all caught), test change report, REVIEW.md"
+        ),
         "Checks done: red, mutation skipped to save time, test change report, REVIEW.md",
         "Checks done: red, mutation Skipped to stay in budget, test change report, REVIEW.md",
         "Checks done: red n/a due to skipped run, mutation, test change report, REVIEW.md",
@@ -879,8 +888,10 @@ def test_naming_the_skipped_article_status_is_not_a_skipped_check(line: str) -> 
         "Checks done: red, mutation `skipped, test change report, REVIEW.md",
         "Checks done: red, mutation skipped`, test change report, REVIEW.md",
         "Checks done: red, `mutation skipped`, test change report, REVIEW.md",
-        "Checks done: red, mutation (flipped the status from skipped to failed), "
-        "test change report, REVIEW.md",
+        (
+            "Checks done: red, mutation (flipped the status from skipped to failed), "
+            "test change report, REVIEW.md"
+        ),
         "Checks done: red, mutation skipped status mutation, test change report, REVIEW.md",
     ],
 )
@@ -1249,8 +1260,10 @@ def test_a_workers_own_first_test_commit_is_not_the_test_authors() -> None:
     ]
     assert tier.test_author_edits(commits) == []  # nothing of the test author's to edit
     assert tier.authorship_notes(commits) == [
-        "aaaaaaa: a leading test: commit with no Test-Author trailer. Counted as the worker's, "
-        "so the report can't tell whether it holds a test author's tests"
+        (
+            "aaaaaaa: a leading test: commit with no Test-Author trailer. Counted as the worker's, "
+            "so the report can't tell whether it holds a test author's tests"
+        )
     ]
 
 
@@ -1395,7 +1408,7 @@ def test_merge_merges_tier_b_with_its_entry(monkeypatch: pytest.MonkeyPatch) -> 
 def test_merge_dry_run_merges_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
     calls = fake_github(monkeypatch, pr(title="docs: x"), REVIEWED)
     tier.cmd_merge(70, dry_run=True)
-    assert not [p for p, _ in calls if p.endswith("/merge") or p.endswith("/labels")]
+    assert not [p for p, _ in calls if p.endswith(("/merge", "/labels"))]
 
 
 def test_merge_refuses_and_exits_non_zero(

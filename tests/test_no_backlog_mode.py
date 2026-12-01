@@ -7,8 +7,8 @@ import re
 from pathlib import Path
 
 import pytest
-
-from gc_factory import cli, config as config_mod
+from gc_factory import cli
+from gc_factory import config as config_mod
 from gc_factory.config import ConfigError, parse
 
 ROOT = Path(__file__).resolve().parents[1]

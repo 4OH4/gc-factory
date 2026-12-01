@@ -7,9 +7,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
-
 import gc_factory
+import pytest
 from gc_factory import cli
 from gc_factory import config as config_mod
 from support import fixture_config

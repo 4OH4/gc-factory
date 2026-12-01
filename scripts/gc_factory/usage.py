@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Print how much of the 5-hour and weekly usage limits is used, and when each resets,
 then `parallel: <n>`, the number of issues allowed in progress at once.
 
@@ -18,6 +17,7 @@ Requirements: Python 3.11+ (standard library only).
 
 from __future__ import annotations
 
+import contextlib
 import json
 import sys
 import urllib.request
@@ -77,8 +77,7 @@ def format_reset(value: Any) -> str:
     if not value:
         return "unknown"
     try:
-        # Python before 3.11 can't read a trailing Z.
-        moment = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        moment = datetime.fromisoformat(str(value))
     except ValueError:
         return str(value)
     return moment.astimezone().strftime("%Y-%m-%d %H:%M %z")
@@ -129,11 +128,10 @@ def read_limits(
 
 
 def main(argv: list[str] | None = None) -> None:
-    try:
+    # A bad config must not stop pacing: the defaults apply.
+    with contextlib.suppress(Exception):
         from . import config as config_mod
 
         apply_limits(config_mod.load().data["limits"])
-    except Exception:  # noqa: BLE001
-        pass  # a bad config must not stop pacing: the defaults apply
     print("\n".join(read_limits()))
     sys.exit(0)

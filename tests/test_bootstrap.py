@@ -7,7 +7,6 @@ import json
 import subprocess
 
 import pytest
-
 from gc_factory import bootstrap, doctor, gh
 from support import fixture_config
 

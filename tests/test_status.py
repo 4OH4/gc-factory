@@ -8,7 +8,6 @@ from typing import Any
 from urllib.parse import parse_qs
 
 import pytest
-
 from gc_factory import cli, gh, status, tier
 from support import OWNER, REPO, fixture_config
 

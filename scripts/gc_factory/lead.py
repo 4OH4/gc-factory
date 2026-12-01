@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Standard start-up and tidy-up for a lead development session.
 
   gc-factory lead start     # before starting work

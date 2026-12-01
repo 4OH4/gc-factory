@@ -6,7 +6,6 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-
 from gc_factory import config as config_mod
 from gc_factory import gh, tasks
 from support import OWNER, REPO, fixture_config

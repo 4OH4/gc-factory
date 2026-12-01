@@ -7,7 +7,6 @@ import subprocess
 from typing import Any
 
 import pytest
-
 from gc_factory import gh
 from support import REPO
 

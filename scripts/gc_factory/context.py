@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Print how much context the lead's session is using, and whether to checkpoint.
 
   gc-factory lead context

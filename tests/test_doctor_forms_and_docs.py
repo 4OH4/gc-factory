@@ -7,7 +7,6 @@ import re
 from pathlib import Path
 
 import pytest
-
 from gc_factory import cli, doctor, setup
 from support import git
 
