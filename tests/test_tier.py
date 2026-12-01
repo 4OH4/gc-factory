@@ -254,6 +254,7 @@ VARIABLE_DEFAULT = (
         "backend/job.tf.json",
         "ops/dev.tfvars",
         "envs/dev.tfvars.json",
+        "modules/web/user_data.tftpl",
     ],
 )
 def test_every_infra_file_is_tier_c_whatever_it_changes(path: str) -> None:
@@ -266,6 +267,12 @@ def test_every_infra_file_is_tier_c_whatever_it_changes(path: str) -> None:
 def test_the_default_infra_paths_leave_other_tools_files_alone(path: str) -> None:
     # Only Terraform and infra/ are in the default; other tools go in a project's own paths.
     assert classify(F(path, 2, patch=VARIABLE_DEFAULT)).tier == "A"
+
+
+@pytest.mark.parametrize("path", [".terraform.lock.hcl", "envs/dev/.terraform.lock.hcl"])
+def test_the_terraform_provider_lock_is_tier_b(path: str) -> None:
+    # A provider upgrade is a dependency change: Tier B, not Tier A and not Tier C.
+    assert classify(F(path, 2)).tier == "B"
 
 
 def test_moving_a_file_out_of_infra_is_tier_c() -> None:
