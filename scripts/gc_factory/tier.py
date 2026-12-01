@@ -625,14 +625,33 @@ def classify_pr(pr: dict[str, Any]) -> Classification:
     return classify(files, needs_human)
 
 
+# CI states that mean a check hasn't finished; any other state but "success" is failing.
+CI_PENDING = frozenset({"queued", "in_progress", "pending", "waiting", "requested", "missing"})
+
+
+def ci_rank(state: str) -> int:
+    """0 for a passing state, 1 for a pending one, 2 for a failing one."""
+    return 0 if state == "success" else 1 if state in CI_PENDING else 2
+
+
 def fetch_checks(sha: str) -> dict[str, str]:
-    runs = gh_api(f"commits/{sha}/check-runs?per_page=100")["check_runs"]
+    """Every CI result on the commit, by name: each check run (by `name`) and each commit
+    status (by `context`). A name reported both ways keeps the worse state, and the check
+    run's if both fail."""
+    pages = gh_api(f"commits/{sha}/check-runs?per_page=100", paginate=True)
     latest: dict[str, dict[str, Any]] = {}
-    for run in runs:  # a re-run leaves the older run in the list; keep the newest
-        name = run["name"]
+    for run in (run for page in pages for run in page["check_runs"]):
+        name = run["name"]  # a re-run leaves the older run in the list; keep the newest
         if name not in latest or run["started_at"] > latest[name]["started_at"]:
             latest[name] = run
-    return {name: run["conclusion"] or run["status"] for name, run in latest.items()}
+    checks = {name: run["conclusion"] or run["status"] for name, run in latest.items()}
+    # GitHub's combined status already keeps only the latest status of each context.
+    pages = gh_api(f"commits/{sha}/status?per_page=100", paginate=True)
+    for status in (status for page in pages for status in page["statuses"]):
+        name, state = status["context"], status["state"]
+        if name not in checks or ci_rank(state) > ci_rank(checks[name]):
+            checks[name] = state
+    return checks
 
 
 def fetch_pr(number: int) -> dict[str, Any]:
@@ -734,7 +753,6 @@ def cmd_merge(number: int, dry_run: bool) -> None:
 
 # --- Queue: where each open PR stands ----------------------------------------------
 
-CI_PENDING = frozenset({"queued", "in_progress", "pending", "waiting", "requested", "missing"})
 SHA_LEN = 7
 
 
