@@ -170,3 +170,8 @@ def test_factory_init_adds_the_entry_only_on_the_owners_yes() -> None:
     assert re.search(r"\byes\b", step) and "$defaults" in step and "once" in step
     for kept in ("soft_deny", "hard_deny", "environment"):
         assert kept in step, kept
+
+
+def test_the_configuration_reference_quotes_the_entry_word_for_word() -> None:
+    text = (ROOT / "docs/CONFIGURATION.md").read_text(encoding="utf-8")
+    assert f"> {automode.ENTRY}\n" in text
