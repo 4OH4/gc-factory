@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
+import pytest
+from gc_factory import cli, doctor
 from gc_factory import config as config_mod
-from gc_factory import doctor
+from support import git
 
 
 def test_weekly_resume_on_is_listed_as_ok() -> None:
@@ -16,3 +20,21 @@ def test_weekly_resume_on_is_listed_as_ok() -> None:
 
 def test_a_default_config_lists_no_autonomy_setting() -> None:
     assert doctor.check_autonomy(config_mod.defaults()) == []
+
+
+def test_doctor_run_checks_lists_weekly_resume_when_it_is_on(
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "r"
+    git("init", "-q", "-b", "main", str(root), cwd=tmp_path)
+    git("remote", "add", "origin", "https://github.com/example-owner/r.git", cwd=root)
+    monkeypatch.chdir(root)
+    cli.main(["init", "--owner", "example-owner", "--name", "R"])
+    path = root / config_mod.CONFIG_PATH
+    text = path.read_text(encoding="utf-8")
+    on = text.replace("# weekly_resume = false", "weekly_resume = true")
+    assert on != text
+    path.write_text(on, encoding="utf-8")
+    # The home folder is a temporary one (conftest); offline, so nothing reaches GitHub.
+    checks = doctor.run_checks(root, offline=True)
+    assert [c.status for c in checks if c.name == "weekly resume"] == [doctor.OK]

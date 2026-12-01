@@ -58,13 +58,19 @@ def utc(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     time.tzset()
 
 
+def gate_unreadable(cwd: Any = None) -> Any:
+    raise config_mod.ConfigError("could not reach GitHub")
+
+
 @pytest.fixture(autouse=True)
 def default_thresholds(monkeypatch: pytest.MonkeyPatch) -> None:
     """`main` sets the module's thresholds from the config: put them back after each test,
-    and give `main` the defaults rather than whatever config the working folder has."""
+    and give `main` the defaults rather than whatever config the working folder has. The
+    gate's read of the default branch fails, so no test reaches GitHub."""
     for name in THRESHOLDS:
         monkeypatch.setattr(usage, name, getattr(usage, name))
     monkeypatch.setattr(config_mod, "load", lambda cwd=None: config_mod.defaults())
+    monkeypatch.setattr(config_mod, "load_for_gate", gate_unreadable)
 
 
 def test_reads_both_limits_and_their_reset_times() -> None:
@@ -362,20 +368,21 @@ def payload_at(five: float, week: float) -> dict[str, Any]:
     }
 
 
-@pytest.fixture(autouse=True)
-def default_weekly_resume(monkeypatch: pytest.MonkeyPatch) -> None:
-    """`main` sets the module setting from the config: restore it after each test."""
-    monkeypatch.setattr(usage, "WEEKLY_RESUME", False, raising=False)
-
-
 def run_with_config(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     config_text: str,
     payload: Any,
+    gate_text: str | None = None,
 ) -> list[str]:
+    """`main` with `config_text` in the working tree and `gate_text` (by default the same)
+    on the default branch, as the merge gate reads it."""
+    gate = config_text if gate_text is None else gate_text
     monkeypatch.setattr(
         config_mod, "load", lambda cwd=None: config_mod.parse(config_text)
+    )
+    monkeypatch.setattr(
+        config_mod, "load_for_gate", lambda cwd=None: config_mod.parse(gate)
     )
     reader = partial(usage.read_limits, lambda: TOKEN, lambda token: payload)
     monkeypatch.setattr(usage, "read_limits", reader)
@@ -437,9 +444,62 @@ def test_a_config_that_cannot_be_read_never_turns_resuming_on(
         raise config_mod.ConfigError(".factory/config.toml: not valid TOML")
 
     monkeypatch.setattr(config_mod, "load", broken)
+    monkeypatch.setattr(config_mod, "load_for_gate", broken)
     reader = partial(usage.read_limits, lambda: TOKEN, lambda t: payload_at(10.0, 95.0))
     monkeypatch.setattr(usage, "read_limits", reader)
     with pytest.raises(SystemExit):
         usage.main()
     out = capsys.readouterr().out.splitlines()
     assert out[-3:] == ["pause: weekly at or above 90%", WAIT, "parallel: 0"]
+
+
+def test_the_working_trees_copy_alone_never_turns_resuming_on(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # An uncommitted edit, or a branch checked out in the lead's checkout, turns it on;
+    # the default branch's copy, which the merge gate reads, leaves it off.
+    out = run_with_config(monkeypatch, capsys, ON, payload_at(10.0, 95.0), gate_text="")
+    assert out[-3:] == ["pause: weekly at or above 90%", WAIT, "parallel: 0"]
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        config_mod.ConfigError("could not reach GitHub"),
+        OSError("no git"),
+        KeyError("x"),
+    ],
+)
+def test_a_failed_gate_read_says_to_wait_for_the_owner(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    error: Exception,
+) -> None:
+    def failing(cwd: Any = None) -> Any:
+        raise error
+
+    monkeypatch.setattr(config_mod, "load", lambda cwd=None: config_mod.parse(ON))
+    monkeypatch.setattr(config_mod, "load_for_gate", failing)
+    reader = partial(usage.read_limits, lambda: TOKEN, lambda t: payload_at(10.0, 95.0))
+    monkeypatch.setattr(usage, "read_limits", reader)
+    with pytest.raises(SystemExit):
+        usage.main()
+    out = capsys.readouterr().out.splitlines()
+    assert out[-3:] == ["pause: weekly at or above 90%", WAIT, "parallel: 0"]
+
+
+@pytest.mark.parametrize(("five", "week"), [(10.0, 10.0), (95.0, 10.0)])
+def test_the_gate_is_read_only_on_a_weekly_pause(
+    monkeypatch: pytest.MonkeyPatch, five: float, week: float
+) -> None:
+    calls: list[object] = []
+
+    def counting(cwd: Any = None) -> Any:
+        calls.append(cwd)
+        return config_mod.parse(ON)
+
+    monkeypatch.setattr(config_mod, "load_for_gate", counting)
+    all_lines(payload_at(five, week))
+    assert calls == []
+    all_lines(payload_at(five, 95.0))
+    assert len(calls) == 1

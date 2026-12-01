@@ -12,6 +12,9 @@ response is cached.
 The endpoint is undocumented, so a failed lookup prints "usage unavailable" followed by "parallel: <n>" and exits 0:
 if usage can't be read, work continues as normal.
 
+On a weekly pause it also prints what the lead should do, from [limits] weekly_resume as
+the merge gate reads it: the default branch's copy, never the working tree's.
+
 Requirements: Python 3.11+ (standard library only).
 """
 
@@ -38,19 +41,28 @@ LOW_USAGE_AT = 50.0
 PARALLEL_LOW = 10
 PARALLEL_HIGH = 5
 UNREADABLE_PARALLEL = 3
-WEEKLY_RESUME = False
 
 
 def apply_limits(limits: dict[str, Any]) -> None:
     """Take the thresholds from [limits] in the project's config."""
     global PAUSE_AT, LOW_USAGE_AT, PARALLEL_LOW, PARALLEL_HIGH, UNREADABLE_PARALLEL
-    global WEEKLY_RESUME
     PAUSE_AT = float(limits["pause_at"])
     LOW_USAGE_AT = float(limits["low_usage_at"])
     PARALLEL_LOW = int(limits["parallel_low"])
     PARALLEL_HIGH = int(limits["parallel_high"])
     UNREADABLE_PARALLEL = int(limits["parallel_unreadable"])
-    WEEKLY_RESUME = limits["weekly_resume"] is True
+
+
+def weekly_resume() -> bool:
+    """[limits] weekly_resume as the merge gate reads it, from the default branch on
+    GitHub, so an uncommitted edit or a checked-out branch can't turn it on. Any failure
+    to read it means off: the lead then waits for the owner."""
+    try:
+        from . import config as config_mod
+
+        return config_mod.load_for_gate().data["limits"]["weekly_resume"] is True
+    except Exception:  # noqa: BLE001
+        return False
 
 
 LIMITS = (("5-hour", "five_hour"), ("weekly", "seven_day"))
@@ -122,9 +134,10 @@ def report(limits: list[Limit]) -> list[str]:
     if reached:
         lines.append(f"pause: {' and '.join(reached)} at or above {PAUSE_AT:.0f}%")
         if "weekly" in reached:
+            # Read only here, so the network read happens only on a weekly pause.
             lines.append(
                 "weekly pause: resume after the reset ([limits] weekly_resume)"
-                if WEEKLY_RESUME
+                if weekly_resume()
                 else "weekly pause: wait for the owner ([limits] weekly_resume is off)"
             )
     else:
