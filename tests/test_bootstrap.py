@@ -3,9 +3,12 @@
 
 from __future__ import annotations
 
+import json
+import subprocess
+
 import pytest
 
-from gc_factory import bootstrap
+from gc_factory import bootstrap, doctor, gh
 from support import fixture_config
 
 
@@ -21,6 +24,22 @@ def test_bootstrap_creates_the_gate_and_status_labels_once_each_and_no_size_or_a
     for name in ("tier:A", "tier:B", "tier:C", "agent-merged", "hold"):
         assert name in labels
     assert [n for n in labels if n.startswith(("size:", "area:"))] == []
+
+
+def test_bootstrap_creates_merge_now_as_a_pr_label() -> None:
+    assert "merge-now" in names(bootstrap.PR_LABELS)
+    assert "merge-now" in names(bootstrap.labels_for(fixture_config()))
+
+
+def test_doctor_names_merge_now_when_it_is_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+    config = fixture_config()
+    have = [n for n in names(bootstrap.labels_for(config)) if n != "merge-now"]
+    page = json.dumps([[{"name": n} for n in have]])
+    monkeypatch.setattr(
+        gh, "run", lambda *a, **k: subprocess.CompletedProcess(["gh", *a], 0, page, "")
+    )
+    labels = next(c for c in doctor.check_github(config) if c.name == "labels")
+    assert "merge-now" in labels.detail and labels.status == doctor.FAIL
 
 
 def test_every_label_has_a_colour_and_a_description() -> None:
