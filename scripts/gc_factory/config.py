@@ -47,10 +47,6 @@ DEFAULTS: dict[str, Any] = {
         "tracking": "github",  # or "backlog"
         "areas": ["core", "docs"],
     },
-    "github": {
-        "project_owner": "",  # defaults to project.owner
-        "project_number": 0,
-    },
     "docs": {
         "claude": "CLAUDE.md",
         "readme": "README.md",
@@ -190,6 +186,8 @@ REMOVED_KEYS = {
     "tiers.infra.enabled": "every infrastructure file is Tier C (decision record 0036)",
     "tiers.infra.store_resources": "every infrastructure file is Tier C (decision record 0036)",
     "checks.conditional": "every reported check must pass (decision record 0037)",
+    # A whole section: every key in it went.
+    "github": "task status is worked out from GitHub, with no board (decision record 0035)",
 }
 
 
@@ -271,7 +269,10 @@ def _merge(base: dict[str, Any], override: dict[str, Any], where: str, errors: l
     for key, value in override.items():
         if key not in base:
             name = f"{where.replace('tiers_infra.', 'tiers.infra.')}{key}"
-            if name in REMOVED_KEYS:
+            if name in REMOVED_KEYS and isinstance(value, dict):
+                reason = REMOVED_KEYS[name]
+                errors.append(f"removed section [{name}]: delete it and its lines, as {reason}")
+            elif name in REMOVED_KEYS:
                 reason = REMOVED_KEYS[name]
                 errors.append(f"removed key {name}: delete the line, as {reason}")
             else:
@@ -336,8 +337,6 @@ def parse(text: str, source: str = CONFIG_PATH) -> Config:
         config.warnings.append(
             "project.owner is empty: agents trust nobody's issues or comments until it is set"
         )
-    if not data["github"]["project_owner"]:
-        data["github"]["project_owner"] = project["owner"]
     return config
 
 

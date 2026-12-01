@@ -72,7 +72,3 @@ def test_one_milestone_per_numbered_phase_heading() -> None:
 @pytest.mark.parametrize("plan", ["", "# Plan\n\nNo phases yet.\n"])
 def test_a_plan_without_phases_gives_no_milestones(plan: str) -> None:
     assert bootstrap.milestones_from_plan(plan) == []
-
-
-def test_the_board_statuses_have_colours() -> None:
-    assert set(bootstrap.STATUS_COLOURS) == set(bootstrap.STATUSES)

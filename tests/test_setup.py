@@ -157,8 +157,8 @@ def test_upgrade_keeps_the_project_sections(
 def test_every_template_placeholder_is_known_or_left_for_the_skill() -> None:
     """A typo in a placeholder would be left in a project's files for ever."""
     known = {"{{REPO}}", "{{OWNER}}", "{{DEFAULT_BRANCH}}", "{{TRACKING_MODE}}", "{{AREAS}}",
-             "{{PROJECT_NUMBER}}", "{{SOURCE_PATHS}}", "{{SETUP_COMMAND}}", "{{PROJECT_NAME}}",
-             "{{TODAY}}", "{{BOARD_URL}}", "{{AREA}}"}
+             "{{SOURCE_PATHS}}", "{{SETUP_COMMAND}}", "{{PROJECT_NAME}}",
+             "{{TODAY}}", "{{AREA}}"}
     for_skill = {"{{PROJECT_SUMMARY}}", "{{COMMAND_SETUP}}", "{{COMMAND_WORKTREE_SETUP}}",
                  "{{COMMAND_LINT}}", "{{COMMAND_TEST}}", "{{STAGE}}", "{{CHEAP}}", "{{MATTERS}}",
                  "{{PURPOSE}}", "{{MOTIVATIONS}}", "{{USERS}}", "{{IN_SCOPE}}", "{{OUT_OF_SCOPE}}",

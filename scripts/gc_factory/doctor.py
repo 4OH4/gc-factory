@@ -12,7 +12,7 @@ It checks:
   * CLAUDE.md has the factory's sections, and a filled-in cost of failure;
   * the settings snippet is applied: .claude/settings.json allows gc-factory and denies what
     agents must never do;
-  * github mode: the labels and the Project board exist, and the gh token has the project scope;
+  * the labels the factory uses exist on GitHub (in github mode, the task labels too);
   * backlog mode: docs/BACKLOG.md parses, task IDs are unique, and dependencies point at real
     tasks.
 """
@@ -173,15 +173,6 @@ def check_backlog(root: Path, config: Config) -> list[Check]:
     return [Check("backlog", OK, f"{len(parsed.tasks)} tasks, IDs unique, dependencies valid")]
 
 
-def token_scopes() -> list[str] | None:
-    result = gh.run("auth", "status")
-    text = result.stdout + result.stderr
-    found = re.search(r"Token scopes:\s*(.+)", text)
-    if not found:
-        return None
-    return [s.strip(" '\"") for s in found.group(1).split(",")]
-
-
 def check_github(config: Config) -> list[Check]:
     from .bootstrap import labels_for
 
@@ -199,24 +190,6 @@ def check_github(config: Config) -> list[Check]:
             Check("labels", FAIL, "missing: " + ", ".join(missing) + ": run `gc-factory bootstrap`") if missing
             else Check("labels", OK, f"{len(labels_for(config))} present")
         )
-    if config.tracking == "github":
-        scopes = token_scopes()
-        if scopes is None:
-            checks.append(Check("gh scopes", WARN, "can't read the token's scopes from `gh auth status`"))
-        elif "project" not in scopes and "read:project" not in scopes:
-            checks.append(Check("gh scopes", FAIL, "no project scope: run `gh auth refresh -s project`"))
-        else:
-            checks.append(Check("gh scopes", OK, "project scope present"))
-        number = int(config.data["github"]["project_number"])
-        owner = config.data["github"]["project_owner"] or config.owner
-        if not number:
-            checks.append(Check("board", FAIL, "[github] project_number is 0: run `gc-factory bootstrap --create-board`"))
-        else:
-            view = gh.run("project", "view", str(number), "--owner", owner, "--format", "json")
-            checks.append(
-                Check("board", OK, f"project {number}") if view.returncode == 0
-                else Check("board", FAIL, f"can't read project {number} of {owner}: {view.stderr.strip()[:120]}")
-            )
     return checks
 
 

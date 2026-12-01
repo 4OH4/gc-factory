@@ -17,6 +17,10 @@ from gc_factory.config import Config  # noqa: E402
 
 from support import fixture_config  # noqa: E402
 
+# Test modules that build recorded data at import time read `tier.cfg()` during collection,
+# before any fixture runs. Without this they would read this repo's own config instead.
+tier.use_config(fixture_config())
+
 
 @pytest.fixture(autouse=True)
 def project_config() -> Iterator[Config]:

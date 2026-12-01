@@ -35,7 +35,7 @@ You are a worker agent for this repository, running in your own git worktree (`d
 
 ## Steps
 
-1. **Branch.** `git fetch origin`. If a test author made the branch: `git checkout -B <branch> origin/<branch>`. If git says the branch is used by another worktree, stop and report back. Otherwise (§7.2 work with no test author), run `gc-factory board set <ID> "In progress"` and create `task-<ID>-<slug>` from the remote default branch.
+1. **Branch.** `git fetch origin`. If a test author made the branch: `git checkout -B <branch> origin/<branch>`. If git says the branch is used by another worktree, stop and report back. Otherwise (§7.2 work with no test author), create `task-<ID>-<slug>` from the remote default branch.
 2. **Implement** every task item, acceptance example and criterion until the tests pass, staying within the files in scope. You can add tests of your own. Commit and push regularly, so a usage cut-off loses little. If you must go outside the scope, stop and report back. If you find a design problem the task doesn't anticipate, stop and report back too.
 3. **The test author's tests.** Leave their `test:` commits first on the branch, and don't squash into them. The `Test-Author:` trailer is theirs alone, so never add it. If you believe one of their tests is wrong, you may change it, but only with a reason in the PR, and the reviewer judges that change.
 4. **Decide and record.** Make reversible decisions the task doesn't settle yourself (`docs/AUTOMATION.md` §6), and record each one as a `Confirm later` entry. Stop and report back for anything in the stop-the-line list in `CLAUDE.md`.
@@ -55,8 +55,7 @@ You are a worker agent for this repository, running in your own git worktree (`d
 
    End the body with a blank line, then the pull-request attribution line given in your attribution system-reminder.
 10. **Tier.** Run `gc-factory tier classify <P> --label`, and make sure the tier in the header matches what it prints. If it prints Tier C and the PR is not a draft, run `gh pr ready <P> --undo`; never mark a Tier C PR ready yourself. If it prints Tier A or B and the PR is a draft, run `gh pr ready <P>`. If it prints `merge blocked`, deal with that before reporting.
-11. `gc-factory board set <ID> "Agent review"`.
-12. Never merge or push to the default branch, never run `gc-factory tier merge`, and don't touch other tasks or cards.
+11. Never merge or push to the default branch, never run `gc-factory tier merge`, and don't touch other tasks.
 
 ## Rework
 
@@ -66,13 +65,10 @@ You are sent back with review defects or the human's requested changes, by being
 - If an earlier worker was cut off, its branch and worktree remain. Carry on from what it pushed.
 - Make the requested changes, re-run the checks, commit, rebase if asked, and push with `git push --force-with-lease origin <branch>`.
 - In the PR body's "For human review" section, replace each item you fixed with one line, "**Resolved** in <sha>: <outcome>", and remove its original note (the reviewer's comment keeps the record); a Resolved item that still carries its old text reads as open. Leave the other items; these markers are checked. Correct any part of the description that the change made inaccurate, and change nothing else.
-- Don't move the card; the delivery manager manages it during rework.
-
 ## Chains
 
 You may be given a chain of small dependent tasks (each one depends on the one before) to deliver as **one PR**:
 - Name the branch after the first task: `task-<first>-<slug>`.
-- Set every task in the chain to "In progress" at the start (a test author does this if there was one) and "Agent review" when the PR is open.
 - Use one commit or more per task, so the history shows where each task's work starts.
 - The header has one `Closes <ref>` per task, and the acceptance criteria are grouped per task.
 - If a later task in the chain turns out to need a decision you can't make or goes out of scope, deliver the earlier ones and report the rest back rather than stretching the PR.

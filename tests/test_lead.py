@@ -93,12 +93,12 @@ def fake_session(repo: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[list[str]
     monkeypatch.setattr(lead, "update_main", update_main)
     monkeypatch.setattr(lead, "ensure_env_and_hook", ensure_env_and_hook)
     monkeypatch.setattr(lead, "merged_pr_heads", lambda repo_slug: set())
-    monkeypatch.setattr(lead, "sync_board", lambda root: calls.append("board") or [])
+    monkeypatch.setattr(lead, "read_board", lambda root: calls.append("board") or [])
     monkeypatch.setattr(lead, "summary", lambda repo_slug: calls.append("summary"))
     return calls, seen
 
 
-def test_start_runs_board_sync_and_lists_locked_worktree_under_kept_back(
+def test_start_reads_the_board_and_lists_locked_worktree_under_kept_back(
     repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     calls, _ = fake_session(repo, monkeypatch)
@@ -196,7 +196,7 @@ def run_start_and_collect(
         (("branch", "-D"), "branch worktree-agent-free"),
     ],
 )
-def test_a_failing_git_command_is_kept_back_and_the_board_sync_still_runs(
+def test_a_failing_git_command_is_kept_back_and_the_board_is_still_read(
     repo: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],

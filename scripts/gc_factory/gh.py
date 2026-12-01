@@ -1,7 +1,7 @@
 """Thin wrappers round the GitHub CLI, shared by the scripts.
 
-REST only, except the board, because REST has its own allowance and GraphQL's 5,000 points
-an hour are shared by every agent.
+REST only, because REST has its own allowance and GraphQL's 5,000 points an hour are shared
+by every agent.
 """
 
 from __future__ import annotations

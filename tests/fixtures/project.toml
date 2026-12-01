@@ -10,9 +10,6 @@ default_branch = "main"
 tracking = "github"
 areas = ["backend", "client", "infra", "docs"]
 
-[github]
-project_number = 1
-
 [docs]
 # This project keeps three of its documents at the root, and its decisions in docs/adr/.
 automation = "AUTOMATION.md"

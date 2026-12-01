@@ -15,15 +15,10 @@ Each project's factory settings live in one file, `.factory/config.toml`, which 
 | `repo` | the `origin` remote | `owner/name` on GitHub |
 | `owner` | empty | The only GitHub login whose issues and comments agents trust. While empty, the gate trusts no review and the task commands refuse to run. Agents post as the owner's account too, so this is also whose reviews the gate reads |
 | `default_branch` | `"main"` | The branch PRs merge into |
-| `tracking` | `"github"` | `"github"`: tasks are issues, status is a Project board, phases are milestones, the Phase Log is an issue. `"backlog"`: tasks are entries in `docs/BACKLOG.md`, status comes from the file, git and a local state file, the Phase Log is a file on the `factory-log` branch. PRs and the gate are on GitHub in both |
+| `tracking` | `"github"` | `"github"`: tasks are issues, phases are milestones, the Phase Log is an issue. `"backlog"`: tasks are entries in `docs/BACKLOG.md`, the Phase Log is a file on the `factory-log` branch. PRs and the gate are on GitHub in both, and `gc-factory board show` works out each task's status from GitHub in both |
 | `areas` | `["core", "docs"]` | `area:` labels, and the Area options in the issue forms |
 
-## `[github]` (github mode)
-
-| Key | Default | Meaning |
-|---|---|---|
-| `project_owner` | `[project] owner` | The user or organisation that owns the Project board |
-| `project_number` | `0` | The board's number, from its URL. `gc-factory bootstrap --create-board` prints it |
+A config that still has a `[github]` section, which held the Project board's owner and number before status was worked out from GitHub ([decision record 0035](decisions/0035-tasks-are-issues-with-status-worked-out.md)), is refused like a removed key, with a message that says to delete the section and its lines.
 
 ## `[docs]`
 
@@ -153,9 +148,6 @@ repo = "4OH4/news-bot"
 owner = "4OH4"
 tracking = "github"
 areas = ["ingest", "extract", "rank", "store", "api", "client", "infra", "eval", "docs"]
-
-[github]
-project_number = 1
 
 [docs]
 plan = "PROJECT_PLAN.md"

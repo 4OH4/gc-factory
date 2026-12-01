@@ -50,6 +50,7 @@ def test_the_fixture_is_a_valid_config() -> None:
             "removed key tiers.infra.store_resources: delete the line",
         ),
         ("[checks]\nconditional = ['e2e']\n", "removed key checks.conditional: delete the line"),
+        ("[github]\nboard = 3\n", "github\\]: delete it and its lines, as task status"),
         ("[project]\ntracking = 'jira'\n", "project.tracking must be one of github, backlog"),
         ("[project]\nrepo = 'app'\n", "project.repo must look like owner/name"),
         ("[project]\nrepo = 'a/b/c'\n", "project.repo must look like owner/name"),
@@ -108,10 +109,17 @@ def test_an_empty_owner_is_a_warning() -> None:
     assert parse("[project]\nowner = 'me'\n").warnings == []
 
 
-def test_the_board_owner_defaults_to_the_project_owner() -> None:
-    assert parse("[project]\nowner = 'me'\n").data["github"]["project_owner"] == "me"
-    config = parse("[project]\nowner = 'me'\n[github]\nproject_owner = 'an-org'\n")
-    assert config.data["github"]["project_owner"] == "an-org"
+def test_the_removed_board_section_is_refused_once_with_the_fix() -> None:
+    """A config written before the board went is refused, saying to delete the section."""
+    text = "[project]\nowner = 'me'\n[github]\nproject_owner = 'me'\nproject_number = 3\n"
+    with pytest.raises(ConfigError) as err:
+        parse(text, "test.toml")
+    message = str(err.value)
+    assert message.count("removed section [github]: delete it and its lines") == 1
+    assert "decision record 0035" in message
+    assert "unknown key" not in message
+    # With the section gone, the same config loads cleanly.
+    assert parse("[project]\nowner = 'me'\n").warnings == []
 
 
 # --- the default tier tables ------------------------------------------------------------
