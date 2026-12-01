@@ -61,6 +61,10 @@ UV_COMMANDS = {
     "{{COMMAND_TEST}}": "uv run pytest -q",
 }
 UV_CHECKS = ["lint", "test"]
+# A repository holding only these counts as empty; anything else without a Python marker is not Python.
+EMPTY_REPO_NAMES = {".git", ".gitignore", ".gitattributes", ".claude"}
+EMPTY_REPO_PREFIXES = ("README", "LICENSE", "LICENCE", "COPYING")
+CI_TARGET = ".github/workflows/ci.yml"
 GITIGNORE_LINES = (".claude/worktrees/", ".claude/settings.local.json", ".env")
 
 
@@ -83,10 +87,16 @@ def plugin_method_version() -> str | None:
 
 
 def is_python_default(root: Path) -> bool:
-    """Whether init proposes uv, Ruff and pytest: a Python project, or one with no build file."""
+    """Whether init proposes uv, Ruff and pytest: a Python project, or an empty repository."""
     if any((root / name).exists() for name in PYTHON_MARKERS):
         return True
-    return not any((root / name).exists() for name in OTHER_MARKERS)
+    if any((root / name).exists() for name in OTHER_MARKERS):
+        return False
+    return all(
+        entry.name in EMPTY_REPO_NAMES
+        or entry.name.upper().startswith(EMPTY_REPO_PREFIXES)
+        for entry in root.iterdir()
+    )
 
 
 def file_map(
@@ -131,9 +141,7 @@ def file_map(
             )
         )
     if python:
-        pairs.append(
-            (TEMPLATES / "github" / "workflows" / "ci.yml", ".github/workflows/ci.yml")
-        )
+        pairs.append((TEMPLATES / "github" / "workflows" / "ci.yml", CI_TARGET))
     return pairs
 
 
@@ -210,6 +218,8 @@ def cmd_init(args: argparse.Namespace) -> None:
     if python:
         filled.update(UV_COMMANDS)
 
+    # Name the required checks only when init installs the workflow that reports them.
+    writes_ci = python and not (root / CI_TARGET).exists()
     written, kept, todo = [], [], {}
     for template, target in file_map(config, args.with_action, python):
         path = root / target
@@ -217,7 +227,7 @@ def cmd_init(args: argparse.Namespace) -> None:
             kept.append(target)
             continue
         text = render(template.read_text(encoding="utf-8"), filled)
-        if python and target == config_mod.CONFIG_PATH:
+        if writes_ci and target == config_mod.CONFIG_PATH:
             names = ", ".join(f'"{n}"' for n in UV_CHECKS)
             text = text.replace("required = []", f"required = [{names}]", 1)
         left = remaining(text)

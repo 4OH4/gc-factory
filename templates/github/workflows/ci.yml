@@ -1,6 +1,6 @@
 # Lint and test on every PR and on the default branch. The job names are the check names the merge gate
-# requires ([checks] required in .factory/config.toml). Tests run on Python 3.11, the oldest
-# version the plugin supports.
+# requires ([checks] required in .factory/config.toml). The jobs pin Python 3.12: change
+# python-version to the version your project targets.
 name: CI
 
 on:

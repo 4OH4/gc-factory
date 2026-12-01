@@ -29,7 +29,7 @@ Rules for the whole skill:
 Read, without changing anything:
 - the default branch, the last few commits, and whether the default branch exists on the remote (`git ls-remote --heads origin`);
 - `README.md`, any `CLAUDE.md`, and existing documents that look like a concept, plan, architecture, decision records (`docs/adr/`, `docs/decisions/`), review notes or a deferred list;
-- the languages, package manager and build files, to propose the setup, worktree setup, lint and test commands and the source paths. For a Python project (`pyproject.toml`, `requirements.txt` or `setup.py`) or an empty repository, the default is uv, Ruff and pytest: `uv sync` for setup and worktree setup, `uv run ruff check .` with `uv run ruff format --check .` for lint, and `uv run pytest -q` for test. `gc-factory init` fills these in itself, installs `.github/workflows/ci.yml` with `lint` and `test` jobs and sets `[checks] required` to those names. For any other language, propose that project's own commands; no workflow is installed;
+- the languages, package manager and build files, to propose the setup, worktree setup, lint and test commands and the source paths. For a Python project (`pyproject.toml`, `requirements.txt` or `setup.py`) or an empty repository (nothing but a README, a licence and `.gitignore`), the default is uv, Ruff and pytest: `uv sync` for setup and worktree setup, `uv run ruff check .` with `uv run ruff format --check .` for lint, and `uv run pytest -q` for test. `gc-factory init` fills these in itself, installs `.github/workflows/ci.yml` with `lint` and `test` jobs and, only when it writes that workflow itself, sets `[checks] required` to those names. For any other language, propose that project's own commands; no workflow is installed;
 - infrastructure files other than Terraform's and `infra/` (for example `Pulumi.yaml`, `*.bicep`, `template.yaml`, `cdk.json`, `terragrunt.hcl`), noted for step 3;
 - CI workflows in `.github/workflows/`, for the check names (job names) the merge gate should require;
 - the owner's login: `gh api user --jq .login`.
@@ -75,7 +75,7 @@ Replace every `{{...}}` placeholder `init` listed, from the repo and the owner's
 - `docs/PROJECT_PLAN.md`: a first phase from the owner's goal, with an exit criterion and a milestone demo the owner can run. Mark it `**Status:** not started.` Leave later phases for the owner and the architect.
 - `docs/ARCHITECTURE.md`: for an existing repo, the blocks you can see in the code; for a new one, leave the skeleton.
 - `docs/PROJECT_NARRATIVE.md`: the first entry, "the factory adopted", saying in two or three sentences what the project was before (for a new repo: that it starts with the factory), and which existing documents were mapped where.
-- `.factory/config.toml`: for the uv defaults `[checks] required` is already `["lint", "test"]`; otherwise set it to the CI job names you found, if the owner agrees; otherwise leave it empty (every reported check must pass).
+- `.factory/config.toml`: if `init` wrote `.github/workflows/ci.yml`, `[checks] required` is already `["lint", "test"]`; if it kept the project's own workflow, `required` is empty, so set it to the CI job names you found, if the owner agrees; otherwise leave it empty (every reported check must pass).
 
 Then run `grep -rn "{{" CLAUDE.md docs .factory` and fill anything left.
 
@@ -90,6 +90,7 @@ Then offer the GitHub bootstrap, saying exactly what it creates (`gc-factory boo
 
 Run `gc-factory settings` and show its output. Tell the owner, in a few lines:
 - merge this into `.claude/settings.json` (create the file if it doesn't exist), adding the project's own build, lint and test commands to `allow` (the snippet already allows the uv defaults); agents can't make this change, by design;
+- for the uv defaults, the installed CI fails until the project has what it runs, and `pyproject.toml` is a file agents can't change through the gate. So the owner adds these to the init PR: `uv init --bare` if there is no `pyproject.toml`, then `uv add --dev ruff pytest`. The `test` job stays red until the first test exists, and an existing project that isn't Ruff-formatted gets a red `lint` job until it is (`uv run ruff format .`);
 - then run `/gc-factory:factory-doctor` to check the setup;
 - then write or confirm the first phase in `docs/PROJECT_PLAN.md` and run `/gc-factory:lead-start`.
 

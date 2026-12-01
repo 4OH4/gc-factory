@@ -28,7 +28,7 @@ Claude Code loads the agents, skills and hook while the plugin is enabled, and p
 | Compaction hook | After compaction, tells the lead to follow its "After compaction" steps | `hooks/hooks.json` | Built |
 | Launcher | `gc-factory <command>`: one entry point, so one permission rule covers every script | `bin/gc-factory` | Built |
 | Scripts | The rules, in standard-library Python (3.11+) | `scripts/gc_factory/` | Built |
-| Templates | The documentation convention, the `CLAUDE.md` sections, the full method, issue and PR templates, the settings snippet and the config | `templates/` | Built |
+| Templates | The documentation convention, the `CLAUDE.md` sections, the full method, issue and PR templates, the settings snippet (with the uv, Ruff and pytest allow rules), the CI workflow `factory-init` installs for a Python or empty repository, and the config | `templates/` | Built |
 | Manifest | Name, version and description; Claude Code finds the other blocks by folder | `.claude-plugin/plugin.json` | Built |
 | Tests | Offline tests for the scripts | `tests/` | Built |
 | Eval suite | Seven cases and their graders for `claude plugin eval`, a fixture project with planted traps, and a shared set-up script | `evals/` | Built |

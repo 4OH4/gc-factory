@@ -688,3 +688,63 @@ def test_snippet_allows_the_uv_commands_by_name(command: str) -> None:
 )
 def test_snippet_does_not_allow_other_uv_commands(command: str) -> None:
     assert not allows(command)
+
+
+def test_init_leaves_required_checks_empty_when_it_keeps_the_projects_ci(
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = fresh_repo(tmp_path, git_env)
+    (root / "pyproject.toml").write_text("[project]\nname = 'p'\n", encoding="utf-8")
+    ci = root / ".github/workflows/ci.yml"
+    ci.parent.mkdir(parents=True)
+    own = "name: CI\njobs:\n  build:\n    runs-on: ubuntu-latest\n"
+    ci.write_text(own, encoding="utf-8")
+    run_init(root, monkeypatch)
+    assert ci.read_text(encoding="utf-8") == own
+    config = config_mod.parse(
+        (root / ".factory/config.toml").read_text(encoding="utf-8")
+    )
+    assert config.data["checks"]["required"] == []
+
+
+@pytest.mark.parametrize("filename", ["main.tf", "Package.swift", "app.csproj"])
+def test_a_repository_with_other_files_is_not_treated_as_empty(
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch, filename: str
+) -> None:
+    root = fresh_repo(tmp_path, git_env)
+    (root / filename).write_text("x\n", encoding="utf-8")
+    run_init(root, monkeypatch)
+    assert not (root / ".github/workflows/ci.yml").exists()
+    assert "uv " not in (root / "CLAUDE.md").read_text(encoding="utf-8")
+
+
+def test_a_repository_with_only_readme_licence_and_gitignore_is_empty(
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = fresh_repo(tmp_path, git_env)
+    for name in ("README.md", "LICENSE", ".gitignore"):
+        (root / name).write_text("x\n", encoding="utf-8")
+    run_init(root, monkeypatch)
+    assert (root / ".github/workflows/ci.yml").exists()
+
+
+def test_a_python_marker_wins_over_another_build_file(
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = fresh_repo(tmp_path, git_env)
+    (root / "package.json").write_text("{}\n", encoding="utf-8")
+    (root / "pyproject.toml").write_text("[project]\nname = 'p'\n", encoding="utf-8")
+    run_init(root, monkeypatch)
+    assert (root / ".github/workflows/ci.yml").exists()
+
+
+def test_the_workflow_runs_the_lint_steps_and_names_the_default_branch(
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = fresh_repo(tmp_path, git_env)
+    run_init(root, monkeypatch)
+    workflow = (root / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    assert "run: uv run ruff format --check ." in workflow
+    assert "run: uv run ruff check ." in workflow
+    assert "branches: [main]" in workflow
+    assert "{{" not in workflow
