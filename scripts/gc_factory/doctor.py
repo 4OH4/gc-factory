@@ -27,16 +27,11 @@ from pathlib import Path
 from typing import Any
 
 from . import config as config_mod
-from . import gh
+from . import gh, setup
 from .config import Config
 
 OK, WARN, FAIL = "ok", "warn", "FAIL"
 REQUIRED_ALLOW = ("Bash(gc-factory:*)",)
-# Edit rules cover every file-editing tool, so no Write rule is needed (or matched).
-REQUIRED_DENY = (
-    "Bash(gh pr merge:*)",
-    "Edit(./.claude/settings.json)",
-)
 ISSUE_FORMS = ("agent-task.yml", "needs-human.yml", "idea-or-bug.yml", "config.yml")
 FACTORY_SECTIONS = ("testing", "workflow", "tracking", "must-not", "decisions")
 COST_RE = re.compile(r"^## Cost of failure\s*$(.*?)(?=^## |\Z)", re.MULTILINE | re.DOTALL)
@@ -143,19 +138,24 @@ def load_settings(root: Path) -> dict[str, list[str]]:
     return rules
 
 
+def required_deny(config: Config) -> list[str]:
+    """The deny rules of the settings snippet for this project, in order."""
+    return list(json.loads(setup.snippet(config))["permissions"]["deny"])
+
+
 def check_settings(root: Path, config: Config) -> list[Check]:
     rules = load_settings(root)
-    branch = config.default_branch
-    deny = (*REQUIRED_DENY, f"Bash(git push origin {branch}:*)")
     missing_allow = [r for r in REQUIRED_ALLOW if r not in rules["allow"]]
-    missing_deny = [r for r in deny if r not in rules["deny"]]
+    missing_deny = [r for r in required_deny(config) if r not in rules["deny"]]
     if missing_allow or missing_deny:
-        detail = "; ".join(
-            part for part in (
-                "allow lacks " + ", ".join(missing_allow) if missing_allow else "",
-                "deny lacks " + ", ".join(missing_deny) if missing_deny else "",
-            ) if part
-        )
+        parts = []
+        if missing_allow:
+            parts.append("allow lacks " + ", ".join(missing_allow))
+        if missing_deny:
+            shown = ", ".join(missing_deny[:5])
+            more = f", and {len(missing_deny) - 5} more" if len(missing_deny) > 5 else ""
+            parts.append(f"deny lacks {len(missing_deny)} rules: {shown}{more}")
+        detail = "; ".join(parts)
         return [Check("settings snippet", FAIL, f"{detail}: apply `gc-factory settings` to .claude/settings.json")]
     return [Check("settings snippet", OK, "applied")]
 

@@ -18,7 +18,7 @@ Phases 0 to 3 follow the owner's extraction brief: extract faithfully first, the
 - NFR-1: the scripts use the Python standard library only.
 - NFR-2: nothing from the source project's live data, eval snapshots or article text enters this repo.
 - NFR-3: `usage` never prints or saves the login token, and fails open.
-- NFR-4: anything agents must not change themselves stays owned by the human: Tier C project files and a settings snippet the human applies. The snippet leaves agents no route to merge except `gc-factory tier merge`.
+- NFR-4: anything agents must not change themselves stays owned by the human: Tier C project files and a settings snippet the human applies. The snippet denies the direct routes past `gc-factory tier merge` (`gh pr merge`, a `gh api` call that names a merge, a push to the default branch); an allowed command that runs another command can still reach the default branch, and only branch protection would close that (`docs/DEFERRED_WORK.md`).
 - NFR-5: one way to do each thing. A feature earns its place by what most projects need; rare cases go to `docs/DEFERRED_WORK.md`, not into options.
 
 ## Phases
