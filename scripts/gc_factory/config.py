@@ -9,8 +9,12 @@ folder (`CLAUDE.md`, `*.lock`), and a pattern with a `/` matches the whole path 
 root. `*` matches across folders, so `src/*` covers everything under `src/`.
 
 The merge gate must not take its rules from the branch it is judging, because a branch could
-carry a looser copy. `load_for_gate` therefore reads the config from the default branch on
-the remote, and falls back to the working tree only when that branch doesn't exist yet.
+carry a looser copy. `load_for_gate` therefore asks GitHub which branch is the default (the
+working tree's `[project] default_branch` is the branch's to change), fetches that branch
+from `origin`, and reads its config. It falls back to the working tree only when the branch
+resolves to a commit with no config, as for a new repository's first PRs. In every other
+case it can't read the branch (GitHub unreachable, the fetch failing, no such ref) it raises
+`DefaultBranchUnreadable`, and the gate stops. `gc-factory protect` uses the same read.
 
 Requirements: Python 3.11+ (standard library only: `tomllib`).
 """
@@ -19,11 +23,14 @@ from __future__ import annotations
 
 import copy
 import fnmatch
+import json
 import subprocess
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+from . import gh
 
 CONFIG_PATH = ".factory/config.toml"
 TIMEOUT = 60
@@ -201,6 +208,11 @@ REMOVED_KEYS = {
 
 class ConfigError(ValueError):
     """The config file is invalid; the message says where."""
+
+
+class DefaultBranchUnreadable(ConfigError):
+    """The default branch's name couldn't be read from GitHub, the fetch failed, or the ref
+    doesn't resolve to a commit. The message is one line and names the failed step."""
 
 
 def matches(path: str, patterns: tuple[str, ...] | list[str]) -> bool:
@@ -399,20 +411,112 @@ def load(cwd: Path | None = None) -> Config:
     return _finish(parse(path.read_text(encoding="utf-8"), str(path)), cwd)
 
 
-def load_for_gate(cwd: Path | None = None) -> Config:
-    """The config as merged on the remote default branch: the rules a PR is judged by.
+def _first_line(result: subprocess.CompletedProcess[str]) -> str:
+    """The first line of a failed command's error output, so a message stays one line."""
+    lines = [line.strip() for line in result.stderr.splitlines() if line.strip()]
+    return lines[0] if lines else f"exit {result.returncode}"
 
-    Falls back to the working tree only when the remote branch has no config yet, and says
-    so in `source`, so a new repo can still classify its first PRs.
+
+def github_default_branch(repo: str) -> str:
+    """GitHub's `default_branch` for `repo`, read with `gh api repos/<repo>`.
+
+    Raises DefaultBranchUnreadable when `gh` fails or the answer has no such field.
     """
-    working = load(cwd)
-    branch = working.default_branch
-    git("fetch", "--quiet", "origin", branch, cwd=cwd)
-    shown = git("show", f"origin/{branch}:{CONFIG_PATH}", cwd=cwd)
-    if shown.returncode != 0:
-        working.warnings.append(
-            f"no {CONFIG_PATH} on origin/{branch} yet: using the working tree's ({working.source})"
+    call = f"gh api repos/{repo}"
+    if not repo:
+        raise DefaultBranchUnreadable(
+            "can't read the default branch's name: the origin remote is not a GitHub "
+            "repository"
         )
-        return working
-    merged = parse(shown.stdout, f"origin/{branch}:{CONFIG_PATH}")
-    return _finish(merged, cwd)
+    result = gh.run("api", f"repos/{repo}")
+    if result.returncode != 0:
+        raise DefaultBranchUnreadable(
+            f"can't read the default branch's name: {call} failed: {_first_line(result)}"
+        )
+    try:
+        branch = json.loads(result.stdout).get("default_branch")
+    except (ValueError, AttributeError):
+        branch = None
+    if not isinstance(branch, str) or not branch:
+        raise DefaultBranchUnreadable(
+            f"can't read the default branch's name: {call} gave no default_branch"
+        )
+    return branch
+
+
+def _pin_branch(config: Config, branch: str, named: object) -> Config:
+    """Set `project.default_branch` to GitHub's name, warning if the config named another."""
+    if isinstance(named, str) and named != branch:
+        config.warnings.append(
+            f"[project] default_branch is {named!r}, but GitHub's default branch is "
+            f"{branch!r}: the gate uses {branch!r}"
+        )
+    config.data["project"]["default_branch"] = branch
+    return config
+
+
+def load_default_branch(branch: str, cwd: Path | None = None) -> Config:
+    """`origin/<branch>`'s config after a forced fetch of that branch: the gate's rules.
+
+    The fetch must succeed and the ref must resolve to a commit, or this raises
+    DefaultBranchUnreadable. Only a commit with no config, as for a new repository's first
+    PRs, falls back to the working tree's config, with a warning. An invalid file raises
+    ConfigError. Either way `project.default_branch` is `branch`.
+    """
+    ref = f"refs/remotes/origin/{branch}"  # in full, so a local `origin/<branch>` can't win
+    unreadable = f"can't read the default branch {branch!r} from origin"
+    fetched = git("fetch", "--quiet", "origin", f"+refs/heads/{branch}:{ref}", cwd=cwd)
+    if fetched.returncode != 0:
+        raise DefaultBranchUnreadable(
+            f"{unreadable}: git fetch failed: {_first_line(fetched)}"
+        )
+    resolved = git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}", cwd=cwd)
+    commit = resolved.stdout.strip()
+    if resolved.returncode != 0 or not commit:
+        raise DefaultBranchUnreadable(
+            f"{unreadable}: origin/{branch} doesn't resolve to a commit"
+        )
+    # "No config" is established positively: the commit resolves and lists no such file.
+    listed = git("ls-tree", "--name-only", commit, "--", CONFIG_PATH, cwd=cwd)
+    if listed.returncode != 0:
+        raise DefaultBranchUnreadable(
+            f"{unreadable}: git ls-tree failed: {_first_line(listed)}"
+        )
+    if not listed.stdout.strip():
+        working = load(cwd)
+        working.warnings.append(
+            f"no {CONFIG_PATH} on origin/{branch} yet: using the working tree's "
+            f"({working.source})"
+        )
+        return _pin_branch(working, branch, None)
+    source = f"origin/{branch}:{CONFIG_PATH}"
+    shown = git("show", f"{commit}:{CONFIG_PATH}", cwd=cwd)
+    if shown.returncode != 0:
+        raise DefaultBranchUnreadable(
+            f"{unreadable}: git show {source} failed: {_first_line(shown)}"
+        )
+    merged = _finish(parse(shown.stdout, source), cwd)
+    named = tomllib.loads(shown.stdout).get("project", {}).get("default_branch")
+    return _pin_branch(merged, branch, named)
+
+
+def gate_error(err: ConfigError) -> str:
+    """The one-line message a command prints when it can't read the gate's rules."""
+    return "the merge gate's rules can't be read: " + " ".join(str(err).split())
+
+
+def load_for_gate(cwd: Path | None = None) -> Config:
+    """The config as merged on GitHub's default branch: the rules a PR is judged by.
+
+    The branch's name comes from GitHub, for the `origin` remote's repository, never from
+    the working tree. A working tree whose `[project] repo` names another repository stops
+    the read, as does anything `load_default_branch` can't read.
+    """
+    origin = detect_repo(cwd)
+    working = load(cwd)
+    if origin and working.repo.lower() != origin.lower():
+        raise ConfigError(
+            f"the working tree's [project] repo is {working.repo}, but the origin remote "
+            f"is {origin}: the gate reads the origin's rules, so make them match"
+        )
+    return load_default_branch(github_default_branch(origin), cwd)

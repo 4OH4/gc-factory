@@ -70,9 +70,14 @@ def use_config(config: Config) -> None:
 
 
 def cfg() -> Config:
+    """The gate's rules, from GitHub's default branch. When they can't be read, the command
+    stops with a one-line error: nothing is judged by the working tree's copy instead."""
     global _CONFIG
     if _CONFIG is None:
-        _CONFIG = config_mod.load_for_gate()
+        try:
+            _CONFIG = config_mod.load_for_gate()
+        except config_mod.ConfigError as err:
+            sys.exit(config_mod.gate_error(err))
     return _CONFIG
 
 

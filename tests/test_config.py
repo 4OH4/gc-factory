@@ -4,6 +4,7 @@ tables, the document paths and pattern matching (no network)."""
 from __future__ import annotations
 
 import copy
+import json
 import re
 import subprocess
 from pathlib import Path
@@ -581,6 +582,65 @@ def test_config_show_gate_prints_the_error_when_the_branch_is_unreadable(
     github.default_branch = "trunk"
     assert "trunk" in run_cli(gate_repo, monkeypatch, "config", "show", "--gate")
     assert capsys.readouterr().out == ""
+
+
+def test_a_local_branch_named_like_the_remote_ref_does_not_decide(
+    gate_repo: Path, github: FakeGitHub
+) -> None:
+    commit_config(
+        gate_repo, "[project]\nowner = 'owner-login'\n[size]\nmax_source_lines = 400\n"
+    )
+    git("checkout", "--quiet", "-b", "loose", cwd=gate_repo)
+    write_config(
+        gate_repo, "[project]\nowner = 'owner-login'\n[size]\nmax_source_lines = 9999\n"
+    )
+    git("commit", "--quiet", "-am", "loosen", cwd=gate_repo)
+    # refs/heads/origin/main: git resolves a bare `origin/main` to this before the remote ref.
+    git("branch", "origin/main", "HEAD", cwd=gate_repo)
+    assert config_mod.load_for_gate(gate_repo).get("size", "max_source_lines") == 400
+
+
+ISSUE = {"number": 1, "state": "open", "title": "t", "body": "", "labels": []}
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ("tier", "queue"),
+        ("tier", "queue", "--label"),
+        ("tier", "tests", "12"),
+        ("tier", "merge", "12", "--dry-run"),
+        ("board", "show"),
+        ("status", "--since", "2026-11-30T12:00:00Z"),
+    ],
+)
+def test_every_gate_command_stops_with_one_line_when_the_branch_is_unreadable(
+    gate_repo: Path,
+    github: FakeGitHub,
+    monkeypatch: pytest.MonkeyPatch,
+    argv: tuple[str, ...],
+) -> None:
+    github.default_branch = "trunk"
+    calls: list[tuple[str, ...]] = []
+
+    def run(
+        *args: str, input_text: str | None = None
+    ) -> subprocess.CompletedProcess[str]:
+        """`board show` reads the issues with its own config first; nothing else answers."""
+        calls.append(args)
+        if any("/issues?" in arg for arg in args):
+            issue = {**ISSUE, "user": {"login": "owner-login"}}
+            return subprocess.CompletedProcess(
+                ["gh"], 0, f"[[{json.dumps(issue)}]]", ""
+            )
+        return subprocess.CompletedProcess(["gh"], 1, "", "no answer in this test")
+
+    monkeypatch.setattr(gh, "run", run)
+    write_config(gate_repo, "[project]\nowner = 'owner-login'\n")
+    message = run_cli(gate_repo, monkeypatch, *argv)
+    assert message.startswith("the merge gate's rules can't be read:")
+    assert "trunk" in message and "\n" not in message
+    assert all(any("/issues?" in arg for arg in call) for call in calls)
 
 
 def test_the_default_tier_b_list_holds_the_terraform_provider_lock() -> None:
