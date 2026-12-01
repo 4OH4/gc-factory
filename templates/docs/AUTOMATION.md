@@ -199,8 +199,8 @@ Agents decide, unless the change falls into one of the groups below.
 
 | Class | Examples | What happens |
 |---|---|---|
-| **Decide and record** | Product rules and tuning, contract changes on current data, decision records, dependencies, UI and design choices, evaluation expectations and scorer, infrastructure inside the agent scope | The agent chooses sensibly and adds a `Confirm later` entry. Development continues. |
-| **Human merges** | Tier C in §9 | A PR waits for the human. Work that doesn't depend on it continues. |
+| **Decide and record** | Product rules and tuning, contract changes on current data, decision records, dependencies, UI and design choices, evaluation expectations and scorer | The agent chooses sensibly and adds a `Confirm later` entry. Development continues. |
+| **Human merges** | Tier C in §9, including every infrastructure file | A PR waits for the human. Work that doesn't depend on it continues. |
 | **Stop the line** | See below | The affected task pauses and is flagged for the human. Everything else continues. |
 
 **Stop the line** applies when work needs:
@@ -248,7 +248,7 @@ This applies when the project's agents create, change or destroy cloud resources
 - The human sets up a limited development scope once, with an identity limited to it and short-lived credentials. No long-lived keys are stored on disk.
 - The human does the first apply of the infrastructure, because it creates the access rules, budgets and secrets, which the agents' identity can't. Those stay the human's after that.
 - Inside that scope, agents can apply, destroy and change resources.
-- Changes are applied only after they are merged, from the up-to-date default branch, so nothing reaches the cloud before its review.
+- Infrastructure files are Tier C (§9), so the human merges every change to them. Agents apply a change only after it is merged, from the up-to-date default branch, so nothing reaches the cloud before the human has seen it.
 - Agents can't change access, billing or budgets, or delete the scope itself. The identity's roles enforce this, so it doesn't rely on instructions. Permission deny rules are prefixes that a reordered command can get past, so they are only a second line of defence behind the roles.
 - The agents' identity has no access to secret values. Where the tooling must read the resources it can't change, it gets read-only roles that show names and metadata, never values.
 - Budget alerts don't stop spending, so the scope also needs quotas and resource limits.

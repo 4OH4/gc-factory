@@ -1,6 +1,6 @@
 # Configuration
 
-Each project's factory settings live in one file, `.factory/config.toml`, which `factory-init` writes. Every key is optional. The defaults give a safe, strict setup: a missing key never loosens a rule. `gc-factory config show` prints the merged settings, and `gc-factory config check` validates the file.
+Each project's factory settings live in one file, `.factory/config.toml`, which `factory-init` writes. Every key is optional. The defaults give a safe, strict setup: a missing key never loosens a rule. `gc-factory config show` prints the merged settings, and `gc-factory config check` validates the file. A key the plugin no longer reads is refused, with a message that names it as removed and says to delete the line; every command refuses such a config, `gc-factory upgrade` included.
 
 **Why TOML in `.factory/`.** TOML has comments and is easy to read, and Python reads it with the standard library (Python 3.11 or later), so the plugin needs no install step. A folder of its own keeps it out of `.claude/`, which agents can't write, so `factory-init` can create it.
 
@@ -71,7 +71,12 @@ Infrastructure files. Every change to one is Tier C, whatever it changes, includ
 |---|---|---|
 | `required` | `[]` | CI check names that must have run and passed. Every other check reported on the head commit must have passed too, so a failing check blocks the merge whether it is named or not. **Empty:** there must also be at least one check. Name them once CI is settled, matching any branch ruleset (decision records [0030](decisions/0030-default-required-checks.md) and [0037](decisions/0037-one-list-of-ci-checks.md)) |
 
-A check that runs only for some changes is fine when it doesn't run: GitHub reports nothing for a workflow its `paths` filter skipped. A job skipped by an `if:` condition is different: it reports as `skipped`, which blocks the merge, so put the condition in the workflow's `paths` filter, not on the job.
+A check that a job skips reports as `skipped`, and a skipped check blocks the merge, named or not. Two kinds of condition need care:
+
+- **On paths.** GitHub reports nothing for a workflow its `paths` filter skipped, so put a condition on which files changed in the workflow's `paths` filter, not in a job's `if:`.
+- **On the event or anything else.** A job whose `if:` tests the event, the branch or another condition reports `skipped` whenever the condition is false. For example, a deploy job with `if: github.event_name == 'push'`, in a workflow that also runs on pull requests, reports `skipped` on every pull request and blocks every merge. Put such jobs in a workflow of their own that doesn't run on pull requests.
+
+So a check that runs only sometimes is fine only if it is not named in `required` and is never reported as `skipped` on a pull request.
 
 ## `[size]`
 
@@ -163,7 +168,7 @@ decisions = "docs/adr"
 required = ["lint", "test", "docker"]
 
 [tiers]
-tier_c = ["backend/Dockerfile", ".dockerignore", "backend/src/newsfeed/fetching/*", "infra/*iam*", "infra/*billing*", "infra/*budget*"]
+tier_c = ["backend/Dockerfile", ".dockerignore", "backend/src/newsfeed/fetching/*"]
 tier_b = ["backend/src/newsfeed/models.py", "backend/src/newsfeed/ports.py", "docs/feed.schema.json",
           "docs/feed.example.json", "backend/pyproject.toml", "backend/uv.lock", "client/package.json",
           "client/package-lock.json", "config/interests.yaml", "config/sources.yaml"]

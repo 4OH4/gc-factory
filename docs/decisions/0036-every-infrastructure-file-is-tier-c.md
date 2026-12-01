@@ -12,9 +12,11 @@ The patterns came from one project on one cloud. Each gap a review found there b
 
 ## Decision
 
-We will make every file matching `[tiers.infra] paths` (by default `infra/*`, `*.tf`, `*.tfvars` and `*.tf.json`) Tier C, whatever its diff, including a file moved out of one of those paths. The pattern rules, the `store_resources` list and the `enabled` switch go; `paths` stays, as a plain addition to the Tier C list. A config that still sets a removed key is refused as an unknown key, so an old setting can't be silently ignored.
+We will make every file matching `[tiers.infra] paths` (by default `infra/*`, `*.tf`, `*.tfvars` and `*.tf.json`) Tier C, whatever its diff, including a file moved out of one of those paths. The pattern rules, the `store_resources` list and the `enabled` switch go; `paths` stays, as a plain addition to the Tier C list. A config that still sets a removed key is refused, with a message that names it as removed and says to delete the line, so an old setting can't be silently ignored.
 
 Infrastructure as code stays part of the method; agents still write it. Only the merge moves to the human.
+
+This reverses record 0009's position that cloud changes shouldn't wait for the human, for the files in `[tiers.infra] paths`: agents still apply them inside the limited scope, but only after the owner has merged them.
 
 Alternatives considered: keeping the patterns and adding other providers (more rules that fail quietly when wrong, and no end to the list); keeping the patterns off by default (a project would then get Tier B for every infrastructure change unless it turned them on, which is looser); making infrastructure files Tier B (agents would merge access and billing changes).
 
