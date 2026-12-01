@@ -42,10 +42,14 @@ def test_the_fixture_is_a_valid_config() -> None:
         ("[checks]\nrequired = ['lint', 3]\n", "checks.required must be a list of strings"),
         ("[project]\nowner = 5\n", "project.owner must be a string"),
         ("project = 'x'\n", "project must be a table"),
-        # Removed keys: an old config that sets them is refused, not silently ignored.
-        ("[tiers.infra]\nenabled = false\n", "unknown key tiers.infra.enabled"),
-        ("[tiers.infra]\nstore_resources = []\n", "unknown key tiers.infra.store_resources"),
-        ("[checks]\nconditional = ['e2e']\n", "unknown key checks.conditional"),
+        # Removed keys: an old config that sets them is refused, not silently ignored, and the
+        # message says to delete the line, because the refusal stops `gc-factory upgrade` too.
+        ("[tiers.infra]\nenabled = false\n", "removed key tiers.infra.enabled: delete the line"),
+        (
+            "[tiers.infra]\nstore_resources = []\n",
+            "removed key tiers.infra.store_resources: delete the line",
+        ),
+        ("[checks]\nconditional = ['e2e']\n", "removed key checks.conditional: delete the line"),
         ("[project]\ntracking = 'jira'\n", "project.tracking must be one of github, backlog"),
         ("[project]\nrepo = 'app'\n", "project.repo must look like owner/name"),
         ("[project]\nrepo = 'a/b/c'\n", "project.repo must look like owner/name"),

@@ -183,6 +183,16 @@ FOLDER_DOCS = ("decisions", "phases", "milestones")
 TRACKING_MODES = ("github", "backlog")
 
 
+# Keys the plugin once read and no longer does. A config that still sets one is refused, so a
+# project learns its config is out of date, with a message that says how to fix it, because
+# the refusal stops `gc-factory upgrade` too.
+REMOVED_KEYS = {
+    "tiers.infra.enabled": "every infrastructure file is Tier C (decision record 0036)",
+    "tiers.infra.store_resources": "every infrastructure file is Tier C (decision record 0036)",
+    "checks.conditional": "every reported check must pass (decision record 0037)",
+}
+
+
 class ConfigError(ValueError):
     """The config file is invalid; the message says where."""
 
@@ -260,7 +270,12 @@ def _merge(base: dict[str, Any], override: dict[str, Any], where: str, errors: l
     """Overlay `override` on `base` in place, checking each key exists and has the right type."""
     for key, value in override.items():
         if key not in base:
-            errors.append(f"unknown key {where.replace('tiers_infra.', 'tiers.infra.')}{key}")
+            name = f"{where.replace('tiers_infra.', 'tiers.infra.')}{key}"
+            if name in REMOVED_KEYS:
+                reason = REMOVED_KEYS[name]
+                errors.append(f"removed key {name}: delete the line, as {reason}")
+            else:
+                errors.append(f"unknown key {name}")
             continue
         default = base[key]
         if isinstance(default, dict):
