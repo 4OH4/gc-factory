@@ -86,7 +86,7 @@ The report lives at `docs/milestones/phase-<n>.md`, following the skeleton `docs
 
 Sign-off is always a positive confirmation from the human. Nothing moves on automatically, and no time limit or waiting period applies to a milestone review. Where an exit criterion mentions elapsed time, such as "runs hourly for a week", the report gives the evidence so far, and the human judges when it's enough. Fixes during the review go through Gear 2 as normal.
 
-The report gets an independent review before it reaches the human. Its PR also marks the phase **done** in `docs/PROJECT_PLAN.md`, because the lead finds the current phase from that word, and it adds the milestone's entry to `docs/PROJECT_NARRATIVE.md`, after checking that the narrative records the phase's major changes (§13). A rejected decision becomes a task in the next phase, and it doesn't block sign-off unless the human says so. After sign-off, the lead closes the phase (in `github` mode, the GitHub milestone) and moves carried tasks to the next phase. Only process fixes that the next phase relies on go first, and the rest carry forward.
+The report gets an independent review before it reaches the human. Its PR also marks the phase **done** in `docs/PROJECT_PLAN.md`, because the lead finds the current phase from that word, and it adds the milestone's entry to `docs/PROJECT_NARRATIVE.md`, after checking that the narrative records the phase's major changes (§13). A rejected decision becomes a task in the next phase, and it doesn't block sign-off unless the human says so. After sign-off, the lead closes the phase's GitHub milestone and moves carried tasks to the next phase. Only process fixes that the next phase relies on go first, and the rest carry forward.
 
 **Feedback during a phase.** The human can try work in progress at any time and comment in the chat, or file a rough bug or idea for triage. They can also comment on the Phase Log issue. The lead turns each comment into a task or a follow-up.
 
@@ -164,7 +164,7 @@ The delivery manager is Gear 2's orchestrator. A fresh one runs each batch of ab
 
 A delivery manager works only on its own batch: the tasks in its task message, the PRs that close them, and anything the lead names to it later. It moves through four stages: **Building** (a task is still with a test author or worker), **Closing** (every task has a PR, and only review, rework, the Delivery review and merge remain), **Paused** (a usage limit; it reports and ends) and **Ended**. It tells the lead once when it reaches Closing. At most two run, and the older must be Closing: the lead may then start the next batch from Ready tasks that share no files with the Closing batch's open PRs and don't depend on them, so the next batch's agents work during the last one's tail. Otherwise the next starts when the current one reports. Ownership comes only from the lead's messages, never from shared state: a `Not yours:` line names the other batch, a `Yours now:` message hands over PRs, and the lead's status check owns any PR no running batch owns. The two delivery managers don't know about each other. Labels or a state file for ownership, two standing lanes, a separate builder and closer, and a stage that widens a delivery manager's scope once it is the only one are all worse: each needs shared state or a reliable "you're the only one" signal, and limiting scope removes the collision without either. It:
 
-- each time it is resumed, first runs `gc-factory tier queue` (the stage and age of each open PR the owner's account opened, and other accounts' by number only; read-only) and finishes its own reviewed PRs, oldest first, before starting new tasks: it posts the Delivery review for `ready-for-delivery-review` PRs, merges or marks ready the `ready-to-merge` ones, and makes sure every `ci-failing` and `rework` PR has a worker, because a coordinator working from notifications alone never sees all its open PRs together;
+- each time it is resumed, first runs `gc-factory tier queue --label` (the stage and age of each open PR the owner's account opened, and other accounts' by number only; its only write is the `merge-now` label, §8 step 9) and finishes its own reviewed PRs, oldest first, before starting new tasks: it posts the Delivery review for `ready-for-delivery-review` PRs, merges or marks ready the `ready-to-merge` ones, and makes sure every `ci-failing` and `rework` PR has a worker, because a coordinator working from notifications alone never sees all its open PRs together;
 - starts test authors, workers and reviewers, within the limits in §11, using the architect's risk flags to choose models;
 - routes defects back for rework;
 - paces work against the usage limit (§11);
@@ -309,13 +309,13 @@ It records them in its "Independent review" comment on a `Checks done:` line, wh
 6. **Rework.** Defects return to a fresh worker, and a new review follows if behaviour changed. For a PR that changes briefs or other process docs, a rework that changes what a rule says counts as a change of behaviour. A review note that matters (not one dropped as cheap) is fixed before merge, not left to a follow-up task. A rework that changes only test files (test modules, not test infrastructure such as shared fixtures, fakes, `conftest.py` or contract suites), with no change to reviewed source, needs no second review, even on a high-risk PR: the delivery manager reads `git diff <reviewed sha>..HEAD` and confirms that only test files changed, that it only adds tests (no existing test line removed or changed), and that no added line is a skip, `xfail` or `live` marker or an early `return`, and says so in the Delivery review. This doesn't cover the fix for a defect that matters (§6), which is still reviewed. There are at most two reviews. The limit is firm, because a limit nothing enforces gets passed: only the lead can allow a third review, for a failure that matters, with its reason in the Phase Log. A defect that matters is never merged on an unreviewed fix and never accepted as cheap: its fix gets a third review, on the rework only. Only cheap defects can be accepted without one. If the third review finds another defect that matters, the lead decides, with the reason in the Phase Log, between one more narrow review of that fix and referring it to the human. A fix for a defect that matters is still never unreviewed.
 7. **Evaluation.** If the project has an evaluation and the PR touches its trigger paths (`gc-factory tier classify` says so), the delivery manager asks the lead to run it (§6). This comes before the next step because it adds a commit.
 8. **Delivery review.** The delivery manager runs the worktree setup, lint and test commands from `CLAUDE.md` on the final commit, confirms CI is green, then posts a "Delivery review" comment with its verdict and the head SHA it checked. Any later push invalidates it.
-9. **Merge.** The delivery manager merges Tier A and B through `gc-factory tier merge`. A Tier C PR is opened as a draft and stays one until the Delivery review. Before `gh pr ready`, the delivery manager reads the PR's owner comments (`gc-factory pr comments`, which covers issue comments, review comments and reviews) and passes any unactioned one to the lead, which turns it into rework or a follow-up. Only then does the delivery manager mark the PR ready, which shows the task as Human review, so a ready PR tells the owner that agents are done. A push or rework puts the PR back to draft (`gh pr ready --undo`) so the task shows as Agent review again. A draft shows the state of a review, but the owner can still merge it or comment, so the lead also reads the comments on PRs merged since the last check at the start of a session, at each status check, at each batch close and in `/gc-factory:lead-finish`.
+9. **Merge.** The delivery manager merges Tier A and B through `gc-factory tier merge`. A Tier C PR is opened as a draft and stays one until the Delivery review. Before `gh pr ready`, the delivery manager reads the PR's owner comments (`gc-factory pr comments`, which covers issue comments, review comments and reviews) and passes any unactioned one to the lead, which turns it into rework or a follow-up. Only then does the delivery manager mark the PR ready, which shows the task as Human review, so a ready PR tells the owner that agents are done. A push or rework puts the PR back to draft (`gh pr ready --undo`) so the task shows as Agent review again. **`merge-now`.** The label marks every Tier C PR the owner can merge right now: agents are done with it (`gc-factory tier queue` stage `awaiting-owner`) and every PR named after "Merge after" in its header line is merged. One GitHub filter on the label lists them, and the owner can merge them in any order. Only `gc-factory tier queue --label` sets or removes it, never an agent by hand: the lead's status check runs it, and the delivery manager runs it when resumed, after `gh pr ready`, and after `--undo` or adding `hold`. It updates only while a lead session or delivery manager runs, so after a merge it may lag by up to one status check, in appearing (a "Merge after" PR has just merged) and in going (another merge has left the PR conflicting). It never appears on a PR that wasn't `awaiting-owner` when the script ran. A "Merge after" number that isn't a merged PR keeps the label off. A draft shows the state of a review, but the owner can still merge it or comment, so the lead also reads the comments on PRs merged since the last check at the start of a session, at each status check, at each batch close and in `/gc-factory:lead-finish`.
 
 If the second review still finds defects, the delivery manager doesn't loop. It passes the PR to the lead, which decides whether the task is wrong, in which case the architect revises it, accepts what remains as cheap and marks it resolved with its reason, parks the PR, or refers it to the human. Repeated defects on one path usually mean the task names a symptom, not the rule, so the lead settles the design before any more rework. Parked PRs appear in the milestone report, and they stop the line only if other work depends on them.
 
 A reviewer's **Needs human:** item also goes to the lead. For the stop-the-line list (§6), the lead treats it as stop-the-line, or decides it, records a `Confirm later` entry and marks the item resolved. A residual risk that matters, at any review, always goes to the human by the referral below, and the lead can't settle it.
 
-**The referral.** The lead adds the `hold` label (so `gc-factory tier merge` refuses), asks the human in the chat with what remains, a recommended answer and which figures are estimates, records the answer in the Phase Log and marks the item resolved. On a Tier C PR it stays a draft until the answer. The lead removes `hold` after the human answers.
+**The referral.** The lead adds the `hold` label (so `gc-factory tier merge` refuses), asks the human in the chat with what remains, a recommended answer and which figures are estimates, records the answer in the Phase Log and marks the item resolved. On a Tier C PR it stays a draft until the answer. The lead removes `hold` after the human answers. After adding or removing `hold` the lead runs `gc-factory tier queue --label`, so the `merge-now` label follows (§8 step 9).
 
 A chain of small dependent tasks in one area can still go to one test author and one worker, as a single PR.
 
@@ -335,7 +335,7 @@ The documents follow their owners. The concept, this method and the milestone re
 
 **Infrastructure** (`[tiers.infra] paths`). By default an `infra/` folder and Terraform's files; `gc-factory config get tiers.infra.paths` prints the list in force, which is the default until the project sets its own. Every change to one of these files is Tier C, including a file moved out of `infra/`. A one-line change can open access to the public, change who pays or destroy stored data, and the lines that show it are often not the ones that changed, so the gate doesn't try to tell a safe change from the diff.
 
-**Where the rules come from.** The merge gate reads `.factory/config.toml` from the default branch on the remote, not from the PR's branch, because a branch could carry a looser copy. It falls back to the working tree only when the default branch has no config yet, and says so. The config is Tier C, so agents can't relax the rules without the human merging that. The gate's own code is in the plugin, outside the repo, so a project pins the plugin version to control when it changes, and the milestone report notes any upgrade. Tier rules are a safety net against mistakes, not a security boundary. Merging only through the gate is a rule in `CLAUDE.md`, and the settings back it up: they allow no raw `gh api` call, and deny `gh pr merge` and any `gh api` call that names a merge. Those deny rules match a command's text, so a command that hides the endpoint, in a file or a variable, can still get past them.
+**Where the rules come from.** The merge gate reads `.factory/config.toml` from the default branch on the remote, not from the PR's branch, because a branch could carry a looser copy. It falls back to the working tree only when the default branch has no config yet, and says so. The config is Tier C, so agents can't relax the rules without the human merging that. The gate's own code is in the plugin, outside the repo, so a project pins the plugin version to control when it changes, and the milestone report notes any upgrade. Tier rules are a safety net against mistakes, not a security boundary. Merging only through the gate is a rule in `CLAUDE.md`, and the settings back it up: they allow no raw `gh api` call, and deny `gh pr merge`, any `gh api` call that names a merge, and any push to the default branch. Those deny rules match a command's text, so two kinds of command get past them: one that hides the endpoint in a file or a variable, and an allowed command that runs another command (`git rebase -x`, `git fetch --upload-pack=`, or a test or script an agent writes and runs under the test command). Only branch protection on the default branch, with no bypass, closes those.
 
 `gc-factory tier merge` refuses unless all of these hold:
 
@@ -394,16 +394,16 @@ Permission prompts are counted only when an agent reports them. Usage per task, 
 The numbers below are defaults. Those the scripts read are set in `[limits]` in config; the rest are in the lead's skills, and the lead may change them.
 
 - **Parallelism:** the number of tasks in progress depends on 5-hour usage, and `gc-factory usage` prints it as `parallel: <n>`: by default 10 while use is 50% or less, 5 above that, 0 once either limit reaches the pause threshold (90%), and 3 if usage can't be read. Each task uses one test author and then one worker. The delivery manager's own reviewers, the architect and the delivery manager don't count, but one-off workers and reviewers the lead starts during a batch do (the lead tells the delivery manager by message). If the number drops, running tasks carry on and no more start until fewer are in progress. No two in-progress tasks touch the same files. At most two delivery managers run, the older one Closing (§5.3); a Closing one has no test authors or workers, so the limit needs no shared count, and a rare rework worker may briefly exceed it.
-- **Sessions:** while its session is open the lead checks GitHub every 15 minutes (a recurring status check), so a merge or a comment is noticed without the human prompting. It finishes after three quiet checks in a row, 30 to 45 minutes, because restarting is cheaper than reloading a cold session. Each check also runs `gc-factory tier queue`, and if a PR has been `ready-for-delivery-review` or `ready-to-merge` for more than 20 minutes, the lead prompts the delivery manager that owns it (or hands it to one), so a finished PR doesn't sit unnoticed. A usage pause doesn't count as idle: a 5-hour pause keeps the checks but starts no new work, and a weekly pause deletes the check, leaving the allowance to the owner.
-- **Context checkpoint (not fully resolved, see §16):** the lead can't clear or compact its own context, and stopping would end unattended work, so it lets automatic compaction happen and makes sure little depends on the summary. At each batch close it runs `gc-factory lead context`. At the checkpoint (by default 150k tokens, `[limits] checkpoint_tokens`), or after three batches if that can't be read, it curates the Phase Log, rewrites the handoff note, tells the human they can restart to save usage, and starts the next batch. A batch can add tens of thousands of tokens, so compaction may come mid-batch. Agents keep running through it, and the compaction hook sends the lead back to its handoff note, the Phase Log and its open work. The lead also records each batch in the handoff note as it starts. Agents don't depend on the lead's memory: a delivery manager with an unanswered request sends it again.
-- **GitHub API:** GraphQL points (5,000 an hour) are shared across every agent, so prefer REST in loops. The `gc-factory` scripts use REST only.
+- **Sessions:** while its session is open the lead checks GitHub every 15 minutes (a recurring status check), so a merge or a comment is noticed without the human prompting. It finishes after three quiet checks in a row, 30 to 45 minutes, because restarting is cheaper than reloading a cold session. Each check also runs `gc-factory tier queue --label`, which keeps the `merge-now` label right (§8 step 9), and if a PR has been `ready-for-delivery-review` or `ready-to-merge` for more than 20 minutes, the lead prompts the delivery manager that owns it (or hands it to one), so a finished PR doesn't sit unnoticed. A usage pause doesn't count as idle: a 5-hour pause keeps the checks but starts no new work, and a weekly pause deletes the check, leaving the allowance to the owner.
+- **Context checkpoint (not fully resolved; the plugin's `docs/LEAD_CONTEXT.md` has the open question):** the lead can't clear or compact its own context, and stopping would end unattended work, so it lets automatic compaction happen and makes sure little depends on the summary. At each batch close it runs `gc-factory lead context`. At the checkpoint (by default 150k tokens, `[limits] checkpoint_tokens`), or after three batches if that can't be read, it curates the Phase Log, rewrites the handoff note, tells the human they can restart to save usage, and starts the next batch. A batch can add tens of thousands of tokens, so compaction may come mid-batch. Agents keep running through it, and the compaction hook sends the lead back to its handoff note, the Phase Log and its open work. The lead also records each batch in the handoff note as it starts. Agents don't depend on the lead's memory: a delivery manager with an unanswered request sends it again.
+- **GitHub API:** GraphQL points (5,000 an hour) are shared across every agent, so read PRs and issues in loops through `gc-factory` (`gc-factory status --since <time>`), whose scripts use REST only, and the `gh` commands the settings allow. The settings allow no raw `gh api` call.
 - **Worktrees:** each agent works in its own, under `.claude/worktrees/`.
 - **Permissions:** agents work within the allow list in `.claude/settings.json`. A plugin can't ship permission rules, so `/gc-factory:factory-init` prints a settings snippet, which the human applies; agents never edit that file. A permission prompt would wait for the human, so the list must cover every routine step, and no agent uses `--dangerously-skip-permissions`.
 - **Credentials:** agents use only the short-lived, limited identity the human sets up (see "Cloud resources"). They never handle keys or secrets directly.
 
 ### The compaction hook
 
-The plugin ships a `SessionStart` hook with the `compact` matcher, in its `hooks/hooks.json`, which Claude Code runs when a session restarts from compaction. Appendix A has the code. It prints one line, which is added to the new context:
+The plugin ships a `SessionStart` hook with the `compact` matcher, in its `hooks/hooks.json`, which Claude Code runs when a session restarts from compaction. The plugin's `docs/LEAD_CONTEXT.md` has the code. It prints one line, which is added to the new context:
 
 > Context was just compacted. If this session ran /gc-factory:lead-start, follow its After compaction section before anything else. Subagents and any other session: ignore this.
 
@@ -424,7 +424,7 @@ Two limits apply: a 5-hour window and a weekly one. Agents are cut off when eith
 - **Workers and test authors:** commit and push regularly, so a cut-off loses little.
 - **Human:** shares both limits, and can tell the lead to pause or to carry on past the threshold.
 
-If an agent is cut off, its branch and worktree remain, and a new worker carries on from there. A scheduled check only fires while the lead's session is open. Otherwise, the next `/gc-factory:lead-start` picks the work up, and no timer outside the session restarts it, because that needs a safe unattended setup (§16).
+If an agent is cut off, its branch and worktree remain, and a new worker carries on from there. A scheduled check only fires while the lead's session is open. Otherwise, the next `/gc-factory:lead-start` picks the work up, and no timer outside the session restarts it, because that needs a safe unattended setup (the open question in the plugin's `docs/LEAD_CONTEXT.md`).
 
 ## 12. (Reserved)
 
@@ -538,61 +538,6 @@ What building this way has taught, written as guidance. A project's own learning
 - **A promise to record something is not a record.** A slip reported to the human as recorded, but kept only in the handoff note, is lost when the next session overwrites it. Write it down in the same step, and reconcile before finishing.
 - **Measure agent context from the transcript.** Claude Code records token counts per turn. The lead's context grows by tens of thousands of tokens a batch, and most of that is its own work, not file reads.
 - **The git stash list is shared across worktrees.** Never use bare stash commands in a shared repo.
-
-## 16. Open questions
-
-### How the lead keeps working as its context fills
-
-**Status: not fully resolved.** §11 describes the current approach, which is a working choice and not a settled answer. Each project reviews it at its first mid-batch compaction, and at its first milestone at the latest, with the evidence in the Phase Log.
-
-The problem: the lead's context grows with every batch, and most of the growth is its own work. Automatic compaction summarises the context at an unplanned moment, and a large context uses the usage limits faster, because every turn re-sends it. The lead can't clear or compact its own context, and a timer can't either: scheduled prompts run skills, but built-in commands reach the model as plain text. So a timer can resume work in the same session, but it can't empty the context.
-
-| Option | For | Against |
-|---|---|---|
-| **Checkpoint and carry on, with a recovery hook (current)** | Unattended work continues, no new infrastructure, and little depends on the summary | Compaction can land mid-batch, and the context stays large between compactions, which costs more usage |
-| **Stop at a threshold and wait for the human** | A clean handoff at a chosen moment, and a small context | Ends unattended work after a few batches, against the aim in §1. Rejected, though the human can still choose to restart when present |
-| **Restart from outside the session** | Clean restarts with no human, and the only unattended way to keep context small | Needs a spike: a headless `claude -p` session waits only a limited time for background agents, a permission prompt has nobody to answer it, the human can't follow the session in the chat, and the machine must stay on. Cloud scheduled tasks lack the local state a project may need |
-| **Leave compaction to happen unaided** | The simplest | Nothing makes sure the record is fresh, or brings the lead back to its open work |
-| **Use less lead context per batch** | Delays the problem, and also saves usage | Moves decisions away from the agent keeping the overview, and doesn't remove the limit |
-
-Still unknown:
-
-- whether recovery works when automatic compaction lands mid-batch, which only a real case can show (a manual `/compact` mid-batch leaves the delivery manager, its agents and the status check running);
-- whether scheduled checks always survive compaction, on which the docs are silent;
-- how much usage a large context really costs;
-- whether 150k tokens is the right checkpoint for a given project.
-
-If compaction proves costly, the next step is a spike on restarting from outside the session.
-
-## Appendix A: the compaction hook
-
-§11 explains why this exists. The plugin ships it in `hooks/hooks.json`, so a project needs to add nothing.
-
-**1. The hook.** Its output is added to the context after compaction.
-
-```json
-{
-  "hooks": {
-    "SessionStart": [
-      {
-        "matcher": "compact",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "echo 'Context was just compacted. If this session ran /gc-factory:lead-start, follow its After compaction section before anything else. Subagents and any other session: ignore this.'"
-          }
-        ]
-      }
-    ]
-  }
-}
-```
-
-**2. The recovery steps.** The "After compaction" section of `/gc-factory:lead-start` has them: read the handoff note and the Phase Log; check the running delivery managers (`ListAgents`) against the batches in the handoff note, and start no second one for a batch; re-create the status check and any usage-pause check if they are gone (`CronList`); and check the open PRs for anything waiting on the lead. If the handoff is out of date, the board and GitHub win. Another orchestrating session that keeps its state outside the conversation can reuse the pattern with its own start skill and steps.
-
-**To test it,** start a new session, because hooks load at session start, run `/gc-factory:lead-start`, then run `/compact`. The session should follow the steps. Other sessions should ignore the message.
-
-**Limits.** The hook needs `SessionStart` with the `compact` matcher, because `PostCompact` can't add to the context. It fires only when compaction happens, and neither the model nor a timer can trigger that. It tells the session where to look, so it helps only if the state there is current.
 
 ## Project-specific
 
