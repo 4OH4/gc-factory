@@ -860,13 +860,19 @@ def test_a_check_that_was_skipped_or_not_done_is_still_refused(line: str) -> Non
 NAMED = {"lint": "success", "test": "success"}
 
 
-@pytest.mark.parametrize("state", ["failure", "cancelled", "in_progress"])
+@pytest.mark.parametrize("state", ["failure", "cancelled", "in_progress", "skipped"])
 def test_an_unlisted_check_blocks_when_checks_are_named(state: str) -> None:
     tier.use_config(fixture_config(checks__required=["lint", "test"]))
     checks = {**NAMED, "security-scan": state}
     assert tier.gate_failures(pr(), TIER_A, checks, REVIEWED) == [
         f"check 'security-scan' is {state}"
     ]
+
+
+def test_a_named_check_that_was_skipped_blocks() -> None:
+    tier.use_config(fixture_config(checks__required=["lint", "test"]))
+    checks = {"lint": "success", "test": "skipped"}
+    assert tier.gate_failures(pr(), TIER_A, checks, REVIEWED) == ["check 'test' is skipped"]
 
 
 def test_named_checks_passing_with_no_other_check_reported_do_not_block() -> None:
