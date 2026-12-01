@@ -20,10 +20,9 @@ Tiers (the project's docs/AUTOMATION.md §9):
   tier_b (dependencies, contracts), test infrastructure and the evaluation expectations.
   Two owner-set settings add to it, and each reason they give names the setting:
   [milestones] sign_off "none" adds the milestone reports; [tiers] early_project adds the
-  files that define the checks, .gitignore, the plugin's default [tiers] tier_c entries
-  (Dockerfile, .dockerignore) and the workflows under .github/workflows/ other than
-  claude* (`Config.early_project_tier_b`). Neither releases a file another Tier C rule
-  still matches.
+  files that define the checks, .gitignore and the plugin's default [tiers] tier_c
+  entries (Dockerfile, .dockerignore) (`Config.early_project_tier_b`), but no CI
+  workflow. Neither releases a file another Tier C rule still matches.
 * Tier A: the delivery manager merges. Everything else.
 
 The tier comes from the diff, not from anyone's judgement. The rules come from

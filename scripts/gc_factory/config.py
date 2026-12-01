@@ -41,9 +41,10 @@ IGNORE_REPLACE_REFS = ("--no-replace-objects", "-c", "core.useReplaceRefs=false"
 
 # The factory's own files. These are Tier C in every project, whatever the config adds, so
 # agents can't loosen their own limits (principle 6). Paths that come from [docs] are added
-# when the config loads. With [tiers] early_project on, `.gitignore` and the workflows under
-# `.github/workflows/` other than `claude*` are Tier B instead (EARLY_PROJECT_RELEASED); the
-# rest of `.github/` and every other entry stay Tier C.
+# when the config loads. With [tiers] early_project on, `.gitignore` is Tier B instead
+# (EARLY_PROJECT_RELEASED). Every other entry stays Tier C, `.github/` included: a workflow
+# can read every repository secret and ask for write access, so one an agent merged could
+# push or merge around `gc-factory tier merge`.
 FIXED_TIER_C = (
     ".factory/*",
     ".claude/*",
@@ -51,13 +52,8 @@ FIXED_TIER_C = (
     "CLAUDE.md",  # any folder: Claude Code loads a nested CLAUDE.md too
     ".gitignore",
 )
-# The FIXED_TIER_C entries that [tiers] early_project releases, `.github/*` only in part.
-EARLY_PROJECT_RELEASED = (".gitignore", ".github/*")
-# Under `.github/`, the workflows it releases (whole path), except the Claude GitHub Action's
-# (`claude.yml`, `claude-code-review.yml`), which holds a secret and runs Claude on GitHub.
-# Those stay Tier C, matched without regard to case.
-RELEASED_WORKFLOWS = ".github/workflows/*"
-KEPT_WORKFLOWS = ".github/workflows/claude*"
+# The FIXED_TIER_C entries that [tiers] early_project releases.
+EARLY_PROJECT_RELEASED = (".gitignore",)
 
 DEFAULTS: dict[str, Any] = {
     "project": {
@@ -135,8 +131,8 @@ DEFAULTS: dict[str, Any] = {
         # TOML files (exact paths) where a [tool.*] table is Tier C and the rest, such as
         # dependencies, is Tier B. Any other file named in check_config_names is Tier C.
         "split_toml": ["pyproject.toml"],
-        # Owner-set: true makes the files that define the checks, .gitignore, the default
-        # tier_c entries and the CI workflows other than claude* Tier B, for a new project.
+        # Owner-set: true makes the files that define the checks, .gitignore and the default
+        # tier_c entries Tier B, for a new project. CI workflows stay Tier C.
         "early_project": False,
     },
     "tiers_infra": {  # [tiers.infra] in the file
@@ -322,17 +318,10 @@ class Config:
 
     def early_project_tier_b(self, path: str) -> bool:
         """True if [tiers] early_project is on and releases this path from Tier C to Tier B:
-        the path lists make it Tier C, no pattern the setting leaves in place matches it, and
-        if it is under `.github/` it is a workflow other than `claude*`."""
+        the path lists make it Tier C and no pattern the setting leaves in place matches it."""
         if not self.early_project or not matches(path, self.tier_c_paths()):
             return False
-        if matches(path, self._kept_tier_c()):
-            return False
-        if matches(path, (".github/*",)):
-            return fnmatch.fnmatchcase(
-                path, RELEASED_WORKFLOWS
-            ) and not fnmatch.fnmatchcase(path.lower(), KEPT_WORKFLOWS)
-        return True
+        return not matches(path, self._kept_tier_c())
 
     def is_tier_c_path(self, path: str) -> bool:
         """True if the path is Tier C by the path lists (the fixed list, the human's

@@ -101,9 +101,9 @@ def test_doctor_warns_only_when_sign_off_is_off(toml: str, warned: bool) -> None
 
 def test_with_sign_off_none_and_early_project_each_reason_names_its_setting() -> None:
     use_small_project(SIGN_OFF_NONE + "\n[tiers]\nearly_project = true\n")
-    result = classify(REPORT, ".github/workflows/ci.yml")
+    result = classify(REPORT, "Makefile")
     assert result.tier == "B"
     assert result.reasons == [
-        "touches .github/workflows/ci.yml (Tier B: [tiers] early_project)",
+        "touches Makefile (Tier B: [tiers] early_project)",
         REPORT_TIER_B,
     ]

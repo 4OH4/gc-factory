@@ -1,5 +1,5 @@
-"""Tests for `[tiers] early_project`: when on, agents merge check configuration, .gitignore,
-the default `tier_c` entries and CI workflows other than `claude*` (no network).
+"""Tests for `[tiers] early_project`: when on, agents merge check configuration, .gitignore
+and the default `tier_c` entries; CI workflows stay Tier C (no network).
 
 Each test sets its own small project's config as the gate's rules (`use_small_project`).
 """
@@ -61,7 +61,6 @@ def test_with_the_setting_off_check_and_ci_files_stay_tier_c(
 @pytest.mark.parametrize(
     "path",
     [
-        CI,
         ".gitignore",
         "backend/.gitignore",
         "Makefile",
@@ -106,8 +105,6 @@ def test_tier_c_entries_the_project_added_stay_tier_c() -> None:
 @pytest.mark.parametrize(
     "path",
     [
-        ".github/workflows/claude.yml",
-        ".github/workflows/claude-code-review.yml",
         ".github/pull_request_template.md",
         ".github/ISSUE_TEMPLATE/agent-task.yml",
         ".github/dependabot.yml",
@@ -126,11 +123,29 @@ def test_with_the_setting_on_the_factorys_own_files_stay_tier_c(path: str) -> No
     assert classify(path).tier == "C"
 
 
-def test_renaming_the_claude_workflow_stays_tier_c() -> None:
+@pytest.mark.parametrize(
+    "path",
+    [
+        CI,
+        ".github/workflows/deploy.yml",
+        ".github/workflows/sub/ci.yml",
+        ".github/workflows/claude.yml",
+        ".github/workflows/claude-code-review.yml",
+        ".github/workflows/Claude.yml",
+    ],
+)
+def test_with_the_setting_on_every_workflow_stays_tier_c(path: str) -> None:
+    # A workflow can read every secret and ask for write access, so it could merge or
+    # push around the merge gate: the setting releases none of them.
     use_small_project(ON)
-    renamed = F(
-        ".github/workflows/build.yml", 0, previous_path=".github/workflows/claude.yml"
-    )
+    result = classify(path)
+    assert result.tier == "C"
+    assert result.reasons == [f"touches {path}"]
+
+
+def test_renaming_a_workflow_stays_tier_c() -> None:
+    use_small_project(ON)
+    renamed = F(".github/workflows/build.yml", 0, previous_path=CI)
     assert classify(renamed).tier == "C"
 
 
@@ -139,13 +154,13 @@ def test_a_released_file_with_a_tier_c_reason_is_tier_c(
     also: str | None, needs_human: bool
 ) -> None:
     use_small_project(ON)
-    paths = [CI, also] if also else [CI]
+    paths = ["Makefile", also] if also else ["Makefile"]
     assert classify(*paths, needs_human=needs_human).tier == "C"
 
 
 def test_a_released_file_with_code_is_tier_b_and_needs_confirm_later() -> None:
     use_small_project(ON)
-    result = classify(CI, "src/app.py")
+    result = classify("Makefile", "src/app.py")
     assert result.tier == "B"
     assert gate_failures_with(result, "Closes #70 · Tier B") == [
         "Tier B, but the header has no **Confirm later:** entry"
@@ -174,7 +189,6 @@ def test_doctor_warns_only_when_early_project_is_on(toml: str, warned: bool) -> 
 @pytest.mark.parametrize(
     "path",
     [
-        ".github/workflows/Claude.yml",  # the Action's prefix, in any case
         ".github/actions/setup/action.yml",
         ".github/.gitignore",
         ".factory/.gitignore",
@@ -195,22 +209,17 @@ def test_a_project_tier_c_entry_for_gitignore_keeps_it_tier_c() -> None:
     assert classify(".gitignore").tier == "C"
 
 
-def test_a_project_tier_c_entry_for_a_workflow_keeps_it_tier_c() -> None:
-    entries = '"Dockerfile", ".github/workflows/deploy.yml"'
-    use_small_project(f"[tiers]\nearly_project = true\ntier_c = [{entries}]\n")
-    assert classify(".github/workflows/deploy.yml").tier == "C"
-    assert classify(CI).tier == "B"
-
-
 def test_with_the_setting_on_tier_c_paths_is_unchanged() -> None:
     assert use_small_project(ON).tier_c_paths() == use_small_project().tier_c_paths()
 
 
 def test_is_tier_c_path_and_early_project_tier_b_agree() -> None:
     config = use_small_project(ON)
-    assert config.early_project_tier_b(CI) and not config.is_tier_c_path(CI)
-    kept = ".github/workflows/claude.yml"
-    assert config.is_tier_c_path(kept) and not config.early_project_tier_b(kept)
+    released = ".gitignore"
+    assert config.early_project_tier_b(released)
+    assert not config.is_tier_c_path(released)
+    for kept in (CI, ".github/workflows/claude.yml"):
+        assert config.is_tier_c_path(kept) and not config.early_project_tier_b(kept)
     assert not config.early_project_tier_b("src/app.py")
     off = use_small_project()
-    assert off.is_tier_c_path(CI) and not off.early_project_tier_b(CI)
+    assert off.is_tier_c_path(released) and not off.early_project_tier_b(released)
