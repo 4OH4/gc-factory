@@ -7,13 +7,26 @@ sets before each test.
 from __future__ import annotations
 
 import base64
+import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from gc_factory import backlog, tasks, tier
-from support import CHECKS_LINE, CLEAN_BODY, HEAD, OWNER, REPO, fixture_config, owned
+from support import (
+    CHECKS_LINE,
+    CHECKS_PATH_RE,
+    CLEAN_BODY,
+    HEAD,
+    OWNER,
+    REPO,
+    check_pages,
+    check_run,
+    commit_status,
+    fixture_config,
+    owned,
+)
 
 F = tier.ChangedFile
 EXTRACT_FILE = "backend/src/app/extract/a.py"
@@ -1407,8 +1420,12 @@ def fake_github(
     pr_data: dict[str, Any],
     comments: list[dict[str, Any]],
     filename: str = "docs/x.md",
+    runs: list[dict[str, Any]] | None = None,
 ) -> list[tuple[str, tuple[str, ...]]]:
+    """Answer `cmd_merge`'s REST calls; the check runs default to the named checks passing."""
     calls: list[tuple[str, tuple[str, ...]]] = []
+    if runs is None:
+        runs = [check_run(n) for n in tier.cfg().get("checks", "required")]
 
     def gh_api(path: str, *extra: str, paginate: bool = False) -> Any:
         calls.append((path, extra))
@@ -1418,13 +1435,9 @@ def fake_github(
             return [{"filename": filename, "additions": 3, "deletions": 1}]
         if path == "issues/70":
             return {"labels": []}
-        if path.startswith(f"commits/{HEAD}/check-runs"):
-            return {
-                "check_runs": [
-                    {"name": n, "conclusion": "success", "status": "completed", "started_at": "t1"}
-                    for n in tier.cfg().get("checks", "required")
-                ]
-            }
+        if (found := CHECKS_PATH_RE.match(path)) and found.group(1) == HEAD:
+            items = runs if found.group(2) == "check-runs" else []
+            return check_pages(found.group(2), items, paginate)
         if path.startswith("issues/70/comments"):
             return comments
         return {}
@@ -1489,14 +1502,100 @@ def test_merge_refuses_and_exits_non_zero(
     assert not [p for p, _ in calls if p.endswith("/merge")]
 
 
+def test_merge_refuses_a_failing_check_run_on_the_second_page(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    names = ["lint", "test", "docker", *(f"unit-{n:02}" for n in range(97))]
+    runs = [*(check_run(n) for n in names), check_run("e2e", "failure")]  # e2e is the 101st
+    calls = fake_github(monkeypatch, pr(title="docs: x"), REVIEWED, runs=runs)
+    with pytest.raises(SystemExit) as exit_info:
+        tier.cmd_merge(70, dry_run=False)
+    assert exit_info.value.code == 1
+    assert "check 'e2e' is failure" in capsys.readouterr().out
+    assert not [p for p, _ in calls if p.endswith("/merge")]
+
+
+def test_merge_stops_when_reading_the_commit_statuses_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = fake_github(monkeypatch, pr(title="docs: x"), REVIEWED)
+    inner = tier.gh_api
+
+    def gh_api(path: str, *extra: str, paginate: bool = False) -> Any:
+        if (found := CHECKS_PATH_RE.match(path)) and found.group(2) == "status":
+            sys.exit(f"failed: gh api repos/{REPO}/{path}\nHTTP 502: Bad Gateway")
+        return inner(path, *extra, paginate=paginate)
+
+    monkeypatch.setattr(tier, "gh_api", gh_api)
+    with pytest.raises(SystemExit, match="HTTP 502"):
+        tier.cmd_merge(70, dry_run=False)
+    assert not [p for p, _ in calls if p.endswith("/merge")]
+
+
+def serve_checks(
+    monkeypatch: pytest.MonkeyPatch,
+    runs: list[dict[str, Any]],
+    statuses: list[dict[str, Any]] | None = None,
+) -> None:
+    """Answer only the head commit's check-runs and combined-status endpoints."""
+
+    def gh_api(path: str, *extra: str, paginate: bool = False) -> Any:
+        found = CHECKS_PATH_RE.match(path)
+        assert found and found.group(1) == HEAD, f"unexpected REST path: {path}"
+        items = runs if found.group(2) == "check-runs" else statuses or []
+        return check_pages(found.group(2), items, paginate)
+
+    monkeypatch.setattr(tier, "gh_api", gh_api)
+
+
 def test_latest_check_run_wins(monkeypatch: pytest.MonkeyPatch) -> None:
     runs = [
-        {"name": "test", "conclusion": "failure", "status": "completed", "started_at": "2026-1"},
-        {"name": "test", "conclusion": "success", "status": "completed", "started_at": "2026-2"},
-        {"name": "lint", "conclusion": None, "status": "in_progress", "started_at": "2026-2"},
+        check_run("test", "failure", started_at="2026-1"),
+        check_run("test", "success", started_at="2026-2"),
+        check_run("lint", None, "in_progress", started_at="2026-2"),
     ]
-    monkeypatch.setattr(tier, "gh_api", lambda path, *a, **k: {"check_runs": runs})
+    serve_checks(monkeypatch, runs)
     assert tier.fetch_checks(HEAD) == {"test": "success", "lint": "in_progress"}
+
+
+PASSING_RUNS = ("lint", "test")
+
+
+@pytest.mark.parametrize(
+    ("required", "runs", "statuses", "expected"),
+    [
+        (PASSING_RUNS, PASSING_RUNS, [("ci/jenkins", "failure")], ["'ci/jenkins' is failure"]),
+        (PASSING_RUNS, PASSING_RUNS, [("ci/jenkins", "error")], ["'ci/jenkins' is error"]),
+        ((), PASSING_RUNS, [("deploy/preview", "pending")], ["'deploy/preview' is pending"]),
+        # a name reported both ways keeps the worse state; if both fail, the check run's
+        (PASSING_RUNS, PASSING_RUNS, [("test", "failure")], ["'test' is failure"]),
+        (PASSING_RUNS, PASSING_RUNS, [("test", "pending")], ["'test' is pending"]),
+        (PASSING_RUNS, ("lint", ("test", "failure")), [("test", "error")], ["'test' is failure"]),
+        (PASSING_RUNS, PASSING_RUNS, [("ci/jenkins", "success"), ("test", "success")], []),
+        ((), (), [("ci/jenkins", "success")], []),
+    ],
+    ids=[
+        "failing-status",
+        "error-status",
+        "pending-status",
+        "failing-status-beats-passing-run",
+        "pending-status-beats-passing-run",
+        "both-failing-keeps-the-run",
+        "all-passing",
+        "one-passing-status-and-no-runs",
+    ],
+)
+def test_the_gate_judges_commit_statuses_like_check_runs(
+    monkeypatch: pytest.MonkeyPatch,
+    required: tuple[str, ...],
+    runs: tuple[str | tuple[str, str], ...],
+    statuses: list[tuple[str, str]],
+    expected: list[str],
+) -> None:
+    tier.use_config(fixture_config(checks__required=list(required)))
+    run_list = [check_run(r) if isinstance(r, str) else check_run(*r) for r in runs]
+    serve_checks(monkeypatch, run_list, [commit_status(c, s) for c, s in statuses])
+    assert tier.check_failures(tier.fetch_checks(HEAD)) == [f"check {e}" for e in expected]
 
 
 def test_a_closed_needs_human_issue_makes_the_pr_tier_c(monkeypatch: pytest.MonkeyPatch) -> None:

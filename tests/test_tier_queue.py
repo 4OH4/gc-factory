@@ -11,7 +11,17 @@ from typing import Any
 import pytest
 
 from gc_factory import tier
-from support import CHECKS_LINE, CLEAN_BODY, OWNER, REPO, fixture_config
+from support import (
+    CHECKS_LINE,
+    CHECKS_PATH_RE,
+    CLEAN_BODY,
+    OWNER,
+    REPO,
+    check_pages,
+    check_run,
+    commit_status,
+    fixture_config,
+)
 
 OLD = "1111111aaaa"  # an earlier head commit
 HEAD_SHA = "abc1234def5678"
@@ -69,6 +79,7 @@ class Recorded:
         labels: tuple[str, ...] = (),
         draft: bool = False,
         checks: dict[str, tuple[str | None, str]] | None = None,
+        statuses: dict[str, str] | None = None,
         comments: list[dict[str, Any]] | None = None,
         commits: list[dict[str, Any]] | None = None,
     ) -> None:
@@ -76,6 +87,7 @@ class Recorded:
         self.filename = filename
         required = tier.cfg().get("checks", "required")
         self.checks = checks or {n: ("success", "completed") for n in required}
+        self.statuses = [commit_status(c, s) for c, s in (statuses or {}).items()]
         self.comments = [review(HEAD_SHA)] if comments is None else comments
         self.commits = commits or [commit(HEAD_SHA, 60)]
         self.pr: dict[str, Any] = {
@@ -92,6 +104,11 @@ class Recorded:
             "created_at": ago(120),
             "updated_at": ago(1),
         }
+
+    def ci(self, endpoint: str, paginate: bool) -> Any:
+        """Answer the head commit's check-runs or combined-status endpoint."""
+        runs = [check_run(n, c, s) for n, (c, s) in self.checks.items()]
+        return check_pages(endpoint, runs if endpoint == "check-runs" else self.statuses, paginate)
 
 
 def serve(monkeypatch: pytest.MonkeyPatch, *prs: Recorded) -> list[str]:
@@ -114,13 +131,8 @@ def serve(monkeypatch: pytest.MonkeyPatch, *prs: Recorded) -> list[str]:
             return by_number[int(found.group(1))].comments
         if re.fullmatch(r"issues/\d+", path):
             return {"labels": []}
-        if found := re.match(r"commits/(\w+)/check-runs", path):
-            return {
-                "check_runs": [
-                    {"name": n, "conclusion": c, "status": s, "started_at": "t1"}
-                    for n, (c, s) in by_number_for_sha(found.group(1)).checks.items()
-                ]
-            }
+        if found := CHECKS_PATH_RE.match(path):
+            return by_number_for_sha(found.group(1)).ci(found.group(2), paginate)
         if found := re.match(r"commits/(\w+)", path):
             return next(c for p in prs for c in p.commits if c["sha"] == found.group(1))
         return {}
@@ -190,6 +202,15 @@ def test_pending_required_checks_are_ci_running(
     checks = {n: ("success", "completed") for n in ("lint", "docker")}
     checks["test"] = (None, "in_progress")
     assert stage_of(monkeypatch, capsys, Recorded(checks=checks)) == "ci-running"
+
+
+@pytest.mark.parametrize(
+    ("state", "stage"), [("pending", "ci-running"), ("failure", "ci-failing")]
+)
+def test_a_commit_status_counts_in_the_ci_stage(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], state: str, stage: str
+) -> None:
+    assert stage_of(monkeypatch, capsys, Recorded(statuses={"deploy/preview": state})) == stage
 
 
 def test_no_review_is_needs_review(
@@ -444,6 +465,7 @@ def test_conflicting_pr_is_rework(
         ({"build": "success"}, "green"),
         ({"build": "success", "e2e": "queued"}, "running"),
         ({"build": "success", "e2e": "failure"}, "failing"),
+        ({"build": "success", "e2e": "skipped"}, "failing"),
     ],
 )
 def test_ci_state_with_no_checks_named_reads_every_reported_check(
@@ -459,6 +481,8 @@ def test_ci_state_with_no_checks_named_reads_every_reported_check(
         ({"lint": "success", "test": "success"}, "green"),
         ({"lint": "success", "test": "success", "security-scan": "queued"}, "running"),
         ({"lint": "success", "test": "success", "security-scan": "failure"}, "failing"),
+        ({"lint": "success", "test": "success", "security-scan": "skipped"}, "failing"),
+        ({"lint": "success", "test": "skipped"}, "failing"),
     ],
 )
 def test_ci_state_with_checks_named_reads_every_other_reported_check_too(

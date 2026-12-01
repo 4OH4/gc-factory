@@ -13,7 +13,7 @@ import pytest
 
 from gc_factory import board, bootstrap, config as config_mod, doctor, gh
 from gc_factory.config import Config
-from support import CLEAN_BODY, REPO, fixture_config
+from support import CHECKS_PATH_RE, CLEAN_BODY, REPO, fixture_config
 from test_tier_queue import HEAD_SHA, Recorded, delivery, review
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -68,14 +68,9 @@ class FakeGitHub:
             }[found.group(2)]
         if found := re.match(r"issues/(\d+)/comments", path):
             return self.prs[int(found.group(1))].comments
-        if found := re.match(r"commits/(\w+)/check-runs", path):
+        if found := CHECKS_PATH_RE.match(path):
             rec = next(p for p in self.prs.values() if p.pr["head"]["sha"] == found.group(1))
-            return {
-                "check_runs": [
-                    {"name": n, "conclusion": c, "status": s, "started_at": "t1"}
-                    for n, (c, s) in rec.checks.items()
-                ]
-            }
+            return rec.ci(found.group(2), paginate)
         if found := re.match(r"commits/(\w+)", path):
             return next(c for p in self.prs.values() for c in p.commits if c["sha"] == found.group(1))
         raise AssertionError(f"unexpected REST path: {path}")

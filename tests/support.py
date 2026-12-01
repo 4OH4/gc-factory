@@ -1,7 +1,9 @@
-"""Helpers shared by the tests: the fixture config, PR bodies, and temporary git repos."""
+"""Helpers shared by the tests: the fixture config, PR bodies, CI results, and temporary git
+repos."""
 
 from __future__ import annotations
 
+import re
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -37,6 +39,32 @@ def fixture_config(**changes: Any) -> Config:
 def owned(*bodies: str, login: str = OWNER) -> list[dict[str, Any]]:
     """REST issue comments written by `login` (the owner by default)."""
     return [{"body": b, "user": {"login": login}} for b in bodies]
+
+
+# GitHub's check-runs and combined-status endpoints for one commit: group 1 is the SHA,
+# group 2 the endpoint.
+CHECKS_PATH_RE = re.compile(r"commits/(\w+)/(check-runs|status)(?:\?|$)")
+
+
+def check_run(
+    name: str, conclusion: str | None = "success", status: str = "completed", started_at: str = "t1"
+) -> dict[str, Any]:
+    return {"name": name, "conclusion": conclusion, "status": status, "started_at": started_at}
+
+
+def commit_status(context: str, state: str) -> dict[str, Any]:
+    return {"context": context, "state": state}
+
+
+def check_pages(endpoint: str, items: list[dict[str, Any]], paginate: bool) -> Any:
+    """Answer a CHECKS_PATH_RE endpoint as `gh.api` does: with `paginate`, the list of page
+    objects of up to 100 items each; without, the first page object only."""
+    key = {"check-runs": "check_runs", "status": "statuses"}[endpoint]
+    pages = [
+        {"total_count": len(items), key: items[start : start + 100]}
+        for start in range(0, len(items) or 1, 100)
+    ]
+    return pages if paginate else pages[0]
 
 
 def git(*args: str, cwd: Path) -> str:
