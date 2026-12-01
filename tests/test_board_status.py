@@ -201,6 +201,18 @@ def test_status_is_worked_out_from_github(
     assert found[12] == expected, name
 
 
+def test_github_mode_reaches_ready_and_done_with_nothing_run_after_a_merge(
+    github: list[FakeGitHub], capsys: pytest.CaptureFixture[str], project_config: Config
+) -> None:
+    """Nothing moves a task after a merge (there is no `promote`): closing the issue alone makes
+    it Done, and makes the task that depends on it Ready, on the next `board show`."""
+    assert project_config.tracking == "github"
+    before = show(github, capsys, project_config, FakeGitHub([issue(11, "agent-ready"), TASK]))
+    after = show(github, capsys, project_config, FakeGitHub([DONE_DEP, TASK]))
+    assert (before[11], before[12]) == ("Ready", "Backlog")
+    assert (after[11], after[12]) == ("Done", "Ready")
+
+
 def test_a_branch_with_a_similar_number_is_another_tasks(
     github: list[FakeGitHub], capsys: pytest.CaptureFixture[str], project_config: Config
 ) -> None:
