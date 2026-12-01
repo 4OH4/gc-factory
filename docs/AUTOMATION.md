@@ -10,10 +10,12 @@ This document describes what is expected to happen, and why. It is not the imple
 
 **Tracking modes.** The project tracks its tasks in one of two modes, set by `[project] tracking` in config and named in `CLAUDE.md`:
 
-- **`github`:** tasks are GitHub issues, their status is a GitHub Project board, phases are GitHub milestones, the Phase Log is an issue, and the owner files rough requests with the "Idea or bug report" issue form. A task ID is an issue number, such as `12`.
-- **`backlog`:** tasks are entries in `docs/BACKLOG.md`, with IDs such as `T12`. Their status comes from `gc-factory board`'s file backend. The Phase Log is a file `phase-<n>.md` on the `factory-log` branch, which only the lead writes. A rough request is a backlog entry with `Status: triage`.
+- **`github`:** tasks are GitHub issues, phases are GitHub milestones, the Phase Log is an issue, and the owner files rough requests with the "Idea or bug report" issue form. A task ID is an issue number, such as `12`.
+- **`backlog`:** tasks are entries in `docs/BACKLOG.md`, with IDs such as `T12`. The Phase Log is a file `phase-<n>.md` on the `factory-log` branch, which only the lead writes. A rough request is a backlog entry with `Status: triage`.
 
 PRs, CI and the merge gate are on GitHub in both modes. The `gc-factory` commands work the same way in both, so most of this document says "task" and "the task's status", and gives the mode only where a step differs.
+
+A task's status is stored nowhere, and no agent moves a card: `gc-factory board show` works it out from GitHub on each call, first match wins. **Done:** the task is closed (in `backlog` mode, its Status is `done` or `dropped`, or a merge closes it). **Human review:** an open PR closes it and waits only for the human (`gc-factory tier queue` stage `awaiting-owner` or `held`). **Agent review:** an open PR closes it, at any other stage. **In progress:** a branch `task-<ID>-*` is pushed, with no open PR. **Ready:** it is `agent-ready`, not `blocked`, and every dependency is Done. **Backlog:** anything else. So a status needs no board, no commit and no per-machine state, and every session sees the same one.
 
 ## 1. The model in brief
 
@@ -171,7 +173,6 @@ A delivery manager works only on its own batch: the tasks in its task message, t
 
 - each time it is resumed, first runs `gc-factory tier queue` (every open PR's stage and age, read-only) and finishes its own reviewed PRs, oldest first, before starting new tasks: it posts the Delivery review for `ready-for-delivery-review` PRs, merges or marks ready the `ready-to-merge` ones, and makes sure every `ci-failing` and `rework` PR has a worker, because a coordinator working from notifications alone never sees all its open PRs together;
 - starts test authors, workers and reviewers, within the limits in §11, using the architect's risk flags to choose models;
-- runs `gc-factory board promote` after each merge and keeps the task's status up to date;
 - routes defects back for rework;
 - paces work against the usage limit (§11);
 - re-runs the checks, posts the "Delivery review" and merges through `gc-factory tier merge`;
@@ -199,8 +200,8 @@ Agents decide, unless the change falls into one of the groups below.
 
 | Class | Examples | What happens |
 |---|---|---|
-| **Decide and record** | Product rules and tuning, contract changes on current data, decision records, dependencies, UI and design choices, evaluation expectations and scorer, infrastructure inside the agent scope | The agent chooses sensibly and adds a `Confirm later` entry. Development continues. |
-| **Human merges** | Tier C in §9 | A PR waits for the human. Work that doesn't depend on it continues. |
+| **Decide and record** | Product rules and tuning, contract changes on current data, decision records, dependencies, UI and design choices, evaluation expectations and scorer | The agent chooses sensibly and adds a `Confirm later` entry. Development continues. |
+| **Human merges** | Tier C in §9, including every infrastructure file | A PR waits for the human. Work that doesn't depend on it continues. |
 | **Stop the line** | See below | The affected task pauses and is flagged for the human. Everything else continues. |
 
 **Stop the line** applies when work needs:
@@ -248,7 +249,7 @@ This applies when the project's agents create, change or destroy cloud resources
 - The human sets up a limited development scope once, with an identity limited to it and short-lived credentials. No long-lived keys are stored on disk.
 - The human does the first apply of the infrastructure, because it creates the access rules, budgets and secrets, which the agents' identity can't. Those stay the human's after that.
 - Inside that scope, agents can apply, destroy and change resources.
-- Changes are applied only after they are merged, from the up-to-date default branch, so nothing reaches the cloud before its review.
+- Infrastructure files are Tier C (§9), so the human merges every change to them. Agents apply a change only after it is merged, from the up-to-date default branch, so nothing reaches the cloud before the human has seen it.
 - Agents can't change access, billing or budgets, or delete the scope itself. The identity's roles enforce this, so it doesn't rely on instructions. Permission deny rules are prefixes that a reordered command can get past, so they are only a second line of defence behind the roles.
 - The agents' identity has no access to secret values. Where the tooling must read the resources it can't change, it gets read-only roles that show names and metadata, never values.
 - Budget alerts don't stop spending, so the scope also needs quotas and resource limits.
@@ -307,10 +308,10 @@ It records them in its "Independent review" comment on a `Checks done:` line, wh
 
 ## 8. The life of a task (Gear 2)
 
-1. **Ready.** `gc-factory board promote` moves the task to Ready once its dependencies are done.
+1. **Ready.** The task is Ready once it is `agent-ready`, not `blocked`, and its dependencies are done; `gc-factory board show` lists it.
 2. **Red.** The test author creates `task-<ID>-<slug>` and commits failing tests to it.
 3. **Green.** The worker implements the task, verifies it and opens the PR.
-4. **CI.** The required checks must pass (`[checks]` in config; with none named, every check reported on the head commit must pass, and there must be at least one).
+4. **CI.** The checks named in `[checks] required` must have run and passed, and every other check reported on the head commit must have passed too. With none named, there must be at least one.
 5. **Review.** A fresh reviewer writes its findings.
 6. **Rework.** Defects return to a fresh worker, and a new review follows if behaviour changed. For a PR that changes briefs or other process docs, a rework that changes what a rule says counts as a change of behaviour. A review note that matters (not one dropped as cheap) is fixed before merge, not left to a follow-up task. A rework that changes only test files (test modules, not test infrastructure such as shared fixtures, fakes, `conftest.py` or contract suites), with no change to reviewed source, needs no second review, even on a high-risk PR: the delivery manager reads `git diff <reviewed sha>..HEAD` and confirms that only test files changed, that it only adds tests (no existing test line removed or changed), and that no added line is a skip, `xfail` or `live` marker or an early `return`, and says so in the Delivery review. This doesn't cover the fix for a defect that matters (§6), which is still reviewed. There are at most two reviews. The limit is firm, because a limit nothing enforces gets passed: only the lead can allow a third review, for a failure that matters, with its reason in the Phase Log. A defect that matters is never merged on an unreviewed fix and never accepted as cheap: its fix gets a third review, on the rework only. Only cheap defects can be accepted without one. If the third review finds another defect that matters, the lead decides, with the reason in the Phase Log, between one more narrow review of that fix and referring it to the human. A fix for a defect that matters is still never unreviewed.
 7. **Evaluation.** If the project has an evaluation and the PR touches its trigger paths (`gc-factory tier classify` says so), the delivery manager asks the lead to run it (§6). This comes before the next step because it adds a commit.
@@ -332,22 +333,14 @@ A chain of small dependent tasks in one area can still go to one test author and
 | Tier | Contents | Who merges |
 |---|---|---|
 | **A** | Everything not in B or C, including source code, tests, `docs/BACKLOG.md`, `docs/DEFERRED_WORK.md`, `docs/PROJECT_NARRATIVE.md`, `docs/phases/` and the rest of `docs/` | Delivery manager |
-| **B** | Decide-and-record changes: `docs/PROJECT_PLAN.md`, `docs/ARCHITECTURE.md`, `docs/REVIEW.md`, `docs/decisions/`; dependency manifests and lockfiles, and contracts the project lists (`[tiers] tier_b`); test infrastructure (`[tiers] test_infrastructure`); evaluation expectations and scorer (`[evaluation] expectations`); infrastructure files outside Tier C (`[tiers.infra] paths`) | Delivery manager, with a `Confirm later` entry |
-| **C** | `CLAUDE.md` (in any folder), `docs/AUTOMATION.md`, `docs/PROJECT_CONCEPT.md`, `docs/milestones/`, `.factory/`, `.claude/`, `.github/`, `.gitignore`; anything in `[tiers] tier_c` (by default `Dockerfile` and `.dockerignore`); the files that define the checks (below); infrastructure changes that touch access, billing, budgets, service accounts or delete rules, or that can destroy stored data (below); and any `needs-human` PR or task | Human |
+| **B** | Decide-and-record changes: `docs/PROJECT_PLAN.md`, `docs/ARCHITECTURE.md`, `docs/REVIEW.md`, `docs/decisions/`; dependency manifests and lockfiles, and contracts the project lists (`[tiers] tier_b`); test infrastructure (`[tiers] test_infrastructure`); evaluation expectations and scorer (`[evaluation] expectations`) | Delivery manager, with a `Confirm later` entry |
+| **C** | `CLAUDE.md` (in any folder), `docs/AUTOMATION.md`, `docs/PROJECT_CONCEPT.md`, `docs/milestones/`, `.factory/`, `.claude/`, `.github/`, `.gitignore`; anything in `[tiers] tier_c` (by default `Dockerfile` and `.dockerignore`); the files that define the checks (below); every infrastructure file (below); and any `needs-human` PR or task | Human |
 
 The documents follow their owners. The concept, this method and the milestone reports are the human's: a milestone report is the human's sign-off and confirms the cost of failure, so agents never merge one. The plan, the architecture, the review patterns and the decision records are decided and recorded. The backlog, the narrative and the phase designs are working records. `docs/BACKLOG.md` should be Tier A only for status changes and new tasks, which a path can't tell, so the reviewer checks that no task's acceptance examples were loosened.
 
 **Files that define the checks.** Each tool takes the nearest configuration it finds, so the names in `[tiers] check_config_names` (such as `Makefile`, `.pre-commit-config.yaml`, `conftest.py`, `pytest.ini`, `tox.ini`, `ruff.toml`, `tsconfig*.json` and the ESLint, Prettier, Jest, Vitest and Playwright configurations) are Tier C by name in any folder, except a `[tiers] test_infrastructure` match. A file in `[tiers] split_toml` (by default `pyproject.toml`) is split: any change inside a `[tool.*]` table, or to a table header, is Tier C, and the rest, such as dependencies, is Tier B. The gate reads the file at the head to tell, because a patch's context lines don't show which table a line is in. Renaming the file away from that path is Tier C, as is renaming a file onto it with no readable diff.
 
-**Infrastructure** (`[tiers.infra]`, on by default). These rules cover the infrastructure paths (by default `infra/` and any `*.tf`, `*.tfvars` or `*.tf.json` file, including a file moved out of `infra/`). A change is Tier C if:
-
-- its whole patch, context lines included, mentions access rules, roles, members, policies, bindings, permissions, ACLs, public access, service accounts, billing or budgets, because a one-line `member` change names none of these on the changed line;
-- its whole patch mentions a delete rule or retention, because a shorter retention default can name it only on a context line;
-- a changed line turns on forced destruction, changes a deletion-protection setting, adds a `removed` block, or runs a delete command;
-- it removes a resource that holds data or the project itself (`[tiers.infra] store_resources`) or a `module`, or changes the `count` or `for_each` of one;
-- it renames a `*.tf` or `*.tf.json` file, because Terraform reads files by name and stops seeing what the old name defined, or renames any other of these files with no readable diff.
-
-A change that makes Terraform replace a storage resource, such as its name or location, stays Tier B: Terraform refuses to destroy a non-empty bucket without forced destruction, which is Tier C. These checks read Terraform's own syntax, so a `*.tf.json` file gets only the name-based rules.
+**Infrastructure** (`[tiers.infra] paths`, by default `infra/` and any `*.tf`, `*.tfvars` or `*.tf.json` file). Every change to one of these files is Tier C, including a file moved out of `infra/`. A one-line change can open access to the public, change who pays or destroy stored data, and the lines that show it are often not the ones that changed, so the gate doesn't try to tell a safe change from the diff.
 
 **Where the rules come from.** The merge gate reads `.factory/config.toml` from the default branch on the remote, not from the PR's branch, because a branch could carry a looser copy. It falls back to the working tree only when the default branch has no config yet, and says so. The config is Tier C, so agents can't relax the rules without the human merging that. The gate's own code is in the plugin, outside the repo, so a project pins the plugin version to control when it changes, and the milestone report notes any upgrade. Tier rules are a safety net against mistakes, not a security boundary: `gh pr merge` is denied in the settings, but merging only through the gate is a rule in `CLAUDE.md`, not a technical barrier.
 
@@ -410,7 +403,7 @@ The numbers below are defaults. Those the scripts read are set in `[limits]` in 
 - **Parallelism:** the number of tasks in progress depends on 5-hour usage, and `gc-factory usage` prints it as `parallel: <n>`: by default 10 while use is 50% or less, 5 above that, 0 once either limit reaches the pause threshold (90%), and 3 if usage can't be read. Each task uses one test author and then one worker. The delivery manager's own reviewers, the architect and the delivery manager don't count, but one-off workers and reviewers the lead starts during a batch do (the lead tells the delivery manager by message). If the number drops, running tasks carry on and no more start until fewer are in progress. No two in-progress tasks touch the same files. At most two delivery managers run, the older one Closing (§5.3); a Closing one has no test authors or workers, so the limit needs no shared count, and a rare rework worker may briefly exceed it.
 - **Sessions:** while its session is open the lead checks GitHub every 15 minutes (a recurring status check), so a merge or a comment is noticed without the human prompting. It finishes after three quiet checks in a row, 30 to 45 minutes, because restarting is cheaper than reloading a cold session. Each check also runs `gc-factory tier queue`, and if a PR has been `ready-for-delivery-review` or `ready-to-merge` for more than 20 minutes, the lead prompts the delivery manager that owns it (or hands it to one), so a finished PR doesn't sit unnoticed. A usage pause doesn't count as idle: a 5-hour pause keeps the checks but starts no new work, and a weekly pause deletes the check, leaving the allowance to the owner.
 - **Context checkpoint (not fully resolved, see §16):** the lead can't clear or compact its own context, and stopping would end unattended work, so it lets automatic compaction happen and makes sure little depends on the summary. At each batch close it runs `gc-factory lead context`. At the checkpoint (by default 150k tokens, `[limits] checkpoint_tokens`), or after three batches if that can't be read, it curates the Phase Log, rewrites the handoff note, tells the human they can restart to save usage, and starts the next batch. A batch can add tens of thousands of tokens, so compaction may come mid-batch. Agents keep running through it, and the compaction hook sends the lead back to its handoff note, the Phase Log and its open work. The lead also records each batch in the handoff note as it starts. Agents don't depend on the lead's memory: a delivery manager with an unanswered request sends it again.
-- **GitHub API:** GraphQL points (5,000 an hour) are shared across every agent, so prefer REST in loops. In `github` mode the board is the main GraphQL user.
+- **GitHub API:** GraphQL points (5,000 an hour) are shared across every agent, so prefer REST in loops. The `gc-factory` scripts use REST only.
 - **Worktrees:** each agent works in its own, under `.claude/worktrees/`.
 - **Permissions:** agents work within the allow list in `.claude/settings.json`. A plugin can't ship permission rules, so `/gc-factory:factory-init` prints a settings snippet, which the human applies; agents never edit that file. A permission prompt would wait for the human, so the list must cover every routine step, and no agent uses `--dangerously-skip-permissions`.
 - **Credentials:** agents use only the short-lived, limited identity the human sets up (see "Cloud resources"). They never handle keys or secrets directly.
@@ -461,7 +454,7 @@ Each kind of information has one home, and other documents link to it instead of
 | How the project came to be as it is | `docs/PROJECT_NARRATIVE.md` |
 | What a phase delivered, and what the human confirmed | `docs/milestones/phase-<n>.md` |
 | Rules for how agents work | This document, then the plugin's agents and skills, then `CLAUDE.md` |
-| Current work and its status | `github` mode: issues and the Project board. `backlog` mode: `docs/BACKLOG.md` and `gc-factory board show` |
+| Current work and its status | `github` mode: issues. `backlog` mode: `docs/BACKLOG.md`. Status in both: `gc-factory board show` |
 | Decisions, friction and follow-ups for the current phase | The Phase Log (`gc-factory log where`), until the milestone report records them |
 | Work put off on purpose, across phases | `docs/DEFERRED_WORK.md` |
 | What failure costs right now | `CLAUDE.md`, "Cost of failure" |
@@ -498,7 +491,6 @@ Some things are deliberately kept out of the default branch:
 - **Worktrees:** `.claude/worktrees/` is git-ignored.
 - **Local settings and secrets:** `.env` and `.claude/settings.local.json` are git-ignored.
 - **The lead's handoff note:** kept in Claude Code's memory folder, because it describes one session's state.
-- **Task status in `backlog` mode:** In progress, Agent review and Human review are kept in a local file in the git directory, shared by every worktree on the machine and never committed, so a status change never needs a commit and parallel PRs don't conflict on it. Done comes from git, and Ready from the dependencies.
 - **The Phase Log in `backlog` mode:** on the `factory-log` branch (§4).
 
 ## 14. (Reserved)
@@ -546,7 +538,7 @@ What building this way has taught, written as guidance. A project's own learning
 - **A "Resolved" marker is a claim to verify, not evidence.** Later reviews find markers that overclaim.
 - **Agents can't edit their own permission settings.** Plan that change as a human step, and never route round a refusal.
 - **Agents post as the owner's account.** GitHub doesn't notify the owner of those comments, so status must be visible in the lead chat or in the task's status.
-- **Check token scopes after a `gh` re-login.** A GitHub Project board needs the project scope, and an invalid token falls back silently to 60 anonymous calls an hour.
+- **Check the token after a `gh` re-login.** An invalid token falls back silently to 60 anonymous calls an hour.
 - **Reversing a recorded decision needs a new decision record.** Reviewers should catch a decision being overturned without one.
 - **A `Closes` line marks a task done on merge, even if human steps remain.** Put steps the human must take after the merge in a task of their own.
 - **Rebases rewrite SHAs.** Remap "Resolved in" markers afterwards, and use each merge order to limit conflicts on shared files.
