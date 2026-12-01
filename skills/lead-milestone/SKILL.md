@@ -15,6 +15,7 @@ Every document except `docs/PROJECT_NARRATIVE.md` and the decision records descr
 
 1. Run as much of the demo as you can from a clean checkout, following the phase design, or `docs/PROJECT_PLAN.md` if there's none. Where you can't, such as on the human's own device or without a cloud identity, the report says which steps are untested, and the human's own run tests them.
 2. Write the report at `docs/milestones/phase-<n>.md`, following `docs/milestones/phase-N.md` (the skeleton) and `docs/AUTOMATION.md` §4, so it takes a few minutes to read:
+   - **Settings in force:** the first line of the report. For each autonomy setting not at its default, read with `gc-factory config get --gate <key>` (the merge gate's read), one line naming the setting and what it means. Today: `limits.weekly_resume` true, "after a weekly usage pause the lead resumes at the reset without waiting for the owner". If a read fails, say the settings couldn't be read.
    - **Try it:** the exact command or URL, and what to do with it.
    - **Goal check:** the exit criterion and the evidence that it is met. Where a criterion mentions elapsed time, give the evidence so far. The human judges when it's enough.
    - **Decisions to confirm:** every `Confirm later` item from the Phase Log, with its reason and how to undo it. Give any follow-up still undecided a state; carried forward is fine.

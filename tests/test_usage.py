@@ -58,13 +58,19 @@ def utc(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     time.tzset()
 
 
+def gate_unreadable(cwd: Any = None) -> Any:
+    raise config_mod.ConfigError("could not reach GitHub")
+
+
 @pytest.fixture(autouse=True)
 def default_thresholds(monkeypatch: pytest.MonkeyPatch) -> None:
     """`main` sets the module's thresholds from the config: put them back after each test,
-    and give `main` the defaults rather than whatever config the working folder has."""
+    and give `main` the defaults rather than whatever config the working folder has. The
+    gate's read of the default branch fails, so no test reaches GitHub."""
     for name in THRESHOLDS:
         monkeypatch.setattr(usage, name, getattr(usage, name))
     monkeypatch.setattr(config_mod, "load", lambda cwd=None: config_mod.defaults())
+    monkeypatch.setattr(config_mod, "load_for_gate", gate_unreadable)
 
 
 def test_reads_both_limits_and_their_reset_times() -> None:
@@ -90,7 +96,7 @@ def test_says_which_limit_calls_for_a_pause(
         "five_hour": {**REPLY["five_hour"], "utilization": five},
         "seven_day": {**REPLY["seven_day"], "utilization": week},
     }
-    assert lines(payload)[-1] == expected
+    assert next(x for x in lines(payload) if x.startswith("pause:")) == expected
 
 
 def test_just_below_the_threshold_is_ok() -> None:
@@ -305,8 +311,9 @@ def test_the_thresholds_come_from_the_config(
         "five_hour": {**REPLY["five_hour"], "utilization": 30.0},
         "seven_day": {**REPLY["seven_day"], "utilization": 80.0},
     }
-    assert run_main(monkeypatch, capsys, payload)[-2:] == [
+    assert run_main(monkeypatch, capsys, payload)[-3:] == [
         "pause: weekly at or above 80%",
+        "weekly pause: wait for the owner ([limits] weekly_resume is off)",
         "parallel: 0",
     ]
 
@@ -346,3 +353,154 @@ def test_a_bad_config_leaves_the_defaults(
         usage.main()
     assert exit_info.value.code == 0
     assert capsys.readouterr().out.splitlines()[-1] == "parallel: 3"
+
+
+# --- [limits] weekly_resume -------------------------------------------------------------
+
+WAIT = "weekly pause: wait for the owner ([limits] weekly_resume is off)"
+RESUME = "weekly pause: resume after the reset ([limits] weekly_resume)"
+
+
+def payload_at(five: float, week: float) -> dict[str, Any]:
+    return {
+        "five_hour": {**REPLY["five_hour"], "utilization": five},
+        "seven_day": {**REPLY["seven_day"], "utilization": week},
+    }
+
+
+def run_with_config(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    config_text: str,
+    payload: Any,
+    gate_text: str | None = None,
+) -> list[str]:
+    """`main` with `config_text` in the working tree and `gate_text` (by default the same)
+    on the default branch, as the merge gate reads it."""
+    gate = config_text if gate_text is None else gate_text
+    monkeypatch.setattr(
+        config_mod, "load", lambda cwd=None: config_mod.parse(config_text)
+    )
+    monkeypatch.setattr(
+        config_mod, "load_for_gate", lambda cwd=None: config_mod.parse(gate)
+    )
+    reader = partial(usage.read_limits, lambda: TOKEN, lambda token: payload)
+    monkeypatch.setattr(usage, "read_limits", reader)
+    with pytest.raises(SystemExit):
+        usage.main()
+    return capsys.readouterr().out.splitlines()
+
+
+ON = "[limits]\nweekly_resume = true\n"
+
+
+def test_a_weekly_pause_without_the_setting_says_to_wait_for_the_owner(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = run_with_config(monkeypatch, capsys, "", payload_at(10.0, 95.0))
+    assert out[-3:] == ["pause: weekly at or above 90%", WAIT, "parallel: 0"]
+
+
+def test_a_weekly_pause_with_the_setting_says_to_resume_after_the_reset(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = run_with_config(monkeypatch, capsys, ON, payload_at(10.0, 95.0))
+    assert out[-3:] == ["pause: weekly at or above 90%", RESUME, "parallel: 0"]
+
+
+def test_both_limits_high_is_still_a_weekly_pause(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = run_with_config(monkeypatch, capsys, ON, payload_at(95.0, 95.0))
+    assert RESUME in out
+
+
+def test_a_five_hour_pause_has_no_weekly_line(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = run_with_config(monkeypatch, capsys, ON, payload_at(95.0, 10.0))
+    assert not any(line.startswith("weekly pause:") for line in out)
+
+
+def test_low_usage_output_is_unchanged_with_the_setting_on(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = run_with_config(monkeypatch, capsys, ON, payload_at(40.0, 10.0))
+    assert out[2:] == ["ok: both limits below 90%", "parallel: 10"]
+    assert len(out) == 4
+
+
+def test_unreadable_usage_has_no_weekly_line(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = run_with_config(monkeypatch, capsys, ON, {})
+    assert out == ["usage unavailable (KeyError)", "parallel: 3"]
+
+
+def test_a_config_that_cannot_be_read_never_turns_resuming_on(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def broken(cwd: Any = None) -> Any:
+        raise config_mod.ConfigError(".factory/config.toml: not valid TOML")
+
+    monkeypatch.setattr(config_mod, "load", broken)
+    monkeypatch.setattr(config_mod, "load_for_gate", broken)
+    reader = partial(usage.read_limits, lambda: TOKEN, lambda t: payload_at(10.0, 95.0))
+    monkeypatch.setattr(usage, "read_limits", reader)
+    with pytest.raises(SystemExit):
+        usage.main()
+    out = capsys.readouterr().out.splitlines()
+    assert out[-3:] == ["pause: weekly at or above 90%", WAIT, "parallel: 0"]
+
+
+def test_the_working_trees_copy_alone_never_turns_resuming_on(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # An uncommitted edit, or a branch checked out in the lead's checkout, turns it on;
+    # the default branch's copy, which the merge gate reads, leaves it off.
+    out = run_with_config(monkeypatch, capsys, ON, payload_at(10.0, 95.0), gate_text="")
+    assert out[-3:] == ["pause: weekly at or above 90%", WAIT, "parallel: 0"]
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        config_mod.ConfigError("could not reach GitHub"),
+        OSError("no git"),
+        KeyError("x"),
+        SystemExit(1),
+    ],
+)
+def test_a_failed_gate_read_says_to_wait_for_the_owner(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    error: Exception,
+) -> None:
+    def failing(cwd: Any = None) -> Any:
+        raise error
+
+    monkeypatch.setattr(config_mod, "load", lambda cwd=None: config_mod.parse(ON))
+    monkeypatch.setattr(config_mod, "load_for_gate", failing)
+    reader = partial(usage.read_limits, lambda: TOKEN, lambda t: payload_at(10.0, 95.0))
+    monkeypatch.setattr(usage, "read_limits", reader)
+    with pytest.raises(SystemExit):
+        usage.main()
+    out = capsys.readouterr().out.splitlines()
+    assert out[-3:] == ["pause: weekly at or above 90%", WAIT, "parallel: 0"]
+
+
+@pytest.mark.parametrize(("five", "week"), [(10.0, 10.0), (95.0, 10.0)])
+def test_the_gate_is_read_only_on_a_weekly_pause(
+    monkeypatch: pytest.MonkeyPatch, five: float, week: float
+) -> None:
+    calls: list[object] = []
+
+    def counting(cwd: Any = None) -> Any:
+        calls.append(cwd)
+        return config_mod.parse(ON)
+
+    monkeypatch.setattr(config_mod, "load_for_gate", counting)
+    all_lines(payload_at(five, week))
+    assert calls == []
+    all_lines(payload_at(five, 95.0))
+    assert len(calls) == 1

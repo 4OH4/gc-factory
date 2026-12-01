@@ -805,3 +805,16 @@ def test_the_default_tier_b_list_holds_the_terraform_provider_lock() -> None:
 
 def test_the_default_generated_list_holds_the_terraform_provider_lock() -> None:
     assert ".terraform.lock.hcl" in defaults().data["size"]["generated"]
+
+
+def test_weekly_resume_is_off_by_default() -> None:
+    assert defaults().data["limits"]["weekly_resume"] is False
+    assert parse("[limits]\nweekly_resume = true\n").data["limits"]["weekly_resume"]
+
+
+@pytest.mark.parametrize("value", ['"yes"', "1", "0"])
+def test_weekly_resume_must_be_a_boolean(value: str) -> None:
+    with pytest.raises(
+        ConfigError, match=r"limits\.weekly_resume must be true or false"
+    ):
+        parse(f"[limits]\nweekly_resume = {value}\n")

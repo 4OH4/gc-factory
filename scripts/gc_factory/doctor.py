@@ -308,6 +308,21 @@ def check_issue_forms(root: Path) -> list[Check]:
     return checks
 
 
+def check_autonomy(config: Config) -> list[Check]:
+    """One line for each autonomy setting that is on; nothing for one at its default."""
+    checks: list[Check] = []
+    if config.data["limits"]["weekly_resume"] is True:
+        checks.append(
+            Check(
+                "weekly resume",
+                OK,
+                "on: after a weekly pause the lead resumes at the reset "
+                "without waiting for you",
+            )
+        )
+    return checks
+
+
 def run_checks(root: Path, offline: bool) -> list[Check]:
     config, checks = check_config(root)
     if config is None:
@@ -317,6 +332,7 @@ def run_checks(root: Path, offline: bool) -> list[Check]:
     checks += check_issue_forms(root)
     checks += check_claude(root, config)
     checks += check_settings(root, config)
+    checks += check_autonomy(config)
     checks += check_automode()
     if not offline:
         checks += check_github(config)

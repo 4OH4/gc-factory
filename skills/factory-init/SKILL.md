@@ -45,6 +45,7 @@ Use AskUserQuestion for the choices, and ask in the chat for the free text. Prop
 4. **The commands**: confirm your proposed setup, worktree setup, lint and test commands, and the source paths. For the uv defaults, ask only whether to keep them; if the owner has other commands, pass `--setup-command` (it fills both the config and the setup lines in `CLAUDE.md`), replace the lint and test commands in `CLAUDE.md` and the names in `[checks] required` (and remove the workflow if the project has its own CI).
 5. **Infrastructure tool**: does the project use an infrastructure tool other than Terraform (for example OpenTofu, Terragrunt, Pulumi, CloudFormation, Bicep or CDK)? Propose what step 2 found. If yes, propose the tool's file patterns for the owner to confirm; step 4 uses them. For a tool whose program is ordinary code (Pulumi, CDK), settings files alone are not enough: also propose the folder holding the program (for example `deploy/*`), or moving it under `infra/`. If no, leave `paths` unset, so the project follows the plugin's default.
 6. **For an existing repo only**: how to map each document you found (step 5): keep it where it is and point the config at it (recommended), or move it into the convention.
+7. **Autonomy settings**, asked only after the others: for a low-risk project the owner wants to run with no oversight. An `AskUserQuestion` with `multiSelect`, one option per setting, recommending none. The options: "Resume after the weekly usage reset without waiting for you" (`[limits] weekly_resume = true`).
 
 ## 4. Install the templates
 
@@ -58,6 +59,8 @@ gc-factory init --owner <login> --name "<project name>" \
 Run it with `--dry-run` first if the repo already has documents, to see what it would write and what it would keep. Add `--with-action` only if the owner wants the `@claude` GitHub Action. It never overwrites a file; it lists what it kept and the placeholders left to fill.
 
 If the owner confirmed another infrastructure tool, then edit the `[tiers.infra]` section of the written `.factory/config.toml`. Run `gc-factory config get tiers.infra.paths` first, and set `paths` to those default entries plus the confirmed patterns (setting `paths` replaces the default list). For Pulumi: `paths = [<the default entries>, "Pulumi.yaml", "Pulumi.*.yaml", "<the program folder>/*"]`, with the entries written out. If the owner said no other tool, leave `paths` unset.
+
+For each autonomy setting the owner chose, add it to the written `.factory/config.toml`, uncommented, under its section (for example `weekly_resume = true` under `[limits]`, replacing the commented line). Write nothing for a setting the owner didn't choose.
 
 ## 5. Map existing documents
 

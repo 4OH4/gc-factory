@@ -48,14 +48,14 @@ Claude Code loads the agents, skills and hook while the plugin is enabled, and p
 | Finished PRs don't wait unnoticed (§11) | `gc-factory tier queue --label`, which keeps the `merge-now` label on the PRs the owner can merge now |
 | A task is Ready only when it is `agent-ready`, not `blocked`, and its dependencies are done (the owner's closed issues or merged PRs), and its status is worked out, never stored (§1, §8) | `gc-factory board show` (`board.status_of`, with each PR's stage from `tier.queue_records`) |
 | Trust only the owner's text (§4) | `gc-factory task show`, `gc-factory task triage`, `gc-factory pr comments`, `gc-factory status`, `gc-factory board show`, `gc-factory tier queue` and `gc-factory lead start` (`tier.is_owner`, `tier.not_owners_line`) |
-| Parallelism follows usage (§11) | `gc-factory usage` |
+| Parallelism follows usage (§11), and what to do on a weekly pause (wait, or resume after the reset) | `gc-factory usage` |
 | Checkpoint the lead's context (§11) | `gc-factory lead context` |
 | Never delete unmerged work when tidying (§11) | `gc-factory lead start` / `finish` |
 
 ## How the blocks connect
 
 - **Agents to scripts.** Briefs and skills call `gc-factory` commands by name, never paths. Plugin variables such as `${CLAUDE_PLUGIN_ROOT}` are not set in the agents' shell, so the launcher finds the scripts beside itself.
-- **Scripts to the project.** `config.load` reads `.factory/config.toml` from the current checkout; `config.load_for_gate` reads it from the branch GitHub reports as the default (`config.github_default_branch`), after a forced fetch from `origin`, ignoring the checkout's replace refs and its `core.useReplaceRefs` setting (`config.load_default_branch`), and raises `config.DefaultBranchUnreadable` when it can't, which the gate's commands turn into a one-line error. Missing keys take strict defaults (`config.DEFAULTS`).
+- **Scripts to the project.** `config.load` reads `.factory/config.toml` from the current checkout; `config.load_for_gate` reads it from the branch GitHub reports as the default (`config.github_default_branch`), after a forced fetch from `origin`, ignoring the checkout's replace refs and its `core.useReplaceRefs` setting (`config.load_default_branch`), and raises `config.DefaultBranchUnreadable` when it can't, which the gate's commands turn into a one-line error. `gc-factory usage` reads `[limits] weekly_resume` through it, only on a weekly pause, and treats a failure as off. Missing keys take strict defaults (`config.DEFAULTS`).
 - **Tasks are issues.** `task`, `board` and `log` read GitHub issues, with a log issue for the Phase Log. `board` works out each status from the task, the remote's `task-*` branches and the owner's open PRs, over REST. Briefs say "the task" and call these commands.
 - **Permissions.** A plugin can't ship permission rules, so `factory-init` prints `templates/settings/settings.json` for the human to merge into `.claude/settings.json`, and `factory-doctor` checks that every deny rule in the snippet is applied.
 

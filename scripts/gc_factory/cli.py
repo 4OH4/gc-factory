@@ -40,6 +40,7 @@ def config_main(argv: list[str]) -> None:
     )
     p_get = sub.add_parser("get", help="print one value, e.g. project.owner")
     p_get.add_argument("key")
+    p_get.add_argument("--gate", action="store_true", help="as the merge gate reads it")
     sub.add_parser("check", help="validate .factory/config.toml")
     args = parser.parse_args(argv)
     gate = getattr(args, "gate", False)

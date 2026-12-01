@@ -48,6 +48,11 @@ source = {{SOURCE_PATHS}}
 # expectations = ["eval/expected.yaml"]     # never in the same PR as a trigger path
 # score_name = "overall"
 
+[limits]
+# After a weekly usage pause, resume at the reset without waiting for the owner. For a
+# low-risk project run with no oversight; off by default.
+# weekly_resume = false
+
 [lead]
 # Run in the main checkout at each session start and finish, e.g. "uv sync".
 setup_command = "{{SETUP_COMMAND}}"

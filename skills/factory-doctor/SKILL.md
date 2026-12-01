@@ -27,6 +27,7 @@ It prints one line per check (`ok`, `warn` or `FAIL`) and ends with "healthy" or
 | `settings snippet` | Show `gc-factory settings` and ask the owner to merge it into `.claude/settings.json`. Never edit that file yourself |
 | `issue form <name>` | When missing, copy the form from `${CLAUDE_PLUGIN_ROOT}/templates/github/ISSUE_TEMPLATE/` in a PR (Tier C: the owner merges). When it holds a `{{...}}` placeholder, replace the form with the template's current one, which has none, in the same kind of PR |
 | `auto mode exception` | Only a `warn`: auto mode's classifier has refused agents' task-branch pushes without it (the cause is unknown), and the owner then pushes them by hand. Show `gc-factory automode`'s fragment; the owner applies it by merging it into `~/.claude/settings.json` (`autoMode.allow`, after `"$defaults"`). For a different wording, show the owner both. The check reads only the owner's own settings, not managed settings. Agents never edit `~/.claude/settings.json` |
+| `weekly resume` | Information only: the owner turned on `[limits] weekly_resume`. To turn it off, propose a config PR (Tier C: the owner merges) |
 | `labels` | Offer `gc-factory bootstrap` (it changes the repository's settings, so ask first) |
 
 Make no change without the owner's agreement, and never one to `.claude/settings.json` or `~/.claude/settings.json`.
