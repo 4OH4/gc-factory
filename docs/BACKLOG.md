@@ -636,3 +636,253 @@ T25 is a rough idea for a second evaluation fixture, one that lacks the factory'
 ### Scope
 
 In: `docs/BACKLOG.md`. Out: everything else.
+
+## T39: The merge gate reads every check run and every commit status
+
+- **Status:** agent-ready
+- **Phase:** Phase 4
+- **Depends on:** T28
+- **Area:** scripts
+- **Size:** M
+- **Risk:** high: changes what the merge gate reads before an agent merges
+
+### Context
+
+Before an agent merges a PR, the merge gate (`gc-factory tier merge`) reads the CI results GitHub holds for the PR's head commit, and since T30 every reported result must have passed. But it reads only the first 100 check runs (the results GitHub Actions and most CI apps post), and it ignores commit statuses (an older way to post a result, still used by some CI services, deployment previews and coverage tools). So a failing result posted as a status, or a failing check run after the hundredth, doesn't block the merge. That could let a failing change through, which "Cost of failure" in `CLAUDE.md` counts as mattering. This task closes both gaps, and bundles three small notes from PR #15's reviews on the same code and its documentation.
+
+References: PR #15 (T30) and its two independent reviews; decision records 0030 and 0037; the Phase 4 log, "Follow-ups".
+
+### Task
+
+**Summary:** `fetch_checks` in `scripts/gc_factory/tier.py` reads every page of check runs and every commit status on the head commit, and returns them as one map from check name to state, which the gate (`check_failures`) and `gc-factory tier queue` (`ci_state`) already judge. `gh.api` learns to return the pages of an endpoint that answers with an object rather than a list. The `ci_state` tests gain a `skipped` case, and `docs/CONFIGURATION.md` corrects its advice on where to put a job that would report `skipped`.
+
+**Details:**
+- **Check runs:** call `gh_api(f"commits/{sha}/check-runs?per_page=100", paginate=True)`, which returns a list of page objects, and join each page's `check_runs`. Keep the newest run of each name by `started_at`, as today.
+- **Commit statuses:** call `gh_api(f"commits/{sha}/status?per_page=100", paginate=True)` (GitHub's combined status, which already keeps only the latest status of each context), which returns a list of page objects, and read each page's `statuses`. Each status becomes a check named by its `context`, with its `state`: `success`, `pending`, `failure` or `error`. `pending` is already in `CI_PENDING`; move that constant above `fetch_checks` if needed.
+- **A name reported both ways** keeps the worse state: a failing state (neither `success` nor in `CI_PENDING`) over a pending one over `success`. If both are failing, keep the check run's.
+- **`gh.api` with `paginate=True`:** when the pages are lists, join them into one list, as now; when the pages are objects, return the list of page objects. Today object pages are flattened as if they were lists, which yields their keys.
+- **Fakes:** the tests' fakes that answer the check-runs path with one object (`fake_github` and `test_latest_check_run_wins` in `tests/test_tier.py`, and the fake in `tests/test_tier_queue.py`) change to answer with pages, and answer the status path. The queue fake's `commits/(\w+)` branch would otherwise answer the status path with a commit.
+- **`ci_state`:** add a `skipped` check to its tests, with checks named and with none, expecting `failing`. PR #15's second review showed that treating `skipped` as green passes every test today.
+- **`docs/CONFIGURATION.md`, `[checks]`:** say that commit statuses count like check runs, by their context name. In the paragraph on skipped jobs, replace "a workflow of its own that doesn't run on pull requests" with "a workflow of its own that runs only on pushes to the default branch or on a schedule", and say why: a workflow triggered by any push, with no branch filter, also runs on the PR branch, and its skipped job lands on the PR's head commit.
+- No new decision record: record 0037 already says every reported check must pass, and this makes the gate read them all. Add a `docs/PROJECT_NARRATIVE.md` entry, because a project with a failing optional status (a coverage tool, say) will now be blocked until it fixes or removes it.
+
+### Acceptance examples
+
+- Given 101 check runs on the head commit, the first 100 passing and the 101st, `e2e`, failed on the second page, when `gc-factory tier merge` decides, then it refuses the merge, naming `e2e`.
+- Given check runs `lint` and `test` passing, and a commit status with context `ci/jenkins` and state `failure`, when the gate decides, then it refuses, naming `ci/jenkins`. The same with state `error`.
+- Given a commit status `deploy/preview` with state `pending` and every other check passing, then the gate refuses with the check named as pending, and `gc-factory tier queue` shows the PR's CI as running.
+- Given `lint` and `test` named in `[checks] required` and passing as check runs, and a commit status with context `test` and state `failure`, then the gate refuses, naming `test`.
+- Given every check run passing and every status `success`, then CI doesn't block the merge.
+- Given no checks named, no check runs and one commit status with state `success`, then CI doesn't block (there is at least one reported check).
+- Given a `skipped` check, with checks named or not, when `ci_state` reads it, then it returns `failing`.
+- Given `gh` returns two pages of an endpoint whose pages are objects, when `gh.api` is called with `paginate=True`, then it returns both page objects; given two pages of a list endpoint, it returns one joined list.
+- Given `gh` fails while reading statuses, then `gc-factory tier merge` stops with the error and merges nothing.
+
+### Acceptance criteria
+
+- [ ] A failing check run past the first page, and a failing or pending commit status, block the merge and show in `tier queue`.
+- [ ] `gh.api` returns object pages unjoined and list pages joined; every existing caller still gets what it got before.
+- [ ] `ci_state` has a tested `skipped` case.
+- [ ] `docs/CONFIGURATION.md` says statuses count and gives the corrected advice on skipped jobs; `docs/PROJECT_NARRATIVE.md` has an entry.
+- [ ] A mutation that drops the status read, or reads only the first page of check runs, fails a test.
+
+### Scope
+
+In: `scripts/gc_factory/tier.py` (`fetch_checks`, and `CI_PENDING`'s position), `scripts/gc_factory/gh.py` (`api`), `tests/test_tier.py`, `tests/test_tier_queue.py`, a new `tests/test_gh.py`, `docs/CONFIGURATION.md` (`[checks]` section), `docs/PROJECT_NARRATIVE.md`.
+
+Out: which checks must pass, or how `skipped` is judged (it still blocks); every other gate rule; `scripts/gc_factory/config.py`; decision records. The removed-key message from PR #15's notes is already done (commit 814dcf5 says "delete the line"), so nothing here changes it.
+
+**Overlap with the T28 branch (`task-T28-status-from-github`):** it rewrites `gh.py`'s module docstring (this task changes `api` only), splits `cmd_queue` out into `queue_records` in `tier.py` (this task changes `fetch_checks` only), and edits the `[project]` and `[github]` sections and the example of `docs/CONFIGURATION.md` (this task edits `[checks]`). Both add a narrative entry at the end of `docs/PROJECT_NARRATIVE.md`. Whichever merges second rebases.
+
+### Interfaces
+
+- `tier.fetch_checks(sha: str) -> dict[str, str]`: unchanged signature; check name (a run's `name` or a status's `context`) to state.
+- `tier.gh_api(path: str, *extra: str, paginate: bool = False) -> Any`: the seam the tests fake. `fetch_checks` calls exactly `gh_api(f"commits/{sha}/check-runs?per_page=100", paginate=True)` and `gh_api(f"commits/{sha}/status?per_page=100", paginate=True)`, and each returns a list of page objects (`[{"check_runs": [...]}, ...]` and `[{"statuses": [{"context": ..., "state": ...}]}, ...]`).
+- `gh.api(repo: str, path: str, *extra: str, paginate: bool = False) -> Any`: tests fake `gh.run(*args: str, input_text: str | None = None) -> subprocess.CompletedProcess[str]`, whose stdout with `--paginate --slurp` is a JSON array of pages.
+- `tier.check_failures(checks: dict[str, str]) -> list[str]`, `tier.ci_state(checks: dict[str, str]) -> str` and `tier.gate_failures(pr, classification, checks, comments) -> list[str]`: unchanged.
+
+### How to verify
+
+- `uv run pytest -q` and `uv run ruff check scripts tests`.
+- Mutations: return only the check runs from `fetch_checks`; read only the first page; let a `success` check run win over a failing status of the same name. Each must fail a test.
+- Optional, live: `gc-factory tier merge <an open PR> --dry-run` reads the real endpoints and merges nothing.
+
+### Notes
+
+- `fix(tier)`: test-first, with a separate test author.
+- The cost of reading statuses is one more REST call per PR in `tier merge` and `tier queue`, on REST's own allowance.
+
+## T40: Infrastructure paths: Terraform by default, other tools by config
+
+- **Status:** agent-ready
+- **Phase:** Phase 4
+- **Depends on:** T28, T39
+- **Area:** scripts
+- **Size:** S
+- **Risk:** high: changes the default Tier C list the gate uses
+
+### Context
+
+Since T30, every infrastructure file is Tier C, so the owner merges it: a one-line change can open access to the public, change who pays or destroy stored data (decision record 0036). But "infrastructure file" means only what `[tiers.infra] paths` matches, which by default is `infra/` and Terraform's own files (`*.tf`, `*.tfvars`, `*.tf.json`). Terraform's JSON variables file (`*.tfvars.json`) is missing from that list, so a change to it is Tier A or B today. Projects that use other tools need to add their files to their own list, and `docs/CONFIGURATION.md` doesn't say so. And `factory-init` copies the default list into each project's config, so a corrected default would never reach the projects that already exist.
+
+References: PR #15's notes ("Lower priority"); decision records 0009 and 0036; `docs/REVIEW.md`, "a rule must match the whole class of change".
+
+### Task
+
+**Summary:** Keep the default `[tiers.infra] paths` to the tools the owner named, Terraform and an `infra/` folder, adding only Terraform's JSON variables file. Say in `docs/CONFIGURATION.md` that any other tool goes in a project's own `paths`, with an example. The config template stops copying the list, so a new project follows the plugin's default. Record 0009 gets the status line that says which part record 0036 superseded.
+
+**Details:**
+- **The new default**, in this order: `infra/*`, `*.tf`, `*.tf.json`, `*.tfvars`, `*.tfvars.json`. The only addition is `*.tfvars.json`, Terraform's own variables file in JSON.
+- **Other tools** (OpenTofu, Terragrunt, Packer, Bicep, Pulumi, CDK, CloudFormation and so on) are not in the default. A project that uses one adds its files to its own `[tiers.infra] paths`, or keeps them under `infra/`. The gate matches names only; it doesn't read a file's content to decide.
+- **Config template** (`templates/factory/config.toml`, `[tiers.infra]`): comment out the `paths` line and, in the comment, point to `gc-factory config get tiers.infra.paths` for the default (the list itself is not copied, so it can't go stale), with one line: setting `paths` replaces the default list, so keep its entries and add yours for other tools. An existing project's config is not changed.
+- **`docs/CONFIGURATION.md`, `[tiers.infra]`:** the new default, and a short paragraph saying that other tools go in the project's own `paths`, with an example such as `paths = ["infra/*", "*.tf", "*.tf.json", "*.tfvars", "*.tfvars.json", "*.bicep", "Pulumi.*.yaml"]` (the default list plus the project's own entries, because setting `paths` replaces the default).
+- **Method template** (`templates/docs/AUTOMATION.md` §9, the "Infrastructure" paragraph): replace the inline list of defaults with "by default `infra/` and Terraform's files (`gc-factory config get tiers.infra.paths` prints them)", so the method needn't change when the list does.
+- **Record 0009's status line:** "Accepted; its position that infrastructure changes needn't wait for the human superseded by [0036](0036-every-infrastructure-file-is-tier-c.md)", matching the lines on records 0003 and 0030. The record's body stays as it is.
+- Add a `docs/PROJECT_NARRATIVE.md` entry: what the default covers and why other tools are left to a project's own list.
+
+### Acceptance examples
+
+- Given a PR that changes only `envs/dev.tfvars.json`, `network/main.tf` or `infra/deploy.sh`, when the gate classifies it, then it is Tier C, with a reason naming the file.
+- Given a PR that changes only `config/settings.yaml`, `src/stack.ts` or `azure/main.bicep`, then the default infrastructure paths don't make it Tier C.
+- Given a project config with `paths = ["ops/*"]`, then `ops/deploy.sh` is Tier C and `network/main.tf` is not made Tier C by the infrastructure rule (the project's list replaces the default, as today).
+- Given a fresh repository, when `gc-factory init` writes its config, then the file sets no `paths` under `[tiers.infra]`, and the loaded config's infrastructure paths equal the plugin's default.
+- Given record 0009, when a reader opens it, then its status line names record 0036 and the part it superseded.
+
+### Acceptance criteria
+
+- [ ] The default list is exactly the five entries above, and `docs/CONFIGURATION.md` and `gc-factory config get tiers.infra.paths` agree with it.
+- [ ] Every Tier C example path above is Tier C, and the three other files are not made Tier C by this rule.
+- [ ] `docs/CONFIGURATION.md` says that other tools go in a project's own `paths`, and gives an example.
+- [ ] A config written by `gc-factory init` doesn't set `paths`, and gets the default.
+- [ ] Record 0009's status line, the method template's §9 paragraph and a narrative entry are updated.
+
+### Scope
+
+In: `scripts/gc_factory/config.py` (the `tiers_infra` default only), `templates/factory/config.toml` (`[tiers.infra]` only), `templates/docs/AUTOMATION.md` (§9, the "Infrastructure" paragraph), `docs/CONFIGURATION.md` (`[tiers.infra]`), the status line of `docs/decisions/0009-cloud-resources-in-a-limited-scope.md`, `docs/PROJECT_NARRATIVE.md`, `tests/test_tier.py` (the infrastructure path cases), `tests/test_cli.py` (the default list it prints), `tests/test_setup.py` (a new test after `test_the_written_config_is_valid_and_strict`).
+
+Out: this repo's `.factory/config.toml` (Tier C; it sets no `paths`, so it gets the new default when the pin is refreshed); the eval fixture; the other default lists the template copies (`tier_c`, `tier_b`); reading file content to find infrastructure; record 0036's text, which is history.
+
+**Overlap with the T28 branch:** it removes the `[github]` defaults from `config.py` and adds a warning in `parse` (this task changes only the `tiers_infra` default), removes `[github]` from the config template and changes its `tracking` comment (this task edits `[tiers.infra]`), edits §4, §5.3, §8, §11, §13 and §15 of the method template (this task edits §9), edits `docs/CONFIGURATION.md`'s `[project]` and `[github]` sections, and changes the placeholder test at the end of `tests/test_setup.py`. Both add a narrative entry.
+
+**Overlap with T39 and T41:** T39 edits the `[checks]` section of `docs/CONFIGURATION.md` and the check tests in `tests/test_tier.py`; T41 edits §5.6 of the method template. Different sections, but the delivery manager shouldn't run this task alongside either: run it after T39.
+
+### Interfaces
+
+- `config.DEFAULTS["tiers_infra"]["paths"]` and `Config.infra_paths() -> tuple[str, ...]`; `config.defaults() -> Config`; `config.parse(text: str, source: str = ...) -> Config`.
+- `tier.classify(files: list[ChangedFile], needs_human: bool) -> Classification`, through `tests/test_tier.py`'s existing helpers `classify(...)` and `F(path, changes, previous_path=None, patch=None)`; the parametrised `test_every_infra_file_is_tier_c_whatever_it_changes` takes the new paths.
+- `gc-factory init` through `tests/test_setup.py`'s `fresh_repo` and `run_init` helpers.
+
+### How to verify
+
+- `uv run pytest -q` and `uv run ruff check scripts tests`.
+- `bin/gc-factory config get tiers.infra.paths` from a checkout with no config prints the five entries.
+- Mutation: drop `*.tfvars.json` from the default; a test must fail.
+
+### Notes
+
+- `fix(tier)`: test-first, with a separate test author.
+- The reviewer checks that no existing default entry was dropped, and that no entry for another tool was added.
+- PR #15's note on the dead true-or-false branch in `config._merge` is left out on purpose: no default is true or false today, but removing the branch would make a future true-or-false key refuse every value, because Python counts `True` as a number.
+
+## T41: Closing keywords only in the PR header line, and five review patterns
+
+- **Status:** agent-ready
+- **Phase:** Phase 4
+- **Depends on:** T28
+- **Area:** agents
+- **Size:** S
+
+### Context
+
+A closing keyword (`close`, `fix` or `resolve` in any of their forms, followed by a task reference) marks that task done when the PR merges. In `github` mode GitHub closes any issue named after one anywhere in a PR body or in a commit message that reaches the default branch. In `backlog` mode `gc-factory tier merge` copies every one it finds in the body into the merge commit, and `gc-factory board` counts each of those tasks as Done. In PR #12 a delivery manager mentioned T25 after a closing keyword in the body's prose, and T25, which was only being put on hold, now shows as Done. The briefs say the header line carries the task's closing line, but not that nothing else may carry one. Batch 1's reviews also found five new kinds of defect for `docs/REVIEW.md`, which the next batches should have before they start.
+
+References: the Phase 4 log, "Friction" (closing keywords) and "Follow-ups"; PRs #12, #13, #14 and #15.
+
+### Task
+
+**Summary:** The method template and every brief or skill that writes a PR body or a commit message say that a closing keyword appears only in the PR header line (in a chain, the header line carries one closing line per task), and why; a task mentioned anywhere else is named without one ("T25 stays open", "see #12"). The PR template's header comment says the same. Five lines join `docs/REVIEW.md`, each naming the PR that showed it.
+
+**Details:**
+- **Method template** (`templates/docs/AUTOMATION.md` §5.6, the sentence on the order of a PR body): the header holds the task's closing line, and it is the only place for a closing keyword, because GitHub closes any issue named after one anywhere in a body or a merged commit message, and `gc-factory tier merge` copies every one in the body into the merge commit.
+- **`templates/github/pull_request_template.md`:** the header comment adds that this line is the only place for a closing keyword.
+- **`agents/worker.md`:** the Rules line on scratch files (before `gh pr create` or `gh pr edit`, confirm the body has the closing line in the header and no closing keyword anywhere else); step 8 (no closing keyword in a commit message); step 9's header-line bullet (for a chain, that line has one closing line per task, and only those).
+- **`agents/reviewer.md`:** the "Write up" bullet that re-fetches the body: write no closing keyword in "For human review", and list one found outside the header line as a note with the fix.
+- **`agents/delivery-manager.md`:** a new last bullet under "Limits": when it edits a PR body, for example to mark an item Accepted, it writes no closing keyword.
+- **`agents/architect.md`:** the "Deliver" bullet on the design PR's task: the closing line goes in the header line only, and commit messages carry none.
+- **`skills/lead-milestone/SKILL.md`** step 5: the Phase Log task's closing line goes in the header line only.
+- **`docs/REVIEW.md`**, five lines, each ending with its PR:
+  - under a new heading "Designs": a design built on a tool's reference carries over the tool's hard limits, so check each limit the reference states before planning on it (for example, a workflow script has no shell access) (PR #13);
+  - under "Gates": a PR that changes a task's status without finishing it must not close that task, because the merge marks every task it closes as done; it closes a housekeeping task instead (PR #12);
+  - under "Agent briefs and skills": a change split across PRs must leave the default branch coherent after each merge, in every tracking mode: cut it by rule, not by file type, and check each mode's route to Ready and Done (PR #14);
+  - under "Gates": a gate rule stricter than GitHub's own handling of a state (such as a `skipped` check, which GitHub treats as passing) needs a test for that state and documentation of how a project avoids it (PR #15);
+  - under "Scripts": a config key refused once it is removed also stops the upgrade command that would fix the config, so the error names the key as removed and says how to fix it (PR #15).
+
+### Acceptance examples
+
+- Given the method template and the worker, reviewer, delivery manager and architect briefs and the `lead-milestone` skill, when a reader looks for where a closing keyword may go, then each says only the PR header line, and the method says why.
+- Given a worker following its brief on a task whose Context mentions another task, when it opens the PR, then the header line closes its own task and the other task is named without a closing keyword.
+- Given a reviewer that finds a closing keyword in a PR body's prose, then its write-up lists it as a note with the fix, and its own text adds none.
+- Given `docs/REVIEW.md`, then it has the five lines above, each naming its PR, under the headings given.
+
+### Acceptance criteria
+
+- [ ] The rule and its reason are in §5.6 of the method template and in the PR template's header comment.
+- [ ] The worker, reviewer, delivery manager and architect briefs and the `lead-milestone` skill each carry the rule where they write a body or a commit.
+- [ ] The five `docs/REVIEW.md` lines are added.
+- [ ] No closing keyword followed by a task reference appears in this PR's own body outside its header line.
+
+### Scope
+
+In: `templates/docs/AUTOMATION.md` (§5.6 only), `templates/github/pull_request_template.md`, `agents/worker.md`, `agents/reviewer.md`, `agents/delivery-manager.md`, `agents/architect.md`, `skills/lead-milestone/SKILL.md`, `docs/REVIEW.md`.
+
+Out: any script (see Notes); `templates/CLAUDE.md` and this repo's `CLAUDE.md` and `.github/pull_request_template.md`, which are Tier C here (the briefs carry the rule by themselves); `agents/test-author.md`, which writes only `test:` commits that name a behaviour and no PR body, and whose steps the T28 branch renumbers.
+
+**Overlap with the T28 branch:** in `worker.md` it edits steps 1, 11 and 12, Rework and Chains (this task edits the scratch-file Rules line and steps 8 and 9); in `reviewer.md` the last line before "Report back" (this task, the "Write up" bullet); in `delivery-manager.md` the GraphQL bullet under "Limits" and steps 8 and 9 (this task adds a bullet at the end of "Limits"); in `architect.md` the `github`-mode task paragraph and the triage bullet (this task, the "Deliver" bullet); in the method template §4, §5.3, §8, §11, §13 and §15 (this task, §5.6). PR #14 (T37) was closed without merging; nothing else now edits these briefs apart from T28.
+
+### Interfaces
+
+None: documents only.
+
+### How to verify
+
+- `grep -rn -i "closing keyword" agents skills/lead-milestone templates/docs/AUTOMATION.md templates/github/pull_request_template.md` finds the rule in each file in scope.
+- `uv run pytest -q` and `uv run ruff check scripts tests` still pass; `claude plugin validate .` passes.
+
+### Notes
+
+- `docs:` work, with no test author. `docs/REVIEW.md` makes the PR Tier B, so it needs a `Confirm later` entry.
+- No gate check is added: a task closed by mistake is a cheap failure (it is reopened by hand). If it recurs, the gate could refuse a closing keyword outside the header line, in `scripts/gc_factory/tier.py`.
+
+## T42: Add batch 1's follow-ups to the backlog
+
+- **Status:** agent-ready
+- **Phase:** Phase 4
+- **Depends on:** none
+- **Area:** docs
+- **Size:** S
+
+### Context
+
+Phase 4's first batch left follow-ups in the Phase Log: two gaps in the merge gate that could let a change through that the owner should see or that failed CI, a rule for the briefs on closing keywords, five new review patterns, and cheap notes from PR #15's reviews. They sit only in the log, so no delivery manager can pick them up. Writing them as tasks lets the next batch take them.
+
+### Task
+
+**Summary:** Add T39 (the gate reads every check run and commit status), T40 (infrastructure paths: Terraform by default, other tools by config) and T41 (closing keywords only in the PR header line, and five review patterns) to `docs/BACKLOG.md`, folding in PR #15's cheap notes where a task touches the same file, and record the notes left out.
+
+### Acceptance examples
+
+- Given the backlog after the change, when `gc-factory task list` runs, then T39, T40 and T41 are listed as `agent-ready` in Phase 4.
+
+### Scope
+
+In: `docs/BACKLOG.md`. Out: every other task, including T27, T28, T37, T38 and the Phase 5 proposals, which wait on the owner.
+
+### Notes
+
+PR #15's cheap notes, and where each went:
+- A `skipped` case in the `ci_state` tests, and the advice on push-only workflows in `docs/CONFIGURATION.md`: T39.
+- The config template copying the default infrastructure paths, and record 0009's status line: T40.
+- The removed-key message: already done in PR #15 (commit 814dcf5); its review pattern is in T41.
+- The dead true-or-false branch in `config._merge`: left out (T40's Notes say why).
+- The method template's version, still 0.1.0: left out. No rule says when to raise it, and T28 to T32 all change the template in Phase 4, so it is better raised once when the phase's template changes are in, with a rule for when, than by each task.
+- This repo's own `docs/AUTOMATION.md` §6 still lists infrastructure as decide-and-record: left out. The file is Tier C and follows the template at the next pin refresh.
