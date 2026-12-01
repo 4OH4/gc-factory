@@ -110,13 +110,22 @@ def title(phase: int) -> str:
     return f"Phase {phase} log"
 
 
+LOG_TITLE_RE = re.compile(r"phase (\d+) log")
+
+
+def is_log_issue(issue: dict) -> bool:
+    """True if this is a Phase Log issue: its title, stripped, is `Phase <n> log` in any case.
+    By title, because the log issues carry no label (`ensure_issue` creates them without)."""
+    return LOG_TITLE_RE.fullmatch((issue.get("title") or "").strip().lower()) is not None
+
+
 def find_issue(config: Config, phase: int) -> dict | None:
     wanted = title(phase).lower()
     for issue in gh.api(config.repo, "issues?state=all&per_page=100", paginate=True):
         login = ((issue.get("user") or {}).get("login") or "").lower()
         if "pull_request" in issue or login != config.owner.lower():
             continue
-        if (issue.get("title") or "").strip().lower() == wanted:
+        if is_log_issue(issue) and (issue.get("title") or "").strip().lower() == wanted:
             return issue
     return None
 

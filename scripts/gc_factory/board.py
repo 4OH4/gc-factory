@@ -10,12 +10,21 @@ A task's status, first match wins:
                 `awaiting-owner` or `held`
   Agent review  an open PR closes it, at any other stage
   In progress   a branch `task-<ID>-*` exists on the remote, with no open PR
-  Ready         `agent-ready` and not `blocked`, and every dependency is Done
+  Ready         `agent-ready` and not `blocked`, and every dependency is done
   Backlog       anything else
 
-It reads over REST only: the issues, the remote's `task-*` branches, and each open PR as
-`gc-factory tier queue` reads it. backlog mode reads the tasks from docs/BACKLOG.md as merged
-on the default branch, and the branches and PRs from GitHub in the same way.
+Only the owner's account counts (`[project] owner`): on a public repo anyone can open an
+issue, or a PR that says `Closes #12`. So the tasks are the owner's issues, without the
+Phase Log issue; an open PR counts only if the owner opened it; and a `Depends on #N` is done
+when #N is the owner's closed issue or a merged PR (only an account with write access can
+merge). A dependency on another account's issue never counts, and a line on standard error
+says so, by number only. A remote branch counts whoever pushed it, and so does a merged PR's
+`Closes T<n>` in backlog mode, because both need write access.
+
+It reads over REST only: the issues, the remote's `task-*` branches, and each of the owner's
+open PRs as `gc-factory tier queue` reads it. backlog mode reads the tasks from
+docs/BACKLOG.md as merged on the default branch, and the branches and PRs from GitHub in the
+same way.
 
 Requirements: Python 3.11+ (standard library only); gh, authenticated.
 """
@@ -26,9 +35,10 @@ import argparse
 import re
 import sys
 from dataclasses import dataclass, field
+from typing import Any
 
 from . import config as config_mod
-from . import gh, tier
+from . import gh, phaselog, tier
 from .config import Config
 
 STATUSES = ["Backlog", "Ready", "In progress", "Agent review", "Human review", "Done"]
@@ -53,21 +63,66 @@ class Item:
 # --- Reading the tasks -----------------------------------------------------------------
 
 
-def github_items(config: Config) -> list[Item]:
-    """Every issue, open or closed (the listing also holds PRs, which are left out)."""
+@dataclass
+class Listing:
+    """GitHub's issue listing, open and closed, split by whose it is. It also holds every PR,
+    marked with a `pull_request` key."""
+
+    owners: list[dict[str, Any]]  # the owner's issues, the Phase Log issue included
+    others: set[str]  # the numbers of other accounts' issues, which never count
+    merged: set[str]  # the numbers of merged PRs, whoever opened them
+
+    def items(self) -> list[Item]:
+        """The owner's issues as tasks, without the Phase Log issue."""
+        return [
+            Item(
+                id=str(i["number"]),
+                ref=f"#{i['number']}",
+                title=i.get("title") or "(untitled)",
+                closed=i["state"] == "closed",
+                labels={label["name"] for label in i.get("labels") or []},
+                depends_on=DEPENDS_RE.findall(i.get("body") or ""),
+            )
+            for i in self.owners
+            if not phaselog.is_log_issue(i)
+        ]
+
+    def done(self) -> set[str]:
+        """What a `Depends on #N` may name and count as done: the owner's closed issues, and
+        merged PRs (only an account with write access can merge one). Anyone can close an
+        issue they opened, so another account's never counts."""
+        return {str(i["number"]) for i in self.owners if i["state"] == "closed"} | self.merged
+
+
+def read_listing(config: Config) -> Listing:
     issues = gh.api(config.repo, "issues?state=all&per_page=100", paginate=True)
-    return [
-        Item(
-            id=str(i["number"]),
-            ref=f"#{i['number']}",
-            title=i.get("title") or "(untitled)",
-            closed=i["state"] == "closed",
-            labels={label["name"] for label in i.get("labels") or []},
-            depends_on=DEPENDS_RE.findall(i.get("body") or ""),
-        )
-        for i in issues
-        if "pull_request" not in i
-    ]
+    owners, others, merged = [], set(), set()
+    for i in issues:
+        if "pull_request" in i:
+            if (i["pull_request"] or {}).get("merged_at"):
+                merged.add(str(i["number"]))
+        elif tier.is_owner(i):
+            owners.append(i)
+        else:
+            others.add(str(i["number"]))
+    return Listing(owners, others, merged)
+
+
+def github_items(config: Config) -> list[Item]:
+    """The owner's issues, open or closed: never another account's, a PR or the Phase Log."""
+    return read_listing(config).items()
+
+
+def warn_untrusted_dependencies(items: list[Item], others: set[str]) -> None:
+    """One line per open task's dependency on another account's issue, numbers only."""
+    for item in items:
+        for dep in item.depends_on if not item.closed else []:
+            if dep in others:
+                print(
+                    f"{item.ref} depends on #{dep}, which another account opened: "
+                    "it never counts as done",
+                    file=sys.stderr,
+                )
 
 
 def backlog_items(config: Config, quiet: bool) -> list[Item]:
@@ -155,8 +210,15 @@ def status_of(item: Item, done: set[str], branches: list[str], stages: dict[str,
     return "Backlog"
 
 
-def work_out(items: list[Item], branches: list[str], stages: dict[str, set[str]]) -> list[Item]:
-    done = {i.id.upper() for i in items if i.closed}
+def work_out(
+    items: list[Item],
+    branches: list[str],
+    stages: dict[str, set[str]],
+    done: set[str] | None = None,
+) -> list[Item]:
+    """Set each item's status. `done` is what a dependency may name and count as done; by
+    default, the closed items."""
+    done = {d.upper() for d in done} if done is not None else {i.id.upper() for i in items if i.closed}
     for item in items:
         item.status = status_of(item, done, branches, stages)
     return items
@@ -180,11 +242,16 @@ def render_show(items: list[Item]) -> list[str]:
 
 
 def cmd_show(config: Config, args: argparse.Namespace) -> None:
+    if not config.owner:
+        sys.exit("no owner login: set [project] owner in .factory/config.toml")
+    done = None
     if config.tracking == "backlog":
         items = backlog_items(config, args.quiet)
     else:
-        items = github_items(config)
-    print("\n".join(render_show(work_out(items, task_branches(config), pr_stages()))))
+        listing = read_listing(config)
+        items, done = listing.items(), listing.done()
+        warn_untrusted_dependencies(items, listing.others)
+    print("\n".join(render_show(work_out(items, task_branches(config), pr_stages(), done))))
 
 
 def build_parser() -> argparse.ArgumentParser:
