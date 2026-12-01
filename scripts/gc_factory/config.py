@@ -180,6 +180,7 @@ DEFAULTS: dict[str, Any] = {
         "parallel_high": 5,
         "parallel_unreadable": 3,
         "checkpoint_tokens": 150_000,
+        "weekly_resume": False,  # resume by itself after a weekly pause (owner-set)
     },
     "lead": {
         # Run in the main checkout by `gc-factory lead start` and `finish`, e.g.

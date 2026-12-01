@@ -38,16 +38,19 @@ LOW_USAGE_AT = 50.0
 PARALLEL_LOW = 10
 PARALLEL_HIGH = 5
 UNREADABLE_PARALLEL = 3
+WEEKLY_RESUME = False
 
 
 def apply_limits(limits: dict[str, Any]) -> None:
     """Take the thresholds from [limits] in the project's config."""
     global PAUSE_AT, LOW_USAGE_AT, PARALLEL_LOW, PARALLEL_HIGH, UNREADABLE_PARALLEL
+    global WEEKLY_RESUME
     PAUSE_AT = float(limits["pause_at"])
     LOW_USAGE_AT = float(limits["low_usage_at"])
     PARALLEL_LOW = int(limits["parallel_low"])
     PARALLEL_HIGH = int(limits["parallel_high"])
     UNREADABLE_PARALLEL = int(limits["parallel_unreadable"])
+    WEEKLY_RESUME = limits["weekly_resume"] is True
 
 
 LIMITS = (("5-hour", "five_hour"), ("weekly", "seven_day"))
@@ -118,6 +121,12 @@ def report(limits: list[Limit]) -> list[str]:
     reached = [lim.name for lim in limits if lim.percent >= PAUSE_AT]
     if reached:
         lines.append(f"pause: {' and '.join(reached)} at or above {PAUSE_AT:.0f}%")
+        if "weekly" in reached:
+            lines.append(
+                "weekly pause: resume after the reset ([limits] weekly_resume)"
+                if WEEKLY_RESUME
+                else "weekly pause: wait for the owner ([limits] weekly_resume is off)"
+            )
     else:
         lines.append(f"ok: both limits below {PAUSE_AT:.0f}%")
     lines.append(f"parallel: {parallel_limit(limits)}")

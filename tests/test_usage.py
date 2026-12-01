@@ -305,8 +305,9 @@ def test_the_thresholds_come_from_the_config(
         "five_hour": {**REPLY["five_hour"], "utilization": 30.0},
         "seven_day": {**REPLY["seven_day"], "utilization": 80.0},
     }
-    assert run_main(monkeypatch, capsys, payload)[-2:] == [
+    assert run_main(monkeypatch, capsys, payload)[-3:] == [
         "pause: weekly at or above 80%",
+        "weekly pause: wait for the owner ([limits] weekly_resume is off)",
         "parallel: 0",
     ]
 
