@@ -179,19 +179,19 @@ Adjustment two: **`docs/BACKLOG.md` is Tier A only for status and new tasks.** T
 
 ## The `backlog` tracking mode
 
-`github` mode is news-bot's setup, unchanged. `backlog` mode keeps tasks in the repo. What each part of the factory needs:
+`github` mode keeps tasks as GitHub issues. `backlog` mode keeps tasks in the repo. What each part of the factory needs:
 
 | Part | `github` mode | `backlog` mode |
 |---|---|---|
 | A task | An issue in the agent-task shape; ID `#12` | A section `## T12: Title` in `docs/BACKLOG.md` with the same fields; ID `T12` |
 | Reading a task | `gc-factory task show 12` (the body and the owner's comments only) | `gc-factory task show T12` (the section) |
 | Branches, commits, PRs | `task-12-<slug>`, `Closes #12` | `task-T12-<slug>`, `Closes T12` (GitHub ignores it; the gate reads it) |
-| Status | The Project board, through `gc-factory board` | Worked out from GitHub on each `gc-factory board show`, and stored nowhere, in both modes (record 0035). **Done:** the issue is closed (in `backlog` mode, its Status is `done` or `dropped`, or a merge closes it). **Human review** and **Agent review:** an open PR closes it, by its `tier queue` stage. **In progress:** a branch `task-<ID>-*` is pushed. **Ready:** `agent-ready`, not `blocked`, every dependency Done. No status change needs a commit or a per-machine file, so parallel PRs don't conflict on it |
-| Promotion | `board promote`: closed issues to Done, unblocked `agent-ready` to Ready | None: closing a task makes it Done and its dependants Ready on the next `board show` |
+| Status | Worked out from GitHub on each `gc-factory board show` and stored nowhere; the rule is the same in both modes (record 0035) | The same rule. **Done:** the issue is closed (in `backlog` mode, its Status is `done` or `dropped`, or a merge closes it). **Human review** and **Agent review:** an open PR closes it, by its `tier queue` stage. **In progress:** a branch `task-<ID>-*` is pushed. **Ready:** `agent-ready`, not `blocked`, every dependency Done. No status change needs a commit or a per-machine file, so parallel PRs don't conflict on it |
+| Promotion | None: closing a task makes it Done and its dependants Ready on the next `board show` | The same: no promote step |
 | The Phase Log | An issue, "Phase N log" | A file `phase-N.md` on a branch `factory-log`, which only the lead writes, pushed straight to that branch through `gc-factory log`. Updates need no PR and can't conflict with work branches. The human reads it on GitHub or with `gc-factory log show` |
 | Triage | The "Idea or bug report" form | The owner adds a task with `Status: triage` (a rough request; the architect rewrites it in the task shape, keeping the original text) |
 | Phase milestones | GitHub milestones | The `Phase:` field on each task |
-| `bootstrap` | Labels, milestones, the board | Labels and milestones, with no board |
+| `bootstrap` | Labels, milestones | Labels only (`tier:*`, `hold`, `agent-merged`, `needs-human`), because PRs still use them |
 | PRs, CI and the merge gate | GitHub | **Still GitHub.** `backlog` mode keeps PRs, CI, `gc-factory tier merge` and its labels. A deeper "no GitHub" mode with local branches and a local merge gate is recorded in `docs/DEFERRED_WORK.md`, not built |
 
 The scripts keep both modes behind one set of commands (`task`, `board`, `log`), so the briefs say "the task" and "the task's status" and call the same commands either way.
@@ -214,6 +214,5 @@ The owner was not available, so these were taken on the owner's behalf as the mo
 
 ## Open questions for the owner
 
-1. **Labels and a Project board for this repo.** The brief asks me to ask first. Until you agree, this repo's tasks stay in `docs/BACKLOG.md`. Recommendation: agree, once Phase 2 can run `gc-factory bootstrap` on it; it then doubles as the first test of the bootstrap.
-2. **A plugin marketplace.** Installing by name needs a marketplace listing, which can be a `.claude-plugin/marketplace.json` in this repo. It counts as publishing, so it waits for you. Until then, the plugin installs from a local path or with `--plugin-dir`.
-3. **Licence.** news-bot is MIT and this repo is Apache 2.0, both yours. The extracted text is credited to news-bot in the README. Confirm that's what you want.
+1. **A plugin marketplace.** Installing by name needs a marketplace listing, which can be a `.claude-plugin/marketplace.json` in this repo. It counts as publishing, so it waits for you. Until then, the plugin installs from a local path or with `--plugin-dir`.
+2. **Licence.** news-bot is MIT and this repo is Apache 2.0, both yours. The extracted text is credited to news-bot in the README. Confirm that's what you want.
