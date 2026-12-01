@@ -30,7 +30,13 @@ body:
       label: Area
       # factory-init writes one option per entry in [project] areas of .factory/config.toml.
       options:
-        - {{AREA}}
+        - scripts
+        - agents
+        - skills
+        - templates
+        - docs
+        - eval
+        - plugin
     validations:
       required: true
 
