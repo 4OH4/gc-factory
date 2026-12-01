@@ -13,19 +13,14 @@ def names(labels: list[tuple[str, str, str]]) -> list[str]:
     return [name for name, _, _ in labels]
 
 
-def test_github_mode_creates_task_pr_and_area_labels_once_each() -> None:
+def test_bootstrap_creates_the_gate_and_status_labels_once_each_and_no_size_or_area_label() -> None:
     labels = names(bootstrap.labels_for(fixture_config()))
     assert len(labels) == len(set(labels))
-    for name in ("agent-ready", "needs-human", "blocked", "triage", "process", "size:S"):
+    for name in ("agent-ready", "needs-human", "blocked", "triage", "process"):
         assert name in labels
     for name in ("tier:A", "tier:B", "tier:C", "agent-merged", "hold"):
         assert name in labels
-    assert [n for n in labels if n.startswith("area:")] == [
-        "area:backend",
-        "area:client",
-        "area:infra",
-        "area:docs",
-    ]
+    assert [n for n in labels if n.startswith(("size:", "area:"))] == []
 
 
 def test_every_label_has_a_colour_and_a_description() -> None:
