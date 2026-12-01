@@ -13,7 +13,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A rule that moves from code into config must still be judged by the default branch's copy, or a branch can loosen the rules it is judged by.
 - A setting described as read the way the merge gate reads it must be read that way where it takes effect, not only where it is reported: the lead resumed on `gc-factory usage`'s read of the working tree, while only the milestone report used `config get --gate` (PR #86).
 - A read meant to come from the default branch must take the branch's name from somewhere a branch can't change (GitHub's `default_branch`), not from the working tree's config, which the branch controls (PR #72).
-- Releasing a CI workflow releases every repository secret and the token's write permissions, not only the checks it runs (PR #87).
+- Letting agents merge a CI workflow lets them merge every repository secret and the token's write permissions, not only the checks it runs, so a workflow change can merge or push around the merge gate. Keep workflows Tier C in any rule that releases files to agents (PR #87).
 
 ## Designs
 

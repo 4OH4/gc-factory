@@ -29,7 +29,7 @@ tier_c = ["Dockerfile", ".dockerignore"]
 # Dependencies and contracts belong here.
 tier_b = ["pyproject.toml", "requirements*.txt", "*.lock", "package.json", "package-lock.json", "Cargo.toml", "go.mod", "go.sum", ".terraform.lock.hcl", "Gemfile"]
 # For a new project with no settled checks: true makes the files that define the checks,
-# .gitignore, Dockerfile, .dockerignore and the CI workflows (not claude*) Tier B. Off by default.
+# .gitignore, Dockerfile and .dockerignore Tier B. CI workflows stay Tier C. Off by default.
 # early_project = false
 
 [tiers.infra]
