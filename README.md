@@ -20,13 +20,14 @@ Two tracking modes: **`github`** (tasks are issues, phases are milestones) and *
 
 ## Quick start
 
-```bash
-git clone https://github.com/4OH4/gc-factory
-cd your-project
-claude --plugin-dir ../gc-factory
-# then, in Claude Code:
+In Claude Code, in your project:
+
+```
+/plugin install gc-factory --marketplace 4OH4/gc-factory
 /gc-factory:factory-init
 ```
+
+The repository is its own plugin marketplace (`.claude-plugin/marketplace.json`). On Claude Code older than 2.1.275, add the marketplace first with `/plugin marketplace add 4OH4/gc-factory`, then `/plugin install gc-factory@gc-factory`. To try a local clone for one session instead, run `claude --plugin-dir /path/to/gc-factory`.
 
 Apply the settings snippet it prints, then run `/gc-factory:factory-doctor`. The full steps are in [`docs/ADOPTION.md`](docs/ADOPTION.md); every setting is in [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md).
 

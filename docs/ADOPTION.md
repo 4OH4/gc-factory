@@ -10,10 +10,10 @@ How to add `gc-factory` to a new or existing repository. It takes one skill run 
 
 ## 1. Install the plugin
 
-Until the plugin is listed in a marketplace, load it from a local clone:
+The repository is its own plugin marketplace (`.claude-plugin/marketplace.json`, marketplace name `gc-factory`):
 
-- **For one session:** `claude --plugin-dir /path/to/gc-factory`.
-- **For every session in this project:** install it from a local marketplace (see `README.md`) at project scope, which records it in the project's `.claude/settings.json`.
+- **For every session in this project:** `claude plugin install gc-factory --marketplace 4OH4/gc-factory --scope project`, which records it in the project's `.claude/settings.json`. On Claude Code older than 2.1.275, run `claude plugin marketplace add 4OH4/gc-factory` first, then `claude plugin install gc-factory@gc-factory --scope project`.
+- **For one session, from a local clone:** `claude --plugin-dir /path/to/gc-factory`.
 
 Each person who works in the repo installs the plugin once per clone. Committing it to the project's settings tells collaborators about it but doesn't install it for them. Cloud sessions, including the Claude GitHub Action, don't load personal installs: if the project uses the Action, install the plugin there too.
 

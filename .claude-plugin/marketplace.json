@@ -1,0 +1,16 @@
+{
+  "name": "gc-factory",
+  "owner": { "name": "4OH4" },
+  "metadata": {
+    "description": "The gc-factory plugin: an agentic software delivery method for GitHub repositories."
+  },
+  "plugins": [
+    {
+      "name": "gc-factory",
+      "source": "./",
+      "description": "An agentic software delivery method for GitHub repositories: a lead, an architect, a delivery manager, test authors, workers and independent reviewers, with a merge gate that decides from the diff which PRs agents may merge and a working demo at each milestone.",
+      "homepage": "https://github.com/4OH4/gc-factory",
+      "license": "Apache-2.0"
+    }
+  ]
+}
