@@ -80,9 +80,19 @@ SEARCHED = [
     *sorted((ROOT / "skills").glob("*/SKILL.md")),
     *sorted(p for p in (ROOT / "templates").rglob("*") if p.is_file()),
     ROOT / "README.md",
-    *(ROOT / "docs" / name for name in ("ADOPTION.md", "ARCHITECTURE.md", "CONFIGURATION.md")),
+    *(
+        ROOT / "docs" / name
+        for name in ("ADOPTION.md", "ARCHITECTURE.md", "CONFIGURATION.md", "EXTRACTION_MAP.md")
+    ),
+    ROOT / "scripts/gc_factory/cli.py",
 ]
-OLD_MODE = re.compile(r"backlog[`\"' ]*mode|BACKLOG\.md|factory-log", re.IGNORECASE)
+# Every form the old choice took: the mode's name, the option, the branch and task-ID styles.
+OLD_MODE = re.compile(
+    r"(?:backlog|github|tracking|either|both)[`\"' ]*modes?\b"
+    r"|--mode\b|task-T\d|BACKLOG\.md|factory-log"
+    r"|(?-i:\bT\d+\b)",
+    re.IGNORECASE,
+)
 
 
 @pytest.mark.parametrize("path", SEARCHED, ids=lambda p: str(p.relative_to(ROOT)))
