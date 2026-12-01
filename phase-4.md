@@ -119,3 +119,7 @@ Architect wrote batch 1's follow-ups as T39 (gate reads every check run and comm
 ### 2026-12-01 00:35 UTC
 
 Owner correction in chat (2026-12-01): the default infrastructure paths keep to the tools he named (Terraform, and infra/); no OpenTofu, HCL, Bicep, Pulumi or CDK defaults. Other tools go in a project's own [tiers.infra] paths. T40 reworked in PR #16 to match.
+
+### 2026-12-01 00:50 UTC
+
+PR #17 (T28) merged by the owner. Lead opened PR #18, the upgrade PR for the pin refresh (decision record 0034): drops [github], [checks] conditional and [tiers.infra] enabled from this repo's config, runs gc-factory upgrade for docs/AUTOMATION.md and CLAUDE.md. Prepared by the lead directly, without an independent review, because it is mechanical and Tier C (the owner reviews it). Friction: the gate needs a closing task, so an upgrade PR with no task can only be merged by the owner (fine for Tier C).
