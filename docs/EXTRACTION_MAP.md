@@ -169,7 +169,7 @@ The brief's defaults are confirmed, with two adjustments:
 | robots.txt, paywalls, third-party article content | `AUTOMATION.md` §6, `CLAUDE.md`, `REVIEW.md` | A project-specific stop-the-line example |
 | The deploy-alert issue title | `lead-start` | A project-specific example |
 | Six legacy PRs (#123 … #130), the `lead-merged` label | `lead-start`, `tier.py`, `bootstrap_github.py` | Dropped |
-| `AREAS = ingest, extract, …` | `bootstrap_github.py`, `agent-task.yml` | `[project] areas` |
+| `AREAS = ingest, extract, …` | `bootstrap_github.py`, `agent-task.yml` | Removed: tasks carry no area label |
 | Phase 0–6 milestone names | `bootstrap_github.py` | Read from `docs/PROJECT_PLAN.md` |
 | Thresholds: parallel 10/5/0/3 at 50% and 90%, 150k context, 15-minute check, 20-minute queue prompt, three quiet checks, batches of 5–8 issues | `usage.py`, `context.py`, skills, briefs | `[limits]` for what scripts read; the skill-only numbers stay in the skills as defaults the lead may change |
 | Model choices (Opus for lead, architect, reviewer; Sonnet for the rest) | agent frontmatter, `AUTOMATION.md` §5 | Kept as the agents' defaults |
