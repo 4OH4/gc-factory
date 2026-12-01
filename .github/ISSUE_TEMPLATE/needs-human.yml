@@ -1,6 +1,6 @@
 name: Needs human
 description: A stop-the-line item (docs/AUTOMATION.md §6) that only the human can settle.
-title: "[area] Short description of the decision or task"
+title: "Short description of the decision or task"
 labels: ["needs-human"]
 body:
   - type: markdown
@@ -21,22 +21,6 @@ body:
         - Setup or credentials (cloud, GitHub, secrets, billing)
         - Content or data curation
         - Review (go/no-go, quality check)
-    validations:
-      required: true
-
-  - type: dropdown
-    id: area
-    attributes:
-      label: Area
-      # factory-init writes one option per entry in [project] areas of .factory/config.toml.
-      options:
-        - scripts
-        - agents
-        - skills
-        - templates
-        - docs
-        - eval
-        - plugin
     validations:
       required: true
 
