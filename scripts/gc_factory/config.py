@@ -41,7 +41,10 @@ IGNORE_REPLACE_REFS = ("--no-replace-objects", "-c", "core.useReplaceRefs=false"
 
 # The factory's own files. These are Tier C in every project, whatever the config adds, so
 # agents can't loosen their own limits (principle 6). Paths that come from [docs] are added
-# when the config loads.
+# when the config loads. With [tiers] early_project on, `.gitignore` is Tier B instead
+# (EARLY_PROJECT_RELEASED). Every other entry stays Tier C, `.github/` included: a workflow
+# can read every repository secret and ask for write access, so one an agent merged could
+# push or merge around `gc-factory tier merge`.
 FIXED_TIER_C = (
     ".factory/*",
     ".claude/*",
@@ -49,6 +52,8 @@ FIXED_TIER_C = (
     "CLAUDE.md",  # any folder: Claude Code loads a nested CLAUDE.md too
     ".gitignore",
 )
+# The FIXED_TIER_C entries that [tiers] early_project releases.
+EARLY_PROJECT_RELEASED = (".gitignore",)
 
 DEFAULTS: dict[str, Any] = {
     "project": {
@@ -126,6 +131,9 @@ DEFAULTS: dict[str, Any] = {
         # TOML files (exact paths) where a [tool.*] table is Tier C and the rest, such as
         # dependencies, is Tier B. Any other file named in check_config_names is Tier C.
         "split_toml": ["pyproject.toml"],
+        # Owner-set: true makes the files that define the checks, .gitignore and the default
+        # tier_c entries Tier B, for a new project. CI workflows stay Tier C.
+        "early_project": False,
     },
     "tiers_infra": {  # [tiers.infra] in the file
         # Infrastructure files, Tier C whatever they change: a one-line diff can open access,
@@ -182,6 +190,11 @@ DEFAULTS: dict[str, Any] = {
         "checkpoint_tokens": 150_000,
         "weekly_resume": False,  # resume by itself after a weekly pause (owner-set)
     },
+    "milestones": {
+        # Owner-set. "owner": the owner signs off each phase by merging its report (Tier C).
+        # "none": agents merge the report (Tier B) and start the next phase.
+        "sign_off": "owner",
+    },
     "lead": {
         # Run in the main checkout by `gc-factory lead start` and `finish`, e.g.
         # "uv --directory backend sync". Empty skips the step.
@@ -194,6 +207,9 @@ DEFAULTS: dict[str, Any] = {
 TIER_C_DOCS = ("automation", "concept", "milestones")
 TIER_B_DOCS = ("plan", "architecture", "review", "decisions")
 FOLDER_DOCS = ("decisions", "phases", "milestones")
+
+# String keys that take one of a fixed set of values, matched exactly.
+CHOICES = {"milestones.sign_off": ("owner", "none")}
 
 
 # Keys the plugin once read and no longer does. A config that still sets one is refused, so a
@@ -262,18 +278,63 @@ class Config:
         path = self.doc(key).rstrip("/")
         return f"{path}/*" if key in FOLDER_DOCS else path
 
+    @property
+    def sign_off(self) -> str:
+        return str(self.data["milestones"]["sign_off"])
+
+    @property
+    def early_project(self) -> bool:
+        return self.data["tiers"]["early_project"] is True
+
+    def tier_c_docs(self) -> tuple[str, ...]:
+        """The [docs] keys of the documents the human owns. The milestone reports leave them
+        when [milestones] sign_off is "none"."""
+        if self.sign_off == "none":
+            return tuple(k for k in TIER_C_DOCS if k != "milestones")
+        return TIER_C_DOCS
+
     def tier_c_paths(self) -> tuple[str, ...]:
-        docs = [self.doc_pattern(k) for k in TIER_C_DOCS]
+        """The Tier C path patterns, before [tiers] early_project is applied."""
         return (
             *FIXED_TIER_C,
             self.doc("claude"),
-            *docs,
+            *(self.doc_pattern(k) for k in self.tier_c_docs()),
             *self.data["tiers"]["tier_c"],
             *self.infra_paths(),
         )
 
+    def _kept_tier_c(self) -> tuple[str, ...]:
+        """The Tier C patterns [tiers] early_project leaves in place: all but
+        EARLY_PROJECT_RELEASED and the project's tier_c entries that are in the default list
+        (by value, as `factory-init` writes that list into the project's config)."""
+        default_tier_c = DEFAULTS["tiers"]["tier_c"]
+        return (
+            *(p for p in FIXED_TIER_C if p not in EARLY_PROJECT_RELEASED),
+            self.doc("claude"),
+            *(self.doc_pattern(k) for k in self.tier_c_docs()),
+            *(p for p in self.data["tiers"]["tier_c"] if p not in default_tier_c),
+            *self.infra_paths(),
+        )
+
+    def early_project_tier_b(self, path: str) -> bool:
+        """True if [tiers] early_project is on and releases this path from Tier C to Tier B:
+        the path lists make it Tier C and no pattern the setting leaves in place matches it."""
+        if not self.early_project or not matches(path, self.tier_c_paths()):
+            return False
+        return not matches(path, self._kept_tier_c())
+
+    def is_tier_c_path(self, path: str) -> bool:
+        """True if the path is Tier C by the path lists (the fixed list, the human's
+        documents, [tiers] tier_c and [tiers.infra] paths), with [tiers] early_project
+        applied. `tier.classify` judges the files that define the checks."""
+        return matches(path, self.tier_c_paths()) and not self.early_project_tier_b(
+            path
+        )
+
     def tier_b_paths(self) -> tuple[str, ...]:
         docs = [self.doc_pattern(k) for k in TIER_B_DOCS]
+        if self.sign_off == "none":
+            docs.append(self.doc_pattern("milestones"))
         return (
             *docs,
             *self.data["tiers"]["tier_b"],
@@ -304,7 +365,14 @@ def _merge(
                 errors.append(f"unknown key {name}")
             continue
         default = base[key]
-        if isinstance(default, dict):
+        allowed = CHOICES.get(f"{where}{key}")
+        if allowed is not None:
+            if not isinstance(value, str) or value not in allowed:
+                names = " or ".join(f'"{a}"' for a in allowed)
+                errors.append(f"{where}{key} must be {names}")
+            else:
+                base[key] = value
+        elif isinstance(default, dict):
             if not isinstance(value, dict):
                 errors.append(f"{where}{key} must be a table")
                 continue

@@ -320,6 +320,24 @@ def check_autonomy(config: Config) -> list[Check]:
                 "without waiting for you",
             )
         )
+    if config.sign_off == "none":
+        checks.append(
+            Check(
+                "milestone sign-off",
+                WARN,
+                "none: agents merge milestone reports and start the next phase "
+                "without you",
+            )
+        )
+    if config.early_project:
+        checks.append(
+            Check(
+                "early project",
+                WARN,
+                "on: check configuration, .gitignore and Dockerfile are Tier B; "
+                "turn it off as the project matures",
+            )
+        )
     return checks
 
 

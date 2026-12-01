@@ -1,6 +1,6 @@
 # 0006: Milestone reviews with a working demo
 
-- **Status:** Accepted
+- **Status:** Accepted; that building waits for the owner's sign-off superseded in part by [0041](0041-milestone-sign-off-can-be-turned-off.md), for a project that turns sign-off off
 - **Date:** 2026-10-31
 - **Related:** [0005](0005-the-two-gear-model.md), [0007](0007-decide-and-record-reversible-decisions.md), [0011](0011-phase-designs-and-milestone-reports-are-files.md), [0021](0021-process-steps-are-defaults.md), [0029](0029-milestone-reports-are-tier-c.md); [`skills/lead-milestone/SKILL.md`](../../skills/lead-milestone/SKILL.md); the first project's [Phase 3 milestone report](https://github.com/4OH4/news-bot/blob/main/docs/milestones/phase-3.md)
 

@@ -1,6 +1,6 @@
 # 0016: State the cost of failure, and reserve Defect for what justifies rework
 
-- **Status:** Accepted
+- **Status:** Accepted; that merging the milestone report confirms the cost of failure superseded in part by [0041](0041-milestone-sign-off-can-be-turned-off.md): with sign-off off, a separate Tier C PR confirms it
 - **Date:** 2026-11-01
 - **Related:** [0002](0002-independent-review-is-the-acceptance-gate.md), [0006](0006-milestone-reviews-with-a-working-demo.md), [0017](0017-a-firm-review-limit.md); case study: [stating the cost of failure](../case-studies/news-bot.md#stating-the-cost-of-failure), [settling the rule before rework](../case-studies/news-bot.md#settling-the-rule-before-rework)
 

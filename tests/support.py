@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from gc_factory import config as config_mod
+from gc_factory import tier
 from gc_factory.config import Config
 
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "project.toml"
@@ -39,6 +40,34 @@ def fixture_config(**changes: Any) -> Config:
 def owned(*bodies: str, login: str = OWNER) -> list[dict[str, Any]]:
     """REST issue comments written by `login` (the owner by default)."""
     return [{"body": b, "user": {"login": login}} for b in bodies]
+
+
+def use_small_project(toml: str = "") -> Config:
+    """A project on the defaults, with `toml` added, set as the gate's rules."""
+    text = f'[project]\nrepo = "{REPO}"\nowner = "{OWNER}"\n\n{toml}'
+    config = config_mod.parse(text, "small-project.toml")
+    tier.use_config(config)
+    return config
+
+
+def gate_failures_with(classification: Any, header: str) -> list[str]:
+    """The gate's failures for a PR with this header line that is otherwise ready: open,
+    clean, reviewed at its head SHA and green in CI."""
+    pr = {
+        "number": 70,
+        "state": "open",
+        "draft": False,
+        "base": {"ref": "main"},
+        "head": {"sha": HEAD, "repo": {"full_name": REPO}},
+        "labels": [],
+        "mergeable_state": "clean",
+        "body": CLEAN_BODY.replace("Closes #70 · Tier A", header),
+    }
+    reviews = owned(
+        f"## Independent review\nNo defects.\n{CHECKS_LINE}",
+        f"**Delivery review**\n**Verdict:** merge. Checked at {HEAD[:7]}.",
+    )
+    return tier.gate_failures(pr, classification, {"ci": "success"}, reviews)
 
 
 # GitHub's check-runs and combined-status endpoints for one commit: group 1 is the SHA,

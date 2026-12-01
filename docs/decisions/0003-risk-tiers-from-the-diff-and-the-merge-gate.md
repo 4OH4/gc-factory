@@ -1,6 +1,6 @@
 # 0003: Risk tiers from the diff, and the merge gate
 
-- **Status:** Accepted; the infrastructure part superseded by [0036](0036-every-infrastructure-file-is-tier-c.md)
+- **Status:** Accepted; the infrastructure part superseded by [0036](0036-every-infrastructure-file-is-tier-c.md); the Tier C list for early projects superseded in part by [0042](0042-early-project-tiers.md)
 - **Date:** 2026-10-17
 - **Related:** [0002](0002-independent-review-is-the-acceptance-gate.md), [0024](0024-merge-gate-reads-rules-from-the-default-branch.md), [0029](0029-milestone-reports-are-tier-c.md), [0030](0030-default-required-checks.md); case study: [the review bottleneck](../case-studies/news-bot.md#the-review-bottleneck), [the 25 tiered PRs](../case-studies/news-bot.md#the-25-tiered-prs), [four reviews of the rules PR](../case-studies/news-bot.md#four-reviews-of-the-rules-pr); [`scripts/gc_factory/tier.py`](../../scripts/gc_factory/tier.py); issues [67](https://github.com/4OH4/news-bot/issues/67) and [70](https://github.com/4OH4/news-bot/issues/70)
 

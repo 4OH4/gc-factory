@@ -1,7 +1,8 @@
 # Phase N milestone report
 
 <!-- Written by the lead with /gc-factory:lead-milestone, from the Phase Log. It should take a
-few minutes to read. The human signs off the phase by merging it (Tier C). -->
+few minutes to read. The human signs off the phase by merging it (Tier C), unless
+[milestones] sign_off is "none", when agents merge it (Tier B). -->
 
 ## Try it
 
