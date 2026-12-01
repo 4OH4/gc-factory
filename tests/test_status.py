@@ -173,3 +173,31 @@ def test_cli_hands_status_its_arguments(monkeypatch: pytest.MonkeyPatch) -> None
     cli.main(["status", "--since", SINCE])
     assert seen == [["--since", SINCE]]
 
+
+def test_status_marks_an_owners_comment_that_holds_a_needs_human_item(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    review = comment(OWNER, "## Independent review\n**Needs human:** pick the default.", 5)
+    plain = comment(OWNER, "## Delivery review\nVerdict: merge", 6)
+    out = run_status(monkeypatch, capsys, GitHub([], [review, plain]))
+    [flagged] = [ln for ln in out.splitlines() if review["html_url"] in ln]
+    [unflagged] = [ln for ln in out.splitlines() if plain["html_url"] in ln]
+    assert "[Needs human]" in flagged and "[Needs human]" not in unflagged
+    assert "pick the default" not in out
+
+
+def test_status_reads_reviews_only_on_the_owners_open_prs(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    github = GitHub([pr(301, "feat: parse dates", OWNER), stranger_pr(302)])
+    run_status(monkeypatch, capsys, github)
+    assert "pulls/301/reviews" in " ".join(github.asked)
+    assert not [path for path in github.asked if path.startswith("pulls/302")]
+
+
+def test_status_refuses_a_time_that_is_not_iso_8601_utc(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(gh, "api", GitHub([]).api)
+    with pytest.raises(SystemExit, match="ISO-8601"):
+        status.main(["--since", "an hour ago"], config=fixture_config())

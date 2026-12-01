@@ -7,7 +7,8 @@ Prints, since that time:
 * the PRs merged, and each open PR's `mergeable_state` (`dirty` means conflicting), listed
   only when the owner's account opened them. Another account's open PRs are named by number
   only, and its merged PRs are only counted;
-* the owner's new comments, review comments and reviews: time, URL and first line only;
+* the owner's new comments, review comments and reviews: time, URL and first line only,
+  marked `[Needs human]` when the body holds a **Needs human:** item;
 * how many comments and reviews other accounts posted (not counting bots), never their text.
 
 On a public repo anyone can open a PR or comment, so another account's text is untrusted
@@ -100,7 +101,9 @@ def report(since: datetime, iso: str) -> list[str]:
     for f in owners:
         item = f["item"]
         when = f["when"].strftime("%Y-%m-%dT%H:%M:%SZ")
-        lines.append(f"  {when}  {f['kind']}  {item.get('html_url', '')}  {first_line(item.get('body'))}")
+        flag = "  [Needs human]" if tier.NEEDS_HUMAN_RE.search(item.get("body") or "") else ""
+        url = item.get("html_url", "")
+        lines.append(f"  {when}  {f['kind']}  {url}  {first_line(item.get('body'))}{flag}")
     if others:
         noun = "comment" if others == 1 else "comments"
         lines.append(f"{others} {noun} from other accounts, not shown "
