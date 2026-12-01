@@ -99,3 +99,7 @@ PR #14 failed its second review: in github mode nothing moves a task to Ready or
 ### 2026-12-01 00:23 UTC
 
 Owner decided in chat (2026-12-01 00:2x UTC): T28 goes as one PR over the size limit, built from branch task-T28-status-from-github; a one-off waiver, the limit itself unchanged. PR #14 (T37, the first split part) closed in its favour; T37 and T38 are not used.
+
+### 2026-12-01 00:28 UTC
+
+Architect wrote batch 1's follow-ups as T39 (gate reads every check run and commit status, high risk), T40 (default infrastructure paths cover common tools), T41 (closing keywords only in the PR header; five REVIEW.md lines), in PR #16 (closes housekeeping T42), handed to batch 2's delivery manager as an orphan. T39 to T41 wait for T28 to merge (shared files). Confirm later from the architect: T40's list of twelve patterns adds *.bicep, and *.hcl makes Terraform provider-lock upgrades Tier C (accepted as rare and cheap); T40's config template stops copying the default list, so new projects follow the plugin's default; T39's commit statuses take the worse state, so a failing optional status blocks the merge; T41 is brief text only, no gate check (a wrongly closed task is cheap to reopen). Left out with reasons: dead true/false branch in config._merge (removing it breaks future boolean keys); method template version bump (raise once at phase end, with a rule); this repo's docs/AUTOMATION.md §6 (follows the template at the pin refresh).
