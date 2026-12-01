@@ -13,6 +13,8 @@ It checks:
   * CLAUDE.md has the factory's sections, and a filled-in cost of failure;
   * the settings snippet is applied: .claude/settings.json allows gc-factory and denies what
     agents must never do;
+  * the owner's ~/.claude/settings.json has the auto-mode exception for task-branch pushes
+    (read only; it never fails a project, and only the owner changes that file);
   * the labels the factory uses exist on GitHub, the task labels too.
 """
 
@@ -26,8 +28,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+from . import automode, gh, setup
 from . import config as config_mod
-from . import gh, setup
 from .config import Config
 
 OK, WARN, FAIL = "ok", "warn", "FAIL"
@@ -216,6 +218,32 @@ def check_settings(root: Path, config: Config) -> list[Check]:
     return [Check("settings snippet", OK, "applied")]
 
 
+AUTOMODE_DETAIL = {
+    "present": f"{automode.SHOWN_PATH} has it",
+    "missing": f"not in {automode.SHOWN_PATH}: run `gc-factory automode` and add its "
+    "fragment, or re-run that step of /gc-factory:factory-init; only the owner changes "
+    "that file (this reads the user's own settings only, not managed settings)",
+    "different": f"{automode.SHOWN_PATH} has a task-branch entry whose wording differs "
+    "from the plugin's: compare it with `gc-factory automode`'s (the user's own settings "
+    "only, not managed settings)",
+    "unreadable": f"{automode.SHOWN_PATH} can't be read or isn't valid JSON: only the "
+    "owner changes that file",
+}
+
+
+def check_automode(path: Path | None = None) -> list[Check]:
+    """One line on the owner's auto-mode exception. Never a FAIL: it only saves the owner
+    pushing task branches by hand. Prints nothing from the file beyond its status."""
+    found = automode.status(path)
+    return [
+        Check(
+            "auto mode exception",
+            OK if found == "present" else WARN,
+            AUTOMODE_DETAIL[found],
+        )
+    ]
+
+
 def check_github(config: Config) -> list[Check]:
     from .bootstrap import labels_for
 
@@ -289,6 +317,7 @@ def run_checks(root: Path, offline: bool) -> list[Check]:
     checks += check_issue_forms(root)
     checks += check_claude(root, config)
     checks += check_settings(root, config)
+    checks += check_automode()
     if not offline:
         checks += check_github(config)
     return checks

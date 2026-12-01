@@ -20,6 +20,23 @@ from support import fixture_config
 # before any fixture runs. Without this they would read this repo's own config instead.
 tier.use_config(fixture_config())
 
+# The developer's own Claude Code settings, which no test may read (see `user_home`).
+REAL_USER_SETTINGS = Path.home() / ".claude" / "settings.json"
+
+
+@pytest.fixture(autouse=True)
+def user_home(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> Path:
+    """An empty temporary home folder, so nothing a test runs reads the developer's files.
+
+    Autouse, because `doctor.run_checks` reads `~/.claude/settings.json` (the auto-mode
+    exception), and every test that runs doctor whole would otherwise read the real one.
+    """
+    home = tmp_path_factory.mktemp("user-home")
+    monkeypatch.setenv("HOME", str(home))
+    return home
+
 
 @pytest.fixture(autouse=True)
 def project_config() -> Iterator[Config]:

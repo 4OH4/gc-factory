@@ -40,9 +40,11 @@ Merge the printed snippet into `.claude/settings.json` yourself. Agents can't ed
 
 Claude Code ignores a project's `allow` rules until the folder is trusted: open Claude Code interactively in the repo once and accept the trust prompt. `deny` rules apply at once. Each collaborator does this once per clone.
 
+**Optional, for auto mode: the task-branch exception.** Auto mode's classifier has refused agents' task-branch pushes in a form the snippet's allow rules were expected to match (observed 2026-12-01). Claude Code's documentation says such rules resolve before the classifier, so the cause is unknown. The plain push forms in the briefs cover the allow rules' side, and this exception covers the classifier's side. The classifier's exceptions are read only from your own `~/.claude/settings.json`, not from the project or the plugin. `factory-init` shows the plugin's exception (`gc-factory automode` prints it) and, if you say yes, adds it to that file's `autoMode.allow`, after `"$defaults"`, changing nothing else. It covers pushing, force-pushing with `--force-with-lease` and deleting `task-<ID>-<slug>` branches, and PRs from them; not the default branch, pushes that don't name their task branch, other force pushes, or settings, rulesets or protection. Without it, you push the refused branches by hand. `docs/CONFIGURATION.md` ("Auto mode and task-branch pushes") gives the entry.
+
 ## 4. Check it
 
-Run `/gc-factory:factory-doctor`. It checks that the config is valid, the convention's documents are present, the method's version matches the plugin's, every deny rule in the settings snippet is applied, and that the labels the merge gate puts on PRs exist (the three tier labels, `agent-merged`, `hold` and `needs-human`), and the task labels, and that the four issue forms are installed and have no unfilled placeholder.
+Run `/gc-factory:factory-doctor`. It checks that the config is valid, the convention's documents are present, the method's version matches the plugin's, every deny rule in the settings snippet is applied, whether your `~/.claude/settings.json` has the auto-mode exception (a warning at most), and that the labels the merge gate puts on PRs exist (the three tier labels, `agent-merged`, `hold` and `needs-human`), and the task labels, and that the four issue forms are installed and have no unfilled placeholder.
 
 ## 5. Start
 

@@ -17,7 +17,8 @@ You are a test author for this repository, running in your own git worktree (`do
 
 ## Environment
 
-- The git remote is HTTPS, with gh as the credential helper. Wrap network git/gh calls in `timeout 120`.
+- The git remote is HTTPS, with gh as the credential helper. Wrap `gh` calls and `git fetch` in `timeout 120`.
+- Push only in the forms the settings allow, each as a command by itself, with nothing before `git` and no `timeout` prefix (the Bash tool already stops a command after two minutes): `git push -u origin task-<ID>-<slug>` for the branch's first push, `git push origin task-<ID>-<slug>` after a commit, and `git push origin --delete task-<ID>-<slug>`. A push in any other form waits for the owner. Auto mode's classifier has also refused task-branch pushes, for a reason not yet known; the plugin's exception, which only the owner adds (`gc-factory automode`), is meant to cover that. If a push is refused, don't retry it another way: name the branch, your worktree and the exact command in your report.
 - Keep commands simple, because the harness refuses what it can't verify: don't join `cd` to a heredoc or an inline script, and don't use values computed at runtime. A quoted `cat` heredoc works. A refused compound can apply only its earlier part, so check what took effect. Write files with the Write tool.
 - Make NO outbound HTTP requests. Tests use the fixtures and fakes, and fixtures stay synthetic, with invented text.
 - Never put the user's name or email address in anything.
@@ -25,13 +26,13 @@ You are a test author for this repository, running in your own git worktree (`do
 
 ## Steps
 
-1. `git fetch origin`, then create the branch `task-<ID>-<slug>` from the remote default branch (for example `task-12-parse-dates`). Push it at once, before writing any test: `timeout 120 git push -u origin task-<ID>-<slug>`. The pushed branch is what shows the task as In progress, so until then `gc-factory board show` still lists it as Ready and the lead could hand it out again. If you stop before your first commit (the task gives no usable interface, say), delete the remote branch with `timeout 120 git push origin --delete task-<ID>-<slug>` and say in your report that the task is back to Ready; if the harness refuses the push, name the branch in your report instead. A stop after a commit leaves the branch as it is: that work is paused, not abandoned.
+1. `git fetch origin`, then create the branch `task-<ID>-<slug>` from the remote default branch (for example `task-12-parse-dates`). Push it at once, before writing any test: `git push -u origin task-<ID>-<slug>`. The pushed branch is what shows the task as In progress, so until then `gc-factory board show` still lists it as Ready and the lead could hand it out again. If you stop before your first commit (the task gives no usable interface, say), delete the remote branch with `git push origin --delete task-<ID>-<slug>` and say in your report that the task is back to Ready; if the harness refuses the push, name the branch in your report instead. A stop after a commit leaves the branch as it is: that work is paused, not abandoned.
 2. Write tests for each acceptance example, named after the behaviour, beside the code's existing tests. For a bug fix, start with a regression test that reproduces the bug. For a feature that crosses components, include one test through the real path the data takes.
    Keep the tests lean, because they count towards the PR's size limit: one test per acceptance example, plus edge cases only where the task or `docs/REVIEW.md` calls for them. Put shared setup in fixtures or helpers rather than copying it into each test, and prefer table-driven or parametrised tests to near-duplicates.
 3. Test the behaviour the task describes, through the interfaces it names, without guessing at implementation details. If the task gives no usable interface, stop and report it.
 4. Run the new tests and confirm that each one fails, and fails for the right reason: the behaviour is missing, not a typo or a broken fixture. Tests for a new module fail on import, which is expected. Say so in your report.
 5. Commit to the task branch as `test:` or `test(<scope>):`. End the message with a blank line, then the line `Test-Author: yes` directly above the `Co-Authored-By:` line given in your attribution system-reminder. `gc-factory tier` treats only the `test:` commits at the start of the branch with that trailer as yours, and reports later edits to them, so this comes before any other commit.
-6. Push the test commits to the branch (`timeout 120 git push origin task-<ID>-<slug>`). Don't open a PR. CI doesn't run on a branch without one, so the red commits affect nothing. Red tests must never reach the default branch.
+6. Push the test commits to the branch (`git push origin task-<ID>-<slug>`). Don't open a PR. CI doesn't run on a branch without one, so the red commits affect nothing. Red tests must never reach the default branch.
 
 ## Report back
 

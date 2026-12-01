@@ -24,7 +24,7 @@ Claude Code loads the agents, skills and hook while the plugin is enabled, and p
 |---|---|---|---|
 | Role briefs | One brief per Gear 2 or Gear 1 subagent: architect, delivery manager, test author, worker, reviewer. Each is complete by itself, so no agent needs `AUTOMATION.md` in context | `agents/*.md` | Built |
 | Lead skills | The lead's session start, finish and milestone, with the status check, usage pauses and recovery after compaction | `skills/lead-start`, `lead-finish`, `lead-milestone` | Built |
-| Setup skills | `factory-init` installs the convention and config in a project; `factory-doctor` checks it | `skills/factory-init`, `factory-doctor`, backed by `gc-factory init`, `settings`, `upgrade` and `doctor` | Built |
+| Setup skills | `factory-init` installs the convention and config in a project, and offers the owner the auto-mode exception for task-branch pushes; `factory-doctor` checks it | `skills/factory-init`, `factory-doctor`, backed by `gc-factory init`, `settings`, `automode` (read-only), `upgrade` and `doctor` | Built |
 | Compaction hook | After compaction, tells the lead to follow its "After compaction" steps | `hooks/hooks.json` | Built |
 | Launcher | `gc-factory <command>`: one entry point, so one permission rule covers every script | `bin/gc-factory` | Built |
 | Scripts | The rules, in standard-library Python (3.11+) | `scripts/gc_factory/` | Built |

@@ -10,6 +10,7 @@ You are installing the gc-factory method in the repository in the current folder
 
 Rules for the whole skill:
 - Never edit `.claude/settings.json` or `.claude/settings.local.json`. Permission rules are the human's step (step 8).
+- The one file outside the repository you may edit is the owner's `~/.claude/settings.json`, and only its `autoMode.allow` list, only after the owner says yes in step 8.
 - Never overwrite an existing document. Map it onto the convention, or merge the factory's sections into it (step 5).
 - Ask before anything that changes the repository on GitHub (labels, milestones, a push to the default branch).
 - Every document you write describes the project as it is now. History goes only in `docs/PROJECT_NARRATIVE.md`.
@@ -81,7 +82,7 @@ Then run `grep -rn "{{" CLAUDE.md docs .factory` and fill anything left.
 
 ## 7. Commit, and offer the bootstrap
 
-- **If the default branch exists on the remote:** create the branch `task-factory-init`, commit (`chore: set up the gc-factory delivery method`), push it, and open a PR. The files are Tier C, so the owner merges it. Don't merge it yourself.
+- **If the default branch exists on the remote:** create the branch `task-factory-init`, commit (`chore: set up the gc-factory delivery method`), push it (`git push -u origin task-factory-init`), and open a PR. The files are Tier C, so the owner merges it. Don't merge it yourself.
 - **If the repository has no commits yet:** commit on the default branch locally, and tell the owner to push it (`git push -u origin <branch>`): pushing to the default branch is theirs.
 
 Then offer the GitHub bootstrap, saying exactly what it creates (`gc-factory bootstrap --dry-run` prints it): the labels and one milestone per phase in the plan. It changes the repository's settings, so run it only if the owner says yes.
@@ -94,4 +95,16 @@ Run `gc-factory settings` and show its output. Tell the owner, in a few lines:
 - then run `/gc-factory:factory-doctor` to check the setup;
 - then write or confirm the first phase in `docs/PROJECT_PLAN.md` and run `/gc-factory:lead-start`.
 
-Finish with a short summary: the files written, the documents mapped, the PR link, whether the bootstrap ran, and the settings step left to the owner.
+Then offer the auto-mode exception, unless the owner doesn't use auto mode. Auto mode's classifier has refused agents' task-branch pushes in a form the snippet's allow rules were expected to match, and the cause is unknown: Claude Code's documentation says such rules resolve before the classifier. The plain push forms cover the allow rules' side, and this exception covers the classifier's side. The classifier's exceptions are read only from the owner's own `~/.claude/settings.json`, never from a project or a plugin, so the plugin can't ship one. Run `gc-factory automode`, and tell the owner in two lines:
+- it lets agents push, force-push with `--force-with-lease` and delete branches named `task-<ID>-<slug>`, and open PRs from them, in a repository with `.factory/config.toml`;
+- it doesn't cover pushes to the default branch, pushes that don't name their task branch, any other force push, or changes to repository settings, rulesets, branch protection or Claude Code's permission settings.
+
+Show the fragment it printed and ask whether to add it to `~/.claude/settings.json`. If its last line says the file already has the entry, say so and change nothing. If the owner says no, skip it. On yes, and only then, edit `~/.claude/settings.json` with your file-editing tools, which ask the owner before changing a file outside the project:
+- create the file, or `autoMode` or `autoMode.allow`, if it is missing;
+- put `"$defaults"` first in `autoMode.allow` if it isn't there, because without it the list replaces Claude Code's built-in exceptions;
+- add the entry once, word for word from the fragment. If `gc-factory automode` said the file has a task-branch entry in another wording, show the owner both and ask whether to replace it;
+- change nothing else: not `autoMode.environment`, `soft_deny`, `hard_deny` or `classifyAllShell`, and no other key.
+
+Run `gc-factory automode` again: its last line should say the file has the entry.
+
+Finish with a short summary: the files written, the documents mapped, the PR link, whether the bootstrap ran, whether the auto-mode exception was added, and the settings step left to the owner.

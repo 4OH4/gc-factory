@@ -1,6 +1,6 @@
 ---
 name: factory-doctor
-description: Check that this repository's gc-factory setup is complete and current - config, documents, method version, CLAUDE.md sections, the settings snippet, and labels - and say exactly how to fix anything that fails. Use when the user runs /gc-factory:factory-doctor, after factory-init, after a plugin upgrade, or when the factory's commands behave unexpectedly.
+description: Check that this repository's gc-factory setup is complete and current - config, documents, method version, CLAUDE.md sections, the settings snippet, the owner's auto-mode exception, and labels - and say exactly how to fix anything that fails. Use when the user runs /gc-factory:factory-doctor, after factory-init, after a plugin upgrade, or when the factory's commands behave unexpectedly.
 ---
 
 # Check the factory's setup
@@ -26,6 +26,7 @@ It prints one line per check (`ok`, `warn` or `FAIL`) and ends with "healthy" or
 | `cost of failure` | Ask the owner for the stage, what is cheap and what matters, and propose it in a Tier C PR |
 | `settings snippet` | Show `gc-factory settings` and ask the owner to merge it into `.claude/settings.json`. Never edit that file yourself |
 | `issue form <name>` | When missing, copy the form from `${CLAUDE_PLUGIN_ROOT}/templates/github/ISSUE_TEMPLATE/` in a PR (Tier C: the owner merges). When it holds a `{{...}}` placeholder, replace the form with the template's current one, which has none, in the same kind of PR |
+| `auto mode exception` | Only a `warn`: auto mode's classifier has refused agents' task-branch pushes without it (the cause is unknown), and the owner then pushes them by hand. Show `gc-factory automode`'s fragment; the owner applies it by merging it into `~/.claude/settings.json` (`autoMode.allow`, after `"$defaults"`). For a different wording, show the owner both. The check reads only the owner's own settings, not managed settings. Agents never edit `~/.claude/settings.json` |
 | `labels` | Offer `gc-factory bootstrap` (it changes the repository's settings, so ask first) |
 
-Make no change without the owner's agreement, and never one to `.claude/settings.json`.
+Make no change without the owner's agreement, and never one to `.claude/settings.json` or `~/.claude/settings.json`.
