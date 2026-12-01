@@ -74,8 +74,8 @@ DEFAULTS: dict[str, Any] = {
             "package-lock.json",
             "Cargo.toml",
             "go.mod",
-            ".terraform.lock.hcl",
             "go.sum",
+            ".terraform.lock.hcl",
             "Gemfile",
         ],
         # Test infrastructure keeps every other test honest: Tier B, not Tier A.
@@ -150,7 +150,7 @@ DEFAULTS: dict[str, Any] = {
             "e2e/*",
             "*/e2e/*",
         ],
-        "generated": ["*.lock", "package-lock.json", "go.sum"],
+        "generated": ["*.lock", "package-lock.json", "go.sum", ".terraform.lock.hcl"],
     },
     "evaluation": {
         "command": "",  # e.g. "make eval"; empty turns the evaluation rules off

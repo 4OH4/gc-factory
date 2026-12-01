@@ -68,6 +68,16 @@ def test_the_written_config_follows_the_default_infra_paths(
     assert config_mod.parse(text).infra_paths() == config_mod.defaults().infra_paths()
 
 
+def test_the_written_config_keeps_every_default_tier_b_entry(
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A list set in config replaces the default, so a stale copy would loosen the rule.
+    root = fresh_repo(tmp_path, git_env)
+    run_init(root, monkeypatch, "--mode", "github")
+    written = config_mod.parse((root / ".factory/config.toml").read_text(encoding="utf-8"))
+    assert set(config_mod.defaults().tier_b_paths()) <= set(written.tier_b_paths())
+
+
 def test_area_options_are_expanded(tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch) -> None:
     root = fresh_repo(tmp_path, git_env)
     run_init(root, monkeypatch, "--mode", "github")

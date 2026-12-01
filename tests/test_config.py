@@ -337,3 +337,7 @@ def test_the_gate_falls_back_to_the_working_tree_and_says_so(
     assert gate.owner == "owner-login"
     assert any("no .factory/config.toml on origin/main yet" in w for w in gate.warnings)
 
+
+
+def test_the_default_tier_b_list_holds_the_terraform_provider_lock() -> None:
+    assert ".terraform.lock.hcl" in defaults().tier_b_paths()
