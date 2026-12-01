@@ -1,6 +1,6 @@
 # 0009: Agents manage cloud resources inside a limited scope
 
-- **Status:** Accepted
+- **Status:** Accepted; its position that infrastructure changes needn't wait for the human superseded by [0036](0036-every-infrastructure-file-is-tier-c.md)
 - **Date:** 2026-10-31
 - **Related:** [0003](0003-risk-tiers-from-the-diff-and-the-merge-gate.md), [0007](0007-decide-and-record-reversible-decisions.md); [case study: cloud scope](../case-studies/news-bot.md#cloud-scope); the first project's [ADR-0007](https://github.com/4OH4/news-bot/blob/main/docs/adr/0007-agent-infrastructure-scope.md) and [ADR-0008](https://github.com/4OH4/news-bot/blob/main/docs/adr/0008-development-scope-is-the-existing-project.md)
 

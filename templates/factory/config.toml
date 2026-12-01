@@ -32,8 +32,10 @@ tier_b = ["pyproject.toml", "requirements*.txt", "*.lock", "package.json", "pack
 
 [tiers.infra]
 # Infrastructure files, Tier C whatever they change: a one-line change can open access,
-# change billing or destroy stored data.
-paths = ["infra/*", "*.tf", "*.tfvars", "*.tf.json"]
+# change billing or destroy stored data. By default infra/ and Terraform's files; run
+# `gc-factory config get tiers.infra.paths` for the list. Setting paths replaces the default
+# list, so keep its entries and add yours for other tools:
+# paths = [<the default entries>, "*.bicep", "Pulumi.*.yaml"]
 
 [size]
 max_source_lines = 400
