@@ -13,7 +13,7 @@ Each project's factory settings live in one file, `.factory/config.toml`, which 
 | Key | Default | Meaning |
 |---|---|---|
 | `repo` | the `origin` remote | `owner/name` on GitHub |
-| `owner` | empty | The only GitHub login whose issues and comments agents trust. While empty, the gate trusts no review and the task commands refuse to run. Agents post as the owner's account too, so this is also whose reviews the gate reads |
+| `owner` | empty | The only GitHub login whose issues, PRs and comments agents trust. While empty, the gate trusts no review, and the task commands, `gc-factory board show` and `gc-factory tier queue` refuse to run. Agents post as the owner's account too, so this is also whose reviews the gate reads |
 | `default_branch` | `"main"` | The branch PRs merge into |
 | `tracking` | `"github"` | `"github"`: tasks are issues, phases are milestones, the Phase Log is an issue. `"backlog"`: tasks are entries in `docs/BACKLOG.md`, the Phase Log is a file on the `factory-log` branch. PRs and the gate are on GitHub in both, and `gc-factory board show` works out each task's status from GitHub in both |
 | `areas` | `["core", "docs"]` | `area:` labels, and the Area options in the issue forms |
