@@ -12,6 +12,7 @@ import os
 import re
 from pathlib import Path
 
+import conftest
 import pytest
 from gc_factory import automode, cli, doctor
 from support import git
@@ -34,6 +35,7 @@ SETTINGS = {
         doctor.WARN,
     ),
     "not JSON": ('{"autoMode": {"allow": ["$defaults",', "unreadable", doctor.WARN),
+    "not an object": (["$defaults", automode.ENTRY], "unreadable", doctor.WARN),
 }
 
 
@@ -64,6 +66,26 @@ def run_automode(*args: str) -> None:
 
 def test_the_user_settings_path_follows_home(home: Path) -> None:
     assert automode.user_settings_path() == home / ".claude" / "settings.json"
+
+
+def test_no_test_reads_the_real_user_settings() -> None:
+    """The autouse `user_home` fixture covers tests that don't ask for `home`, such as the
+    doctor runs in test_setup.py."""
+    assert automode.user_settings_path() != conftest.REAL_USER_SETTINGS
+    assert not automode.user_settings_path().exists()
+
+
+def test_a_missing_settings_file_is_missing(
+    home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = home / ".claude" / "settings.json"
+    assert not path.exists()
+    assert automode.status(path) == automode.status() == "missing"
+    (check,) = doctor.check_automode(path)
+    assert check.status == doctor.WARN and "gc-factory automode" in check.detail
+    run_automode()
+    assert automode.STATUS_LINES["missing"] in capsys.readouterr().out
+    assert not path.exists()
 
 
 def test_automode_prints_the_fragment_with_defaults_then_the_entry(
