@@ -68,7 +68,7 @@ def use_fixture_config(monkeypatch: pytest.MonkeyPatch) -> None:
         ("project.owner", "owner-login"),
         ("checks.required", '["lint", "test", "docker"]'),
         ("size.max_source_lines", "400"),
-        ("tiers.infra.paths", '["infra/*", "*.tf", "*.tfvars", "*.tf.json"]'),
+        ("tiers.infra.paths", '["infra/*", "*.tf", "*.tf.json", "*.tfvars", "*.tfvars.json"]'),
     ],
 )
 def test_config_get_prints_one_value(
@@ -89,7 +89,7 @@ def test_config_show_prints_the_merged_config(
     cli.main(["config", "show"])
     data = json.loads(capsys.readouterr().out)
     assert data["project"]["repo"] == "example/app"
-    assert data["tiers_infra"] == {"paths": ["infra/*", "*.tf", "*.tfvars", "*.tf.json"]}
+    assert data["tiers_infra"] == {"paths": ["infra/*", "*.tf", "*.tf.json", "*.tfvars", "*.tfvars.json"]}
     assert "conditional" not in data["checks"]
 
 

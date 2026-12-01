@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -54,6 +55,17 @@ def test_the_written_config_is_valid_and_strict(
     assert config.data["size"]["source"] == ["src/*", "lib/*"]
     assert config.data["checks"]["required"] == []
     assert ".factory/*" in config.tier_c_paths()
+
+
+def test_the_written_config_follows_the_default_infra_paths(
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A copied list would go stale when the plugin's default changes.
+    root = fresh_repo(tmp_path, git_env)
+    run_init(root, monkeypatch, "--mode", "github")
+    text = (root / ".factory/config.toml").read_text(encoding="utf-8")
+    assert "paths" not in tomllib.loads(text).get("tiers", {}).get("infra", {})
+    assert config_mod.parse(text).infra_paths() == config_mod.defaults().infra_paths()
 
 
 def test_area_options_are_expanded(tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -245,12 +245,27 @@ VARIABLE_DEFAULT = (
 
 @pytest.mark.parametrize(
     "path",
-    ["infra/main.tf", "infra/bootstrap.sh", "deploy/run.tf", "backend/job.tf.json", "ops/dev.tfvars"],
+    [
+        "infra/main.tf",
+        "infra/bootstrap.sh",
+        "infra/deploy.sh",
+        "deploy/run.tf",
+        "network/main.tf",
+        "backend/job.tf.json",
+        "ops/dev.tfvars",
+        "envs/dev.tfvars.json",
+    ],
 )
 def test_every_infra_file_is_tier_c_whatever_it_changes(path: str) -> None:
     result = classify(F(path, 2, patch=VARIABLE_DEFAULT))
     assert result.tier == "C"
     assert any(path in reason for reason in result.reasons)
+
+
+@pytest.mark.parametrize("path", ["config/settings.yaml", "src/stack.ts", "azure/main.bicep"])
+def test_the_default_infra_paths_leave_other_tools_files_alone(path: str) -> None:
+    # Only Terraform and infra/ are in the default; other tools go in a project's own paths.
+    assert classify(F(path, 2, patch=VARIABLE_DEFAULT)).tier == "A"
 
 
 def test_moving_a_file_out_of_infra_is_tier_c() -> None:
@@ -262,6 +277,7 @@ def test_the_infra_paths_come_from_the_config() -> None:
     tier.use_config(fixture_config(tiers_infra__paths=["ops/*"]))
     assert classify(F("ops/deploy.sh", 2, patch=VARIABLE_DEFAULT)).tier == "C"
     assert classify(F("infra/main.tf", 2, patch=VARIABLE_DEFAULT)).tier == "A"
+    assert classify(F("network/main.tf", 2, patch=VARIABLE_DEFAULT)).tier == "A"
 
 
 # --- the split TOML file (backend/pyproject.toml) -------------------------------------
