@@ -1,6 +1,6 @@
 # gc-factory
 
-A Claude Code plugin for agentic software delivery on GitHub. A lead agent owns a phase of work; an architect turns it into tasks with acceptance examples; a delivery manager runs batches of tasks through a test author, a worker, CI and an independent reviewer; a merge gate decides from the diff which PRs agents may merge; and the human signs off each phase at a milestone, with a working demo.
+A Claude Code plugin for agentic software delivery on GitHub. A lead agent owns a phase of work; an architect turns it into tasks with acceptance examples; a delivery manager runs batches of tasks through a test author, a worker, CI and an independent reviewer; a merge gate decides from the diff which PRs agents may merge; and by default the human signs off each phase at a milestone, with a working demo.
 
 The aim is high-quality software at high velocity, with human attention spent where it matters: on working software, on decisions that can't be reversed, and on the rules that govern the agents. Reversible decisions are made by agents and recorded for the human to confirm later.
 

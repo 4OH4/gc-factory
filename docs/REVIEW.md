@@ -13,6 +13,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A rule that moves from code into config must still be judged by the default branch's copy, or a branch can loosen the rules it is judged by.
 - A setting described as read the way the merge gate reads it must be read that way where it takes effect, not only where it is reported: the lead resumed on `gc-factory usage`'s read of the working tree, while only the milestone report used `config get --gate` (PR #86).
 - A read meant to come from the default branch must take the branch's name from somewhere a branch can't change (GitHub's `default_branch`), not from the working tree's config, which the branch controls (PR #72).
+- Releasing a CI workflow releases every repository secret and the token's write permissions, not only the checks it runs (PR #87).
 
 ## Designs
 
@@ -62,6 +63,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A config key refused once it is removed also stops the upgrade command that would fix the config, so the error names the key as removed and says how to fix it (PR #15).
 - Before an upgrade PR for this repo's own config, check the open PRs that remove or refuse a config key: if one merges first, the refreshed plugin refuses the config the upgrade PR leaves (PRs #59 and #61).
 - A key added to this repo's own config breaks the pinned copy of the plugin, which refuses keys it doesn't know, in every worktree on that branch (the reviewer's included) and on `main` until the pin is refreshed. The key goes in its own PR, after the refresh (PR #72).
+- A fail-open read that catches `Exception` misses `sys.exit`, which `gh.run` raises on a timeout or a missing gh: catch `SystemExit` as well (PR #86).
 - A fallback for "the default branch has no such file" must not also catch "the default branch couldn't be read" (a failed fetch, a single-branch clone with no remote ref), or the working tree's copy decides. Establish "no file" positively, and stop otherwise (PR #72).
 - A formatter can change text a module prints: `ruff format` strips an indent shared by every line of a docstring after the first, so a `--help` built from `__doc__` loses its layout (PR #67).
 - A status worked out from GitHub counts only what the owner's account made (its issues and PRs), because on a public repo anyone can open a PR whose body says `Closes #12`, and a status that counts it changes what agents pick up (PR #17).
