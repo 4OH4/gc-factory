@@ -103,3 +103,7 @@ Owner decided in chat (2026-12-01 00:2x UTC): T28 goes as one PR over the size l
 ### 2026-12-01 00:28 UTC
 
 Architect wrote batch 1's follow-ups as T39 (gate reads every check run and commit status, high risk), T40 (default infrastructure paths cover common tools), T41 (closing keywords only in the PR header; five REVIEW.md lines), in PR #16 (closes housekeeping T42), handed to batch 2's delivery manager as an orphan. T39 to T41 wait for T28 to merge (shared files). Confirm later from the architect: T40's list of twelve patterns adds *.bicep, and *.hcl makes Terraform provider-lock upgrades Tier C (accepted as rare and cheap); T40's config template stops copying the default list, so new projects follow the plugin's default; T39's commit statuses take the worse state, so a failing optional status blocks the merge; T41 is brief text only, no gate check (a wrongly closed task is cheap to reopen). Left out with reasons: dead true/false branch in config._merge (removing it breaks future boolean keys); method template version bump (raise once at phase end, with a rule); this repo's docs/AUTOMATION.md §6 (follows the template at the pin refresh).
+
+### 2026-12-01 00:35 UTC
+
+Owner correction in chat (2026-12-01): the default infrastructure paths keep to the tools he named (Terraform, and infra/); no OpenTofu, HCL, Bicep, Pulumi or CDK defaults. Other tools go in a project's own [tiers.infra] paths. T40 reworked in PR #16 to match.
