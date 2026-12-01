@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Standard start-up and tidy-up for a lead development session.
 
   gc-factory lead start     # before starting work
@@ -43,8 +42,13 @@ def run(
 ) -> subprocess.CompletedProcess[str]:
     try:
         result = subprocess.run(
-            list(args), cwd=cwd, capture_output=True, text=True, encoding="utf-8",
-            timeout=TIMEOUT, check=False,
+            list(args),
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=TIMEOUT,
+            check=False,
         )
     except subprocess.TimeoutExpired:
         sys.exit(f"timed out after {TIMEOUT}s: {' '.join(args)}")
@@ -90,9 +94,13 @@ def ensure_env_and_hook(root: Path, setup_command: str) -> list[str]:
         if result.returncode == 0:
             print(f"ran: {setup_command}")
         else:
-            warnings.append(f"setup command failed: {setup_command}: {result.stderr.strip()[:200]}")
+            warnings.append(
+                f"setup command failed: {setup_command}: {result.stderr.strip()[:200]}"
+            )
     hook = root / ".git" / "hooks" / "pre-commit"
-    if hook.exists() and ".claude/worktrees/" in hook.read_text(encoding="utf-8", errors="replace"):
+    if hook.exists() and ".claude/worktrees/" in hook.read_text(
+        encoding="utf-8", errors="replace"
+    ):
         warnings.append(
             "the shared pre-commit hook points into an agent worktree: reinstall it from "
             "the main checkout (worktrees must not run a setup that installs hooks)"
@@ -101,14 +109,27 @@ def ensure_env_and_hook(root: Path, setup_command: str) -> list[str]:
 
 
 def merged_pr_heads(repo: str) -> set[str]:
-    prs = json.loads(out(
-        "gh", "pr", "list", "--repo", repo, "--state", "merged", "--limit", "200",
-        "--json", "headRefName",
-    ))
+    prs = json.loads(
+        out(
+            "gh",
+            "pr",
+            "list",
+            "--repo",
+            repo,
+            "--state",
+            "merged",
+            "--limit",
+            "200",
+            "--json",
+            "headRefName",
+        )
+    )
     return {pr["headRefName"] for pr in prs}
 
 
-def is_merged(branch: str, root: Path, merged_heads: set[str], default: str = "main") -> bool:
+def is_merged(
+    branch: str, root: Path, merged_heads: set[str], default: str = "main"
+) -> bool:
     """True only if deleting the branch can't lose work.
 
     The branch must be fully contained in the remote default branch, and either be the
@@ -117,14 +138,22 @@ def is_merged(branch: str, root: Path, merged_heads: set[str], default: str = "m
     default branch, so containment alone isn't enough: a worker may be about to use it.
     """
     probe = run(
-        "git", "merge-base", "--is-ancestor", branch, f"origin/{default}", cwd=root, check=False
+        "git",
+        "merge-base",
+        "--is-ancestor",
+        branch,
+        f"origin/{default}",
+        cwd=root,
+        check=False,
     )
     if probe.returncode != 0:
         return False
     return branch in merged_heads or branch.startswith("worktree-agent-")
 
 
-def tidy_worktrees(root: Path, merged_heads: set[str], default: str = "main") -> list[str]:
+def tidy_worktrees(
+    root: Path, merged_heads: set[str], default: str = "main"
+) -> list[str]:
     kept: list[str] = []
     blocks = out("git", "worktree", "list", "--porcelain", cwd=root).split("\n\n")
     for block in blocks:
@@ -162,14 +191,18 @@ def tidy_worktrees(root: Path, merged_heads: set[str], default: str = "main") ->
     return kept
 
 
-def tidy_branches(root: Path, merged_heads: set[str], default: str = "main") -> list[str]:
+def tidy_branches(
+    root: Path, merged_heads: set[str], default: str = "main"
+) -> list[str]:
     kept: list[str] = []
     in_use = {
         line.removeprefix("branch refs/heads/")
         for line in out("git", "worktree", "list", "--porcelain", cwd=root).splitlines()
         if line.startswith("branch ")
     }
-    for branch in out("git", "branch", "--format=%(refname:short)", cwd=root).splitlines():
+    for branch in out(
+        "git", "branch", "--format=%(refname:short)", cwd=root
+    ).splitlines():
         if branch == default or branch in in_use:
             continue
         if is_merged(branch, root, merged_heads, default):
@@ -193,12 +226,25 @@ def read_board(root: Path) -> list[str]:
 
 def summary(repo: str, owner: str) -> None:
     """The owner's open PRs. Others' are counted, never shown: their text is untrusted."""
-    prs = json.loads(out(
-        "gh", "pr", "list", "--repo", repo, "--state", "open",
-        "--json", "number,title,isDraft,headRefName,author",
-    ))
+    prs = json.loads(
+        out(
+            "gh",
+            "pr",
+            "list",
+            "--repo",
+            repo,
+            "--state",
+            "open",
+            "--json",
+            "number,title,isDraft,headRefName,author",
+        )
+    )
+
     def authored(pr: dict) -> bool:
-        return bool(owner) and ((pr.get("author") or {}).get("login") or "").lower() == owner.lower()
+        return (
+            bool(owner)
+            and ((pr.get("author") or {}).get("login") or "").lower() == owner.lower()
+        )
 
     mine = [pr for pr in prs if authored(pr)]
     print("Open PRs:" if mine else "Open PRs: none")
@@ -216,7 +262,9 @@ def status_board(lines: list[str]) -> None:
             current = line.rstrip(":")
         if current in ("Ready", "In progress", "Agent review", "Human review"):
             shown.append(line)
-    print("\n".join(shown) if shown else "Board: nothing Ready, In progress or in review")
+    print(
+        "\n".join(shown) if shown else "Board: nothing Ready, In progress or in review"
+    )
 
 
 def cmd(kind: str) -> None:
@@ -248,13 +296,17 @@ def cmd(kind: str) -> None:
         for w in warnings:
             print(f"  - {w}")
     if kind == "finish":
-        print("\nSession tidy-up complete." if not warnings else
-              "\nSession tidy-up complete; items above were left in place on purpose.")
+        print(
+            "\nSession tidy-up complete."
+            if not warnings
+            else "\nSession tidy-up complete; items above were left in place on purpose."
+        )
 
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
-        prog="gc-factory lead", description=__doc__,
+        prog="gc-factory lead",
+        description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("command", choices=["start", "finish", "context"])

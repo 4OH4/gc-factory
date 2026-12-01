@@ -121,7 +121,14 @@ DEFAULTS: dict[str, Any] = {
         # change billing or destroy stored data, and reading that from the diff is
         # provider-specific (decision record 0036). Terraform and infra/ only: a project
         # that uses another tool adds its files to its own list, which replaces this one.
-        "paths": ["infra/*", "*.tf", "*.tf.json", "*.tfvars", "*.tfvars.json", "*.tftpl"],
+        "paths": [
+            "infra/*",
+            "*.tf",
+            "*.tf.json",
+            "*.tfvars",
+            "*.tfvars.json",
+            "*.tftpl",
+        ],
     },
     "checks": {
         # CI check names that must have run and passed. Every other check reported on the head
@@ -261,14 +268,18 @@ class Config:
         return tuple(self.data["tiers_infra"]["paths"])
 
 
-def _merge(base: dict[str, Any], override: dict[str, Any], where: str, errors: list[str]) -> None:
+def _merge(
+    base: dict[str, Any], override: dict[str, Any], where: str, errors: list[str]
+) -> None:
     """Overlay `override` on `base` in place, checking each key exists and has the right type."""
     for key, value in override.items():
         if key not in base:
             name = f"{where.replace('tiers_infra.', 'tiers.infra.')}{key}"
             if name in REMOVED_KEYS and isinstance(value, dict):
                 reason = REMOVED_KEYS[name]
-                errors.append(f"removed section [{name}]: delete it and its lines, as {reason}")
+                errors.append(
+                    f"removed section [{name}]: delete it and its lines, as {reason}"
+                )
             elif name in REMOVED_KEYS:
                 reason = REMOVED_KEYS[name]
                 errors.append(f"removed key {name}: delete the line, as {reason}")
@@ -292,7 +303,9 @@ def _merge(base: dict[str, Any], override: dict[str, Any], where: str, errors: l
             else:
                 base[key] = value
         elif isinstance(default, list):
-            if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+            if not isinstance(value, list) or not all(
+                isinstance(v, str) for v in value
+            ):
                 errors.append(f"{where}{key} must be a list of strings")
             else:
                 base[key] = value

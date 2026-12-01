@@ -3,9 +3,7 @@ Phase Log (no network)."""
 
 from __future__ import annotations
 
-
 import pytest
-
 from gc_factory import phaselog
 from support import fixture_config
 
@@ -41,7 +39,13 @@ PLAN = """# Project plan
 
 
 def test_phases_lists_each_phase_with_whether_it_is_done() -> None:
-    assert phaselog.phases(PLAN) == [(0, False), (1, True), (2, True), (3, False), (4, False)]
+    assert phaselog.phases(PLAN) == [
+        (0, False),
+        (1, True),
+        (2, True),
+        (3, False),
+        (4, False),
+    ]
 
 
 def test_a_status_in_a_deeper_heading_belongs_to_its_phase() -> None:
@@ -64,7 +68,10 @@ def test_the_current_phase_is_the_first_after_the_last_done() -> None:
     [
         ("### Phase 0: A\n\n### Phase 1: B\n", 0),
         ("### Phase 0: A\n- **Status:** done\n### Phase 1: B\n", 1),
-        ("### Phase 0: A\n- **Status:** done\n### Phase 1: B\n- **Status:** done\n", None),
+        (
+            "### Phase 0: A\n- **Status:** done\n### Phase 1: B\n- **Status:** done\n",
+            None,
+        ),
         ("# A plan with no phases\n", None),
         ("## Phase 2 - Late start\n", 2),
     ],
@@ -73,14 +80,20 @@ def test_current_phase(plan: str, expected: int | None) -> None:
     assert phaselog.current_phase(plan) == expected
 
 
-def test_phase_or_current_prefers_the_phase_given(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_phase_or_current_prefers_the_phase_given(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setattr(phaselog, "read_plan", lambda config: PLAN)
     assert phaselog.phase_or_current(fixture_config(), 7) == 7
     assert phaselog.phase_or_current(fixture_config(), None) == 3
 
 
-def test_phase_or_current_with_every_phase_done_exits(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(phaselog, "read_plan", lambda config: "### Phase 0: A\n**Status:** done\n")
+def test_phase_or_current_with_every_phase_done_exits(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        phaselog, "read_plan", lambda config: "### Phase 0: A\n**Status:** done\n"
+    )
     with pytest.raises(SystemExit, match="no current phase: PROJECT_PLAN.md"):
         phaselog.phase_or_current(fixture_config(), None)
 
@@ -110,5 +123,10 @@ def test_done_must_be_the_status_itself(line: str, done: bool) -> None:
     ],
 )
 def test_a_log_issue_is_known_by_its_title(title: str, is_log: bool) -> None:
-    issue = {"number": 36, "title": title, "labels": [], "user": {"login": "owner-login"}}
+    issue = {
+        "number": 36,
+        "title": title,
+        "labels": [],
+        "user": {"login": "owner-login"},
+    }
     assert phaselog.is_log_issue(issue) is is_log

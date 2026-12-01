@@ -12,10 +12,9 @@ SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
-from gc_factory import tier  # noqa: E402
-from gc_factory.config import Config  # noqa: E402
-
-from support import fixture_config  # noqa: E402
+from gc_factory import tier
+from gc_factory.config import Config
+from support import fixture_config
 
 # Test modules that build recorded data at import time read `tier.cfg()` during collection,
 # before any fixture runs. Without this they would read this repo's own config instead.
@@ -36,7 +35,9 @@ def project_config() -> Iterator[Config]:
 
 
 @pytest.fixture
-def git_env(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> None:
+def git_env(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """A git identity for temporary repos, and none of the user's own git settings."""
     home = tmp_path_factory.mktemp("git-home")
     gitconfig = home / ".gitconfig"

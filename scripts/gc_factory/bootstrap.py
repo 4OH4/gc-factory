@@ -28,23 +28,44 @@ from . import gh
 from .config import Config
 
 BASE_LABELS: list[tuple[str, str, str]] = [
-    ("agent-ready", "0E8A16", "Fully specified; safe for an agent to pick up unsupervised"),
+    (
+        "agent-ready",
+        "0E8A16",
+        "Fully specified; safe for an agent to pick up unsupervised",
+    ),
     ("needs-human", "D93F0B", "Needs a human decision, credentials or judgement"),
     ("blocked", "B60205", "Waiting on another task or an external factor"),
-    ("triage", "C5A3F5", "Rough idea or bug report from the owner; agents triage it into agent-ready work"),
-    ("process", "5319E7", "A change to how the project is built, from a milestone's process review"),
+    (
+        "triage",
+        "C5A3F5",
+        "Rough idea or bug report from the owner; agents triage it into agent-ready work",
+    ),
+    (
+        "process",
+        "5319E7",
+        "A change to how the project is built, from a milestone's process review",
+    ),
 ]
 PR_LABELS: list[tuple[str, str, str]] = [
     ("tier:A", "C5DEF5", "Low risk: the delivery manager merges it (gc-factory tier)"),
-    ("tier:B", "FBCA04", "Decide and record: agents merge it, the human confirms later"),
+    (
+        "tier:B",
+        "FBCA04",
+        "Decide and record: agents merge it, the human confirms later",
+    ),
     ("tier:C", "B60205", "Reserved area: the human merges it"),
     ("agent-merged", "5319E7", "Merged by an agent through gc-factory tier merge"),
     ("hold", "000000", "Don't merge: stops agents merging the PR"),
     ("needs-human", "D93F0B", "Needs a human decision, credentials or judgement"),
-    ("merge-now", "0E8A16", "The owner can merge this PR right now (set by gc-factory tier queue --label)"),
+    (
+        "merge-now",
+        "0E8A16",
+        "The owner can merge this PR right now (set by gc-factory tier queue --label)",
+    ),
 ]
 PHASE_RE = re.compile(
-    r"^#{2,4}[^\S\n]+Phase[^\S\n]+(\d+)\b(?:[^\S\n]*[:.\-–][^\S\n]*(.*?))?[^\S\n]*$", re.MULTILINE
+    r"^#{2,4}[^\S\n]+Phase[^\S\n]+(\d+)\b(?:[^\S\n]*[:.\-–][^\S\n]*(.*?))?[^\S\n]*$",
+    re.MULTILINE,
 )
 
 
@@ -60,7 +81,10 @@ def labels_for(config: Config) -> list[tuple[str, str, str]]:
 
 def milestones_from_plan(plan: str) -> list[tuple[str, str]]:
     """("Phase N", its title) for each phase heading in the plan."""
-    return [(f"Phase {m.group(1)}", (m.group(2) or "").strip()) for m in PHASE_RE.finditer(plan)]
+    return [
+        (f"Phase {m.group(1)}", (m.group(2) or "").strip())
+        for m in PHASE_RE.finditer(plan)
+    ]
 
 
 def gh_ok(*args: str) -> str:
@@ -72,24 +96,52 @@ def gh_ok(*args: str) -> str:
 
 def ensure_labels(repo: str, labels: list[tuple[str, str, str]]) -> None:
     for name, color, desc in labels:
-        gh_ok("label", "create", name, "--repo", repo, "--color", color, "--description", desc, "--force")
+        gh_ok(
+            "label",
+            "create",
+            name,
+            "--repo",
+            repo,
+            "--color",
+            color,
+            "--description",
+            desc,
+            "--force",
+        )
         print(f"  label  {name}")
 
 
 def ensure_milestones(repo: str, milestones: list[tuple[str, str]]) -> None:
-    existing = {m["title"] for m in gh.api(repo, "milestones?state=all&per_page=100", paginate=True)}
+    existing = {
+        m["title"]
+        for m in gh.api(repo, "milestones?state=all&per_page=100", paginate=True)
+    }
     for title, desc in milestones:
         if title in existing:
             print(f"  milestone  {title} (exists)")
             continue
-        gh.api(repo, "milestones", "-X", "POST", "-f", f"title={title}", "-f", f"description={desc}")
+        gh.api(
+            repo,
+            "milestones",
+            "-X",
+            "POST",
+            "-f",
+            f"title={title}",
+            "-f",
+            f"description={desc}",
+        )
         print(f"  milestone  {title} (created)")
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(prog="gc-factory bootstrap", description=__doc__,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--dry-run", action="store_true", help="print what would be created")
+    parser = argparse.ArgumentParser(
+        prog="gc-factory bootstrap",
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument(
+        "--dry-run", action="store_true", help="print what would be created"
+    )
     args = parser.parse_args(argv)
     config = config_mod.load()
     if not config.repo:
@@ -101,11 +153,16 @@ def main(argv: list[str] | None = None) -> None:
     if plan and plan.exists():
         milestones = milestones_from_plan(plan.read_text(encoding="utf-8"))
     else:
-        print(f"warning: {config.doc('plan')} not found, so no milestones", file=sys.stderr)
+        print(
+            f"warning: {config.doc('plan')} not found, so no milestones",
+            file=sys.stderr,
+        )
     if args.dry_run:
         print(f"repository: {config.repo}")
         print("labels: " + ", ".join(name for name, _, _ in labels))
-        print("milestones: " + (", ".join(f"{t} ({d})" for t, d in milestones) or "none"))
+        print(
+            "milestones: " + (", ".join(f"{t} ({d})" for t, d in milestones) or "none")
+        )
         print("(dry run: nothing changed)")
         return
     print("Labels")

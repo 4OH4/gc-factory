@@ -43,10 +43,11 @@ import json
 import re
 import sys
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from itertools import takewhile
-from typing import Any, Callable
+from typing import Any
 
 from . import config as config_mod
 from . import gh
@@ -99,11 +100,15 @@ SKIP_RE = re.compile(
 TEST_COMMIT_RE = re.compile(r"^test(?:\([^)]*\))?:")
 # The test author ends its commits with this trailer (agents/test-author.md), because a
 # `test:` subject alone is what a worker's own first commit looks like too.
-TEST_AUTHOR_TRAILER_RE = re.compile(r"^Test-Author:[^\S\n]*\S", re.IGNORECASE | re.MULTILINE)
+TEST_AUTHOR_TRAILER_RE = re.compile(
+    r"^Test-Author:[^\S\n]*\S", re.IGNORECASE | re.MULTILINE
+)
 
 CLOSE_WORDS = r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)"
 CLOSES_ISSUE_RE = re.compile(rf"{CLOSE_WORDS}[^\S\n]+#(\d+)", re.IGNORECASE)
-SECTION_RE = re.compile(r"^##\s+For human review\s*$(.*?)(?=^##\s|\Z)", re.MULTILINE | re.DOTALL)
+SECTION_RE = re.compile(
+    r"^##\s+For human review\s*$(.*?)(?=^##\s|\Z)", re.MULTILINE | re.DOTALL
+)
 SECTION_HEADING_RE = re.compile(r"^#+\s+For human review", re.MULTILINE | re.IGNORECASE)
 FIRST_SECTION_RE = re.compile(r"^##\s", re.MULTILINE)
 HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
@@ -117,10 +122,14 @@ def _marker(word: str) -> re.Pattern[str]:
 DEFECT_RE = _marker("defect")
 NEEDS_HUMAN_RE = _marker("needs\\s+human")
 CONFIRM_LATER_RE = _marker("confirm\\s+later")
-RESOLVED_RE = re.compile(r"\*\*\s*Resolved\s*\*\*\s+in\s+[0-9a-f]{7,40}\b", re.IGNORECASE)
+RESOLVED_RE = re.compile(
+    r"\*\*\s*Resolved\s*\*\*\s+in\s+[0-9a-f]{7,40}\b", re.IGNORECASE
+)
 # `[^\w\n]`, not `\W`, in everything that reads one line: `\W` and `\s` match a newline, so an
 # empty field would borrow the next line's text.
-VERDICT_RE = re.compile(r"^[^\w\n]*verdict[^\w\n]*merge\b", re.IGNORECASE | re.MULTILINE)
+VERDICT_RE = re.compile(
+    r"^[^\w\n]*verdict[^\w\n]*merge\b", re.IGNORECASE | re.MULTILINE
+)
 
 # The review's statement of the §7.3 checks: one line, naming each one. A check that doesn't
 # apply says so ("red n/a, docs only"); one left undone must not pass.
@@ -138,9 +147,15 @@ REQUIRED_CHECK_WORDS = {
 STATUS_SKIPPED_RE = re.compile(r"`skipped`", re.IGNORECASE)
 CHECK_NOT_DONE_RE = re.compile(r"\bnot done\b|\bskipped\b", re.IGNORECASE)
 
-EVAL_BEFORE_RE = re.compile(r"^[^\w\n]*before[^\w\n]+(\d+(?:\.\d+)?)", re.IGNORECASE | re.MULTILINE)
-EVAL_AFTER_RE = re.compile(r"^[^\w\n]*after[^\w\n]+(\d+(?:\.\d+)?)", re.IGNORECASE | re.MULTILINE)
-EVAL_REASON_RE = re.compile(r"^[^\w\n]*reason[^\w\n]+(\w.*)$", re.IGNORECASE | re.MULTILINE)
+EVAL_BEFORE_RE = re.compile(
+    r"^[^\w\n]*before[^\w\n]+(\d+(?:\.\d+)?)", re.IGNORECASE | re.MULTILINE
+)
+EVAL_AFTER_RE = re.compile(
+    r"^[^\w\n]*after[^\w\n]+(\d+(?:\.\d+)?)", re.IGNORECASE | re.MULTILINE
+)
+EVAL_REASON_RE = re.compile(
+    r"^[^\w\n]*reason[^\w\n]+(\w.*)$", re.IGNORECASE | re.MULTILINE
+)
 
 # What a required field holds when nothing was really recorded.
 PLACEHOLDERS = frozenset(
@@ -178,7 +193,9 @@ class ChangedFile:
 class Classification:
     tier: str
     reasons: list[str] = field(default_factory=list)
-    blocks: list[str] = field(default_factory=list)  # the gate refuses these at any tier
+    blocks: list[str] = field(
+        default_factory=list
+    )  # the gate refuses these at any tier
     touches_evaluation: bool = False
 
 
@@ -233,11 +250,11 @@ def split_toml_risk(f: ChangedFile) -> str | None:
     path = next((p for p in (f.path, f.previous_path) if p in split), None)
     if path is None or (f.changes == 0 and not f.previous_path):
         return None
-    if f.previous_path and f.path != f.previous_path:
-        # Moving the file away changes which config the tools find; moving one onto it with
-        # no readable diff can't be checked.
-        if f.previous_path in split or f.patch is None:
-            return f"{path}: renamed, which changes the checks' configuration"
+    # Moving the file away changes which config the tools find; moving one onto it with no
+    # readable diff can't be checked.
+    moved = f.previous_path and f.path != f.previous_path
+    if moved and (f.previous_path in split or f.patch is None):
+        return f"{path}: renamed, which changes the checks' configuration"
     if f.patch is None or f.text is None:
         return f"{path}: file not readable, so no way to check its [tool.*] tables"
     if tool_settings_changed(f.patch, f.text):
@@ -278,10 +295,14 @@ def classify(files: list[ChangedFile], needs_human: bool) -> Classification:
     blocks = size_blocks(files)
     if touches_eval and any(matches(p, evaluation["expectations"]) for p in paths):
         # A score could otherwise be improved by moving the goalposts.
-        blocks.append("changes the evaluation expectations or scorer alongside the code they score")
+        blocks.append(
+            "changes the evaluation expectations or scorer alongside the code they score"
+        )
 
     tier_c = config.tier_c_paths()
-    c_reasons = [f"touches {p}" for p in paths if matches(p, tier_c) or defines_checks(p)]
+    c_reasons = [
+        f"touches {p}" for p in paths if matches(p, tier_c) or defines_checks(p)
+    ]
     c_reasons += [risk for f in files if (risk := split_toml_risk(f))]
     if needs_human:
         c_reasons.insert(0, "needs-human PR or task")
@@ -309,7 +330,11 @@ def human_review_section(body: str) -> str | None:
 
 def unresolved(section: str, marker: re.Pattern[str]) -> list[str]:
     """Items with this marker and no `**Resolved** in <sha>`."""
-    return [ln for ln in section.splitlines() if marker.search(ln) and not RESOLVED_RE.search(ln)]
+    return [
+        ln
+        for ln in section.splitlines()
+        if marker.search(ln) and not RESOLVED_RE.search(ln)
+    ]
 
 
 def heading(comment: str) -> str:
@@ -340,7 +365,9 @@ def checks_statement_failure(review: str) -> str | None:
     if not found:
         return "the latest Independent review has no 'Checks done:' line"
     line = found.group(0)
-    missing = [name for name, word in REQUIRED_CHECK_WORDS.items() if not word.search(line)]
+    missing = [
+        name for name, word in REQUIRED_CHECK_WORDS.items() if not word.search(line)
+    ]
     if missing:
         return f"'Checks done:' doesn't mention {', '.join(missing)}"
     if CHECK_NOT_DONE_RE.search(STATUS_SKIPPED_RE.sub("", line)):
@@ -351,7 +378,9 @@ def checks_statement_failure(review: str) -> str | None:
 def evaluation_failure(owned: list[str], head: str) -> str | None:
     """Why this PR has no acceptable evaluation scores, or None if it has."""
     comments = [
-        c for c in owned if heading(c).lower().startswith("evaluation scores") and head[:7] in c
+        c
+        for c in owned
+        if heading(c).lower().startswith("evaluation scores") and head[:7] in c
     ]
     if not comments:
         return (
@@ -363,8 +392,12 @@ def evaluation_failure(owned: list[str], head: str) -> str | None:
     if not before or not after:
         return "'Evaluation scores' has no 'Before:' and 'After:' lines"
     reasons = [found.group(1) for found in EVAL_REASON_RE.finditer(latest)]
-    if float(after.group(1)) < float(before.group(1)) and all(map(is_placeholder, reasons)):
-        return f"score fell from {before.group(1)} to {after.group(1)} with no 'Reason:'"
+    if float(after.group(1)) < float(before.group(1)) and all(
+        map(is_placeholder, reasons)
+    ):
+        return (
+            f"score fell from {before.group(1)} to {after.group(1)} with no 'Reason:'"
+        )
     return None
 
 
@@ -410,7 +443,9 @@ def gate_failures(
     labels = {label["name"] for label in pr["labels"]}
 
     if not config.owner:
-        failures.append("no owner login in .factory/config.toml, so no review can be trusted")
+        failures.append(
+            "no owner login in .factory/config.toml, so no review can be trusted"
+        )
     if classification.tier not in ("A", "B"):
         failures.append(f"Tier {classification.tier}: the human merges it")
     failures += classification.blocks
@@ -425,7 +460,9 @@ def gate_failures(
     if HOLD_LABEL in labels:
         failures.append(f"'{HOLD_LABEL}' label set")
     if pr.get("mergeable_state") != "clean":
-        failures.append(f"mergeable_state is {pr.get('mergeable_state')!r}, not 'clean'")
+        failures.append(
+            f"mergeable_state is {pr.get('mergeable_state')!r}, not 'clean'"
+        )
 
     failures += check_failures(checks)
 
@@ -459,7 +496,9 @@ def gate_failures(
         failures.append(
             f"no 'Delivery review' with 'Verdict: merge' naming the head SHA {head[:7]}"
         )
-    if classification.touches_evaluation and (problem := evaluation_failure(owned, head)):
+    if classification.touches_evaluation and (
+        problem := evaluation_failure(owned, head)
+    ):
         failures.append(problem)
     return failures
 
@@ -488,7 +527,9 @@ def assertion_changes(path: str, patch: str) -> list[str]:
         for line in removed:
             # The same line on both sides is only a change of indent or a move.
             if ASSERTION_RE.search(line) and line not in added:
-                findings.append(f"{path}: {'changed' if replaced else 'deleted'}: {line}")
+                findings.append(
+                    f"{path}: {'changed' if replaced else 'deleted'}: {line}"
+                )
         findings += [
             f"{path}: skip or live marker added: {ln}"
             for ln in added
@@ -524,7 +565,9 @@ def has_test_author_trailer(commit: dict[str, Any]) -> bool:
 
 def test_author_commits(commits: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The `test:` commits with the trailer at the start of the branch."""
-    return list(takewhile(lambda c: is_test_commit(c) and has_test_author_trailer(c), commits))
+    return list(
+        takewhile(lambda c: is_test_commit(c) and has_test_author_trailer(c), commits)
+    )
 
 
 def test_author_edits(commits: list[dict[str, Any]]) -> list[str]:
@@ -606,7 +649,9 @@ def linked_task_labels(body: str) -> list[set[str]]:
 def classify_pr(pr: dict[str, Any]) -> Classification:
     labels = {label["name"] for label in pr["labels"]}
     linked = linked_task_labels(pr.get("body") or "")
-    needs_human = NEEDS_HUMAN_LABEL in labels or any(NEEDS_HUMAN_LABEL in t for t in linked)
+    needs_human = NEEDS_HUMAN_LABEL in labels or any(
+        NEEDS_HUMAN_LABEL in t for t in linked
+    )
     files = fetch_files(pr["number"])
     for f in files:
         if f.path in split_toml_paths() and not f.removed:
@@ -615,7 +660,9 @@ def classify_pr(pr: dict[str, Any]) -> Classification:
 
 
 # CI states that mean a check hasn't finished; any other state but "success" is failing.
-CI_PENDING = frozenset({"queued", "in_progress", "pending", "waiting", "requested", "missing"})
+CI_PENDING = frozenset(
+    {"queued", "in_progress", "pending", "waiting", "requested", "missing"}
+)
 
 
 def ci_rank(state: str) -> int:
@@ -701,7 +748,9 @@ def merge_now(stage: str, after: list[int], is_merged: Callable[[int], bool]) ->
     return stage == "awaiting-owner" and all(is_merged(n) for n in after)
 
 
-def sync_merge_now(prs: list[dict[str, Any]], records: list[dict[str, Any]]) -> list[str]:
+def sync_merge_now(
+    prs: list[dict[str, Any]], records: list[dict[str, Any]]
+) -> list[str]:
     """Make each PR's `merge-now` label match its record; return the lines for the changes."""
     wanted = {r["pr"]: r["merge_now"] for r in records}
     changes: list[str] = []
@@ -710,7 +759,13 @@ def sync_merge_now(prs: list[dict[str, Any]], records: list[dict[str, Any]]) -> 
         has = MERGE_NOW_LABEL in {label["name"] for label in pr.get("labels", [])}
         try:
             if wanted[number] and not has:
-                gh_api(f"issues/{number}/labels", "-X", "POST", "-f", f"labels[]={MERGE_NOW_LABEL}")
+                gh_api(
+                    f"issues/{number}/labels",
+                    "-X",
+                    "POST",
+                    "-f",
+                    f"labels[]={MERGE_NOW_LABEL}",
+                )
                 changes.append(f"{MERGE_NOW_LABEL} added: PR #{number}")
             elif has and not wanted[number]:
                 gh_api(f"issues/{number}/labels/{MERGE_NOW_LABEL}", "-X", "DELETE")
@@ -738,7 +793,9 @@ def cmd_classify(number: int, label: bool) -> None:
     for reason in result.reasons:
         print(f"  - {reason}")
     if result.touches_evaluation:
-        print("  - touches the evaluation's trigger paths: the lead runs the evaluation")
+        print(
+            "  - touches the evaluation's trigger paths: the lead runs the evaluation"
+        )
     for block in result.blocks:
         print(f"  ! merge blocked: {block}")
     if label:
@@ -794,7 +851,7 @@ SHA_LEN = 7
 
 
 def parse_time(stamp: str) -> datetime:
-    return datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    return datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
 
 
 def ci_state(checks: dict[str, str]) -> str:
@@ -809,7 +866,10 @@ def ci_state(checks: dict[str, str]) -> str:
 
 
 def review_covers(
-    review: dict[str, Any], head: str, commits: list[dict[str, Any]], section: str | None
+    review: dict[str, Any],
+    head: str,
+    commits: list[dict[str, Any]],
+    section: str | None,
 ) -> bool:
     """True if this review comment covers the head commit.
 
@@ -830,9 +890,12 @@ def review_covers(
         return False
     later = commits[max(named) + 1 :]
     resolved_at_head = any(
-        head[:SHA_LEN] in ln and RESOLVED_RE.search(ln) for ln in (section or "").splitlines()
+        head[:SHA_LEN] in ln and RESOLVED_RE.search(ln)
+        for ln in (section or "").splitlines()
     )
-    return resolved_at_head and not any(c["commit"]["message"].startswith("feat") for c in later)
+    return resolved_at_head and not any(
+        c["commit"]["message"].startswith("feat") for c in later
+    )
 
 
 def queue_stage(
@@ -851,7 +914,11 @@ def queue_stage(
     head = pr["head"]["sha"]
     since = [parse_time(commits[-1]["commit"]["committer"]["date"])] if commits else []
     owned = [c for c in comments if is_owner(c)]
-    reviews = [c for c in owned if heading(c.get("body") or "").lower().startswith("independent review")]
+    reviews = [
+        c
+        for c in owned
+        if heading(c.get("body") or "").lower().startswith("independent review")
+    ]
     deliveries = [
         c
         for c in owned
@@ -862,7 +929,7 @@ def queue_stage(
     section = human_review_section(pr.get("body") or "")
 
     def entered(stage: str) -> tuple[str, datetime]:
-        return stage, max(since) if since else datetime.now(timezone.utc)
+        return stage, max(since) if since else datetime.now(UTC)
 
     if HOLD_LABEL in {label["name"] for label in pr["labels"]}:
         return entered("held")
@@ -890,7 +957,9 @@ def queue_stage(
         return entered("ready-for-delivery-review")
     since.append(parse_time(deliveries[-1]["created_at"]))
     if classification.tier == "C":
-        return entered("ready-for-delivery-review" if pr.get("draft") else "awaiting-owner")
+        return entered(
+            "ready-for-delivery-review" if pr.get("draft") else "awaiting-owner"
+        )
     if not gate_failures(merge_view(), classification, checks, comments):
         return entered("ready-to-merge")
     return entered("ready-for-delivery-review")
@@ -916,7 +985,9 @@ def open_prs() -> tuple[list[dict[str, Any]], list[int]]:
     if not cfg().owner:
         sys.exit("no owner login: set [project] owner in .factory/config.toml")
     prs = gh_api("pulls?state=open&per_page=100", paginate=True)
-    return [pr for pr in prs if is_owner(pr)], [pr["number"] for pr in prs if not is_owner(pr)]
+    return [pr for pr in prs if is_owner(pr)], [
+        pr["number"] for pr in prs if not is_owner(pr)
+    ]
 
 
 def queue_records() -> list[dict[str, Any]]:
@@ -926,7 +997,7 @@ def queue_records() -> list[dict[str, Any]]:
 
 
 def records_for(prs: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     records: list[dict[str, Any]] = []
     merged: dict[int, bool] = {}
 
@@ -952,7 +1023,9 @@ def records_for(prs: list[dict[str, Any]]) -> list[dict[str, Any]]:
         checks = fetch_checks(pr["head"]["sha"])
         comments = gh_api(f"issues/{number}/comments?per_page=100", paginate=True)
         commits = gh_api(f"pulls/{number}/commits?per_page=100", paginate=True)
-        stage, since = queue_stage(pr, classification, checks, comments, commits, cached(number))
+        stage, since = queue_stage(
+            pr, classification, checks, comments, commits, cached(number)
+        )
         after = merge_after(pr.get("body") or "")
         records.append(
             {
@@ -1013,7 +1086,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_queue = sub.add_parser("queue", help="list the owner's open PRs' stages and ages")
     p_queue.add_argument("--json", action="store_true", help="print JSON records")
     p_queue.add_argument(
-        "--label", action="store_true", help=f"make the {MERGE_NOW_LABEL} label match (the only write)"
+        "--label",
+        action="store_true",
+        help=f"make the {MERGE_NOW_LABEL} label match (the only write)",
     )
     return parser
 

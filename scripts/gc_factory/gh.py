@@ -40,7 +40,9 @@ def api(repo: str, path: str, *extra: str, paginate: bool = False) -> Any:
     of page objects.
     """
     if not repo:
-        sys.exit("no repository: set [project] repo in .factory/config.toml, or add an origin remote")
+        sys.exit(
+            "no repository: set [project] repo in .factory/config.toml, or add an origin remote"
+        )
     args = ["api", f"repos/{repo}/{path}", *extra]
     if paginate:
         args[1:1] = ["--paginate", "--slurp"]
@@ -48,6 +50,10 @@ def api(repo: str, path: str, *extra: str, paginate: bool = False) -> Any:
     if result.returncode != 0:
         sys.exit(f"failed: gh {' '.join(args)}\n{result.stderr.strip()}")
     data = json.loads(result.stdout) if result.stdout.strip() else None
-    if paginate and isinstance(data, list) and all(isinstance(page, list) for page in data):
+    if (
+        paginate
+        and isinstance(data, list)
+        and all(isinstance(page, list) for page in data)
+    ):
         return [item for page in data for item in page]
     return data

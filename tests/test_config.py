@@ -7,7 +7,6 @@ import copy
 from pathlib import Path
 
 import pytest
-
 from gc_factory import config as config_mod
 from gc_factory import tier
 from gc_factory.config import ConfigError, defaults, matches, parse
@@ -36,20 +35,32 @@ def test_the_fixture_is_a_valid_config() -> None:
     [
         ("[project]\nfoo = 1\n", "unknown key project.foo"),
         ("[nope]\nx = 1\n", "unknown key nope"),
-        ("[size]\nmax_source_lines = '400'\n", "size.max_source_lines must be a number"),
+        (
+            "[size]\nmax_source_lines = '400'\n",
+            "size.max_source_lines must be a number",
+        ),
         ("[size]\nmax_source_lines = true\n", "size.max_source_lines must be a number"),
         ("[checks]\nrequired = 'lint'\n", "checks.required must be a list of strings"),
-        ("[checks]\nrequired = ['lint', 3]\n", "checks.required must be a list of strings"),
+        (
+            "[checks]\nrequired = ['lint', 3]\n",
+            "checks.required must be a list of strings",
+        ),
         ("[project]\nowner = 5\n", "project.owner must be a string"),
         ("project = 'x'\n", "project must be a table"),
         # Removed keys: an old config that sets them is refused, not silently ignored, and the
         # message says to delete the line, because the refusal stops `gc-factory upgrade` too.
-        ("[tiers.infra]\nenabled = false\n", "removed key tiers.infra.enabled: delete the line"),
+        (
+            "[tiers.infra]\nenabled = false\n",
+            "removed key tiers.infra.enabled: delete the line",
+        ),
         (
             "[tiers.infra]\nstore_resources = []\n",
             "removed key tiers.infra.store_resources: delete the line",
         ),
-        ("[checks]\nconditional = ['e2e']\n", "removed key checks.conditional: delete the line"),
+        (
+            "[checks]\nconditional = ['e2e']\n",
+            "removed key checks.conditional: delete the line",
+        ),
         ("[project]\nareas = ['core']\n", "removed key project.areas: delete the line"),
         ("[github]\nboard = 3\n", "github\\]: delete it and its lines, as task status"),
         ("[project]\nrepo = 'app'\n", "project.repo must look like owner/name"),
@@ -64,7 +75,10 @@ def test_an_invalid_config_is_refused_with_the_reason(text: str, message: str) -
 
 def test_every_problem_is_reported_at_once() -> None:
     with pytest.raises(ConfigError) as err:
-        parse("[project]\nfoo = 1\ntracking = 'x'\n[size]\nmax_total_lines = 'a'\n", "test.toml")
+        parse(
+            "[project]\nfoo = 1\ntracking = 'x'\n[size]\nmax_total_lines = 'a'\n",
+            "test.toml",
+        )
     message = str(err.value)
     assert message.startswith("test.toml: ")
     for part in ("unknown key project.foo", "size.max_total_lines", "project.tracking"):
@@ -111,7 +125,9 @@ def test_an_empty_owner_is_a_warning() -> None:
 
 def test_the_removed_board_section_is_refused_once_with_the_fix() -> None:
     """A config written before the board went is refused, saying to delete the section."""
-    text = "[project]\nowner = 'me'\n[github]\nproject_owner = 'me'\nproject_number = 3\n"
+    text = (
+        "[project]\nowner = 'me'\n[github]\nproject_owner = 'me'\nproject_number = 3\n"
+    )
     with pytest.raises(ConfigError) as err:
         parse(text, "test.toml")
     message = str(err.value)
@@ -316,12 +332,16 @@ def test_the_gate_reads_the_config_on_the_default_branch_not_the_branch(
     tmp_path: Path, git_env: None
 ) -> None:
     root = make_repo(tmp_path)
-    write_config(root, "[project]\nowner = 'owner-login'\n[size]\nmax_source_lines = 400\n")
+    write_config(
+        root, "[project]\nowner = 'owner-login'\n[size]\nmax_source_lines = 400\n"
+    )
     git("add", ".factory/config.toml", cwd=root)
     git("commit", "--quiet", "-m", "config", cwd=root)
     git("push", "--quiet", "origin", "HEAD:main", cwd=root)
     # A branch loosens its own copy; the gate must not take that.
-    write_config(root, "[project]\nowner = 'owner-login'\n[size]\nmax_source_lines = 9999\n")
+    write_config(
+        root, "[project]\nowner = 'owner-login'\n[size]\nmax_source_lines = 9999\n"
+    )
     gate = config_mod.load_for_gate(root)
     assert gate.get("size", "max_source_lines") == 400
     assert gate.source == "origin/main:.factory/config.toml"
@@ -336,7 +356,6 @@ def test_the_gate_falls_back_to_the_working_tree_and_says_so(
     gate = config_mod.load_for_gate(root)
     assert gate.owner == "owner-login"
     assert any("no .factory/config.toml on origin/main yet" in w for w in gate.warnings)
-
 
 
 def test_the_default_tier_b_list_holds_the_terraform_provider_lock() -> None:

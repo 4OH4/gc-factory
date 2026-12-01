@@ -8,12 +8,15 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-
 from gc_factory import context
 
 
 def turn(tokens: int, **extra: Any) -> str:
-    usage = {"input_tokens": 1, "cache_read_input_tokens": tokens, "cache_creation_input_tokens": 9}
+    usage = {
+        "input_tokens": 1,
+        "cache_read_input_tokens": tokens,
+        "cache_creation_input_tokens": 9,
+    }
     return json.dumps({"type": "assistant", "message": {"usage": usage}, **extra})
 
 
@@ -34,7 +37,9 @@ def test_a_subagent_turn_does_not_count(tmp_path: Path) -> None:
 
 
 def test_a_transcript_with_no_turns_gives_no_size(tmp_path: Path) -> None:
-    assert context.context_tokens(transcript(tmp_path, "[1]", '{"message": "x"}')) is None
+    assert (
+        context.context_tokens(transcript(tmp_path, "[1]", '{"message": "x"}')) is None
+    )
 
 
 def test_the_folder_name_replaces_every_non_alphanumeric(tmp_path: Path) -> None:

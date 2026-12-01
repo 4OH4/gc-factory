@@ -7,7 +7,6 @@ import json
 import subprocess
 
 import pytest
-
 from gc_factory import bootstrap, doctor, gh
 from support import fixture_config
 
@@ -16,7 +15,9 @@ def names(labels: list[tuple[str, str, str]]) -> list[str]:
     return [name for name, _, _ in labels]
 
 
-def test_bootstrap_creates_the_gate_and_status_labels_once_each_and_no_size_or_area_label() -> None:
+def test_bootstrap_creates_the_gate_and_status_labels_once_each_and_no_size_or_area_label() -> (
+    None
+):
     labels = names(bootstrap.labels_for(fixture_config()))
     assert len(labels) == len(set(labels))
     for name in ("agent-ready", "needs-human", "blocked", "triage", "process"):
@@ -31,7 +32,9 @@ def test_bootstrap_creates_merge_now_as_a_pr_label() -> None:
     assert "merge-now" in names(bootstrap.labels_for(fixture_config()))
 
 
-def test_doctor_names_merge_now_when_it_is_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_doctor_names_merge_now_when_it_is_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     config = fixture_config()
     have = [n for n in names(bootstrap.labels_for(config)) if n != "merge-now"]
     page = json.dumps([[{"name": n} for n in have]])
@@ -74,7 +77,10 @@ def test_one_milestone_per_numbered_phase_heading() -> None:
         ("Phase 1", "Extraction spike, the key risk test"),
         ("Phase 2", "Pipeline on the cloud"),
         ("Phase 3", "Reader client"),
-        ("Phase 4", ""),  # a phase heading with no title is still a phase, as the Phase Log counts it
+        (
+            "Phase 4",
+            "",
+        ),  # a phase heading with no title is still a phase, as the Phase Log counts it
     ]
 
 

@@ -12,7 +12,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-
 from gc_factory import tier
 from support import (
     CHECKS_LINE,
@@ -40,7 +39,10 @@ def classify(*files: Any, needs_human: bool = False) -> Any:
 
 def test_the_fixture_sets_the_size_limits_these_tests_use() -> None:
     size = tier.cfg().data["size"]
-    assert (size["max_source_lines"], size["max_total_lines"]) == (MAX_SRC_LINES, MAX_TOTAL_LINES)
+    assert (size["max_source_lines"], size["max_total_lines"]) == (
+        MAX_SRC_LINES,
+        MAX_TOTAL_LINES,
+    )
 
 
 # --- classify --------------------------------------------------------------------
@@ -158,7 +160,9 @@ def test_reserved_paths_are_tier_c(path: str) -> None:
         ".coveragerc",
     ],
 )
-@pytest.mark.parametrize("folder", ["", "backend/", "backend/tests/", "backend/src/app/rank/"])
+@pytest.mark.parametrize(
+    "folder", ["", "backend/", "backend/tests/", "backend/src/app/rank/"]
+)
 def test_check_configuration_is_tier_c_anywhere(folder: str, name: str) -> None:
     path = f"{folder}{name}"
     result = classify(F(path, 2))
@@ -263,20 +267,26 @@ def test_every_infra_file_is_tier_c_whatever_it_changes(path: str) -> None:
     assert any(path in reason for reason in result.reasons)
 
 
-@pytest.mark.parametrize("path", ["config/settings.yaml", "src/stack.ts", "azure/main.bicep"])
+@pytest.mark.parametrize(
+    "path", ["config/settings.yaml", "src/stack.ts", "azure/main.bicep"]
+)
 def test_the_default_infra_paths_leave_other_tools_files_alone(path: str) -> None:
     # Only Terraform and infra/ are in the default; other tools go in a project's own paths.
     assert classify(F(path, 2, patch=VARIABLE_DEFAULT)).tier == "A"
 
 
-@pytest.mark.parametrize("path", [".terraform.lock.hcl", "envs/dev/.terraform.lock.hcl"])
+@pytest.mark.parametrize(
+    "path", [".terraform.lock.hcl", "envs/dev/.terraform.lock.hcl"]
+)
 def test_the_terraform_provider_lock_is_tier_b(path: str) -> None:
     # A provider upgrade is a dependency change: Tier B, not Tier A and not Tier C.
     assert classify(F(path, 2)).tier == "B"
 
 
 def test_moving_a_file_out_of_infra_is_tier_c() -> None:
-    moved = F("tools/start.sh", 2, previous_path="infra/start.sh", patch=VARIABLE_DEFAULT)
+    moved = F(
+        "tools/start.sh", 2, previous_path="infra/start.sh", patch=VARIABLE_DEFAULT
+    )
     assert classify(moved).tier == "C"
 
 
@@ -333,8 +343,10 @@ def pyproject_tier(patch: str | None, text: str | None = PYPROJECT_TEXT) -> Any:
     [
         # A new dependency, in both lists, with the next table's header in the context.
         '@@ -3,2 +3,3 @@\n dependencies = [\n+    "httpx>=0.28.1",\n     "feedparser>=6.0.14",',
-        '@@ -11,3 +11,4 @@\n     "ruff>=0.17.0",\n     "pytest-socket>=0.7.0",\n+    "mypy>=2.4.0",'
-        "\n ]\n\n [tool.ruff]",
+        (
+            '@@ -11,3 +11,4 @@\n     "ruff>=0.17.0",\n     "pytest-socket>=0.7.0",\n+    "mypy>=2.4.0",'
+            "\n ]\n\n [tool.ruff]"
+        ),
         # A bumped and a removed dependency.
         '@@ -4 +4 @@\n-    "feedparser>=6.0.14",\n+    "feedparser>=6.1",',
         '@@ -4,2 +4 @@\n-    "feedparser>=6.0.14",\n     "typer>=0.27.3",',
@@ -372,7 +384,9 @@ def test_pyproject_dependency_changes_stay_tier_b(patch: str) -> None:
 def test_pyproject_tool_changes_are_tier_c(patch: str) -> None:
     result = pyproject_tier(patch)
     assert result.tier == "C"
-    assert result.reasons == [f"{PYPROJECT} changes a [tool.*] table, which defines the checks"]
+    assert result.reasons == [
+        f"{PYPROJECT} changes a [tool.*] table, which defines the checks"
+    ]
 
 
 def test_a_removed_line_belongs_to_the_table_above_it() -> None:
@@ -405,7 +419,9 @@ def test_pyproject_mode_change_stays_tier_b() -> None:
 
 
 def test_moving_pyproject_away_is_tier_c() -> None:
-    moved = F("backend/project.toml", 2, previous_path=PYPROJECT, patch="@@ -1 +1 @@\n-a\n+b")
+    moved = F(
+        "backend/project.toml", 2, previous_path=PYPROJECT, patch="@@ -1 +1 @@\n-a\n+b"
+    )
     assert classify(moved).tier == "C"
 
 
@@ -417,7 +433,9 @@ def test_a_pyproject_has_its_check_settings_in_tool_tables() -> None:
     assert first < addopts
     patch = f"@@ -{addopts + 1} +{addopts + 1} @@\n-{lines[addopts]}\n+addopts = ''"
     assert tier.tool_settings_changed(patch, PYPROJECT_TEXT)
-    dep = next(i for i, ln in enumerate(lines) if ln.strip().startswith('"pytest-socket'))
+    dep = next(
+        i for i, ln in enumerate(lines) if ln.strip().startswith('"pytest-socket')
+    )
     patch = f'@@ -{dep + 1} +{dep + 1} @@\n-{lines[dep]}\n+    "pytest-socket>=1",'
     assert not tier.tool_settings_changed(patch, PYPROJECT_TEXT)
 
@@ -426,7 +444,9 @@ def test_only_the_configured_split_toml_paths_are_split() -> None:
     # Split only the root file (as the defaults do): the backend's is then Tier C whole.
     tier.use_config(fixture_config(tiers__split_toml=["pyproject.toml"]))
     patch = '@@ -2 +2 @@\n-name = "app"\n+name = "app2"'
-    assert classify(F("pyproject.toml", 2, patch=patch, text=PYPROJECT_TEXT)).tier == "A"
+    assert (
+        classify(F("pyproject.toml", 2, patch=patch, text=PYPROJECT_TEXT)).tier == "A"
+    )
     nested = classify(F(PYPROJECT, 2, patch=patch, text=PYPROJECT_TEXT))
     assert (nested.tier, nested.reasons) == ("C", [f"touches {PYPROJECT}"])
 
@@ -471,7 +491,9 @@ def test_client_test_only_helpers_count_as_test_lines_not_source(path: str) -> N
 
 def test_client_test_helpers_still_count_towards_the_total_limit() -> None:
     result = classify(F("client/e2e/helpers.ts", MAX_TOTAL_LINES + 1))
-    assert result.blocks == [f"{MAX_TOTAL_LINES + 1} lines changed in total (limit 1500): split it"]
+    assert result.blocks == [
+        f"{MAX_TOTAL_LINES + 1} lines changed in total (limit 1500): split it"
+    ]
 
 
 def test_generated_files_do_not_count_towards_the_limits() -> None:
@@ -491,7 +513,9 @@ def test_the_size_limits_come_from_the_config() -> None:
     ]
 
 
-EVAL_BLOCK = "changes the evaluation expectations or scorer alongside the code they score"
+EVAL_BLOCK = (
+    "changes the evaluation expectations or scorer alongside the code they score"
+)
 
 
 @pytest.mark.parametrize(
@@ -591,13 +615,17 @@ def test_gate_refuses_anything_classify_blocked() -> None:
 
 
 def test_gate_needs_every_required_check_green() -> None:
-    failures = tier.gate_failures(pr(), TIER_A, {"lint": "success", "test": "failure"}, REVIEWED)
+    failures = tier.gate_failures(
+        pr(), TIER_A, {"lint": "success", "test": "failure"}, REVIEWED
+    )
     assert failures == ["check 'test' is failure", "check 'docker' is missing"]
 
 
 def test_the_base_branch_comes_from_the_config() -> None:
     tier.use_config(fixture_config(project__default_branch="trunk"))
-    assert tier.gate_failures(pr(), TIER_A, GREEN, REVIEWED) == ["base is main, not trunk"]
+    assert tier.gate_failures(pr(), TIER_A, GREEN, REVIEWED) == [
+        "base is main, not trunk"
+    ]
     assert tier.gate_failures(pr(base={"ref": "trunk"}), TIER_A, GREEN, REVIEWED) == []
 
 
@@ -613,8 +641,13 @@ def test_unresolved_defect_blocks_but_resolved_one_does_not() -> None:
 
 
 def test_a_feature_with_only_resolved_defects_can_merge() -> None:
-    body = CLEAN_BODY.replace("- Judgement call", "- **Resolved** in 1a2b3c4: **Defect:** x\n- J")
-    comments = [*REVIEWED, *owned(f"## Independent review (second)\nClean.\n{CHECKS_LINE}")]
+    body = CLEAN_BODY.replace(
+        "- Judgement call", "- **Resolved** in 1a2b3c4: **Defect:** x\n- J"
+    )
+    comments = [
+        *REVIEWED,
+        *owned(f"## Independent review (second)\nClean.\n{CHECKS_LINE}"),
+    ]
     data = pr(title="feat(rank): x", body=body)
     assert tier.gate_failures(data, TIER_A, GREEN, comments) == []
 
@@ -625,7 +658,9 @@ def test_defect_outside_the_section_is_ignored() -> None:
 
 
 def test_reviewer_can_stop_a_pr_with_needs_human() -> None:
-    body = CLEAN_BODY.replace("- Judgement call", "- **Needs human:** changes ranking.\n- J")
+    body = CLEAN_BODY.replace(
+        "- Judgement call", "- **Needs human:** changes ranking.\n- J"
+    )
     assert tier.gate_failures(pr(body=body), TIER_A, GREEN, REVIEWED) == [
         "reviewer marked an item **Needs human:**"
     ]
@@ -639,7 +674,9 @@ def test_needs_human_the_lead_decided_and_resolved_does_not_block() -> None:
     assert tier.gate_failures(pr(body=body), TIER_A, GREEN, REVIEWED) == []
 
 
-DELIVERY_MISSING = f"no 'Delivery review' with 'Verdict: merge' naming the head SHA {HEAD[:7]}"
+DELIVERY_MISSING = (
+    f"no 'Delivery review' with 'Verdict: merge' naming the head SHA {HEAD[:7]}"
+)
 
 
 @pytest.mark.parametrize(
@@ -675,14 +712,17 @@ def test_the_owner_is_trusted_by_login_not_by_association() -> None:
     # GitHub marks a collaborator or a stranger with their own association, but the owner's
     # agents post as the owner: only the configured login counts.
     posing = [
-        {**c, "user": {"login": "someone-else"}, "author_association": "OWNER"} for c in REVIEWED
+        {**c, "user": {"login": "someone-else"}, "author_association": "OWNER"}
+        for c in REVIEWED
     ]
-    assert "no 'Independent review' comment from the owner account" in tier.gate_failures(
-        pr(), TIER_A, GREEN, posing
+    assert (
+        "no 'Independent review' comment from the owner account"
+        in tier.gate_failures(pr(), TIER_A, GREEN, posing)
     )
     no_user = [{"body": c["body"], "author_association": "OWNER"} for c in REVIEWED]
-    assert "no 'Independent review' comment from the owner account" in tier.gate_failures(
-        pr(), TIER_A, GREEN, no_user
+    assert (
+        "no 'Independent review' comment from the owner account"
+        in tier.gate_failures(pr(), TIER_A, GREEN, no_user)
     )
 
 
@@ -697,7 +737,10 @@ def test_with_no_owner_configured_no_review_is_trusted() -> None:
     failures = tier.gate_failures(
         pr(), TIER_A, GREEN, owned(*(c["body"] for c in REVIEWED), login="")
     )
-    assert failures[0] == "no owner login in .factory/config.toml, so no review can be trusted"
+    assert (
+        failures[0]
+        == "no owner login in .factory/config.toml, so no review can be trusted"
+    )
     assert "no 'Independent review' comment from the owner account" in failures
 
 
@@ -723,7 +766,9 @@ def test_defect_marker_variants_block(item: str) -> None:
     ]
 
 
-@pytest.mark.parametrize("item", ["- **Needs human**: wording", "- **needs  human:** x"])
+@pytest.mark.parametrize(
+    "item", ["- **Needs human**: wording", "- **needs  human:** x"]
+)
 def test_needs_human_marker_variants_block(item: str) -> None:
     body = CLEAN_BODY.replace("- Judgement call", f"{item}\n- Judgement call")
     assert tier.gate_failures(pr(body=body), TIER_A, GREEN, REVIEWED) == [
@@ -850,12 +895,18 @@ def test_checks_must_be_on_the_latest_review() -> None:
 @pytest.mark.parametrize(
     "line",
     [
-        "Checks done: red, mutation (flipped the status from `skipped` to failed), "
-        "test change report, REVIEW.md",
-        "Checks done: red, mutation (also-replace ok, partial, paywalled, `skipped`, pending "
-        "all caught), test change report, REVIEW.md",
-        "Checks done: red, mutation (made `skipped` articles count as failed), "
-        "test change report, REVIEW.md",
+        (
+            "Checks done: red, mutation (flipped the status from `skipped` to failed), "
+            "test change report, REVIEW.md"
+        ),
+        (
+            "Checks done: red, mutation (also-replace ok, partial, paywalled, `skipped`, pending "
+            "all caught), test change report, REVIEW.md"
+        ),
+        (
+            "Checks done: red, mutation (made `skipped` articles count as failed), "
+            "test change report, REVIEW.md"
+        ),
     ],
 )
 def test_naming_the_skipped_article_status_is_not_a_skipped_check(line: str) -> None:
@@ -870,8 +921,10 @@ def test_naming_the_skipped_article_status_is_not_a_skipped_check(line: str) -> 
         "Checks done: red, skipped mutation, test change report, REVIEW.md",
         "Checks done: red, mutation was skipped, test change report, REVIEW.md",
         "Checks done: red, test change report, REVIEW.md, mutation not done",
-        "Checks done: red, mutation (also-replace ok, partial, paywalled, skipped, pending "
-        "all caught), test change report, REVIEW.md",
+        (
+            "Checks done: red, mutation (also-replace ok, partial, paywalled, skipped, pending "
+            "all caught), test change report, REVIEW.md"
+        ),
         "Checks done: red, mutation skipped to save time, test change report, REVIEW.md",
         "Checks done: red, mutation Skipped to stay in budget, test change report, REVIEW.md",
         "Checks done: red n/a due to skipped run, mutation, test change report, REVIEW.md",
@@ -879,8 +932,10 @@ def test_naming_the_skipped_article_status_is_not_a_skipped_check(line: str) -> 
         "Checks done: red, mutation `skipped, test change report, REVIEW.md",
         "Checks done: red, mutation skipped`, test change report, REVIEW.md",
         "Checks done: red, `mutation skipped`, test change report, REVIEW.md",
-        "Checks done: red, mutation (flipped the status from skipped to failed), "
-        "test change report, REVIEW.md",
+        (
+            "Checks done: red, mutation (flipped the status from skipped to failed), "
+            "test change report, REVIEW.md"
+        ),
         "Checks done: red, mutation skipped status mutation, test change report, REVIEW.md",
     ],
 )
@@ -908,7 +963,9 @@ def test_an_unlisted_check_blocks_when_checks_are_named(state: str) -> None:
 def test_a_named_check_that_was_skipped_blocks() -> None:
     tier.use_config(fixture_config(checks__required=["lint", "test"]))
     checks = {"lint": "success", "test": "skipped"}
-    assert tier.gate_failures(pr(), TIER_A, checks, REVIEWED) == ["check 'test' is skipped"]
+    assert tier.gate_failures(pr(), TIER_A, checks, REVIEWED) == [
+        "check 'test' is skipped"
+    ]
 
 
 def test_named_checks_passing_with_no_other_check_reported_do_not_block() -> None:
@@ -1010,7 +1067,10 @@ def test_score_drop_blocks_unless_a_reason_is_given() -> None:
     assert tier.gate_failures(pr(), EVALUATED, GREEN, dropped) == [
         "score fell from 98.9 to 97.8 with no 'Reason:'"
     ]
-    explained = [*REVIEWED, *owned(scores(after="97.8", extra="Reason: a site changed layout"))]
+    explained = [
+        *REVIEWED,
+        *owned(scores(after="97.8", extra="Reason: a site changed layout")),
+    ]
     assert tier.gate_failures(pr(), EVALUATED, GREEN, explained) == []
 
 
@@ -1027,7 +1087,10 @@ def test_score_drop_with_an_empty_reason_blocks(reason: str) -> None:
 
 
 def test_a_bold_reason_counts() -> None:
-    comments = [*REVIEWED, *owned(scores(after="97", extra="**Reason:** a site changed layout"))]
+    comments = [
+        *REVIEWED,
+        *owned(scores(after="97", extra="**Reason:** a site changed layout")),
+    ]
     assert tier.gate_failures(pr(), EVALUATED, GREEN, comments) == []
 
 
@@ -1071,11 +1134,17 @@ def test_a_pr_closes_issue_numbers(body: str, expected: list[str]) -> None:
 
 def test_the_gate_refuses_a_task_id() -> None:
     body = CLEAN_BODY.replace("Closes #70", "Closes T12")
-    assert tier.gate_failures(pr(body=body), TIER_A, GREEN, REVIEWED) == ["body has no 'Closes #N'"]
+    assert tier.gate_failures(pr(body=body), TIER_A, GREEN, REVIEWED) == [
+        "body has no 'Closes #N'"
+    ]
 
 
-def test_linked_task_labels_come_from_the_issues(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(tier, "gh_api", lambda path, *a, **k: {"labels": [{"name": "x"}]})
+def test_linked_task_labels_come_from_the_issues(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        tier, "gh_api", lambda path, *a, **k: {"labels": [{"name": "x"}]}
+    )
     assert tier.linked_task_labels("Closes #71") == [{"x"}]
 
 
@@ -1129,11 +1198,15 @@ def test_other_kinds_of_check_count_as_assertions(line: str) -> None:
 )
 def test_added_skip_or_live_marker_is_reported(line: str) -> None:
     patch = f"@@ -1 +1,2 @@\n+{line}\n def test_x(): ..."
-    assert tier.assertion_changes("t.py", patch) == [f"t.py: skip or live marker added: {line}"]
+    assert tier.assertion_changes("t.py", patch) == [
+        f"t.py: skip or live marker added: {line}"
+    ]
 
 
 def test_moved_live_marker_reports_nothing() -> None:
-    patch = "@@ -1,2 +1,2 @@\n-@pytest.mark.live\n+  @pytest.mark.live\n def test_x(): ..."
+    patch = (
+        "@@ -1,2 +1,2 @@\n-@pytest.mark.live\n+  @pytest.mark.live\n def test_x(): ..."
+    )
     assert tier.assertion_changes("t.py", patch) == []
 
 
@@ -1161,7 +1234,11 @@ def test_client_source_is_not_scanned_as_tests() -> None:
 
 @pytest.mark.parametrize(
     "line",
-    ['it.skip("shows", () => {', 'test.only("shows", () => {', 'describe.skip("x", () => {'],
+    [
+        'it.skip("shows", () => {',
+        'test.only("shows", () => {',
+        'describe.skip("x", () => {',
+    ],
 )
 def test_client_skips_are_reported(line: str) -> None:
     patch = f"@@ -1 +1 @@\n+{line}"
@@ -1192,7 +1269,11 @@ def test_diff_findings_only_read_test_files_and_flag_missing_diffs() -> None:
 
 
 def commit(sha: str, subject: str, *files: dict[str, Any]) -> dict[str, Any]:
-    return {"sha": sha, "commit": {"message": f"{subject}\n\nBody."}, "files": list(files)}
+    return {
+        "sha": sha,
+        "commit": {"message": f"{subject}\n\nBody."},
+        "files": list(files),
+    }
 
 
 def authored(sha: str, subject: str, *files: dict[str, Any]) -> dict[str, Any]:
@@ -1211,7 +1292,11 @@ def touched(name: str, deletions: int = 0, patch: str | None = None) -> dict[str
 def test_worker_edit_of_a_test_authors_test_is_reported() -> None:
     commits = [
         authored("a" * 40, "test(rank): add failing tests", touched("t.py")),
-        commit("b" * 40, "feat(rank): boost", touched("t.py", 1, "@@ -1 +1 @@\n-x = 1\n+x = 2")),
+        commit(
+            "b" * 40,
+            "feat(rank): boost",
+            touched("t.py", 1, "@@ -1 +1 @@\n-x = 1\n+x = 2"),
+        ),
     ]
     assert tier.test_author_edits(commits) == ["bbbbbbb t.py: x = 1"]
 
@@ -1249,12 +1334,16 @@ def test_a_workers_own_first_test_commit_is_not_the_test_authors() -> None:
     ]
     assert tier.test_author_edits(commits) == []  # nothing of the test author's to edit
     assert tier.authorship_notes(commits) == [
-        "aaaaaaa: a leading test: commit with no Test-Author trailer. Counted as the worker's, "
-        "so the report can't tell whether it holds a test author's tests"
+        (
+            "aaaaaaa: a leading test: commit with no Test-Author trailer. Counted as the worker's, "
+            "so the report can't tell whether it holds a test author's tests"
+        )
     ]
 
 
-def test_a_workers_test_commit_after_the_test_authors_is_flagged_and_its_edits_count() -> None:
+def test_a_workers_test_commit_after_the_test_authors_is_flagged_and_its_edits_count() -> (
+    None
+):
     commits = [
         authored("a" * 40, "test: add", touched("t.py")),
         commit("b" * 40, "test: relax it", touched("t.py", 1, "@@ -1 +0,0 @@\n-x = 1")),
@@ -1267,11 +1356,16 @@ def test_the_trailer_only_counts_on_a_leading_test_commit() -> None:
     commits = [
         authored("a" * 40, "test: add", touched("t.py")),
         commit("b" * 40, "feat: x"),
-        authored("c" * 40, "test: relax it", touched("t.py", 1, "@@ -1 +0,0 @@\n-x = 1")),
+        authored(
+            "c" * 40, "test: relax it", touched("t.py", 1, "@@ -1 +0,0 @@\n-x = 1")
+        ),
         authored("d" * 40, "feat: not a test commit"),
     ]
     assert tier.test_author_edits(commits) == ["ccccccc t.py: x = 1"]
-    assert [note[:7] for note in tier.authorship_notes(commits)] == ["ccccccc", "ddddddd"]
+    assert [note[:7] for note in tier.authorship_notes(commits)] == [
+        "ccccccc",
+        "ddddddd",
+    ]
 
 
 @pytest.mark.parametrize(
@@ -1322,7 +1416,9 @@ def test_tests_command_prints_both_parts(
         if path == f"commits/{'a' * 40}":
             return authored("a" * 40, "test: add", touched("backend/tests/a.py"))
         return commit(
-            "b" * 40, "feat: x", touched("backend/tests/a.py", 1, "@@ -1 +0,0 @@\n-assert x")
+            "b" * 40,
+            "feat: x",
+            touched("backend/tests/a.py", 1, "@@ -1 +0,0 @@\n-assert x"),
         )
 
     monkeypatch.setattr(tier, "gh_api", gh_api)
@@ -1337,7 +1433,9 @@ def test_tests_command_prints_authorship_notes(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(tier, "fetch_files", lambda number: [])
-    monkeypatch.setattr(tier, "fetch_commits", lambda number: [commit("a" * 40, "test: add")])
+    monkeypatch.setattr(
+        tier, "fetch_commits", lambda number: [commit("a" * 40, "test: add")]
+    )
     tier.cmd_tests(70)
     out = capsys.readouterr().out
     assert "Check by hand:\n  - aaaaaaa: a leading test: commit" in out
@@ -1378,7 +1476,9 @@ def fake_github(
     return calls
 
 
-def test_merge_pins_the_checked_head_sha_and_labels(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_merge_pins_the_checked_head_sha_and_labels(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     calls = fake_github(monkeypatch, pr(title="docs: x"), REVIEWED)
     tier.cmd_merge(70, dry_run=False)
     merge = [extra for path, extra in calls if path == "pulls/70/merge"]
@@ -1387,7 +1487,9 @@ def test_merge_pins_the_checked_head_sha_and_labels(monkeypatch: pytest.MonkeyPa
 
 
 def test_merge_merges_tier_b_with_its_entry(monkeypatch: pytest.MonkeyPatch) -> None:
-    calls = fake_github(monkeypatch, pr(body=TIER_B_BODY), REVIEWED, filename="PROJECT_PLAN.md")
+    calls = fake_github(
+        monkeypatch, pr(body=TIER_B_BODY), REVIEWED, filename="PROJECT_PLAN.md"
+    )
     tier.cmd_merge(70, dry_run=False)
     assert [p for p, _ in calls if p == "pulls/70/merge"]
 
@@ -1395,13 +1497,15 @@ def test_merge_merges_tier_b_with_its_entry(monkeypatch: pytest.MonkeyPatch) -> 
 def test_merge_dry_run_merges_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
     calls = fake_github(monkeypatch, pr(title="docs: x"), REVIEWED)
     tier.cmd_merge(70, dry_run=True)
-    assert not [p for p, _ in calls if p.endswith("/merge") or p.endswith("/labels")]
+    assert not [p for p, _ in calls if p.endswith(("/merge", "/labels"))]
 
 
 def test_merge_refuses_and_exits_non_zero(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    calls = fake_github(monkeypatch, pr(title="feat: x"), REVIEWED, filename="scripts/x.py")
+    calls = fake_github(
+        monkeypatch, pr(title="feat: x"), REVIEWED, filename="scripts/x.py"
+    )
     with pytest.raises(SystemExit) as exit_info:
         tier.cmd_merge(70, dry_run=False)
     assert exit_info.value.code == 1
@@ -1413,7 +1517,10 @@ def test_merge_refuses_a_failing_check_run_on_the_second_page(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     names = ["lint", "test", "docker", *(f"unit-{n:02}" for n in range(97))]
-    runs = [*(check_run(n) for n in names), check_run("e2e", "failure")]  # e2e is the 101st
+    runs = [
+        *(check_run(n) for n in names),
+        check_run("e2e", "failure"),
+    ]  # e2e is the 101st
     calls = fake_github(monkeypatch, pr(title="docs: x"), REVIEWED, runs=runs)
     with pytest.raises(SystemExit) as exit_info:
         tier.cmd_merge(70, dry_run=False)
@@ -1471,7 +1578,9 @@ def serve_checks(
 def test_a_failing_run_outranks_a_pending_status_of_the_same_name(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    serve_checks(monkeypatch, [check_run("test", "failure")], [commit_status("test", "pending")])
+    serve_checks(
+        monkeypatch, [check_run("test", "failure")], [commit_status("test", "pending")]
+    )
     checks = tier.fetch_checks(HEAD)
     assert checks == {"test": "failure"}
     assert tier.ci_state(checks) == "failing"
@@ -1493,14 +1602,39 @@ PASSING_RUNS = ("lint", "test")
 @pytest.mark.parametrize(
     ("required", "runs", "statuses", "expected"),
     [
-        (PASSING_RUNS, PASSING_RUNS, [("ci/jenkins", "failure")], ["'ci/jenkins' is failure"]),
-        (PASSING_RUNS, PASSING_RUNS, [("ci/jenkins", "error")], ["'ci/jenkins' is error"]),
-        ((), PASSING_RUNS, [("deploy/preview", "pending")], ["'deploy/preview' is pending"]),
+        (
+            PASSING_RUNS,
+            PASSING_RUNS,
+            [("ci/jenkins", "failure")],
+            ["'ci/jenkins' is failure"],
+        ),
+        (
+            PASSING_RUNS,
+            PASSING_RUNS,
+            [("ci/jenkins", "error")],
+            ["'ci/jenkins' is error"],
+        ),
+        (
+            (),
+            PASSING_RUNS,
+            [("deploy/preview", "pending")],
+            ["'deploy/preview' is pending"],
+        ),
         # a name reported both ways keeps the worse state; if both fail, the check run's
         (PASSING_RUNS, PASSING_RUNS, [("test", "failure")], ["'test' is failure"]),
         (PASSING_RUNS, PASSING_RUNS, [("test", "pending")], ["'test' is pending"]),
-        (PASSING_RUNS, ("lint", ("test", "failure")), [("test", "error")], ["'test' is failure"]),
-        (PASSING_RUNS, PASSING_RUNS, [("ci/jenkins", "success"), ("test", "success")], []),
+        (
+            PASSING_RUNS,
+            ("lint", ("test", "failure")),
+            [("test", "error")],
+            ["'test' is failure"],
+        ),
+        (
+            PASSING_RUNS,
+            PASSING_RUNS,
+            [("ci/jenkins", "success"), ("test", "success")],
+            [],
+        ),
         ((), (), [("ci/jenkins", "success")], []),
     ],
     ids=[
@@ -1524,10 +1658,14 @@ def test_the_gate_judges_commit_statuses_like_check_runs(
     tier.use_config(fixture_config(checks__required=list(required)))
     run_list = [check_run(r) if isinstance(r, str) else check_run(*r) for r in runs]
     serve_checks(monkeypatch, run_list, [commit_status(c, s) for c, s in statuses])
-    assert tier.check_failures(tier.fetch_checks(HEAD)) == [f"check {e}" for e in expected]
+    assert tier.check_failures(tier.fetch_checks(HEAD)) == [
+        f"check {e}" for e in expected
+    ]
 
 
-def test_a_closed_needs_human_issue_makes_the_pr_tier_c(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_closed_needs_human_issue_makes_the_pr_tier_c(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     def gh_api(path: str, *extra: str, paginate: bool = False) -> Any:
         if path.startswith("pulls/80/files"):
             return [{"filename": "docs/x.md", "additions": 9, "deletions": 0}]
@@ -1537,7 +1675,9 @@ def test_a_closed_needs_human_issue_makes_the_pr_tier_c(monkeypatch: pytest.Monk
     assert tier.classify_pr(pr(number=80, body="Closes #71")).tier == "C"
 
 
-def github_with_pyproject(monkeypatch: pytest.MonkeyPatch, status: str, contents: Any) -> list[str]:
+def github_with_pyproject(
+    monkeypatch: pytest.MonkeyPatch, status: str, contents: Any
+) -> list[str]:
     calls: list[str] = []
 
     def gh_api(path: str, *extra: str, paginate: bool = False) -> Any:
@@ -1562,7 +1702,9 @@ def github_with_pyproject(monkeypatch: pytest.MonkeyPatch, status: str, contents
 
 def test_pyproject_text_is_read_at_the_head(monkeypatch: pytest.MonkeyPatch) -> None:
     text = base64.b64encode(b"[project]\nname = 'b'\n").decode()
-    calls = github_with_pyproject(monkeypatch, "modified", {"encoding": "base64", "content": text})
+    calls = github_with_pyproject(
+        monkeypatch, "modified", {"encoding": "base64", "content": text}
+    )
     assert tier.classify_pr(pr(number=80, body="Closes #71")).tier == "B"
     assert f"contents/{PYPROJECT}?ref={HEAD}" in calls
 
@@ -1575,7 +1717,9 @@ def test_pyproject_github_will_not_send_is_tier_c(
     assert tier.classify_pr(pr(number=80, body="Closes #71")).tier == "C"
 
 
-def test_deleted_pyproject_is_not_fetched_and_is_tier_c(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_deleted_pyproject_is_not_fetched_and_is_tier_c(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     calls = github_with_pyproject(monkeypatch, "removed", None)
     assert tier.classify_pr(pr(number=80, body="Closes #71")).tier == "C"
     assert not any(c.startswith("contents/") for c in calls)
@@ -1587,7 +1731,12 @@ def test_a_pr_that_only_changes_an_infra_variable_default_is_tier_c(
     def gh_api(path: str, *extra: str, paginate: bool = False) -> Any:
         if path.startswith("pulls/80/files"):
             return [
-                {"filename": "infra/main.tf", "additions": 1, "deletions": 1, "patch": VARIABLE_DEFAULT}
+                {
+                    "filename": "infra/main.tf",
+                    "additions": 1,
+                    "deletions": 1,
+                    "patch": VARIABLE_DEFAULT,
+                }
             ]
         return {"labels": []}
 
@@ -1601,7 +1750,9 @@ def test_pr_template_has_evidence_after_for_human_review() -> None:
     """The shipped template keeps `## Evidence` below `## For human review`, so the gate's
     section ends before the evidence, which quotes markers it must not read."""
     root = Path(__file__).resolve().parents[1]
-    text = (root / "templates" / "github" / "pull_request_template.md").read_text(encoding="utf-8")
+    text = (root / "templates" / "github" / "pull_request_template.md").read_text(
+        encoding="utf-8"
+    )
     headings = [line.strip() for line in text.splitlines() if line.startswith("## ")]
     assert "## Evidence" in headings
     assert "## For human review" in headings
@@ -1618,7 +1769,9 @@ def test_a_client_check_that_is_not_green_blocks_the_merge(state: str) -> None:
 
 
 def test_a_green_or_absent_client_check_does_not_block() -> None:
-    assert tier.gate_failures(pr(), TIER_A, {**GREEN, "client": "success"}, REVIEWED) == []
+    assert (
+        tier.gate_failures(pr(), TIER_A, {**GREEN, "client": "success"}, REVIEWED) == []
+    )
     assert tier.gate_failures(pr(), TIER_A, GREEN, REVIEWED) == []
 
 

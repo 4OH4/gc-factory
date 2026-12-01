@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import re
 
-from gc_factory import config as config_mod, setup
+from gc_factory import config as config_mod
+from gc_factory import setup
 
 TEMPLATE = setup.TEMPLATES / "github" / "workflows" / "claude.yml"
 
@@ -18,7 +19,9 @@ def triggers(text: str) -> list[str]:
     lines = text.splitlines()
     start = lines.index("on:") + 1
     end = lines.index("jobs:")
-    return [m.group(1) for line in lines[start:end] if (m := re.match(r"^  (\w+):", line))]
+    return [
+        m.group(1) for line in lines[start:end] if (m := re.match(r"^  (\w+):", line))
+    ]
 
 
 def test_listens_only_to_issue_events() -> None:

@@ -7,7 +7,6 @@ import re
 from pathlib import Path
 
 import pytest
-
 from gc_factory import cli, doctor, setup
 from support import git
 
@@ -20,7 +19,9 @@ def write_forms(root: Path, skip: tuple[str, ...] = (), **bodies: str) -> None:
     folder.mkdir(parents=True)
     for name in FORMS:
         if name not in skip:
-            (folder / name).write_text(bodies.get(name, "name: A form\nbody: []\n"), encoding="utf-8")
+            (folder / name).write_text(
+                bodies.get(name, "name: A form\nbody: []\n"), encoding="utf-8"
+            )
 
 
 def about(checks: list[doctor.Check], status: str, form: str) -> list[doctor.Check]:
@@ -33,9 +34,13 @@ def test_forms_all_present_and_filled_give_an_ok_line(tmp_path: Path) -> None:
     assert checks and all(c.status == doctor.OK for c in checks)
 
 
-def test_a_form_with_an_unfilled_placeholder_fails_naming_the_file(tmp_path: Path) -> None:
+def test_a_form_with_an_unfilled_placeholder_fails_naming_the_file(
+    tmp_path: Path,
+) -> None:
     # The line PR #35 left behind when it copied two forms by hand.
-    write_forms(tmp_path, **{"agent-task.yml": "body:\n  - options:\n      - {{AREA}}\n"})
+    write_forms(
+        tmp_path, **{"agent-task.yml": "body:\n  - options:\n      - {{AREA}}\n"}
+    )
     checks = doctor.check_issue_forms(tmp_path)
     assert len(about(checks, doctor.FAIL, "agent-task.yml")) == 1
     assert not about(checks, doctor.FAIL, "needs-human.yml")
@@ -64,7 +69,9 @@ def test_run_checks_includes_the_form_checks(
     monkeypatch.chdir(root)
     cli.main(["init", "--owner", "example-owner", "--name", "R"])
     form = root / ".github/ISSUE_TEMPLATE/agent-task.yml"
-    form.write_text(form.read_text(encoding="utf-8") + "\n# - {{AREA}}\n", encoding="utf-8")
+    form.write_text(
+        form.read_text(encoding="utf-8") + "\n# - {{AREA}}\n", encoding="utf-8"
+    )
     assert about(doctor.run_checks(root, offline=True), doctor.FAIL, "agent-task.yml")
 
 
@@ -78,8 +85,12 @@ def headings(text: str) -> list[str]:
     return [m.group(0).lower() for m in re.finditer(r"^#+ .*$", text, re.MULTILINE)]
 
 
-def test_the_method_template_drops_section_16_and_appendix_a_and_keeps_learnings() -> None:
-    template = headings((setup.TEMPLATES / "docs/AUTOMATION.md").read_text(encoding="utf-8"))
+def test_the_method_template_drops_section_16_and_appendix_a_and_keeps_learnings() -> (
+    None
+):
+    template = headings(
+        (setup.TEMPLATES / "docs/AUTOMATION.md").read_text(encoding="utf-8")
+    )
     assert not [h for h in template if "open questions" in h or "appendix a" in h]
     assert [h for h in template if "learnings" in h]
 
