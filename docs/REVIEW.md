@@ -75,3 +75,4 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A guard test's pattern needs tests of its own, with text it must catch and text it must leave alone, or a form it misses passes unnoticed: the old-mode guard missed "mode-specific" (PR #60).
 - Stubs must copy real side effects: a stub that skips a file the real command writes hides the defect that file would show.
 - A mutation spot-check is cheap: break the key line and confirm a test fails.
+- A new check inside a command that tests run whole (`doctor.run_checks`) must isolate every file outside the repo it reads: adding a `~/.claude` read made nine existing tests read the developer's real settings (PR #81).

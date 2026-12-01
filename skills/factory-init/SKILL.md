@@ -95,9 +95,9 @@ Run `gc-factory settings` and show its output. Tell the owner, in a few lines:
 - then run `/gc-factory:factory-doctor` to check the setup;
 - then write or confirm the first phase in `docs/PROJECT_PLAN.md` and run `/gc-factory:lead-start`.
 
-Then offer the auto-mode exception, unless the owner doesn't use auto mode. Auto mode's classifier can refuse an agent's push of its task branch, and its exceptions are read only from the owner's own `~/.claude/settings.json`, never from a project or a plugin, so the plugin can't ship one. Run `gc-factory automode`, and tell the owner in two lines:
+Then offer the auto-mode exception, unless the owner doesn't use auto mode. Auto mode's classifier has refused agents' task-branch pushes in a form the snippet's allow rules were expected to match, and the cause is unknown: Claude Code's documentation says such rules resolve before the classifier. The plain push forms cover the allow rules' side, and this exception covers the classifier's side. The classifier's exceptions are read only from the owner's own `~/.claude/settings.json`, never from a project or a plugin, so the plugin can't ship one. Run `gc-factory automode`, and tell the owner in two lines:
 - it lets agents push, force-push with `--force-with-lease` and delete branches named `task-<ID>-<slug>`, and open PRs from them, in a repository with `.factory/config.toml`;
-- it doesn't cover pushes to the default branch, any other force push, or changes to repository settings, rulesets, branch protection or Claude Code's permission settings.
+- it doesn't cover pushes to the default branch, pushes that don't name their task branch, any other force push, or changes to repository settings, rulesets, branch protection or Claude Code's permission settings.
 
 Show the fragment it printed and ask whether to add it to `~/.claude/settings.json`. If its last line says the file already has the entry, say so and change nothing. If the owner says no, skip it. On yes, and only then, edit `~/.claude/settings.json` with your file-editing tools, which ask the owner before changing a file outside the project:
 - create the file, or `autoMode` or `autoMode.allow`, if it is missing;
