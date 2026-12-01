@@ -24,16 +24,17 @@ Each person who works in the repo installs the plugin once per clone. Committing
 In the repository, run `/gc-factory:factory-init`. It:
 
 1. reads the repo (remote, default branch, existing documents, languages, CI checks) and asks a few questions: the project's purpose and motivations, its stage and what failure costs, and the owner's login;
-2. writes `.factory/config.toml`, the `CLAUDE.md` sections and the `docs/` convention from `templates/`, filling in `docs/PROJECT_CONCEPT.md` from your answers;
-3. for an existing repo, maps the documents already there onto the convention instead of duplicating them (it sets `[docs]` paths, or moves files only if you agree), and records the adoption as the first entry in `docs/PROJECT_NARRATIVE.md`;
-4. offers to run the GitHub bootstrap (`gc-factory bootstrap`): labels and phase milestones. This changes the repository's settings, so it asks first;
-5. prints the settings snippet.
+2. for a Python project or an empty repository, proposes uv, Ruff and pytest as the commands (`uv sync`, `uv run ruff check .` with `uv run ruff format --check .`, `uv run pytest -q`), installs a CI workflow (`.github/workflows/ci.yml`) with `lint` and `test` jobs and sets `[checks] required` to those names; a project in another language gets no workflow and is asked for its own commands, and a project can give its own commands in either case;
+3. writes `.factory/config.toml`, the `CLAUDE.md` sections and the `docs/` convention from `templates/`, filling in `docs/PROJECT_CONCEPT.md` from your answers;
+4. for an existing repo, maps the documents already there onto the convention instead of duplicating them (it sets `[docs]` paths, or moves files only if you agree), and records the adoption as the first entry in `docs/PROJECT_NARRATIVE.md`;
+5. offers to run the GitHub bootstrap (`gc-factory bootstrap`): labels and phase milestones. This changes the repository's settings, so it asks first;
+6. prints the settings snippet.
 
 It commits its changes to a branch and opens a PR for you to merge: the files it writes are Tier C.
 
 ## 3. Apply the settings snippet
 
-Merge the printed snippet into `.claude/settings.json` yourself. Agents can't edit that file, by design: they can't loosen their own limits. Add your project's own build, lint and test commands to its `allow` list. `docs/CONFIGURATION.md` explains each rule.
+Merge the printed snippet into `.claude/settings.json` yourself. Agents can't edit that file, by design: they can't loosen their own limits. The snippet already allows `uv sync`, `uv run pytest` and `uv run ruff` by name, and no other `uv run`, which would allow any command. Add the project's own build, lint and test commands to its `allow` list if they differ. `docs/CONFIGURATION.md` explains each rule.
 
 Claude Code ignores a project's `allow` rules until the folder is trusted: open Claude Code interactively in the repo once and accept the trust prompt. `deny` rules apply at once. Each collaborator does this once per clone.
 

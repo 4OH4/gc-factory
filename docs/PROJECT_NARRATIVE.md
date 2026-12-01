@@ -178,3 +178,7 @@ A script owns the label, not agents: `gc-factory tier queue --label` adds and re
 ## 2026-12-01: this repo adopts Ruff's current defaults and formatter
 
 Ruff 0.17 flags more than 0.15 did, and the code had never been formatted, so this repo's lint was pinned to an old release. It now pins Ruff 0.17, uses Ruff's default rules and default formatter settings with no overrides, and CI runs `ruff format --check` beside `ruff check`. The reformat and the lint fixes were kept in separate commits from the upgrade, so the formatting-only commit can be skipped when reading the history. The plugin's Python defaults for projects (task 30) follow what this repo settled on.
+
+## 2026-12-01: uv, Ruff and pytest as the plugin's defaults
+
+`factory-init` asked for every command and shipped no CI, so the merge gate's "CI must pass" check depended on whatever CI a project happened to have. For a Python project or an empty repository, `gc-factory init` now fills in this repo's own toolchain (uv, Ruff, pytest), installs a CI workflow whose `lint` and `test` jobs match it, and writes those names to `[checks] required`. The template config still leaves `required` empty, as record [0030](decisions/0030-default-required-checks.md) says: only `init` names the checks, alongside the workflow it installs. The settings snippet allows `uv sync`, `uv run pytest` and `uv run ruff` by name, never bare `uv run`, which would allow any command. A project with another language's build file gets none of this and is asked for its commands as before.

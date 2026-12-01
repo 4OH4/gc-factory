@@ -41,6 +41,26 @@ BLOCK_RE = re.compile(
 )
 VERSION_RE = re.compile(r"^Method version: (\S+)", re.MULTILINE)
 PROJECT_SPECIFIC = "\n## Project-specific"
+PYTHON_MARKERS = ("pyproject.toml", "requirements.txt", "setup.py")
+OTHER_MARKERS = (
+    "package.json",
+    "Cargo.toml",
+    "go.mod",
+    "Gemfile",
+    "pom.xml",
+    "build.gradle",
+    "build.gradle.kts",
+    "composer.json",
+    "mix.exs",
+    "CMakeLists.txt",
+)
+UV_COMMANDS = {
+    "{{COMMAND_SETUP}}": "uv sync",
+    "{{COMMAND_WORKTREE_SETUP}}": "uv sync",
+    "{{COMMAND_LINT}}": "uv run ruff check . && uv run ruff format --check .",
+    "{{COMMAND_TEST}}": "uv run pytest -q",
+}
+UV_CHECKS = ["lint", "test"]
 GITIGNORE_LINES = (".claude/worktrees/", ".claude/settings.local.json", ".env")
 
 
@@ -62,7 +82,16 @@ def plugin_method_version() -> str | None:
     )
 
 
-def file_map(config: Config, with_action: bool) -> list[tuple[Path, str]]:
+def is_python_default(root: Path) -> bool:
+    """Whether init proposes uv, Ruff and pytest: a Python project, or one with no build file."""
+    if any((root / name).exists() for name in PYTHON_MARKERS):
+        return True
+    return not any((root / name).exists() for name in OTHER_MARKERS)
+
+
+def file_map(
+    config: Config, with_action: bool, python: bool = False
+) -> list[tuple[Path, str]]:
     """(template, target path) for every file init installs."""
     docs = TEMPLATES / "docs"
     pairs = [
@@ -100,6 +129,10 @@ def file_map(config: Config, with_action: bool) -> list[tuple[Path, str]]:
                 TEMPLATES / "github" / "workflows" / "claude.yml",
                 ".github/workflows/claude.yml",
             )
+        )
+    if python:
+        pairs.append(
+            (TEMPLATES / "github" / "workflows" / "ci.yml", ".github/workflows/ci.yml")
         )
     return pairs
 
@@ -171,15 +204,22 @@ def cmd_init(args: argparse.Namespace) -> None:
     config = build_config(args, root)
     name = args.name or root.name
     source = [s.strip() for s in args.source.split(",") if s.strip()] or ["*"]
-    filled = values(config, name, source, args.setup_command)
+    python = is_python_default(root)
+    setup = args.setup_command or ("uv sync" if python else "")
+    filled = values(config, name, source, setup)
+    if python:
+        filled.update(UV_COMMANDS)
 
     written, kept, todo = [], [], {}
-    for template, target in file_map(config, args.with_action):
+    for template, target in file_map(config, args.with_action, python):
         path = root / target
         if path.exists():
             kept.append(target)
             continue
         text = render(template.read_text(encoding="utf-8"), filled)
+        if python and target == config_mod.CONFIG_PATH:
+            names = ", ".join(f'"{n}"' for n in UV_CHECKS)
+            text = text.replace("required = []", f"required = [{names}]", 1)
         left = remaining(text)
         if left:
             todo[target] = left
