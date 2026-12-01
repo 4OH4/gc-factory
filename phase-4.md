@@ -95,3 +95,7 @@ PR #14's rework touches templates/CLAUDE.md and the eval fixture's CLAUDE.md, wh
 ### 2026-11-30 23:58 UTC
 
 PR #14 failed its second review: in github mode nothing moves a task to Ready or Done once board promote is gone, so the lead would see no Ready task (rule 3). Also: record 0031 reversed with no new record; T38 likely ~553 source lines, over the limit; T28 text tells the lead to delete the branch its sources live on. Third defect from splitting T28. Lead decision: hold #14 and refer the split-versus-one-PR choice to the owner, because every part is Tier C anyway, so splitting no longer saves owner merges. Recommendation: one oversized T28 PR with record 0035.
+
+### 2026-12-01 00:23 UTC
+
+Owner decided in chat (2026-12-01 00:2x UTC): T28 goes as one PR over the size limit, built from branch task-T28-status-from-github; a one-off waiver, the limit itself unchanged. PR #14 (T37, the first split part) closed in its favour; T37 and T38 are not used.
