@@ -1,0 +1,113 @@
+name: Needs human
+description: A stop-the-line item (docs/AUTOMATION.md §6) that only the human can settle.
+title: "[area] Short description of the decision or task"
+labels: ["needs-human"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this only for work that needs the owner: credentials, cloud setup, billing and access, paid services, data
+        that can't be recreated, third-party limits, a change of goal, or a design choice that can't be reversed.
+        Reversible decisions don't come here: agents make them and record a `Confirm later` entry.
+        Agents may prepare material for these issues (drafts, analysis, options) but must not close them.
+
+  - type: dropdown
+    id: type
+    attributes:
+      label: Type
+      options:
+        - Decision (architecture or approach, usually ends in a decision record)
+        - Contract change
+        - Setup or credentials (cloud, GitHub, secrets, billing)
+        - Content or data curation
+        - Review (go/no-go, quality check)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      # factory-init writes one option per entry in [project] areas of .factory/config.toml.
+      options:
+        - scripts
+        - agents
+        - skills
+        - templates
+        - docs
+        - eval
+        - plugin
+    validations:
+      required: true
+
+  - type: input
+    id: phase
+    attributes:
+      label: Phase
+      placeholder: "Phase 1"
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: |
+        Written for the human first. Open with a short plain-language paragraph: the problem or question, why it
+        needs settling now, and what it unblocks. Then link plan sections, requirement IDs, decision records and
+        related issues.
+    validations:
+      required: true
+
+  - type: textarea
+    id: needed
+    attributes:
+      label: What's needed
+      description: |
+        Open with one or two plain sentences: the decision or task, and what changes depending on the outcome.
+        Then the specifics: the question to answer, or the exact steps to carry out.
+    validations:
+      required: true
+
+  - type: textarea
+    id: options
+    attributes:
+      label: Options considered
+      description: For decisions. List the options with trade-offs and a recommendation if there is one.
+    validations:
+      required: false
+
+  - type: textarea
+    id: done
+    attributes:
+      label: Definition of done
+      description: Checkboxes. For decisions, include "Decision record written and merged".
+      value: |
+        - [ ]
+    validations:
+      required: true
+
+  - type: textarea
+    id: blocks
+    attributes:
+      label: Blocks
+      description: Issues waiting on this one, e.g. "#7, #8".
+    validations:
+      required: false
+
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies
+      description: One per line as "Depends on #N", or "None".
+      value: None
+    validations:
+      required: true
+
+  - type: textarea
+    id: agent_prep
+    attributes:
+      label: Agent prep (optional)
+      description: What an agent could prepare to make this quicker, such as a draft PR, an analysis or a list of options.
+    validations:
+      required: false

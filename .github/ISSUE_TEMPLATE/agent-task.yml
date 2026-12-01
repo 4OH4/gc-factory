@@ -1,0 +1,164 @@
+name: Agent-ready task
+description: A fully specified task that a Claude Code agent can pick up and complete unsupervised.
+title: "[area] Short imperative description"
+labels: ["agent-ready"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this template for work an agent can complete without further input.
+        If you can't fill in every required section yet, use the "Idea or bug report" form instead; agents triage it.
+        Keep the scope to one area or module where possible so parallel agents don't collide.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      # factory-init writes one option per entry in [project] areas of .factory/config.toml.
+      options:
+        - scripts
+        - agents
+        - skills
+        - templates
+        - docs
+        - eval
+        - plugin
+    validations:
+      required: true
+
+  - type: dropdown
+    id: size
+    attributes:
+      label: Size
+      description: "L tasks should be split before being marked agent-ready."
+      options:
+        - S (under a couple of hours)
+        - M (roughly half a day)
+        - L (split this first)
+    validations:
+      required: true
+
+  - type: input
+    id: phase
+    attributes:
+      label: Phase
+      description: Which phase in docs/PROJECT_PLAN.md this belongs to.
+      placeholder: "Phase 1"
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: |
+        Written for the human reviewer first. Open with a short plain-language paragraph: the problem or gap today,
+        what this change makes possible, and why it's needed now (what it unblocks). Then link the plan or
+        architecture section, requirement IDs, decision records and related issues.
+      placeholder: |
+        Imported files with a date in day-month-year order are read as month-day-year, so some records land in the
+        wrong month. This makes the importer read the order the file declares, so reports group records correctly.
+        The monthly summary (#14) builds on it.
+
+        Implements FR-3. See docs/ARCHITECTURE.md "Importer".
+    validations:
+      required: true
+
+  - type: textarea
+    id: task
+    attributes:
+      label: Task
+      description: |
+        Open with **Summary:** two to four plain sentences on what is being built and how it fits (which component,
+        what goes in, what comes out, the main pieces) or, for infrastructure and docs tasks, the workflow.
+        Then **Details:** the precise spec, including function and class names and behaviour where they matter.
+      placeholder: |
+        **Summary:** A `parse_date` helper that reads a date in the order the file declares. The importer calls it
+        for every record, so stored dates are always correct.
+
+        **Details:**
+        - Add `parse_date(text: str, order: DateOrder) -> date` in `importer/dates.py`.
+    validations:
+      required: true
+
+  - type: textarea
+    id: examples
+    attributes:
+      label: Acceptance examples
+      description: |
+        Concrete given/when/then cases in plain language, which the test author turns into failing tests.
+        They describe behaviour. Name interfaces under "Interfaces touched", so the test author and worker
+        can work independently. Write "None" for docs, config-only and tooling work.
+      placeholder: |
+        Given a file that declares day-month-year, when "03/04/2026" is imported, then the record is dated 3 April.
+        Given a malformed date, when it is imported, then the record is marked failed and the import continues.
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Testable checkboxes. The agent ticks these off in the PR.
+      value: |
+        - [ ]
+        - [ ] Tests cover the new behaviour using fixtures (no network)
+        - [ ] The lint and test commands in CLAUDE.md pass
+    validations:
+      required: true
+
+  - type: textarea
+    id: in_scope
+    attributes:
+      label: Files / modules in scope
+      description: Where the agent may make changes.
+    validations:
+      required: true
+
+  - type: textarea
+    id: out_of_scope
+    attributes:
+      label: Out of scope
+      description: Explicitly excluded work, to stop scope creep and collisions with other agents.
+    validations:
+      required: true
+
+  - type: textarea
+    id: interfaces
+    attributes:
+      label: Interfaces touched
+      description: |
+        Contracts this uses or implements, named exactly. A contract change must be its own task.
+        Also name each function, helper or component the tests will call, with its signature or props, so the test author doesn't choose one.
+    validations:
+      required: true
+
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies
+      description: Issues that must be merged first, one per line as "Depends on #N". Write "None" if there are none.
+      placeholder: |
+        Depends on #6
+    validations:
+      required: true
+
+  - type: textarea
+    id: verify
+    attributes:
+      label: How to verify
+      description: |
+        Commands to run and the expected results. Offline commands only (the lint and test commands, a test against
+        a fixture), never a live run or fetch. Name any live check as optional.
+    validations:
+      required: true
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes / hints
+      description: |
+        Optional. Known gotchas, useful references, example inputs. `**Risk:** high` and the reason, if the task
+        needs the stronger model or sits above the cost-of-failure statement.
+    validations:
+      required: false
