@@ -217,7 +217,7 @@ def cmd_init(args: argparse.Namespace) -> None:
     filled = values(config, name, source, setup)
     if python:
         filled.update(UV_COMMANDS)
-        # the owner's own setup command replaces uv sync everywhere
+        # the owner's own setup command replaces uv sync in CLAUDE.md and the config
         if args.setup_command:
             filled["{{COMMAND_SETUP}}"] = filled["{{COMMAND_WORKTREE_SETUP}}"] = setup
 

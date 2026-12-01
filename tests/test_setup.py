@@ -746,6 +746,7 @@ def test_the_workflow_runs_the_lint_steps_and_names_the_default_branch(
     workflow = (root / ".github/workflows/ci.yml").read_text(encoding="utf-8")
     assert "run: uv run ruff format --check ." in workflow
     assert "run: uv run ruff check ." in workflow
+    assert "python-version" not in workflow
     assert "branches: [trunk]" in workflow
     assert "{{" not in workflow
     # The merge gate waits for check runs named by `name:`, which must match the job keys.
