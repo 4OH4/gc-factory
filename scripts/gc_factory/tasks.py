@@ -23,7 +23,7 @@ from typing import Any
 
 from . import backlog as backlog_mod
 from . import config as config_mod
-from . import gh
+from . import gh, phaselog
 from .config import Config
 
 
@@ -136,7 +136,7 @@ def cmd_list(config: Config, status: str | None) -> None:
     owner = owner_login(config)
     query = "issues?state=open&per_page=100" + (f"&labels={status}" if status else "")
     for issue in gh.api(config.repo, query, paginate=True):
-        if "pull_request" in issue or not is_owner(issue, owner):
+        if "pull_request" in issue or not is_owner(issue, owner) or phaselog.is_log_issue(issue):
             continue
         labels = ", ".join(label["name"] for label in issue.get("labels", []))
         print(f"#{issue['number']}  [{labels}]  {issue['title']}")

@@ -191,15 +191,22 @@ def read_board(root: Path) -> list[str]:
     return result.stdout.strip().splitlines()
 
 
-def summary(repo: str) -> None:
+def summary(repo: str, owner: str) -> None:
+    """The owner's open PRs. Others' are counted, never shown: their text is untrusted."""
     prs = json.loads(out(
         "gh", "pr", "list", "--repo", repo, "--state", "open",
-        "--json", "number,title,isDraft,headRefName",
+        "--json", "number,title,isDraft,headRefName,author",
     ))
-    print("Open PRs:" if prs else "Open PRs: none")
-    for pr in prs:
+    def authored(pr: dict) -> bool:
+        return bool(owner) and ((pr.get("author") or {}).get("login") or "").lower() == owner.lower()
+
+    mine = [pr for pr in prs if authored(pr)]
+    print("Open PRs:" if mine else "Open PRs: none")
+    for pr in mine:
         draft = " (draft)" if pr["isDraft"] else ""
         print(f"  #{pr['number']}{draft} {pr['title']}  [{pr['headRefName']}]")
+    if len(prs) > len(mine):
+        print(f"open PRs from other accounts, not shown: {len(prs) - len(mine)}")
 
 
 def status_board(lines: list[str]) -> None:
@@ -233,7 +240,7 @@ def cmd(kind: str) -> None:
     board_lines = read_board(root)
 
     step("Status")
-    summary(config.repo)
+    summary(config.repo, config.owner)
     status_board(board_lines)
 
     if warnings:
