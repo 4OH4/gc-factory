@@ -123,3 +123,7 @@ Owner correction in chat (2026-12-01): the default infrastructure paths keep to 
 ### 2026-12-01 00:50 UTC
 
 PR #17 (T28) merged by the owner. Lead opened PR #18, the upgrade PR for the pin refresh (decision record 0034): drops [github], [checks] conditional and [tiers.infra] enabled from this repo's config, runs gc-factory upgrade for docs/AUTOMATION.md and CLAUDE.md. Prepared by the lead directly, without an independent review, because it is mechanical and Tier C (the owner reviews it). Friction: the gate needs a closing task, so an upgrade PR with no task can only be merged by the owner (fine for Tier C).
+
+### 2026-12-01 00:51 UTC
+
+Owner merged PR #18 and refreshed the pin to 72c4059 (2026-12-01). The pinned gc-factory reads this repo's config, and board show now works status out from GitHub: Ready are T27, T34, T39, T41.
