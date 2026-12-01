@@ -7,7 +7,6 @@
 repo = "example/app"
 owner = "owner-login"
 default_branch = "main"
-areas = ["backend", "client", "infra", "docs"]
 
 [docs]
 # This project keeps three of its documents at the root, and its decisions in docs/adr/.

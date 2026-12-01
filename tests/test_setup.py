@@ -25,7 +25,7 @@ def fresh_repo(tmp_path: Path, git_env: None) -> Path:
 
 def run_init(root: Path, monkeypatch: pytest.MonkeyPatch, *extra: str) -> None:
     monkeypatch.chdir(root)
-    cli.main(["init", "--owner", "example-owner", "--name", "Fresh", "--areas", "core,api", *extra])
+    cli.main(["init", "--owner", "example-owner", "--name", "Fresh", *extra])
 
 
 def test_init_installs_the_convention(
@@ -52,7 +52,7 @@ def test_the_written_config_is_valid_and_strict(
     config = config_mod.parse((root / ".factory/config.toml").read_text(encoding="utf-8"))
     assert config.repo == "example-owner/fresh"
     assert config.owner == "example-owner"
-    assert config.data["project"]["areas"] == ["core", "api"]
+    assert "areas" not in config.data["project"]
     assert config.data["size"]["source"] == ["src/*", "lib/*"]
     assert config.data["checks"]["required"] == []
     assert ".factory/*" in config.tier_c_paths()
@@ -79,12 +79,13 @@ def test_the_written_config_keeps_every_default_tier_b_entry(
     assert set(config_mod.defaults().tier_b_paths()) <= set(written.tier_b_paths())
 
 
-def test_area_options_are_expanded(tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_installed_forms_have_no_area_dropdown_or_placeholder(tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch) -> None:
     root = fresh_repo(tmp_path, git_env)
     run_init(root, monkeypatch)
-    form = (root / ".github/ISSUE_TEMPLATE/agent-task.yml").read_text(encoding="utf-8")
-    assert "        - core\n        - api\n" in form
-    assert "{{AREA}}" not in form
+    for form in (root / ".github/ISSUE_TEMPLATE").glob("*.yml"):
+        text = form.read_text(encoding="utf-8")
+        assert "{{AREA}}" not in text, form.name
+        assert "id: area" not in text, form.name
 
 
 def test_init_never_overwrites(tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch,
@@ -164,9 +165,9 @@ def test_upgrade_keeps_the_project_sections(
 
 def test_every_template_placeholder_is_known_or_left_for_the_skill() -> None:
     """A typo in a placeholder would be left in a project's files for ever."""
-    known = {"{{REPO}}", "{{OWNER}}", "{{DEFAULT_BRANCH}}", "{{AREAS}}",
+    known = {"{{REPO}}", "{{OWNER}}", "{{DEFAULT_BRANCH}}",
              "{{SOURCE_PATHS}}", "{{SETUP_COMMAND}}", "{{PROJECT_NAME}}",
-             "{{TODAY}}", "{{AREA}}"}
+             "{{TODAY}}"}
     for_skill = {"{{PROJECT_SUMMARY}}", "{{COMMAND_SETUP}}", "{{COMMAND_WORKTREE_SETUP}}",
                  "{{COMMAND_LINT}}", "{{COMMAND_TEST}}", "{{STAGE}}", "{{CHEAP}}", "{{MATTERS}}",
                  "{{PURPOSE}}", "{{MOTIVATIONS}}", "{{USERS}}", "{{IN_SCOPE}}", "{{OUT_OF_SCOPE}}",

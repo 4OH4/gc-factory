@@ -42,8 +42,8 @@ The method is the product, so this file becomes `templates/docs/AUTOMATION.md`: 
 | §13 Where things live | Parameterise | Template §13, rewritten to the documentation convention, with paths from config |
 | §14 Decisions | Generic content, dated form | One record per lasting decision in `docs/decisions/`, with superseded entries merged into the record that stands. The story goes into `docs/PROJECT_NARRATIVE.md` |
 | §15 Learnings | Generic | Template §15, with PR numbers replaced by the general lesson. The PR evidence goes to the case study |
-| §16 Open questions (the lead's context) | Generic | Template §16, kept as an open question. The news-bot evidence goes to the case study |
-| Appendix A: the compaction hook | Generic | `hooks/hooks.json` in the plugin, explained in `docs/ARCHITECTURE.md` |
+| §16 Open questions (the lead's context) | Generic | The plugin's `docs/LEAD_CONTEXT.md`, kept as an open question. The news-bot evidence goes to the case study |
+| Appendix A: the compaction hook | Generic | `hooks/hooks.json` in the plugin, explained in `docs/LEAD_CONTEXT.md` |
 
 ### `CLAUDE.md` (186 lines)
 
@@ -117,7 +117,7 @@ All stay standard-library Python, and run through one launcher, `bin/gc-factory`
 | `scripts/lead.py` (257) | Parameterise | `uv sync` and the pre-commit hook check become the optional `[lead] setup_command`; the rest is generic |
 | `scripts/context.py` (80) | Generic | The 150k threshold moves to config |
 | `scripts/usage.py` (126) | Generic | The thresholds move to config. The token handling is unchanged: never printed or saved, fail-open |
-| `scripts/bootstrap_github.py` (795) | Mostly product-specific | Keeps labels and milestones; drops the board and the 21 seed issues. Milestones come from the phases in `docs/PROJECT_PLAN.md`; area labels from config |
+| `scripts/bootstrap_github.py` (795) | Mostly product-specific | Keeps labels and milestones; drops the board and the 21 seed issues. Milestones come from the phases in `docs/PROJECT_PLAN.md` |
 | `backend/tests/scripts/test_{tier,tier_queue,board,lead,context,usage}.py` | Parameterise | Ported to `tests/`, made to run against the config-driven scripts, with news-bot paths replaced by a test config |
 | `test_deploy_image.py`, `test_client_makefile.py` | Product-specific | Stay behind |
 
@@ -169,7 +169,7 @@ The brief's defaults are confirmed, with two adjustments:
 | robots.txt, paywalls, third-party article content | `AUTOMATION.md` §6, `CLAUDE.md`, `REVIEW.md` | A project-specific stop-the-line example |
 | The deploy-alert issue title | `lead-start` | A project-specific example |
 | Six legacy PRs (#123 … #130), the `lead-merged` label | `lead-start`, `tier.py`, `bootstrap_github.py` | Dropped |
-| `AREAS = ingest, extract, …` | `bootstrap_github.py`, `agent-task.yml` | `[project] areas` |
+| `AREAS = ingest, extract, …` | `bootstrap_github.py`, `agent-task.yml` | Removed: tasks carry no area label |
 | Phase 0–6 milestone names | `bootstrap_github.py` | Read from `docs/PROJECT_PLAN.md` |
 | Thresholds: parallel 10/5/0/3 at 50% and 90%, 150k context, 15-minute check, 20-minute queue prompt, three quiet checks, batches of 5–8 issues | `usage.py`, `context.py`, skills, briefs | `[limits]` for what scripts read; the skill-only numbers stay in the skills as defaults the lead may change |
 | Model choices (Opus for lead, architect, reviewer; Sonnet for the rest) | agent frontmatter, `AUTOMATION.md` §5 | Kept as the agents' defaults |

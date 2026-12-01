@@ -4,8 +4,8 @@
   gc-factory bootstrap                      # labels and milestones
 
 It creates:
-  * labels: agent-ready, needs-human, blocked, triage, process, size:S/M/L, tier:A/B/C,
-    agent-merged, hold, and area:<name> for each [project] areas entry;
+  * labels: agent-ready, needs-human, blocked, triage, process, tier:A/B/C,
+    agent-merged, hold;
   * one milestone per phase in docs/PROJECT_PLAN.md ("Phase 0", "Phase 1", ...).
 
 There is no board to create: `gc-factory board show` works out each task's status from
@@ -33,9 +33,6 @@ BASE_LABELS: list[tuple[str, str, str]] = [
     ("blocked", "B60205", "Waiting on another task or an external factor"),
     ("triage", "C5A3F5", "Rough idea or bug report from the owner; agents triage it into agent-ready work"),
     ("process", "5319E7", "A change to how the project is built, from a milestone's process review"),
-    ("size:S", "C2E0C6", "Small: under a couple of hours"),
-    ("size:M", "FEF2C0", "Medium: roughly half a day"),
-    ("size:L", "F9D0C4", "Large: split before marking agent-ready"),
 ]
 PR_LABELS: list[tuple[str, str, str]] = [
     ("tier:A", "C5DEF5", "Low risk: the delivery manager merges it (gc-factory tier)"),
@@ -51,10 +48,9 @@ PHASE_RE = re.compile(
 
 
 def labels_for(config: Config) -> list[tuple[str, str, str]]:
-    areas = [(f"area:{a}", "BFD4F2", f"Area: {a}") for a in config.data["project"]["areas"]]
     seen: set[str] = set()
     result = []
-    for label in BASE_LABELS + PR_LABELS + areas:
+    for label in BASE_LABELS + PR_LABELS:
         if label[0] not in seen:
             seen.add(label[0])
             result.append(label)

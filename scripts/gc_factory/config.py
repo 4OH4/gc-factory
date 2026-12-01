@@ -44,7 +44,6 @@ DEFAULTS: dict[str, Any] = {
         "repo": "",  # owner/name; read from the `origin` remote when empty
         "owner": "",  # the only login whose issues and comments agents trust
         "default_branch": "main",
-        "areas": ["core", "docs"],
     },
     "docs": {
         "claude": "CLAUDE.md",
@@ -186,6 +185,7 @@ REMOVED_KEYS = {
     "tiers.infra.store_resources": "every infrastructure file is Tier C (decision record 0036)",
     "checks.conditional": "every reported check must pass (decision record 0037)",
     "project.tracking": "tasks are always GitHub issues (decision record 0038)",
+    "project.areas": "tasks carry no area label, and the issue forms have no Area field",
     "docs.backlog": "tasks are always GitHub issues, so there is no backlog file (decision record 0038)",
     # A whole section: every key in it went.
     "github": "task status is worked out from GitHub, with no board (decision record 0035)",

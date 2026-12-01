@@ -50,6 +50,7 @@ def test_the_fixture_is_a_valid_config() -> None:
             "removed key tiers.infra.store_resources: delete the line",
         ),
         ("[checks]\nconditional = ['e2e']\n", "removed key checks.conditional: delete the line"),
+        ("[project]\nareas = ['core']\n", "removed key project.areas: delete the line"),
         ("[github]\nboard = 3\n", "github\\]: delete it and its lines, as task status"),
         ("[project]\nrepo = 'app'\n", "project.repo must look like owner/name"),
         ("[project]\nrepo = 'a/b/c'\n", "project.repo must look like owner/name"),

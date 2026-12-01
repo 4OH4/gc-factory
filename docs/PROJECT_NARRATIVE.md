@@ -154,3 +154,11 @@ Reading the rules that way showed that the snippet's task branch push rules neve
 The owner chose GitHub issues as the only way to track tasks, and once status was worked out from GitHub ([0035](decisions/0035-tasks-are-issues-with-status-worked-out.md)) the second mode, with tasks in `docs/BACKLOG.md` and the Phase Log on a `factory-log` branch, had no reason left. Every task, status and log command carried a version for each mode, and nine briefs and skills said which mode a step was for. Now the scripts, briefs, method and documents describe issues alone, and `factory-init` asks no tracking question.
 
 There is no migration, because no project uses the plugin yet: a config that still has `[project] tracking` or `[docs] backlog` is refused with a message that says to delete the line ([0038](decisions/0038-tasks-are-always-github-issues.md)). The eval suite's fixture was left in `backlog` mode, so the suite needs reworking before its next run. This repo's own config, `CLAUDE.md` and method copy change at the next pin refresh. The deferred "no GitHub at all" mode left the deferred list, since its starting point is gone.
+
+## 2026-12-01: no size or area labels, a shorter method document, and issue forms checked by `doctor`
+
+The architect labelled each issue with a size and an area, but nothing in the plugin read them; they only let a person filter issues on GitHub. The owner decided to drop them. `bootstrap` no longer creates `size:` or `area:` labels, the architect no longer applies them, and the issue forms lose their Area dropdown (the size stays as a field in the task text). `[project] areas` is removed, and a config that still sets it is refused with a message that says to delete the line. `gc-factory init` has no `--areas` option.
+
+The method document every project installs also lost two parts that describe the plugin, not the project: the open question about the lead's context (old section 16) and the compaction hook's internals (old Appendix A). They now live in the plugin's `docs/LEAD_CONTEXT.md`, and the Learnings section stays.
+
+`doctor` now checks the four issue forms: it warns for a missing one and fails for one with an unfilled placeholder, because GitHub rejects such a form and a project had been reported healthy with two of them broken (PR #35).
