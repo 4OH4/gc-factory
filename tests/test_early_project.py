@@ -143,6 +143,26 @@ def test_with_the_setting_on_every_workflow_stays_tier_c(path: str) -> None:
     assert result.reasons == [f"touches {path}"]
 
 
+@pytest.mark.parametrize(
+    "path",
+    [
+        ".github/workflows/eslint.config.yml",
+        ".github/workflows/jest.config.yaml",
+        ".claude/Makefile",
+    ],
+)
+def test_with_the_setting_on_a_check_file_name_in_a_kept_folder_stays_tier_c(
+    path: str,
+) -> None:
+    # The name matches check_config_names, which the setting releases, but the folder
+    # stays Tier C, and the folder wins: GitHub runs both workflows whatever their name.
+    use_small_project(ON)
+    assert tier.defines_checks(path)
+    result = classify(path)
+    assert result.tier == "C"
+    assert result.reasons == [f"touches {path}"]
+
+
 def test_renaming_a_workflow_stays_tier_c() -> None:
     use_small_project(ON)
     renamed = F(".github/workflows/build.yml", 0, previous_path=CI)
