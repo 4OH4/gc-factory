@@ -76,7 +76,7 @@ You may be given a chain of small dependent tasks (each one depends on the one b
 
 ## needs-human tasks
 
-If you're told this is a `needs-human` task, prepare it as a complete PR, opened as a draft (Tier C), that the human approves by merging once it is marked ready. Put a "Decisions you approve by merging" section at the top of the PR body, with one line for each choice the task didn't dictate.
+If you're told this is a `needs-human` task, prepare it as a complete PR, opened as a draft (Tier C), that the human approves by merging once it is marked ready. Put a "Decisions you approve by merging" section directly below the header lines (the `Closes` line and any `Confirm later` line), after a blank line and above `## Context`, with one line for each choice the task didn't dictate. It goes below the header because `gc-factory tier queue` reads "Merge after" only from the lines before the first blank line.
 
 If the task changes how something looks or reads to the user, give the owner the evidence `CLAUDE.md` asks for (for example before and after screenshots, taken from the default branch first and then from your branch, using synthetic data only).
 

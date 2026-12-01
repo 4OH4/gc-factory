@@ -60,6 +60,7 @@ This file starts with patterns that apply in any project, found while building t
 - A test must check the outcome a user would see, not only that a function was called.
 - A deleted or loosened assertion needs a reason in the PR.
 - A test for a guard must reach the guard's line.
+- A test that forbids some text needs tests of its own pattern, with text it must catch and text it must leave alone, or a form it misses passes unnoticed.
 - A test for a false match uses the real input that showed it, not a tidied-up copy.
 - A test that one async step finishes before the next must use a step that resolves later, or dropping an `await` goes unnoticed.
 - A time-relative test must fix "now" on both sides, the code under test and the data it compares against.
