@@ -37,13 +37,15 @@ Last, schedule the recurring status check (see "Status check"). Run `CronList`, 
 
 ## 2. Find where the phase stands
 
-The current phase is the first one after the last phase marked done in `docs/PROJECT_PLAN.md` (`gc-factory phase` prints it). Take the first of these that applies:
+The current phase is the first one after the last phase marked done in `docs/PROJECT_PLAN.md` (`gc-factory phase` prints it). Read `gc-factory config get --gate milestones.sign_off`: `owner` (the default) means the human signs off each phase by merging its report; `none` means the owner has turned sign-off off, and agents merge it. If the read fails, act as for `owner`. Take the first of these that applies:
 
-1. **The milestone is awaiting sign-off:** the report PR is open and not a draft. A draft report is a preview: it doesn't mean this, and it isn't an unfinished PR for item 3. Act on any comments from the human (step 7, which points to `/gc-factory:lead-milestone` part 2). Building stops until the human merges it, though the architect may draft the next phase, and that design PR can merge.
+1. **The milestone is awaiting sign-off** (with `owner` only): the report PR is open and not a draft. A draft report is a preview: it doesn't mean this, and it isn't an unfinished PR for item 3. Act on any comments from the human (step 7, which points to `/gc-factory:lead-milestone` part 2). Building stops until the human merges it, though the architect may draft the next phase, and that design PR can merge. With `none`, an open report PR means part 1 isn't finished: finish it (step 6).
 2. **The phase has no design:** no `docs/phases/phase-<n>.md`. Confirm the goal and exit criterion from `docs/PROJECT_PLAN.md`, then start the architect (step 3).
 3. **Ready tasks, other than those agreed to carry forward, or unfinished PRs exist:** start the next batch (step 4).
-4. **The phase is waiting on evidence or the human:** for example, an exit criterion that needs elapsed time, until the human says it's enough. Say what it's waiting for, and go idle.
+4. **The phase is waiting on evidence or the human:** for example, an exit criterion that needs elapsed time, until the human says it's enough. Say what it's waiting for, and go idle. With `none`, you judge an elapsed-time criterion yourself and record the reason in the Phase Log (`gc-factory log note`), so this item applies only while the evidence is still coming in.
 5. **The phase's work is done:** every task in the phase is closed or parked, or the human has agreed what carries forward, recorded in the Phase Log. The Phase Log itself doesn't count, because the report closes it. Prepare the milestone (step 6, which points to `/gc-factory:lead-milestone` part 1).
+
+With `none`, building stops only for a stop-the-line item (a change of project goal is still one), or when the plan's last phase is done: then stop and tell the owner.
 
 ## 3. Design
 
@@ -123,7 +125,7 @@ Anything the human rejects at the milestone becomes a normal task.
 
 ## 6. Prepare the milestone
 
-Run `/gc-factory:lead-milestone` part 1, "Prepare the milestone": the demo, the report with its status table, and the draft PR. It has the detail.
+Run `/gc-factory:lead-milestone` part 1, "Prepare the milestone": the demo, the report with its status table, and the draft PR, which you merge yourself when sign-off is `none`. It has the detail.
 
 ## 7. Milestone review
 

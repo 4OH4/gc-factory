@@ -21,8 +21,9 @@ required = []
 
 [tiers]
 # Added to the factory's fixed Tier C list (.factory/, .claude/, .github/, CLAUDE.md,
-# .gitignore, docs/AUTOMATION.md, docs/PROJECT_CONCEPT.md, docs/milestones/, the files that
-# define the checks). For example "src/security/*".
+# .gitignore, docs/AUTOMATION.md, docs/PROJECT_CONCEPT.md, docs/milestones/ unless
+# [milestones] sign_off is "none", the files that define the checks). For example
+# "src/security/*".
 tier_c = ["Dockerfile", ".dockerignore"]
 # Added to the decide-and-record documents (plan, architecture, REVIEW.md, decision records).
 # Dependencies and contracts belong here.
@@ -52,6 +53,11 @@ source = {{SOURCE_PATHS}}
 # After a weekly usage pause, resume at the reset without waiting for the owner. For a
 # low-risk project run with no oversight; off by default.
 # weekly_resume = false
+
+[milestones]
+# "owner": you sign off each phase by merging its milestone report. "none": agents review
+# and merge the report and start the next phase, for a low-risk project run with no oversight.
+# sign_off = "owner"
 
 [lead]
 # Run in the main checkout at each session start and finish, e.g. "uv sync".

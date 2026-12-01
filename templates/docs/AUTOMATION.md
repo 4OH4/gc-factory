@@ -45,7 +45,7 @@ The aim is a phase that runs from start to finish with no human input. Agents ma
 
 ## 3. Principles
 
-1. Milestones are the planned human touch point. Everything else is the exception.
+1. Milestones are the planned human touch point. Everything else is the exception. A project the owner runs with no oversight can turn the milestone sign-off off (`[milestones] sign_off`, below).
 2. Decide and record instead of asking, when a decision is reversible.
 3. Review is the acceptance gate. Test results are evidence for it, and do not replace it.
 4. Tests come first, written by a different agent from the code.
@@ -67,7 +67,7 @@ Each phase runs through these stages:
 3. **Build.** Tasks run through Gear 2 (§8) in dependency order.
 4. **Prepare the milestone.** Once the phase's work is done, or the human has agreed what carries forward, the lead runs `/gc-factory:lead-milestone`: it runs as much of the demo as it can from a clean checkout, then writes the milestone report. The report says which demo steps are untested, and the human's own run tests them.
 5. **Milestone review.** The human uses the demo, reviews the decisions, and comments. Agents make any requested changes.
-6. **Sign-off.** The human merges the milestone report PR. Declining or commenting asks for changes, as with any other PR.
+6. **Sign-off.** By default, the human merges the milestone report PR. Declining or commenting asks for changes, as with any other PR. With sign-off off (below), the lead merges it after the independent review, and the next phase starts.
 
 ### The milestone report
 
@@ -84,7 +84,16 @@ The report lives at `docs/milestones/phase-<n>.md`, following the skeleton `docs
 - **Next phase:** proposed goal, and anything found this phase that changes the plan.
 - **Cost of failure:** the lead's statement for the next phase, and what changed (§6). Merging the report confirms it.
 
-Sign-off is always a positive confirmation from the human. Nothing moves on automatically, and no time limit or waiting period applies to a milestone review. Where an exit criterion mentions elapsed time, such as "runs hourly for a week", the report gives the evidence so far, and the human judges when it's enough. Fixes during the review go through Gear 2 as normal.
+By default (`[milestones] sign_off = "owner"`), sign-off is always a positive confirmation from the human. Nothing moves on automatically, and no time limit or waiting period applies to a milestone review. Where an exit criterion mentions elapsed time, such as "runs hourly for a week", the report gives the evidence so far, and the human judges when it's enough. Fixes during the review go through Gear 2 as normal.
+
+**Sign-off turned off.** For a low-risk project the owner runs with no oversight, the owner can set `[milestones] sign_off = "none"` in `.factory/config.toml`. That file is Tier C and the gate reads it from the default branch, so agents can't turn it on. The lead still runs the demo and writes the report, but:
+
+- the milestone reports folder is Tier B rather than Tier C, so the report PR carries a `Confirm later` entry saying sign-off is off, and the lead merges it through `gc-factory tier merge` after the independent review and its own Delivery review, then starts the next phase;
+- the report's first line, "Settings in force", says sign-off is off, and that its decisions are unconfirmed until the owner reads them;
+- the lead judges an elapsed-time exit criterion itself, and says why in the report;
+- the report PR holds only files agents may merge. Its two Tier C parts, the cost-of-failure change to `CLAUDE.md` and the "Project-specific" notes in this file, go in a second PR with its own task, which takes the normal Tier C route and waits for the owner without blocking anything. The report says where they went.
+
+Everything else stays as it is: every other Tier C path, `needs-human`, and the stop-the-line list (§6), which still stops building. What the owner gives up is the planned check before the next phase is built on unconfirmed decisions.
 
 The report gets an independent review before it reaches the human. Its PR also marks the phase **done** in `docs/PROJECT_PLAN.md`, because the lead finds the current phase from that word, and it adds the milestone's entry to `docs/PROJECT_NARRATIVE.md`, after checking that the narrative records the phase's major changes (§13). A rejected decision becomes a task in the next phase, and it doesn't block sign-off unless the human says so. After sign-off, the lead closes the phase's GitHub milestone and moves carried tasks to the next phase. Only process fixes that the next phase relies on go first, and the rest carry forward.
 
@@ -219,7 +228,7 @@ An agent can only judge how much a problem matters if it knows what failure cost
 
 - **Who owns it.** The human owns it, and the lead keeps it up to date. Agents never settle it alone.
 - **Where it lives.** In `CLAUDE.md`, because every agent has that file in context, so no brief has to carry it. That file is Tier C, so agents can't lower their own scrutiny (principle 6).
-- **When it is set.** At each milestone, which is the planned conversation. The report states the lead's understanding for the next phase and what changed, and merging the report confirms it. There's no separate meeting.
+- **When it is set.** At each milestone, which is the planned conversation. The report states the lead's understanding for the next phase and what changed, and merging the report confirms it. There's no separate meeting. With milestone sign-off off (§4), the `CLAUDE.md` change waits in its own Tier C PR for the owner, and merging that confirms it.
 - **How it stays current.** The lead re-reads it at the start of each session, and names the line it relied on when it records a decision in the Phase Log, so the human can see its understanding in use and correct it. It proposes a change at once, as a Tier C PR, when the human corrects it or when the project gains a user who is not also a developer, data that can't be recreated, new spending, or anything newly public. A higher cost applies from the moment the lead sees it. A lower one waits for the merge.
 - **How it reaches the work.** The phase design says where the phase differs from the statement, and tasks that sit above it get `**Risk:** high`. The reviewer uses it to separate defects from notes (§7.3). The delivery manager and the lead use it at the review limit (§8). The lead uses it to size what it raises with the human: in development, a data problem that can be repaired or recreated is a note with its recovery step, not a warning.
 - **What it can't do.** It never relaxes the stop-the-line list, the tiers, the architecture rules or a task's acceptance examples.
@@ -327,9 +336,9 @@ A chain of small dependent tasks in one area can still go to one test author and
 |---|---|---|
 | **A** | Everything not in B or C, including source code, tests, `docs/DEFERRED_WORK.md`, `docs/PROJECT_NARRATIVE.md`, `docs/phases/` and the rest of `docs/` | Delivery manager |
 | **B** | Decide-and-record changes: `docs/PROJECT_PLAN.md`, `docs/ARCHITECTURE.md`, `docs/REVIEW.md`, `docs/decisions/`; dependency manifests and lockfiles, and contracts the project lists (`[tiers] tier_b`); test infrastructure (`[tiers] test_infrastructure`); evaluation expectations and scorer (`[evaluation] expectations`) | Delivery manager, with a `Confirm later` entry |
-| **C** | `CLAUDE.md` (in any folder), `docs/AUTOMATION.md`, `docs/PROJECT_CONCEPT.md`, `docs/milestones/`, `.factory/`, `.claude/`, `.github/`, `.gitignore`; anything in `[tiers] tier_c` (by default `Dockerfile` and `.dockerignore`); the files that define the checks (below); every infrastructure file (below); and any `needs-human` PR or task | Human |
+| **C** | `CLAUDE.md` (in any folder), `docs/AUTOMATION.md`, `docs/PROJECT_CONCEPT.md`, `docs/milestones/` (Tier B when `[milestones] sign_off` is `"none"`), `.factory/`, `.claude/`, `.github/`, `.gitignore`; anything in `[tiers] tier_c` (by default `Dockerfile` and `.dockerignore`); the files that define the checks (below); every infrastructure file (below); and any `needs-human` PR or task | Human |
 
-The documents follow their owners. The concept, this method and the milestone reports are the human's: a milestone report is the human's sign-off and confirms the cost of failure, so agents never merge one. The plan, the architecture, the review patterns and the decision records are decided and recorded. The narrative and the phase designs are working records.
+The documents follow their owners. The concept, this method and the milestone reports are the human's: a milestone report is the human's sign-off and confirms the cost of failure, so agents never merge one, unless the owner has turned sign-off off (§4). Then a report is Tier B, and the cost of failure goes to the owner in its own Tier C PR. The plan, the architecture, the review patterns and the decision records are decided and recorded. The narrative and the phase designs are working records.
 
 **Files that define the checks.** Each tool takes the nearest configuration it finds, so the names in `[tiers] check_config_names` (such as `Makefile`, `.pre-commit-config.yaml`, `conftest.py`, `pytest.ini`, `tox.ini`, `ruff.toml`, `tsconfig*.json` and the ESLint, Prettier, Jest, Vitest and Playwright configurations) are Tier C by name in any folder, except a `[tiers] test_infrastructure` match. A file in `[tiers] split_toml` (by default `pyproject.toml`) is split: any change inside a `[tool.*]` table, or to a table header, is Tier C, and the rest, such as dependencies, is Tier B. The gate reads the file at the head to tell, because a patch's context lines don't show which table a line is in. Renaming the file away from that path is Tier C, as is renaming a file onto it with no readable diff.
 

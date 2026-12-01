@@ -1,6 +1,6 @@
 # 0029: Milestone reports are Tier C
 
-- **Status:** Accepted
+- **Status:** Accepted; that reports are always Tier C superseded in part by [0041](0041-milestone-sign-off-can-be-turned-off.md): Tier B when `[milestones] sign_off` is `"none"`
 - **Date:** 2026-11-29
 - **Related:** [0003](0003-risk-tiers-from-the-diff-and-the-merge-gate.md), [0006](0006-milestone-reviews-with-a-working-demo.md), [0016](0016-cost-of-failure.md); [extraction map: tiers for the documents](../EXTRACTION_MAP.md#tiers-for-the-documents)
 

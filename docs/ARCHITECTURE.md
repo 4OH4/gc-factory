@@ -38,7 +38,7 @@ Claude Code loads the agents, skills and hook while the plugin is enabled, and p
 | Rule (in `templates/docs/AUTOMATION.md`) | Enforced by |
 |---|---|
 | The tier comes from the diff (§9) | `gc-factory tier classify` (`scripts/gc_factory/tier.py`, `classify`) |
-| Agents can't loosen their own limits (principle 6) | The fixed Tier C list in `config.py`; the gate reads config from the branch GitHub reports as the default, after a fetch that must succeed, and stops when it can't (`config.load_for_gate`); the scripts live outside the project |
+| Agents can't loosen their own limits (principle 6) | The fixed Tier C list in `config.py`; the autonomy settings (`[limits] weekly_resume`, `[milestones] sign_off`) are keys in that fixed Tier C config, read from the default branch (`config get --gate`); the gate reads config from the branch GitHub reports as the default, after a fetch that must succeed, and stops when it can't (`config.load_for_gate`); the scripts live outside the project |
 | Merge only through the gate, and only when every condition holds (§9) | `gc-factory tier merge` (`gate_failures`), plus the settings snippet, which allows no `gh api` command and denies `gh pr merge`, `gh api` calls that name a merge, and pushes to the default branch; commands that run other commands get past it (`docs/DEFERRED_WORK.md`) |
 | Review states its checks; Defect and Needs human items block (§7.3) | `gate_failures`, `checks_statement_failure`, `unresolved` |
 | Tier B needs a `Confirm later` entry (§6) | `has_confirm_later` |

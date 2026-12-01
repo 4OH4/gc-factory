@@ -35,11 +35,11 @@ The documentation convention's paths. Change them only to map an existing repo's
 | `narrative` | `docs/PROJECT_NARRATIVE.md` | A |
 | `decisions` (folder) | `docs/decisions` | B |
 | `phases` (folder) | `docs/phases` | A |
-| `milestones` (folder) | `docs/milestones` | C: a milestone report is the human's sign-off, so agents never merge one |
+| `milestones` (folder) | `docs/milestones` | C: a milestone report is the human's sign-off, so agents never merge one; B when `[milestones] sign_off` is `"none"` |
 
 ## `[tiers]`
 
-**Always Tier C, whatever the config says:** `.factory/*`, `.claude/*`, `.github/*`, `CLAUDE.md` in any folder (Claude Code loads nested ones too), `.gitignore`, and the `claude`, `automation`, `concept` and `milestones` paths above. A needs-human PR or task is Tier C too.
+**Always Tier C, whatever the config says:** `.factory/*`, `.claude/*`, `.github/*`, `CLAUDE.md` in any folder (Claude Code loads nested ones too), `.gitignore`, and the `claude`, `automation`, `concept` and `milestones` paths above (the `milestones` path unless `[milestones] sign_off` is `"none"`). A needs-human PR or task is Tier C too.
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -118,6 +118,12 @@ For projects that score output quality with a command (an extraction benchmark, 
 | `parallel_unreadable` | `3` | Tasks in progress when usage can't be read |
 | `checkpoint_tokens` | `150000` | Lead context size at which it checkpoints its handoff note at a batch close |
 | `weekly_resume` | `false` | `true`: after a weekly usage pause the lead resumes at the reset without waiting for the owner, for a low-risk project run with no oversight. `gc-factory usage` prints which case applies, reading the key from the default branch as the merge gate does (in a new repo, until the default branch has a config file, that means the working tree's copy); if that read fails, the lead waits. Owner-set: the file is Tier C |
+
+## `[milestones]`
+
+| Key | Default | Meaning |
+|---|---|---|
+| `sign_off` | `"owner"` | Who signs off each phase. `"owner"`: the owner, by merging the milestone report, which is Tier C. `"none"`: the milestone reports folder is Tier B, so the lead merges the report through `gc-factory tier merge` after the independent review, with a `Confirm later` entry, and starts the next phase without waiting. The report's Tier C parts (the cost of failure in `CLAUDE.md`, the method notes in `docs/AUTOMATION.md`) go to the owner in a separate Tier C PR. For a low-risk project run with no oversight. Only these two values are accepted, matched exactly. Owner-set: the file is Tier C, and the lead reads it with `config get --gate` (decision record [0041](decisions/0041-milestone-sign-off-can-be-turned-off.md)) |
 
 ## `[lead]`
 
