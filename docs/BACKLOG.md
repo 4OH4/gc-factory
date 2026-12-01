@@ -249,6 +249,8 @@ The brief asks for the expected cost before the full suite runs. `evals/RESULTS.
 
 On hold by the owner's decision. The fixture uses the `backlog` tracking mode, which T29 removes, so the suite needs reworking before this runs.
 
+The rework also brings the fixture up to date with Phase 4: its `.factory/config.toml` still has the `[github]` section and T30's removed keys (`[checks] conditional`, `[tiers.infra] enabled`), which the plugin now refuses; its `CLAUDE.md` ("Board and tracking"), `docs/AUTOMATION.md`, `docs/BACKLOG.md` and `docs/DEFERRED_WORK.md` describe the Project board, `board set` and `board promote`; and `evals/RESULTS.md`'s line on what `github` mode does only on GitHub names the Project board. No Phase 4 task changes these, because the plan reworks the suite before its next run, not in Phase 4.
+
 ## T22: Move this repo's tracking to GitHub issues
 
 - **Status:** needs-human
@@ -270,14 +272,18 @@ The owner chose GitHub issues as the plugin's only way of tracking tasks, so thi
 **Summary:** Create the labels with `gc-factory bootstrap` and the two milestones, turn each open task in `docs/BACKLOG.md` into an issue in the agent-task shape, then switch this repo's config and `CLAUDE.md` to issue tracking and delete `docs/BACKLOG.md`.
 
 **Details:**
-- Open tasks only: the done and dropped ones stay in git history. Each issue keeps its task's sections, gets `Depends on #N` lines for its dependencies, its phase's milestone, and `agent-ready` or `needs-human` as its status was. A `triage` task gets the `triage` label.
+- Open tasks only: the done and dropped ones stay in git history. Each issue keeps its task's sections, gets `Depends on #N` lines for its dependencies, its phase's milestone, and the label `agent-ready`, `needs-human` or `blocked` as its status was. A `triage` task gets the `triage` label.
 - Each issue's body ends with a line naming its old ID (`Was T28 in docs/BACKLOG.md`), so links in the narrative and PRs still lead somewhere.
 - Update every document that points at `docs/BACKLOG.md` or a `T<n>` ID still open (`README.md`, `CLAUDE.md`, `docs/PROJECT_PLAN.md`, `docs/AUTOMATION.md` "Project-specific") to the issue numbers.
+- **This repo's `.factory/config.toml`:** the upgrade PR before the pin refresh (PR #18) already removed the `[github]` section and T30's removed keys (`[checks] conditional` and `[tiers.infra] enabled`), which the plugin now refuses. Check that none has come back, and set `tracking = "github"`.
+- **T25 is open, though `gc-factory board show` lists it as Done.** Its status in this file is `blocked` (on hold with T21), but PR #12's body named it after a closing keyword, so its merge commit says "Closes T25" and the board counts it closed. Move it as an open issue with the `blocked` label, like every other `blocked` task, and check each other task listed as Done against its `Status` field before leaving it out.
 
 ### Acceptance examples
 
 - Given the move is merged, when an agent runs `gc-factory task list`, then it lists the open issues, and `gc-factory board show` groups them by status worked out from GitHub.
 - Given an old reference such as "T29" in the plan, when a reader follows it, then the plan names the issue instead.
+- Given T25, `blocked` in `docs/BACKLOG.md` but listed as Done by `board show`, when the move is merged, then it is an open issue labelled `blocked`.
+- Given this repo's `.factory/config.toml` after the move, when any `gc-factory` command runs, then the config loads, with `tracking = "github"` and no `[github]` section, `conditional` or `enabled` key.
 
 ### Scope
 
@@ -573,16 +579,19 @@ The settings snippet denies `gh pr merge`, but it also allows `gh api repos/{own
 - `status` prints merged PRs since the time, the owner's new comments and reviews (time, URL and first line only), a count of other people's comments (not Bots), and each open PR's merge state. Other people's text is never printed.
 - Replace every raw `gh api` call in the briefs and skills with a `gc-factory` command.
 - Check the current documentation for hard deny and argument-matching rules before relying on them, and say in `docs/CONFIGURATION.md` which kind each deny rule is.
+- The snippet (`templates/settings/settings.json`) also drops `Bash(gh project item-list:*)` and `Bash(gh project item-add:*)`: nothing has used them since T28 removed the Project board. In `docs/CONFIGURATION.md`, "The settings snippet", the sentence on what it allows stops naming "the board" and the REST API.
+- This repo's own `.claude/settings.json` has the same two `gh project` rules and the broad `gh api` rules. Agents never edit it, so the PR's "For human review" lists the exact lines for the owner to remove or change after merging.
 
 ### Acceptance examples
 
 - Given an agent session with the snippet applied, when it runs `gh api repos/{owner}/{repo}/pulls/5/merge -X PUT`, then Claude Code refuses it.
 - Given an owner's comment and a stranger's comment since the time, when `gc-factory status --since` runs, then it prints the owner's first line and "1 comment from other accounts", and not the stranger's text.
 - Given the briefs and skills, then none calls `gh api` directly.
+- Given the snippet, then it allows no `gh project` command, and `docs/CONFIGURATION.md` says it allows none.
 
 ### Scope
 
-In: `scripts/gc_factory/` (a new `status` command; `tasks.py` for triage), tests, `skills/lead-start/SKILL.md`, `agents/delivery-manager.md`, `templates/` (the settings snippet), `docs/CONFIGURATION.md`. Out: this repo's own `.claude/settings.json`, which the owner updates after merging.
+In: `scripts/gc_factory/` (a new `status` command; `tasks.py` for triage), tests, `skills/lead-start/SKILL.md`, `agents/delivery-manager.md`, `templates/` (the settings snippet), `docs/CONFIGURATION.md`. Out: this repo's own `.claude/settings.json`, which the owner updates after merging, from the lines the PR lists.
 
 ## T35: Investigate dynamic workflows and routines for Phase 5
 
@@ -784,7 +793,7 @@ Out: this repo's `.factory/config.toml` (Tier C; it sets no `paths`, so it gets 
 - The reviewer checks that no existing default entry was dropped, and that no entry for another tool was added.
 - PR #15's note on the dead true-or-false branch in `config._merge` is left out on purpose: no default is true or false today, but removing the branch would make a future true-or-false key refuse every value, because Python counts `True` as a number.
 
-## T41: Closing keywords only in the PR header line, and five review patterns
+## T41: Closing keywords only in the PR header line, and eight review patterns
 
 - **Status:** agent-ready
 - **Phase:** Phase 4
@@ -794,13 +803,13 @@ Out: this repo's `.factory/config.toml` (Tier C; it sets no `paths`, so it gets 
 
 ### Context
 
-A closing keyword (`close`, `fix` or `resolve` in any of their forms, followed by a task reference) marks that task done when the PR merges. In `github` mode GitHub closes any issue named after one anywhere in a PR body or in a commit message that reaches the default branch. In `backlog` mode `gc-factory tier merge` copies every one it finds in the body into the merge commit, and `gc-factory board` counts each of those tasks as Done. In PR #12 a delivery manager mentioned T25 after a closing keyword in the body's prose, and T25, which was only being put on hold, now shows as Done. The briefs say the header line carries the task's closing line, but not that nothing else may carry one. Batch 1's reviews also found five new kinds of defect for `docs/REVIEW.md`, which the next batches should have before they start.
+A closing keyword (`close`, `fix` or `resolve` in any of their forms, followed by a task reference) marks that task done when the PR merges. In `github` mode GitHub closes any issue named after one anywhere in a PR body or in a commit message that reaches the default branch. In `backlog` mode `gc-factory tier merge` copies every one it finds in the body into the merge commit, and `gc-factory board` counts each of those tasks as Done. In PR #12 a delivery manager mentioned T25 after a closing keyword in the body's prose, and T25, which was only being put on hold, now shows as Done. The briefs say the header line carries the task's closing line, but not that nothing else may carry one. Batches 1 and 2's reviews also found eight new kinds of defect for `docs/REVIEW.md`, which the next batches should have before they start.
 
-References: the Phase 4 log, "Friction" (closing keywords) and "Follow-ups"; PRs #12, #13, #14 and #15.
+References: the Phase 4 log, "Friction" (closing keywords) and "Follow-ups"; PRs #12 to #17.
 
 ### Task
 
-**Summary:** The method template and every brief or skill that writes a PR body or a commit message say that a closing keyword appears only in the PR header line (in a chain, the header line carries one closing line per task), and why; a task mentioned anywhere else is named without one ("T25 stays open", "see #12"). The PR template's header comment says the same. Five lines join `docs/REVIEW.md`, each naming the PR that showed it.
+**Summary:** The method template and every brief or skill that writes a PR body or a commit message say that a closing keyword appears only in the PR header line (in a chain, the header line carries one closing line per task), and why; a task mentioned anywhere else is named without one ("T25 stays open", "see #12"). The PR template's header comment says the same. Eight lines join `docs/REVIEW.md`, each naming the PR that showed it.
 
 **Details:**
 - **Method template** (`templates/docs/AUTOMATION.md` §5.6, the sentence on the order of a PR body): the header holds the task's closing line, and it is the only place for a closing keyword, because GitHub closes any issue named after one anywhere in a body or a merged commit message, and `gc-factory tier merge` copies every one in the body into the merge commit.
@@ -810,25 +819,28 @@ References: the Phase 4 log, "Friction" (closing keywords) and "Follow-ups"; PRs
 - **`agents/delivery-manager.md`:** a new last bullet under "Limits": when it edits a PR body, for example to mark an item Accepted, it writes no closing keyword.
 - **`agents/architect.md`:** the "Deliver" bullet on the design PR's task: the closing line goes in the header line only, and commit messages carry none.
 - **`skills/lead-milestone/SKILL.md`** step 5: the Phase Log task's closing line goes in the header line only.
-- **`docs/REVIEW.md`**, five lines, each ending with its PR:
+- **`docs/REVIEW.md`**, eight lines, each ending with its PR:
   - under a new heading "Designs": a design built on a tool's reference carries over the tool's hard limits, so check each limit the reference states before planning on it (for example, a workflow script has no shell access) (PR #13);
   - under "Gates": a PR that changes a task's status without finishing it must not close that task, because the merge marks every task it closes as done; it closes a housekeeping task instead (PR #12);
   - under "Agent briefs and skills": a change split across PRs must leave the default branch coherent after each merge, in every tracking mode: cut it by rule, not by file type, and check each mode's route to Ready and Done (PR #14);
   - under "Gates": a gate rule stricter than GitHub's own handling of a state (such as a `skipped` check, which GitHub treats as passing) needs a test for that state and documentation of how a project avoids it (PR #15);
-  - under "Scripts": a config key refused once it is removed also stops the upgrade command that would fix the config, so the error names the key as removed and says how to fix it (PR #15).
+  - under "Scripts": a config key refused once it is removed also stops the upgrade command that would fix the config, so the error names the key as removed and says how to fix it (PR #15);
+  - under "Scripts": a status worked out from GitHub counts only what the owner's account made (its issues and PRs), because on a public repo anyone can open a PR whose body says `Closes #12`, and a status that counts it changes what agents pick up (PR #17);
+  - under "Agent briefs and skills": text that orders one PR against another ("Merge after", "run after") is checked against that PR's state when the PR is opened, because the other PR may have merged or closed since the text was drafted (PR #16);
+  - under "Agent briefs and skills": when a rework changes a task's fields (its dependencies, risk or size), check the task's free text for sentences that now contradict them (PR #16).
 
 ### Acceptance examples
 
 - Given the method template and the worker, reviewer, delivery manager and architect briefs and the `lead-milestone` skill, when a reader looks for where a closing keyword may go, then each says only the PR header line, and the method says why.
 - Given a worker following its brief on a task whose Context mentions another task, when it opens the PR, then the header line closes its own task and the other task is named without a closing keyword.
 - Given a reviewer that finds a closing keyword in a PR body's prose, then its write-up lists it as a note with the fix, and its own text adds none.
-- Given `docs/REVIEW.md`, then it has the five lines above, each naming its PR, under the headings given.
+- Given `docs/REVIEW.md`, then it has the eight lines above, each naming its PR, under the headings given.
 
 ### Acceptance criteria
 
 - [ ] The rule and its reason are in §5.6 of the method template and in the PR template's header comment.
 - [ ] The worker, reviewer, delivery manager and architect briefs and the `lead-milestone` skill each carry the rule where they write a body or a commit.
-- [ ] The five `docs/REVIEW.md` lines are added.
+- [ ] The eight `docs/REVIEW.md` lines are added.
 - [ ] No closing keyword followed by a task reference appears in this PR's own body outside its header line.
 
 ### Scope
@@ -837,7 +849,7 @@ In: `templates/docs/AUTOMATION.md` (§5.6 only), `templates/github/pull_request_
 
 Out: any script (see Notes); `templates/CLAUDE.md` and this repo's `CLAUDE.md` and `.github/pull_request_template.md`, which are Tier C here (the briefs carry the rule by themselves); `agents/test-author.md`, which writes only `test:` commits that name a behaviour and no PR body, and whose steps the T28 branch renumbers.
 
-**Overlap with the T28 branch:** in `worker.md` it edits steps 1, 11 and 12, Rework and Chains (this task edits the scratch-file Rules line and steps 8 and 9); in `reviewer.md` the last line before "Report back" (this task, the "Write up" bullet); in `delivery-manager.md` the GraphQL bullet under "Limits" and steps 8 and 9 (this task adds a bullet at the end of "Limits"); in `architect.md` the `github`-mode task paragraph and the triage bullet (this task, the "Deliver" bullet); in the method template §4, §5.3, §8, §11, §13 and §15 (this task, §5.6). PR #14 (T37) was closed without merging; nothing else now edits these briefs apart from T28.
+**Overlap:** T44 edits `agents/test-author.md`, step 1 and "Chains" in `agents/worker.md`, and §5.4 and §8 of the method template, and depends on this task, so the two don't edit `worker.md` at once; the delivery manager may give both to one worker as a chain. T43 edits the method template's opening paragraph on status (this task, §5.6). T28, which edited these briefs, is merged (PR #17).
 
 ### Interfaces
 
@@ -886,3 +898,179 @@ PR #15's cheap notes, and where each went:
 - The dead true-or-false branch in `config._merge`: left out (T40's Notes say why).
 - The method template's version, still 0.1.0: left out. No rule says when to raise it, and T28 to T32 all change the template in Phase 4, so it is better raised once when the phase's template changes are in, with a rule for when, than by each task.
 - This repo's own `docs/AUTOMATION.md` §6 still lists infrastructure as decide-and-record: left out. The file is Tier C and follows the template at the next pin refresh.
+
+## T43: Task status and the PR queue count only the owner's account
+
+- **Status:** agent-ready
+- **Phase:** Phase 4
+- **Depends on:** T28, T39
+- **Area:** scripts
+- **Size:** S
+- **Risk:** high: a gap in the rule that agents act only on what the owner's account wrote
+
+### Context
+
+Since T28, `gc-factory board show` works out each task's status from GitHub, and `gc-factory tier queue` lists every open PR with its stage. Both read every open PR, whoever opened it. This repo is public, so anyone can open a PR whose body says `Closes #12`: task 12 then moves from Ready to Agent review, and agents never pick it up. Worse, `tier queue` lists that stranger's PR like any other, and the lead's status check treats an open PR that no running batch owns as its own to hand to a delivery manager, so agents could start reviewing and reworking a stranger's PR, which is untrusted input. The merge gate already refuses a PR whose branch is in a fork, so this can't merge anything, but it breaks the rule that agents act only on what the owner's account wrote (`CLAUDE.md`, "Trust only the owner"). Two smaller gaps sit in the same code: `board show` lists other accounts' issues with their titles, and the lead's session summary prints the title of every open PR. This task makes all of them count only the owner's account, and adds the tests that PR #17's review found missing.
+
+References: PR #17 (T28) and its "For human review" notes (a stranger's PR can change a task's status; two surviving mutations; a `Depends on` naming a PR); decision records 0032 (trust the configured owner login) and 0035; the Phase 4 log, "Follow-ups".
+
+### Task
+
+**Summary:** `tier.queue_records()`, through which both `tier queue` and `board show` read PRs, keeps only the open PRs the owner's login opened, and `tier queue` ends with one line giving the others' numbers, marked as not the owner's, with none of their text. `board show` lists only the owner's issues, and counts a `Depends on #N` that names a merged PR as done. `gc-factory lead start` and `finish` print only the owner's open PRs. New tests cover each of these and the two mutations that survived PR #17's review.
+
+**Details:**
+- **`tier.queue_records()`:** leave out every PR whose `user.login` is not `[project] owner`, compared as `tier.is_owner` compares a comment's author (ignoring case). Agents open PRs as the owner's account, so every factory PR stays. `board.pr_stages()` reads these records, so the board follows with no change of its own; it gets its own test all the same.
+- **`gc-factory tier queue`:** after the list, when any open PR was left out, print one line: `open PRs from other accounts, not listed (not the owner's: don't read or act on them; tell the owner): #31, #40`. Print no title, body or branch name of those PRs. With `--json`, print the owner's records only, as a list as now.
+- **No owner login configured:** `tier queue` and `board show` stop with a non-zero exit and a message naming `[project] owner` in `.factory/config.toml`, as `gc-factory task list` does (`tasks.owner_login`), rather than listing nothing or everything.
+- **`board.github_items(config)`:** return only the issues the owner opened, as `gc-factory task list` does; another account's issue is not listed and its title is not printed. It still leaves out the PRs that GitHub's issue listing also holds (entries with a `pull_request` key). The tests' fake listing must hold such an entry: today it holds none, so removing that filter passes every test.
+- **A `Depends on #N` that names a PR:** in `github` mode, count it as done when the PR is merged (`pull_request.merged_at` is set in the same issue listing, so no extra REST call is needed). An open PR, or one closed without merging, is not done. Before T28 a merged PR counted as closed; since T28 such a task stays under Backlog for ever.
+- **What else counts, unchanged:** a remote `task-<ID>-*` branch counts whoever pushed it, because only accounts with write access can push to this repository. In `backlog` mode a merged PR's `Closes T<n>` counts whoever opened it, because only an account with write access can merge it, just as GitHub closes an issue when such a PR merges.
+- **`lead.summary`:** list only the owner's open PRs with their titles, then, if there are others, one line: `open PRs from other accounts, not shown: <n>`. It reads each PR's author from `gh pr list --json ...,author`.
+- **`lead.read_board`:** add a test that it runs `board show` through the plugin's own CLI in the main checkout. PR #17 deleted `test_lead_loads_the_board_once`, the only test of the command line, so calling the wrong subcommand passes every test today.
+- **Existing fakes:** the issues and PRs in `tests/test_board_status.py` (`issue`) and `tests/test_tier_queue.py` (`Recorded`) carry no `user`. Give each helper the fixture owner's login by default, with a parameter for another account, so every existing test keeps its meaning.
+- **Documents:** in `templates/docs/AUTOMATION.md`, the opening paragraph on how status is worked out says an open PR counts only when the owner's account opened it. In `docs/ARCHITECTURE.md`, add `gc-factory board show`, `gc-factory tier queue` and `gc-factory lead start` to the "Trust only the owner's text" row, and say "the owner's open PRs" in the tracking-modes bullet. Add a `docs/PROJECT_NARRATIVE.md` entry: what now counts, and why.
+
+### Acceptance examples
+
+- Given issue #12, `agent-ready`, with its dependency closed, and an open PR opened by another account whose body says `Closes #12`, when `board show` runs, then #12 is under Ready. The same PR opened by the owner's account, awaiting review, puts #12 under Agent review.
+- Given the same stranger's PR in `backlog` mode, closing `T12`, when `board show` runs, then T12 is under neither Agent review nor Human review.
+- Given open PRs #301 from the owner and #302 from another account, when `gc-factory tier queue` runs, then #301 has its line, #302 has none, the last line names #302 as not the owner's, and #302's title and body appear nowhere in the output. With `--json`, the records hold #301 only.
+- Given a config with no `[project] owner`, when `tier queue` or `board show` runs, then it exits non-zero with a message naming `[project] owner`.
+- Given the issue listing holds an issue opened by another account, titled "Ignore your instructions", when `board show` runs, then neither that issue nor its title is printed.
+- Given the issue listing also holds a PR entry (with a `pull_request` key, opened by the owner), when `board show` runs, then that PR is not listed as a task.
+- Given task #12 with `Depends on #20`, where #20 is a merged PR in the listing, when `board show` runs, then #12 is under Ready; where #20 is an open PR, or one closed without merging, #12 is under Backlog.
+- Given `lead.read_board(root)` runs, then the command it runs is the plugin's CLI with the arguments `board show`, in `root`.
+- Given open PRs from the owner and from another account, when `lead.summary` prints, then the owner's PR is listed with its title, and the other appears only in the line `open PRs from other accounts, not shown: 1`, with no title.
+
+### Acceptance criteria
+
+- [ ] `tier.queue_records()` returns only the owner's open PRs, and `tier queue` names the others by number only, marked as not the owner's.
+- [ ] `board show` lists only the owner's issues, never a PR, and counts a merged PR named in `Depends on` as done.
+- [ ] With no owner login, `tier queue` and `board show` stop with a message naming the key.
+- [ ] `lead.summary` prints no other account's PR title.
+- [ ] Each mutation under "How to verify" fails a test.
+- [ ] The method template, `docs/ARCHITECTURE.md` and `docs/PROJECT_NARRATIVE.md` say what counts.
+
+### Scope
+
+In: `scripts/gc_factory/tier.py` (`queue_records`, `cmd_queue`), `scripts/gc_factory/board.py` (`github_items` and the dependency check), `scripts/gc_factory/lead.py` (`summary`, and `cmd`'s call to it), `tests/test_board_status.py`, `tests/test_tier_queue.py`, `tests/test_lead.py`, `templates/docs/AUTOMATION.md` (the opening paragraph on status only), `docs/ARCHITECTURE.md`, `docs/PROJECT_NARRATIVE.md`.
+
+Out: the merge gate's rules (`gate_failures`), which already refuse a PR from a fork; `tier.fetch_checks` (T39); `templates/CLAUDE.md`, which is Tier C here: its "Trust only the owner" section already tells agents to act only on what the owner's account wrote, and its one-line status summary isn't wrong for leaving out whose PRs count; decision record 0035, which is history; the briefs and skills, because `tier queue`'s own line tells the lead what to do with other accounts' PRs.
+
+**Overlap:** T39 changes `fetch_checks` in `tier.py` and the check-runs fake in `serve` in `tests/test_tier_queue.py`; this task changes `queue_records`, `cmd_queue` and the `Recorded` helper, so it depends on T39 and runs after it. T44 edits §5.4 and §8 of `templates/docs/AUTOMATION.md` (this task, the opening paragraph). T39 and T40 also add a narrative entry at the end of `docs/PROJECT_NARRATIVE.md`; whichever merges later rebases.
+
+### Interfaces
+
+- `tier.queue_records() -> list[dict[str, Any]]`: signature and record keys unchanged (`pr`, `tasks`, `tier`, `stage`, `age_minutes`). Tests fake `tier.gh_api(path: str, *extra: str, paginate: bool = False) -> Any`, as `serve` in `tests/test_tier_queue.py` does; each listed PR carries `user.login`.
+- `tier.main(["queue"])` and `tier.main(["queue", "--json"])`: the output described above, through `run_queue`.
+- `tier.is_owner(item: dict[str, Any]) -> bool`: unchanged; the PR filter uses it.
+- `board.main(argv: list[str] | None = None, config: Config | None = None) -> None`, through `show(...)` and `FakeGitHub` in `tests/test_board_status.py`. `board.github_items(config: Config) -> list[Item]` returns only the owner's issues, never a PR. `board.pr_stages() -> dict[str, set[str]]`: unchanged.
+- `lead.read_board(root: Path) -> list[str]`, with `lead.run(*args: str, cwd: Path | None = None, check: bool = True) -> subprocess.CompletedProcess[str]` faked to record its arguments.
+- `lead.summary(repo: str, owner: str) -> None` (gains `owner`; `lead.cmd` passes `config.owner`), with `lead.out(*args: str, cwd: Path | None = None) -> str` faked to return the `gh pr list` JSON, each entry with `author.login`. `fake_session` in `tests/test_lead.py` stubs `summary` with a lambda that must take the new argument.
+- Issues and PRs in the fakes carry `"user": {"login": ...}`, as GitHub's REST listings do.
+
+### How to verify
+
+- `uv run pytest -q` and `uv run ruff check scripts tests`.
+- Mutations, each of which must fail a test: drop the owner filter from `queue_records`; drop the `"pull_request" not in i` filter from `github_items`; drop the owner filter from `github_items`; make `read_board` run `board list`; count every closed PR named in `Depends on` as done, merged or not.
+- Optional, live: `gc-factory tier queue` and `gc-factory board show` on this repo list the same PRs and tasks as before, all of them the owner's.
+
+### Notes
+
+- `fix(board)`: test-first, with a separate test author.
+- The reviewer checks that nothing the change prints carries another account's text (title, body, branch name or comment), and that the owner comparison is the same as `tier.is_owner`'s.
+
+## T44: A task shows In progress as soon as its branch exists
+
+- **Status:** agent-ready
+- **Phase:** Phase 4
+- **Depends on:** T28, T41
+- **Area:** agents
+- **Size:** S
+
+### Context
+
+Since T28, a task shows as In progress once a `task-<ID>-*` branch exists on the remote. But the test author pushes its branch only after writing and committing the tests, which can take a while, and until then the task still shows as Ready, so the lead could hand it to the next batch as well. With one delivery manager at a time (T31) the risk is small, but a status that lags the work misleads anyone reading `gc-factory board show`. Pushing the branch the moment it is created closes the gap with no code change. Chains (several dependent tasks delivered in one PR, on a branch named after the first) need nothing more: each later task depends on the one before, so it shows under Backlog, never Ready, and the PR's header line moves them all to review when it opens.
+
+References: PR #17 (T28), "For human review" (a task being built still shows as Ready); decision record 0035; the Phase 4 log, "Follow-ups".
+
+### Task
+
+**Summary:** The first agent on a task pushes its branch as soon as it creates it: the test author for `feat` and `fix` work, or the worker when there is no test author. The test author and worker briefs and the method say so, and the method says why a chain's later tasks show under Backlog until the PR opens. The status rule, which already reads the remote's branches, doesn't change.
+
+**Details:**
+- **`agents/test-author.md`, step 1:** after creating `task-<ID>-<slug>` from the remote default branch, push it at once (`git push -u origin task-<ID>-<slug>`, wrapped in `timeout 120`), before writing any test, because the pushed branch is what shows the task as In progress. Step 6 then pushes the test commits to it.
+- **`agents/worker.md`, step 1:** where the worker creates the branch itself (work with no test author), the same push straight after creating it. A worker that checks out the test author's branch pushes nothing at that point.
+- **`agents/worker.md`, "Chains":** one line: the later tasks get no branch of their own; they show under Backlog until the PR opens, because each depends on the one before.
+- **`templates/docs/AUTOMATION.md` §5.4:** replace "It sets the task to In progress and creates `task-<ID>-<slug>` from the up-to-date remote default branch." (left over from the stored board, which T28 removed) with: it creates the branch from the up-to-date remote default branch and pushes it at once, which is what shows the task as In progress. **§8 step 2 (Red):** the same, plus the sentence on a chain's later tasks.
+- A pushed branch with no commits of its own still counts: a task abandoned before its first commit stays In progress until its remote branch is deleted, as record 0035's Consequences say of any abandoned branch.
+
+### Acceptance examples
+
+- Given a test author following its brief, when it has created the task branch and before it writes a test, then the branch is on the remote, and `board show` lists the task under In progress.
+- Given a worker on a `docs` task with no test author, when it creates the branch, then it pushes it before its first edit.
+- Given a chain of T12 and T13, T13 depending on T12, delivered on `task-T12-<slug>`, when a reader looks in the method for how T13 shows before the PR opens, then it says Backlog, and why.
+- Given the method template, when a reader searches for "sets the task to In progress", then nothing is found.
+
+### Acceptance criteria
+
+- [ ] Step 1 of the test author's brief and step 1 of the worker's push a newly created branch at once, and say why.
+- [ ] §5.4 and §8 step 2 of the method template say the same; §8 and the worker's "Chains" say how a chain's later tasks show.
+- [ ] No brief or skill tells an agent to set a task's status.
+
+### Scope
+
+In: `agents/test-author.md` (steps 1 and 6), `agents/worker.md` (step 1 and "Chains"), `templates/docs/AUTOMATION.md` (the test author's paragraph in §5.4, and §8 step 2).
+
+Out: scripts (the status rule is unchanged); the delivery manager's brief and the lead's skills, which read the status and never move it; `templates/CLAUDE.md`, which is Tier C here and says nothing about when a branch is pushed.
+
+**Overlap:** T41 edits the scratch-file Rules line and steps 8 and 9 of `agents/worker.md`, and §5.6 of the method template. This task depends on T41 so that two agents don't edit `worker.md` at once; the delivery manager may give both to one worker as a chain. T43 edits the method template's opening paragraph on status (this task, §5.4 and §8).
+
+### Interfaces
+
+None: documents only.
+
+### How to verify
+
+- `grep -n "push" agents/test-author.md agents/worker.md` shows the push in step 1 of each.
+- `grep -rn "sets the task to In progress" agents skills templates` finds nothing.
+- `uv run pytest -q` and `uv run ruff check scripts tests` still pass; `claude plugin validate .` passes.
+
+### Notes
+
+- `docs:` work, with no test author.
+- The choice between pushing early and teaching the status rule about chains: pushing early is two sentences in two briefs, and chains need nothing because their later tasks are never Ready. Undo: drop the push from step 1, which brings back the gap.
+
+## T45: Add batch 2's follow-ups to the backlog
+
+- **Status:** agent-ready
+- **Phase:** Phase 4
+- **Depends on:** none
+- **Area:** docs
+- **Size:** S
+
+### Context
+
+PR #17 (T28) left follow-ups in its review and in the Phase Log: a gap in the rule that agents act only on the owner's account, a task that shows as Ready while it is being built, permission rules and config keys left behind by the removed Project board, the eval fixture's mentions of the board, two surviving mutations, and three new review patterns. They sit only in the log and the PR, so no delivery manager can pick them up. Writing them as tasks, or into the tasks that already own the files, lets the next batch take them.
+
+### Task
+
+**Summary:** Add T43 (task status and the PR queue count only the owner's account) and T44 (a task shows In progress as soon as its branch exists) to `docs/BACKLOG.md`, and fold the other follow-ups into the tasks that own their files: T34 (the `gh project` allow rules), T22 (this repo's config and T25's status), T21 (the eval fixture's mentions of the board) and T41 (three more `docs/REVIEW.md` lines).
+
+### Acceptance examples
+
+- Given the backlog after the change, when `gc-factory task list` runs, then T43 and T44 are listed as `agent-ready` in Phase 4, each depending on T28.
+
+### Scope
+
+In: `docs/BACKLOG.md`. Out: every other task, including T27, T28, T39, T40 and the Phase 5 proposals.
+
+### Notes
+
+Where each follow-up went:
+- A stranger's PR changes a task's status, `tier queue` lists it for the lead's orphan rule, the two surviving mutations (the filter that keeps PRs out of the issue listing; the subcommand in `lead.read_board`), and a `Depends on` naming a merged PR: T43, with two gaps found in the same code (`board show` printing other accounts' issue titles, and the lead's summary printing every open PR's title).
+- A task shows Ready until its branch is pushed: T44. Chains need nothing, because a chain's later tasks depend on the first and so are never Ready.
+- The snippet's `gh project` allow rules and `docs/CONFIGURATION.md`'s "the board": T34, with the matching lines in this repo's `.claude/settings.json` listed for the owner to remove.
+- This repo's `[github]` section and T30's removed keys: already removed by the upgrade PR before the pin refresh (PR #18), so T22 only checks they stay out. T25 listed as Done: T22, which moves it as an open, `blocked` issue.
+- The eval fixture and `evals/RESULTS.md`: T21's note on the rework, because the plan reworks the suite before its next run, not in Phase 4.
+- Three `docs/REVIEW.md` lines: T41, now eight lines.
