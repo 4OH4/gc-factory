@@ -18,7 +18,7 @@ Phases 0 to 3 follow the owner's extraction brief: extract faithfully first, the
 - NFR-1: the scripts use the Python standard library only.
 - NFR-2: nothing from the source project's live data, eval snapshots or article text enters this repo.
 - NFR-3: `usage` never prints or saves the login token, and fails open.
-- NFR-4: anything agents must not change themselves stays owned by the human: Tier C project files and a settings snippet the human applies. The snippet denies the direct routes past `gc-factory tier merge` (`gh pr merge`, a `gh api` call that names a merge, a push to the default branch); an allowed command that runs another command can still reach the default branch, and only branch protection would close that (`docs/DEFERRED_WORK.md`).
+- NFR-4: anything agents must not change themselves stays owned by the human: Tier C project files and a settings snippet the human applies. The snippet denies the direct routes past `gc-factory tier merge` (`gh pr merge`, a `gh api` call that names a merge, a push to the default branch); an allowed command that runs another command can still reach the default branch. Only branch protection that holds agents would close that, and an admin bypass doesn't, because agents act as the owner's account ([0039](decisions/0039-branch-protection-with-an-admin-bypass.md), `docs/DEFERRED_WORK.md`).
 - NFR-5: one way to do each thing. A feature earns its place by what most projects need; rare cases go to `docs/DEFERRED_WORK.md`, not into options.
 
 ## Phases
@@ -60,9 +60,11 @@ Phases 0 to 3 follow the owner's extraction brief: extract faithfully first, the
   3. The lead and delivery manager: one delivery manager at a time, and no context counter (#28). Fewer labels, and a shorter method document (#29).
   4. uv, Ruff and pytest as the plugin's defaults, with a CI workflow template (#30), after this repo adopts Ruff's current defaults (#26).
   5. Tighter permission rules, after the tracking change, because the lead's GitHub reads change shape with it (#31).
+  6. GitHub settings, at the owner's request: `factory-init` offers branch protection on the default branch, with the admin bypass as a per-project choice, and automatic deletion of merged branches, through a `gc-factory protect` command that can only add or tighten them; `factory-doctor` checks them (#70, after #30; record 0039). This repo turns them on after the next pin refresh.
+- **Design for the remaining work:** `docs/phases/phase-4.md`.
 - **Kept on purpose:** usage pacing (`gc-factory usage`), the merge gate's core, the Tier C rules, the test-change report, the PR queue, the size limit, the optional evaluation step, and the five roles.
-- **Exit:** one tracking mode; `factory-init` takes a fresh repository to a green `factory-doctor` with the uv defaults and the CI template; the settings snippet has no broad `gh api` allow rule and denies the merge endpoint; the tests and CI pass.
-- **Milestone demo:** in an empty repo, run `claude --plugin-dir <this repo>`, then `/gc-factory:factory-init` and `/gc-factory:factory-doctor`; in this repo, run `gc-factory board show` to see task status read from issues and PRs; in an agent session with the snippet applied, see `gh api` refused on a PR's merge endpoint.
+- **Exit:** one tracking mode; `factory-init` takes a fresh repository to a green `factory-doctor` with the uv defaults, the CI template, branch protection and automatic deletion of merged branches; the settings snippet has no broad `gh api` allow rule and denies the merge endpoint; the tests and CI pass.
+- **Milestone demo:** in an empty public repo, run `claude --plugin-dir <this repo>`, then `/gc-factory:factory-init` and `/gc-factory:factory-doctor`, and see the `gc-factory` ruleset on the repo's Rules page; in this repo, run `gc-factory board show` to see task status read from issues and PRs, and `gc-factory doctor` to see the protection in place; in an agent session with the snippet applied, see `gh api` refused on a PR's merge endpoint.
 - **Status:** planned.
 
 ### Phase 5: Automate the loop
