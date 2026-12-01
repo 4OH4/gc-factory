@@ -1,8 +1,8 @@
 # 0035: Tasks are GitHub issues, with status worked out rather than stored
 
 - **Status:** Accepted
-- **Date:** 2026-11-30
-- **Related:** supersedes the status part of [0031](0031-the-backlog-tracking-mode.md); [0033](0033-task-branch-names-in-both-modes.md); [`scripts/gc_factory/board.py`](../../scripts/gc_factory/board.py), [`scripts/gc_factory/tier.py`](../../scripts/gc_factory/tier.py) (`queue_records`); the simplicity review in `docs/PROJECT_NARRATIVE.md`
+- **Date:** 2026-12-01
+- **Related:** supersedes [0031](0031-the-backlog-tracking-mode.md); [0033](0033-task-branch-names-in-both-modes.md); [`scripts/gc_factory/board.py`](../../scripts/gc_factory/board.py), [`scripts/gc_factory/tier.py`](../../scripts/gc_factory/tier.py) (`queue_records`); the simplicity review in `docs/PROJECT_NARRATIVE.md`
 
 ## Context
 
@@ -23,9 +23,9 @@ Nothing stores a task's status. `gc-factory board show` works it out on every ca
 - **Ready:** it is `agent-ready`, not `blocked`, and every dependency is Done.
 - **Backlog:** anything else.
 
-The PR stage comes from the same function `tier queue` uses, so the board and the queue can't disagree. `board set`, `board promote`, the GraphQL board code, `bootstrap --create-board`, the `[github]` config section, the doctor's `project` scope and board checks, and the local status file are removed, with every brief and skill step that moved a card. A config that still has `[github]` loads with a warning, so an upgrade doesn't break a project.
+The PR stage comes from the same function `tier queue` uses, so the board and the queue can't disagree. `board set`, `board promote`, the GraphQL board code, `bootstrap --create-board`, the `[github]` config section, the doctor's `project` scope and board checks, and the local status file are removed, with every brief and skill step that moved a card. A config that still has `[github]` is refused, like any removed key, with a message that says to delete the section, so a project learns its config is out of date.
 
-The `backlog` mode keeps working for `board show` until task T29 removes it; this repo uses it until task T22 moves its tasks to issues.
+This replaces record 0031, the `backlog` tracking mode, whose status design (a local file for the in-progress stages) is gone. The rest of that mode (tasks in `docs/BACKLOG.md`, the Phase Log on the `factory-log` branch, triage entries) keeps working, with status worked out as above, until task T29 removes the mode; this repo uses it until task T22 moves its tasks to issues.
 
 Alternatives: keeping the board but syncing it automatically still needs the board, the token scope and GraphQL; keeping only `promote` keeps a stored Ready that can go stale.
 
@@ -34,4 +34,4 @@ Alternatives: keeping the board but syncing it automatically still needs the boa
 - No board, no `project` scope and no GraphQL calls from the scripts. Every session, on any machine, sees the same status.
 - A status can't be wrong because an agent skipped a step; it is only as right as the inputs. A branch pushed for a task that was then abandoned keeps it In progress until the remote branch is deleted.
 - `board show` reads every open PR as `tier queue` does, about six REST calls each, so the briefs say not to call it in a loop.
-- There is no stored Ready list to promote into: the lead takes the Ready tasks from `board show` when it plans a batch.
+- There is no stored Ready list to promote into, in either mode: closing the issue (or, in `backlog` mode, the merge that closes the task) makes it Done and its dependants Ready on the next `board show`, with nothing run after the merge. The lead takes the Ready tasks from `board show` when it plans a batch.

@@ -1,6 +1,6 @@
 # 0031: The `backlog` tracking mode
 
-- **Status:** Accepted
+- **Status:** Superseded by [0035](0035-tasks-are-issues-with-status-worked-out.md)
 - **Date:** 2026-11-29
 - **Related:** [0015](0015-a-curated-phase-log.md), [0033](0033-task-branch-names-in-both-modes.md); [extraction map: the `backlog` tracking mode](../EXTRACTION_MAP.md#the-backlog-tracking-mode); [`scripts/gc_factory/tasks.py`](../../scripts/gc_factory/tasks.py), [`scripts/gc_factory/board.py`](../../scripts/gc_factory/board.py), [`scripts/gc_factory/phaselog.py`](../../scripts/gc_factory/phaselog.py)
 
