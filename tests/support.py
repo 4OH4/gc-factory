@@ -64,6 +64,16 @@ def check_pages(endpoint: str, items: list[dict[str, Any]], paginate: bool) -> A
         {"total_count": len(items), key: items[start : start + 100]}
         for start in range(0, len(items) or 1, 100)
     ]
+    if endpoint == "status":  # GitHub's combined state, which no code should read
+        states = {item["state"] for item in items}
+        if states & {"failure", "error"}:
+            combined = "failure"
+        elif not items or "pending" in states:
+            combined = "pending"
+        else:
+            combined = "success"
+        for page in pages:
+            page["state"] = combined
     return pages if paginate else pages[0]
 
 
