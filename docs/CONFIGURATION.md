@@ -1,6 +1,6 @@
 # Configuration
 
-Each project's factory settings live in one file, `.factory/config.toml`, which `factory-init` writes. Every key is optional. The defaults give a safe, strict setup: a missing key never loosens a rule. `gc-factory config show` prints the merged settings, and `gc-factory config check` validates the file.
+Each project's factory settings live in one file, `.factory/config.toml`, which `factory-init` writes. Every key is optional. The defaults give a safe, strict setup: a missing key never loosens a rule. `gc-factory config show` prints the merged settings, and `gc-factory config check` validates the file. A key the plugin no longer reads is refused, with a message that names it as removed and says to delete the line; every command refuses such a config, `gc-factory upgrade` included.
 
 **Why TOML in `.factory/`.** TOML has comments and is easy to read, and Python reads it with the standard library (Python 3.11 or later), so the plugin needs no install step. A folder of its own keeps it out of `.claude/`, which agents can't write, so `factory-init` can create it.
 
@@ -59,22 +59,24 @@ The documentation convention's paths. Change them only to map an existing repo's
 
 ### `[tiers.infra]`
 
-Terraform rules. They apply only to files matching `paths`, so they cost nothing in a project with no Terraform.
+Infrastructure files. Every change to one is Tier C, whatever it changes, including a file moved out of one of these paths: a one-line change can open access to the public, change who pays or destroy stored data, and the lines that show it are often not the ones that changed (decision record [0036](decisions/0036-every-infrastructure-file-is-tier-c.md)). In a project with no such files the rule never fires.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `enabled` | `true` | Turn the rules off for a project whose infrastructure files are reviewed some other way |
-| `paths` | `infra/*`, `*.tf`, `*.tfvars`, `*.tf.json` | Infrastructure files: Tier B, or Tier C when a rule below matches |
-| `store_resources` | GCP, AWS and Azure storage, database and project resource types | Removing one of these, or changing its `count` or `for_each`, is Tier C. Matched as a prefix of the resource type |
-
-A change to an infrastructure file is Tier C when its whole patch, context lines included, mentions IAM, roles, members, policies, bindings, permissions, ACLs, public access, service accounts, billing or budgets; when it mentions a delete rule or retention; when a changed line sets `force_destroy` to anything but `false`, changes a protection setting, adds a `removed` block or runs a delete command; when it removes a store resource or a `module`, or changes its `count` or `for_each`; or when it renames a `*.tf` file.
+| `paths` | `infra/*`, `*.tf`, `*.tfvars`, `*.tf.json` | Infrastructure files, added to the Tier C list |
 
 ## `[checks]`
 
 | Key | Default | Meaning |
 |---|---|---|
-| `required` | `[]` | CI check names that must pass. **Empty:** every check reported on the head commit must pass, and there must be at least one. Name them once CI is settled, matching any branch ruleset |
-| `conditional` | `[]` | Checks that must pass when present, and may be absent (for example one that runs only when some paths change) |
+| `required` | `[]` | CI check names that must have run and passed. Every other check reported on the head commit must have passed too, so a failing check blocks the merge whether it is named or not. **Empty:** there must also be at least one check. Name them once CI is settled, matching any branch ruleset (decision records [0030](decisions/0030-default-required-checks.md) and [0037](decisions/0037-one-list-of-ci-checks.md)) |
+
+A check that a job skips reports as `skipped`, and a skipped check blocks the merge, named or not. Two kinds of condition need care:
+
+- **On paths.** GitHub reports nothing for a workflow its `paths` filter skipped, so put a condition on which files changed in the workflow's `paths` filter, not in a job's `if:`.
+- **On the event or anything else.** A job whose `if:` tests the event, the branch or another condition reports `skipped` whenever the condition is false. For example, a deploy job with `if: github.event_name == 'push'`, in a workflow that also runs on pull requests, reports `skipped` on every pull request and blocks every merge. Put such jobs in a workflow of their own that doesn't run on pull requests.
+
+So a check that runs only sometimes is fine only if it is not named in `required` and is never reported as `skipped` on a pull request.
 
 ## `[size]`
 
@@ -164,10 +166,9 @@ decisions = "docs/adr"
 
 [checks]
 required = ["lint", "test", "docker"]
-conditional = ["terraform", "client"]
 
 [tiers]
-tier_c = ["backend/Dockerfile", ".dockerignore", "backend/src/newsfeed/fetching/*", "infra/*iam*", "infra/*billing*", "infra/*budget*"]
+tier_c = ["backend/Dockerfile", ".dockerignore", "backend/src/newsfeed/fetching/*"]
 tier_b = ["backend/src/newsfeed/models.py", "backend/src/newsfeed/ports.py", "docs/feed.schema.json",
           "docs/feed.example.json", "backend/pyproject.toml", "backend/uv.lock", "client/package.json",
           "client/package-lock.json", "config/interests.yaml", "config/sources.yaml"]

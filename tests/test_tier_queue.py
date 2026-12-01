@@ -449,5 +449,20 @@ def test_conflicting_pr_is_rework(
 def test_ci_state_with_no_checks_named_reads_every_reported_check(
     checks: dict[str, str], expected: str
 ) -> None:
-    tier.use_config(fixture_config(checks__required=[], checks__conditional=[]))
+    tier.use_config(fixture_config(checks__required=[]))
+    assert tier.ci_state(checks) == expected
+
+
+@pytest.mark.parametrize(
+    ("checks", "expected"),
+    [
+        ({"lint": "success", "test": "success"}, "green"),
+        ({"lint": "success", "test": "success", "security-scan": "queued"}, "running"),
+        ({"lint": "success", "test": "success", "security-scan": "failure"}, "failing"),
+    ],
+)
+def test_ci_state_with_checks_named_reads_every_other_reported_check_too(
+    checks: dict[str, str], expected: str
+) -> None:
+    tier.use_config(fixture_config(checks__required=["lint", "test"]))
     assert tier.ci_state(checks) == expected

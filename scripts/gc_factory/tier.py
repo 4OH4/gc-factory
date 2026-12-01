@@ -13,13 +13,11 @@ Tiers (the project's docs/AUTOMATION.md §9):
   CLAUDE.md, .gitignore), the documents the human owns (docs/AUTOMATION.md,
   docs/PROJECT_CONCEPT.md, milestone reports), the files that define the checks
   ([tiers] check_config_names, and [tool.*] tables in the [tiers] split_toml files),
-  anything in [tiers] tier_c, infrastructure that touches IAM or other access, billing,
-  budgets, service accounts or delete rules, or that can destroy stored data, and any
+  anything in [tiers] tier_c, every infrastructure file ([tiers.infra] paths), and any
   needs-human PR or task.
 * Tier B: the delivery manager merges, with a `Confirm later` entry. Decide-and-record
   changes: the plan, the architecture, REVIEW.md, decision records, anything in [tiers]
-  tier_b (dependencies, contracts), test infrastructure, the evaluation expectations and
-  other infrastructure files.
+  tier_b (dependencies, contracts), test infrastructure and the evaluation expectations.
 * Tier A: the delivery manager merges. Everything else.
 
 The tier comes from the diff, not from anyone's judgement. The rules come from
@@ -46,7 +44,6 @@ import sys
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from functools import cache
 from itertools import takewhile
 from typing import Any, Callable
 
@@ -68,7 +65,6 @@ def use_config(config: Config) -> None:
     """Set the rules to judge by (tests, and `main` once it has loaded them)."""
     global _CONFIG
     _CONFIG = config
-    _infra_patterns.cache_clear()
 
 
 def cfg() -> Config:
@@ -76,63 +72,6 @@ def cfg() -> Config:
     if _CONFIG is None:
         _CONFIG = config_mod.load_for_gate()
     return _CONFIG
-
-
-# --- Infrastructure rules ([tiers.infra]) ---------------------------------------------
-
-# Terraform reads the files by name in one directory, and a rename's patch shows only its edits.
-TF_CONFIG_PATHS = ("*.tf", "*.tf.json")
-# Who can reach what, and who pays, can sit in any infra file, and a one-line change often
-# names neither: `member = "allUsers"` shows as IAM only through the resource around it. So
-# these two are matched against the whole patch, context lines included.
-INFRA_RISK_RE = re.compile(
-    r"(?<![a-z0-9])iam(?![a-z0-9])"  # `_` and `-` count as boundaries: google_iam_policy
-    r"|roles/|\bmembers?\s*=|\bpolicy_data\b|\bpermissions\s*=|\bbinding\s*\{"
-    r"|allUsers|allAuthenticatedUsers|service_account"
-    r"|(?<![a-z0-9])acl(?![a-z0-9])|google_storage_\w*access_control"
-    r"|public_access_prevention|uniform_bucket_level_access"
-    r"|billing|budget",
-    re.IGNORECASE,
-)
-# Retention sets when a delete rule fires, and a shorter `default` under a retention
-# variable names it only on a context line.
-DELETE_RULE_RE = re.compile(
-    r'lifecycle_rule|ttl_config|retention|type"?\s*[=:]\s*"delete"', re.IGNORECASE
-)
-# These only matter when they change, so they're matched against changed lines. A protection
-# flag counts whichever way it moves, and `force_destroy` unless it is plainly off.
-DATA_LOSS_RE = re.compile(
-    r"force_destroy\s*=(?!\s*false\b)"
-    r"|deletion_protection|delete_protection_state|deletion_policy|prevent_destroy"
-    r"|soft_delete_policy"
-    r"|^\s*removed\s*\{"  # Terraform's block for dropping a resource from a configuration
-    r"|\bgsutil\b.*\b(?:rm|rb)\b|\bgcloud\b.*\b(?:rm|delete)\b|\bterraform\s+destroy\b"
-    r"|\baws\b.*\b(?:rm|rb|delete-\w+)\b|\baz\b.*\bdelete\b",
-    re.IGNORECASE,
-)
-COUNT_RE = re.compile(r"^\s*(?:count|for_each)\s*=")
-
-
-@cache
-def _infra_patterns(store_resources: tuple[str, ...]) -> re.Pattern[str]:
-    """What holds data or the project itself: removing the block destroys it, as does
-    taking its `count` or `for_each` to nothing, and a module can hold any of them.
-
-    A name ending in `_` is a prefix (`google_firestore_` covers every Firestore resource);
-    any other name is the exact resource type, so `google_storage_bucket` doesn't also catch
-    `google_storage_bucket_object`."""
-    parts = [
-        re.escape(name) if name.endswith("_") else re.escape(name) + '"'
-        for name in store_resources
-    ]
-    names = "|".join(parts) or r"(?!)"
-    return re.compile(
-        rf'^[ +-]?\s*(?:module\s+"|resource\s+"(?:{names}))', re.IGNORECASE | re.MULTILINE
-    )
-
-
-def store_resource_re() -> re.Pattern[str]:
-    return _infra_patterns(tuple(cfg().get("tiers_infra", "store_resources")))
 
 
 # --- Patterns read from the PR ----------------------------------------------------
@@ -243,47 +182,6 @@ class Classification:
     touches_evaluation: bool = False
 
 
-def changed_lines(patch: str | None) -> list[str]:
-    """A patch's added and removed lines, without their +/- prefix."""
-    return [ln[1:] for ln in (patch or "").splitlines() if ln[:1] in ("+", "-")]
-
-
-def loses_data(patch: str) -> bool:
-    """True if this infra patch can destroy stored data, or the project itself."""
-    changed = changed_lines(patch)
-    if any(DATA_LOSS_RE.search(ln) for ln in changed):
-        return True
-    store = store_resource_re()
-    removed = (ln for ln in patch.splitlines() if ln.startswith("-"))
-    if any(store.search(ln) for ln in removed):
-        return True
-    return bool(store.search(patch)) and any(COUNT_RE.search(ln) for ln in changed)
-
-
-def infra_risk(f: ChangedFile) -> str | None:
-    """Why this file's infra change is Tier C, if it is. An unreadable diff counts."""
-    config = cfg()
-    if not config.infra_enabled:
-        return None
-    infra_paths = config.infra_paths()
-    is_infra = any(p and matches(p, infra_paths) for p in (f.path, f.previous_path))
-    if not is_infra:
-        return None
-    if f.previous_path and any(matches(p, TF_CONFIG_PATHS) for p in (f.path, f.previous_path)):
-        return f"{f.path} moves Terraform from {f.previous_path}, which can drop what it defines"
-    if f.changes == 0 and not f.previous_path:
-        return None
-    if f.patch is None:
-        return f"{f.path}: no diff available to check for IAM or billing changes"
-    if INFRA_RISK_RE.search(f.patch):
-        return f"{f.path} changes IAM, access, billing, budgets or service accounts"
-    if DELETE_RULE_RE.search(f.patch):
-        return f"{f.path} changes a delete rule, which can delete content"
-    if loses_data(f.patch):
-        return f"{f.path} can destroy stored data or the project"
-    return None
-
-
 def split_toml_paths() -> tuple[str, ...]:
     return tuple(cfg().get("tiers", "split_toml"))
 
@@ -384,7 +282,7 @@ def classify(files: list[ChangedFile], needs_human: bool) -> Classification:
 
     tier_c = config.tier_c_paths()
     c_reasons = [f"touches {p}" for p in paths if matches(p, tier_c) or defines_checks(p)]
-    c_reasons += [risk for f in files if (risk := infra_risk(f) or split_toml_risk(f))]
+    c_reasons += [risk for f in files if (risk := split_toml_risk(f))]
     if needs_human:
         c_reasons.insert(0, "needs-human PR or task")
     if c_reasons:
@@ -485,21 +383,18 @@ def is_owner(comment: dict[str, Any]) -> bool:
 
 
 def check_failures(checks: dict[str, str]) -> list[str]:
-    """Why the CI checks don't allow a merge. With none named, all reported must pass."""
+    """Why the CI checks don't allow a merge. The named checks must have run and passed, and
+    every other reported check must have passed too. With none named, at least one must run."""
     required = cfg().get("checks", "required")
-    conditional = cfg().get("checks", "conditional")
     failures: list[str] = []
-    if not required:
-        if not checks:
-            failures.append("no CI checks reported on the head commit")
-        failures += [f"check '{n}' is {v}" for n, v in sorted(checks.items()) if v != "success"]
-        return failures
+    if not required and not checks:
+        failures.append("no CI checks reported on the head commit")
     for name in required:
         if checks.get(name) != "success":
             failures.append(f"check '{name}' is {checks.get(name, 'missing')}")
-    for name in conditional:
-        if name in checks and checks[name] != "success":
-            failures.append(f"check '{name}' is {checks[name]}")
+    for name, state in sorted(checks.items()):
+        if name not in required and state != "success":
+            failures.append(f"check '{name}' is {state}")
     return failures
 
 
@@ -848,14 +743,11 @@ def parse_time(stamp: str) -> datetime:
 
 
 def ci_state(checks: dict[str, str]) -> str:
-    """`failing`, `running` or `green`, for the checks the gate requires."""
+    """`failing`, `running` or `green`, for the checks the gate reads (`check_failures`)."""
     required = cfg().get("checks", "required")
-    conditional = cfg().get("checks", "conditional")
-    if required:
-        values = [checks.get(n, "missing") for n in required]
-        values += [checks[n] for n in conditional if n in checks]
-    else:
-        values = list(checks.values()) or ["missing"]
+    values = [checks.get(n, "missing") for n in required]
+    values += [state for name, state in checks.items() if name not in required]
+    values = values or ["missing"]  # with none named, at least one check must run
     if any(v != "success" and v not in CI_PENDING for v in values):
         return "failing"
     return "running" if any(v in CI_PENDING for v in values) else "green"

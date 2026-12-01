@@ -123,31 +123,15 @@ DEFAULTS: dict[str, Any] = {
         "split_toml": ["pyproject.toml"],
     },
     "tiers_infra": {  # [tiers.infra] in the file
-        "enabled": True,
+        # Infrastructure files, Tier C whatever they change: a one-line diff can open access,
+        # change billing or destroy stored data, and reading that from the diff is
+        # provider-specific (decision record 0036).
         "paths": ["infra/*", "*.tf", "*.tfvars", "*.tf.json"],
-        # Resources that hold data or the project itself: removing one, or changing its
-        # count or for_each, is Tier C. An exact resource type, or a prefix ending in "_".
-        "store_resources": [
-            "google_storage_bucket",
-            "google_firestore_",
-            "google_project",
-            "google_sql_database",
-            "google_bigquery_dataset",
-            "aws_s3_bucket",
-            "aws_dynamodb_table",
-            "aws_db_instance",
-            "aws_rds_cluster",
-            "azurerm_storage_account",
-            "azurerm_cosmosdb_",
-            "azurerm_mssql_database",
-        ],
     },
     "checks": {
-        # CI check names that must pass. Empty means every check reported on the head commit
-        # must pass, and there must be at least one.
+        # CI check names that must have run and passed. Every other check reported on the head
+        # commit must have passed too. Empty means there must also be at least one check.
         "required": [],
-        # Checks that must pass when present, and may be absent.
-        "conditional": [],
     },
     "size": {
         "max_source_lines": 400,
@@ -197,6 +181,16 @@ TIER_C_DOCS = ("automation", "concept", "milestones")
 TIER_B_DOCS = ("plan", "architecture", "review", "decisions")
 FOLDER_DOCS = ("decisions", "phases", "milestones")
 TRACKING_MODES = ("github", "backlog")
+
+
+# Keys the plugin once read and no longer does. A config that still sets one is refused, so a
+# project learns its config is out of date, with a message that says how to fix it, because
+# the refusal stops `gc-factory upgrade` too.
+REMOVED_KEYS = {
+    "tiers.infra.enabled": "every infrastructure file is Tier C (decision record 0036)",
+    "tiers.infra.store_resources": "every infrastructure file is Tier C (decision record 0036)",
+    "checks.conditional": "every reported check must pass (decision record 0037)",
+}
 
 
 class ConfigError(ValueError):
@@ -251,22 +245,22 @@ class Config:
 
     def tier_c_paths(self) -> tuple[str, ...]:
         docs = [self.doc_pattern(k) for k in TIER_C_DOCS]
-        return (*FIXED_TIER_C, self.doc("claude"), *docs, *self.data["tiers"]["tier_c"])
+        return (
+            *FIXED_TIER_C,
+            self.doc("claude"),
+            *docs,
+            *self.data["tiers"]["tier_c"],
+            *self.infra_paths(),
+        )
 
     def tier_b_paths(self) -> tuple[str, ...]:
         docs = [self.doc_pattern(k) for k in TIER_B_DOCS]
-        infra = self.infra_paths() if self.infra_enabled else ()
         return (
             *docs,
             *self.data["tiers"]["tier_b"],
             *self.data["tiers"]["test_infrastructure"],
             *self.data["evaluation"]["expectations"],
-            *infra,
         )
-
-    @property
-    def infra_enabled(self) -> bool:
-        return bool(self.data["tiers_infra"]["enabled"])
 
     def infra_paths(self) -> tuple[str, ...]:
         return tuple(self.data["tiers_infra"]["paths"])
@@ -276,7 +270,12 @@ def _merge(base: dict[str, Any], override: dict[str, Any], where: str, errors: l
     """Overlay `override` on `base` in place, checking each key exists and has the right type."""
     for key, value in override.items():
         if key not in base:
-            errors.append(f"unknown key {where.replace('tiers_infra.', 'tiers.infra.')}{key}")
+            name = f"{where.replace('tiers_infra.', 'tiers.infra.')}{key}"
+            if name in REMOVED_KEYS:
+                reason = REMOVED_KEYS[name]
+                errors.append(f"removed key {name}: delete the line, as {reason}")
+            else:
+                errors.append(f"unknown key {name}")
             continue
         default = base[key]
         if isinstance(default, dict):
