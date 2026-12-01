@@ -1,21 +1,21 @@
 """`gc-factory <command> ...`: one launcher, so one permission rule covers every script.
 
-  gc-factory tier      classify, tests, merge, queue   (the merge gate)
-  gc-factory board     show                            (task status, worked out from GitHub)
-  gc-factory task      show, list, triage              (read tasks)
-  gc-factory pr        comments                        (the owner's comments on a PR)
-  gc-factory status    --since TIME                    (what changed: the lead's status check)
-  gc-factory log       show, note, write, where        (the Phase Log)
-  gc-factory phase                                     (the current phase number)
-  gc-factory lead      start, finish, context          (session start and tidy-up)
-  gc-factory usage                                     (usage limits and parallelism)
-  gc-factory bootstrap                                 (labels, milestones)
-  gc-factory config    show, get, check                (the merged project config)
-  gc-factory doctor                                    (check the project's setup)
-  gc-factory init      --owner LOGIN ...               (install the templates; factory-init)
-  gc-factory settings                                  (the settings snippet for the human)
-  gc-factory upgrade                                   (update the method to the plugin's)
-  gc-factory version
+gc-factory tier      classify, tests, merge, queue   (the merge gate)
+gc-factory board     show                            (task status, worked out from GitHub)
+gc-factory task      show, list, triage              (read tasks)
+gc-factory pr        comments                        (the owner's comments on a PR)
+gc-factory status    --since TIME                    (what changed: the lead's status check)
+gc-factory log       show, note, write, where        (the Phase Log)
+gc-factory phase                                     (the current phase number)
+gc-factory lead      start, finish, context          (session start and tidy-up)
+gc-factory usage                                     (usage limits and parallelism)
+gc-factory bootstrap                                 (labels, milestones)
+gc-factory config    show, get, check                (the merged project config)
+gc-factory doctor                                    (check the project's setup)
+gc-factory init      --owner LOGIN ...               (install the templates; factory-init)
+gc-factory settings                                  (the settings snippet for the human)
+gc-factory upgrade                                   (update the method to the plugin's)
+gc-factory version
 """
 
 from __future__ import annotations
@@ -34,13 +34,19 @@ def config_main(argv: list[str]) -> None:
     parser = argparse.ArgumentParser(prog="gc-factory config")
     sub = parser.add_subparsers(dest="command", required=True)
     p_show = sub.add_parser("show", help="print the merged config as JSON")
-    p_show.add_argument("--gate", action="store_true", help="as the merge gate reads it")
+    p_show.add_argument(
+        "--gate", action="store_true", help="as the merge gate reads it"
+    )
     p_get = sub.add_parser("get", help="print one value, e.g. project.owner")
     p_get.add_argument("key")
     sub.add_parser("check", help="validate .factory/config.toml")
     args = parser.parse_args(argv)
     try:
-        config = config_mod.load_for_gate() if getattr(args, "gate", False) else config_mod.load()
+        config = (
+            config_mod.load_for_gate()
+            if getattr(args, "gate", False)
+            else config_mod.load()
+        )
     except config_mod.ConfigError as err:
         sys.exit(str(err))
     for warning in config.warnings:

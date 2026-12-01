@@ -34,7 +34,9 @@ OK, WARN, FAIL = "ok", "warn", "FAIL"
 REQUIRED_ALLOW = ("Bash(gc-factory:*)",)
 ISSUE_FORMS = ("agent-task.yml", "needs-human.yml", "idea-or-bug.yml", "config.yml")
 FACTORY_SECTIONS = ("testing", "workflow", "tracking", "must-not", "decisions")
-COST_RE = re.compile(r"^## Cost of failure\s*$(.*?)(?=^## |\Z)", re.MULTILINE | re.DOTALL)
+COST_RE = re.compile(
+    r"^## Cost of failure\s*$(.*?)(?=^## |\Z)", re.MULTILINE | re.DOTALL
+)
 PLACEHOLDER_RE = re.compile(r"\{\{[A-Z0-9_]+\}\}")
 
 
@@ -46,15 +48,30 @@ class Check:
 
 
 def documents(config: Config) -> list[str]:
-    keys = ["claude", "readme", "concept", "architecture", "plan", "automation", "review",
-            "deferred", "narrative"]
+    keys = [
+        "claude",
+        "readme",
+        "concept",
+        "architecture",
+        "plan",
+        "automation",
+        "review",
+        "deferred",
+        "narrative",
+    ]
     return [config.doc(k) for k in keys]
 
 
 def check_config(root: Path) -> tuple[Config | None, list[Check]]:
     path = root / config_mod.CONFIG_PATH
     if not path.exists():
-        return None, [Check("config", FAIL, f"no {config_mod.CONFIG_PATH}: run /gc-factory:factory-init")]
+        return None, [
+            Check(
+                "config",
+                FAIL,
+                f"no {config_mod.CONFIG_PATH}: run /gc-factory:factory-init",
+            )
+        ]
     try:
         config = config_mod.parse(path.read_text(encoding="utf-8"), str(path))
     except config_mod.ConfigError as err:
@@ -63,7 +80,9 @@ def check_config(root: Path) -> tuple[Config | None, list[Check]]:
         config.data["project"]["repo"] = config_mod.detect_repo(root)
     checks = [Check("config", OK, f"repo {config.repo or '?'}")]
     if not config.owner:
-        checks.append(Check("owner", FAIL, "[project] owner is empty: agents trust nobody"))
+        checks.append(
+            Check("owner", FAIL, "[project] owner is empty: agents trust nobody")
+        )
     else:
         checks.append(Check("owner", OK, config.owner))
     return config, checks
@@ -73,7 +92,8 @@ def check_documents(root: Path, config: Config) -> list[Check]:
     checks = []
     missing = [d for d in documents(config) if not (root / d).exists()]
     checks.append(
-        Check("documents", FAIL, "missing: " + ", ".join(missing)) if missing
+        Check("documents", FAIL, "missing: " + ", ".join(missing))
+        if missing
         else Check("documents", OK, f"{len(documents(config))} present")
     )
     for folder in ("decisions", "phases", "milestones"):
@@ -82,10 +102,14 @@ def check_documents(root: Path, config: Config) -> list[Check]:
     unfilled = []
     for doc in documents(config):
         path = root / doc
-        if path.exists() and PLACEHOLDER_RE.search(path.read_text(encoding="utf-8", errors="replace")):
+        if path.exists() and PLACEHOLDER_RE.search(
+            path.read_text(encoding="utf-8", errors="replace")
+        ):
             unfilled.append(doc)
     if unfilled:
-        checks.append(Check("placeholders", WARN, "still to fill in: " + ", ".join(unfilled)))
+        checks.append(
+            Check("placeholders", WARN, "still to fill in: " + ", ".join(unfilled))
+        )
     return checks
 
 
@@ -98,9 +122,21 @@ def check_method_version(root: Path, config: Config) -> list[Check]:
     project = setup.method_version(path.read_text(encoding="utf-8"))
     plugin = setup.plugin_method_version()
     if project is None:
-        return [Check("method version", WARN, f"no 'Method version:' line in {config.doc('automation')}")]
+        return [
+            Check(
+                "method version",
+                WARN,
+                f"no 'Method version:' line in {config.doc('automation')}",
+            )
+        ]
     if project != plugin:
-        return [Check("method version", WARN, f"project {project}, plugin {plugin}: run `gc-factory upgrade`")]
+        return [
+            Check(
+                "method version",
+                WARN,
+                f"project {project}, plugin {plugin}: run `gc-factory upgrade`",
+            )
+        ]
     return [Check("method version", OK, project)]
 
 
@@ -109,14 +145,25 @@ def check_claude(root: Path, config: Config) -> list[Check]:
     if not path.exists():
         return []
     text = path.read_text(encoding="utf-8")
-    missing = [s for s in FACTORY_SECTIONS if f"<!-- gc-factory:begin {s} -->" not in text]
+    missing = [
+        s for s in FACTORY_SECTIONS if f"<!-- gc-factory:begin {s} -->" not in text
+    ]
     checks = [
-        Check("CLAUDE.md sections", WARN, "missing factory sections: " + ", ".join(missing)) if missing
+        Check(
+            "CLAUDE.md sections",
+            WARN,
+            "missing factory sections: " + ", ".join(missing),
+        )
+        if missing
         else Check("CLAUDE.md sections", OK, "all factory sections present")
     ]
     cost = COST_RE.search(text)
     if cost is None:
-        checks.append(Check("cost of failure", FAIL, "CLAUDE.md has no '## Cost of failure' section"))
+        checks.append(
+            Check(
+                "cost of failure", FAIL, "CLAUDE.md has no '## Cost of failure' section"
+            )
+        )
     elif PLACEHOLDER_RE.search(cost.group(1)):
         checks.append(Check("cost of failure", FAIL, "not filled in yet"))
     else:
@@ -153,11 +200,19 @@ def check_settings(root: Path, config: Config) -> list[Check]:
             parts.append("allow lacks " + ", ".join(missing_allow))
         if missing_deny:
             shown = ", ".join(missing_deny[:5])
-            more = f", and {len(missing_deny) - 5} more" if len(missing_deny) > 5 else ""
+            more = (
+                f", and {len(missing_deny) - 5} more" if len(missing_deny) > 5 else ""
+            )
             noun = "rule" if len(missing_deny) == 1 else "rules"
             parts.append(f"deny lacks {len(missing_deny)} {noun}: {shown}{more}")
         detail = "; ".join(parts)
-        return [Check("settings snippet", FAIL, f"{detail}: apply `gc-factory settings` to .claude/settings.json")]
+        return [
+            Check(
+                "settings snippet",
+                FAIL,
+                f"{detail}: apply `gc-factory settings` to .claude/settings.json",
+            )
+        ]
     return [Check("settings snippet", OK, "applied")]
 
 
@@ -167,15 +222,24 @@ def check_github(config: Config) -> list[Check]:
     checks = []
     if not config.repo:
         return [Check("github", FAIL, "no repository")]
-    result = gh.run("api", "--paginate", "--slurp", f"repos/{config.repo}/labels?per_page=100")
+    result = gh.run(
+        "api", "--paginate", "--slurp", f"repos/{config.repo}/labels?per_page=100"
+    )
     if result.returncode != 0:
-        checks.append(Check("labels", FAIL, f"can't read labels: {result.stderr.strip()[:120]}"))
+        checks.append(
+            Check("labels", FAIL, f"can't read labels: {result.stderr.strip()[:120]}")
+        )
     else:
         pages = json.loads(result.stdout or "[]")
         have = {label["name"] for page in pages for label in page}
         missing = [name for name, _, _ in labels_for(config) if name not in have]
         checks.append(
-            Check("labels", FAIL, "missing: " + ", ".join(missing) + ": run `gc-factory bootstrap`") if missing
+            Check(
+                "labels",
+                FAIL,
+                "missing: " + ", ".join(missing) + ": run `gc-factory bootstrap`",
+            )
+            if missing
             else Check("labels", OK, f"{len(labels_for(config))} present")
         )
     return checks
@@ -188,11 +252,29 @@ def check_issue_forms(root: Path) -> list[Check]:
         path = root / ".github/ISSUE_TEMPLATE" / name
         label = f"issue form {name}"
         if not path.exists():
-            checks.append(Check(label, WARN, f"missing: .github/ISSUE_TEMPLATE/{name} (gc-factory init installs it)"))
+            checks.append(
+                Check(
+                    label,
+                    WARN,
+                    f"missing: .github/ISSUE_TEMPLATE/{name} (gc-factory init installs it)",
+                )
+            )
             continue
-        left = sorted(set(PLACEHOLDER_RE.findall(path.read_text(encoding="utf-8", errors="replace"))))
+        left = sorted(
+            set(
+                PLACEHOLDER_RE.findall(
+                    path.read_text(encoding="utf-8", errors="replace")
+                )
+            )
+        )
         if left:
-            checks.append(Check(label, FAIL, f"{name} still holds {', '.join(left)}: GitHub rejects the form"))
+            checks.append(
+                Check(
+                    label,
+                    FAIL,
+                    f"{name} still holds {', '.join(left)}: GitHub rejects the form",
+                )
+            )
         else:
             checks.append(Check(label, OK, "filled in"))
     return checks
@@ -213,10 +295,15 @@ def run_checks(root: Path, offline: bool) -> list[Check]:
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(prog="gc-factory doctor", description=__doc__,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        prog="gc-factory doctor",
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     parser.add_argument("--json", action="store_true")
-    parser.add_argument("--offline", action="store_true", help="skip the checks that call GitHub")
+    parser.add_argument(
+        "--offline", action="store_true", help="skip the checks that call GitHub"
+    )
     args = parser.parse_args(argv)
     root = config_mod.repo_root()
     if root is None:
@@ -224,7 +311,10 @@ def main(argv: list[str] | None = None) -> None:
     checks = run_checks(root, args.offline)
     failed = any(c.status == FAIL for c in checks)
     if args.json:
-        payload: dict[str, Any] = {"healthy": not failed, "checks": [asdict(c) for c in checks]}
+        payload: dict[str, Any] = {
+            "healthy": not failed,
+            "checks": [asdict(c) for c in checks],
+        }
         print(json.dumps(payload, indent=2))
     else:
         width = max(len(c.name) for c in checks)

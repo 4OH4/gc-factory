@@ -87,7 +87,9 @@ class Listing:
         """What a `Depends on #N` may name and count as done: the owner's closed issues, and
         merged PRs (only an account with write access can merge one). Anyone can close an
         issue they opened, so another account's never counts."""
-        return {str(i["number"]) for i in self.owners if i["state"] == "closed"} | self.merged
+        return {
+            str(i["number"]) for i in self.owners if i["state"] == "closed"
+        } | self.merged
 
 
 def read_listing(config: Config) -> Listing:
@@ -139,11 +141,15 @@ def pr_stages() -> dict[str, set[str]]:
     return stages
 
 
-def status_of(item: Item, done: set[str], branches: list[str], stages: dict[str, set[str]]) -> str:
+def status_of(
+    item: Item, done: set[str], branches: list[str], stages: dict[str, set[str]]
+) -> str:
     if item.closed:
         return "Done"
     if item.id.upper() in stages:
-        return "Human review" if stages[item.id.upper()] & HUMAN_STAGES else "Agent review"
+        return (
+            "Human review" if stages[item.id.upper()] & HUMAN_STAGES else "Agent review"
+        )
     prefix = f"task-{item.id}-".lower()
     if any(b.lower().startswith(prefix) for b in branches):
         return "In progress"
@@ -164,7 +170,11 @@ def work_out(
 ) -> list[Item]:
     """Set each item's status. `done` is what a dependency may name and count as done; by
     default, the closed items."""
-    done = {d.upper() for d in done} if done is not None else {i.id.upper() for i in items if i.closed}
+    done = (
+        {d.upper() for d in done}
+        if done is not None
+        else {i.id.upper() for i in items if i.closed}
+    )
     for item in items:
         item.status = status_of(item, done, branches, stages)
     return items
@@ -193,16 +203,23 @@ def cmd_show(config: Config, args: argparse.Namespace) -> None:
     listing = read_listing(config)
     items, done = listing.items(), listing.done()
     warn_untrusted_dependencies(items, listing.others)
-    print("\n".join(render_show(work_out(items, task_branches(config), pr_stages(), done))))
+    print(
+        "\n".join(
+            render_show(work_out(items, task_branches(config), pr_stages(), done))
+        )
+    )
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="gc-factory board", description=__doc__,
+        prog="gc-factory board",
+        description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("show", help="list tasks grouped by status").set_defaults(fn=cmd_show)
+    sub.add_parser("show", help="list tasks grouped by status").set_defaults(
+        fn=cmd_show
+    )
     return parser
 
 

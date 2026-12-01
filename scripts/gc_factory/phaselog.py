@@ -26,7 +26,9 @@ from . import config as config_mod
 from . import gh
 from .config import Config
 
-PHASE_HEADING_RE = re.compile(r"^#{2,4}[^\S\n]+Phase[^\S\n]+(\d+)\b[^\n]*$", re.MULTILINE)
+PHASE_HEADING_RE = re.compile(
+    r"^#{2,4}[^\S\n]+Phase[^\S\n]+(\d+)\b[^\n]*$", re.MULTILINE
+)
 # "done" must be the status itself, the first word after the colon: `**Status:** done.` or
 # `**Status (2026-10-17): done, go.**`, never `**Status:** not done yet`.
 DONE_RE = re.compile(
@@ -90,7 +92,9 @@ def phase_or_current(config: Config, phase: int | None) -> int:
         return phase
     found = current_phase(read_plan(config))
     if found is None:
-        sys.exit(f"no current phase: {config.doc('plan')} lists no phase that isn't done")
+        sys.exit(
+            f"no current phase: {config.doc('plan')} lists no phase that isn't done"
+        )
     return found
 
 
@@ -107,7 +111,9 @@ LOG_TITLE_RE = re.compile(r"phase (\d+) log")
 def is_log_issue(issue: dict) -> bool:
     """True if this is a Phase Log issue: its title, stripped, is `Phase <n> log` in any case.
     By title, because the log issues carry no label (`ensure_issue` creates them without)."""
-    return LOG_TITLE_RE.fullmatch((issue.get("title") or "").strip().lower()) is not None
+    return (
+        LOG_TITLE_RE.fullmatch((issue.get("title") or "").strip().lower()) is not None
+    )
 
 
 def find_issue(config: Config, phase: int) -> dict | None:
@@ -126,8 +132,14 @@ def ensure_issue(config: Config, phase: int) -> dict:
     if issue is not None:
         return issue
     created = gh.api(
-        config.repo, "issues", "-X", "POST", "-f", f"title={title(phase)}",
-        "-f", f"body={SKELETON.format(n=phase)}",
+        config.repo,
+        "issues",
+        "-X",
+        "POST",
+        "-f",
+        f"title={title(phase)}",
+        "-f",
+        f"body={SKELETON.format(n=phase)}",
     )
     print(f"created {created['html_url']}", file=sys.stderr)
     return created
@@ -150,7 +162,9 @@ def cmd_show(config: Config, phase: int) -> None:
         print(f"no '{title(phase)}' issue yet")
         return
     print(f"{issue['html_url']}\n\n{issue.get('body') or ''}")
-    comments = gh.api(config.repo, f"issues/{issue['number']}/comments?per_page=100", paginate=True)
+    comments = gh.api(
+        config.repo, f"issues/{issue['number']}/comments?per_page=100", paginate=True
+    )
     owner = config.owner.lower()
     for c in comments:
         if ((c.get("user") or {}).get("login") or "").lower() == owner:
@@ -159,13 +173,22 @@ def cmd_show(config: Config, phase: int) -> None:
 
 def cmd_note(config: Config, phase: int, text: str) -> None:
     issue = ensure_issue(config, phase)
-    gh.api(config.repo, f"issues/{issue['number']}/comments", "-X", "POST", "-f", f"body={text}")
+    gh.api(
+        config.repo,
+        f"issues/{issue['number']}/comments",
+        "-X",
+        "POST",
+        "-f",
+        f"body={text}",
+    )
     print(f"noted on {issue['html_url']}")
 
 
 def cmd_write(config: Config, phase: int, text: str) -> None:
     issue = ensure_issue(config, phase)
-    gh.api(config.repo, f"issues/{issue['number']}", "-X", "PATCH", "-f", f"body={text}")
+    gh.api(
+        config.repo, f"issues/{issue['number']}", "-X", "PATCH", "-f", f"body={text}"
+    )
     print(f"summary rewritten on {issue['html_url']}")
 
 
@@ -175,17 +198,25 @@ def cmd_where(config: Config, phase: int) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="gc-factory log", description=__doc__,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        prog="gc-factory log",
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     sub = parser.add_subparsers(dest="command", required=True)
-    for name, help_text in (("show", "print the log"), ("where", "print the log's URL")):
+    for name, help_text in (
+        ("show", "print the log"),
+        ("where", "print the log's URL"),
+    ):
         p = sub.add_parser(name, help=help_text)
         p.add_argument("--phase", type=int)
     p_note = sub.add_parser("note", help="add a raw note")
     p_note.add_argument("text", nargs="?")
     p_note.add_argument("--file")
     p_note.add_argument("--phase", type=int)
-    p_write = sub.add_parser("write", help="replace the curated summary (the lead only)")
+    p_write = sub.add_parser(
+        "write", help="replace the curated summary (the lead only)"
+    )
     p_write.add_argument("--file", required=True)
     p_write.add_argument("--phase", type=int)
     return parser
@@ -208,8 +239,9 @@ def main(argv: list[str] | None = None) -> None:
 
 
 def phase_main(argv: list[str] | None = None) -> None:
-    argparse.ArgumentParser(prog="gc-factory phase",
-                            description="Print the current phase number.").parse_args(argv)
+    argparse.ArgumentParser(
+        prog="gc-factory phase", description="Print the current phase number."
+    ).parse_args(argv)
     config = config_mod.load()
     found = current_phase(read_plan(config))
     print(found if found is not None else "none: every phase in the plan is done")

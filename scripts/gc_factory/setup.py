@@ -36,7 +36,8 @@ from .config import Config
 TEMPLATES = Path(__file__).resolve().parent.parent.parent / "templates"
 PLACEHOLDER_RE = re.compile(r"\{\{[A-Z0-9_]+\}\}")
 BLOCK_RE = re.compile(
-    r"<!-- gc-factory:begin (?P<name>[\w-]+) -->\n.*?<!-- gc-factory:end (?P=name) -->", re.DOTALL
+    r"<!-- gc-factory:begin (?P<name>[\w-]+) -->\n.*?<!-- gc-factory:end (?P=name) -->",
+    re.DOTALL,
 )
 VERSION_RE = re.compile(r"^Method version: (\S+)", re.MULTILINE)
 PROJECT_SPECIFIC = "\n## Project-specific"
@@ -56,7 +57,9 @@ def method_version(text: str) -> str | None:
 
 
 def plugin_method_version() -> str | None:
-    return method_version((TEMPLATES / "docs" / "AUTOMATION.md").read_text(encoding="utf-8"))
+    return method_version(
+        (TEMPLATES / "docs" / "AUTOMATION.md").read_text(encoding="utf-8")
+    )
 
 
 def file_map(config: Config, with_action: bool) -> list[tuple[Path, str]]:
@@ -73,15 +76,31 @@ def file_map(config: Config, with_action: bool) -> list[tuple[Path, str]]:
         (docs / "REVIEW.md", config.doc("review")),
         (docs / "DEFERRED_WORK.md", config.doc("deferred")),
         (docs / "PROJECT_NARRATIVE.md", config.doc("narrative")),
-        (docs / "decisions" / "0000-template.md", f"{config.doc('decisions')}/0000-template.md"),
+        (
+            docs / "decisions" / "0000-template.md",
+            f"{config.doc('decisions')}/0000-template.md",
+        ),
         (docs / "phases" / "phase-N.md", f"{config.doc('phases')}/phase-N.md"),
         (docs / "milestones" / "phase-N.md", f"{config.doc('milestones')}/phase-N.md"),
-        (TEMPLATES / "github" / "pull_request_template.md", ".github/pull_request_template.md"),
+        (
+            TEMPLATES / "github" / "pull_request_template.md",
+            ".github/pull_request_template.md",
+        ),
     ]
     for name in ("agent-task.yml", "needs-human.yml", "idea-or-bug.yml", "config.yml"):
-        pairs.append((TEMPLATES / "github" / "ISSUE_TEMPLATE" / name, f".github/ISSUE_TEMPLATE/{name}"))
+        pairs.append(
+            (
+                TEMPLATES / "github" / "ISSUE_TEMPLATE" / name,
+                f".github/ISSUE_TEMPLATE/{name}",
+            )
+        )
     if with_action:
-        pairs.append((TEMPLATES / "github" / "workflows" / "claude.yml", ".github/workflows/claude.yml"))
+        pairs.append(
+            (
+                TEMPLATES / "github" / "workflows" / "claude.yml",
+                ".github/workflows/claude.yml",
+            )
+        )
     return pairs
 
 
@@ -114,7 +133,9 @@ def build_config(args: argparse.Namespace, root: Path) -> Config:
     """The config init will write, from its arguments and what the repo shows."""
     repo = args.repo or config_mod.detect_repo(root)
     if not repo:
-        sys.exit("no GitHub repository: add an origin remote first, or pass --repo owner/name")
+        sys.exit(
+            "no GitHub repository: add an origin remote first, or pass --repo owner/name"
+        )
     branch = args.default_branch or default_branch(root)
     text = "\n".join(
         [
@@ -128,7 +149,9 @@ def build_config(args: argparse.Namespace, root: Path) -> Config:
 
 
 def default_branch(root: Path) -> str:
-    head = config_mod.git("symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD", cwd=root)
+    head = config_mod.git(
+        "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD", cwd=root
+    )
     if head.returncode == 0 and "/" in head.stdout:
         return head.stdout.strip().split("/", 1)[1]
     current = config_mod.git("branch", "--show-current", cwd=root)
@@ -138,9 +161,13 @@ def default_branch(root: Path) -> str:
 def cmd_init(args: argparse.Namespace) -> None:
     root = config_mod.repo_root()
     if root is None:
-        sys.exit("not in a git repository: run `git init` and add a GitHub remote first")
+        sys.exit(
+            "not in a git repository: run `git init` and add a GitHub remote first"
+        )
     if not args.owner:
-        sys.exit("--owner is required: the GitHub login whose issues and comments agents trust")
+        sys.exit(
+            "--owner is required: the GitHub login whose issues and comments agents trust"
+        )
     config = build_config(args, root)
     name = args.name or root.name
     source = [s.strip() for s in args.source.split(",") if s.strip()] or ["*"]
@@ -174,7 +201,9 @@ def cmd_init(args: argparse.Namespace) -> None:
         print("placeholders left for the skill to fill:")
         for target, left in todo.items():
             print(f"  {target}: {' '.join(left)}")
-    print("next: fill the placeholders, commit to a branch, open a PR; then `gc-factory settings` for the human")
+    print(
+        "next: fill the placeholders, commit to a branch, open a PR; then `gc-factory settings` for the human"
+    )
 
 
 def ensure_gitignore(root: Path, dry_run: bool) -> list[str]:
@@ -191,7 +220,9 @@ def ensure_gitignore(root: Path, dry_run: bool) -> list[str]:
 
 def snippet(config: Config) -> str:
     text = (TEMPLATES / "settings" / "settings.json").read_text(encoding="utf-8")
-    return text.replace("{{REPO}}", config.repo).replace("{{DEFAULT_BRANCH}}", config.default_branch)
+    return text.replace("{{REPO}}", config.repo).replace(
+        "{{DEFAULT_BRANCH}}", config.default_branch
+    )
 
 
 def cmd_settings(args: argparse.Namespace) -> None:
@@ -204,13 +235,21 @@ def upgrade_automation(current: str, template: str) -> str:
     t_index = template.find(PROJECT_SPECIFIC)
     method = template[:t_index] if t_index >= 0 else template
     c_index = current.find(PROJECT_SPECIFIC)
-    kept = current[c_index:] if c_index >= 0 else (template[t_index:] if t_index >= 0 else "")
+    kept = (
+        current[c_index:]
+        if c_index >= 0
+        else (template[t_index:] if t_index >= 0 else "")
+    )
     return method.rstrip("\n") + "\n" + kept
 
 
-def upgrade_claude(current: str, template: str, filled: dict[str, str]) -> tuple[str, list[str]]:
+def upgrade_claude(
+    current: str, template: str, filled: dict[str, str]
+) -> tuple[str, list[str]]:
     """Each factory section replaced by the template's; returns the text and the sections changed."""
-    fresh = {m.group("name"): render(m.group(0), filled) for m in BLOCK_RE.finditer(template)}
+    fresh = {
+        m.group("name"): render(m.group(0), filled) for m in BLOCK_RE.finditer(template)
+    }
     changed: list[str] = []
 
     def swap(match: re.Match[str]) -> str:
@@ -247,7 +286,9 @@ def cmd_upgrade(args: argparse.Namespace) -> None:
         current = claude.read_text(encoding="utf-8")
         new, changed = upgrade_claude(current, template_claude, filled)
         if changed:
-            report.append(f"{config.doc('claude')}: factory sections {', '.join(changed)}")
+            report.append(
+                f"{config.doc('claude')}: factory sections {', '.join(changed)}"
+            )
             if not args.dry_run:
                 claude.write_text(new, encoding="utf-8")
     verb = "would update" if args.dry_run else "updated"
@@ -255,8 +296,11 @@ def cmd_upgrade(args: argparse.Namespace) -> None:
 
 
 def main(command: str, argv: list[str]) -> None:
-    parser = argparse.ArgumentParser(prog=f"gc-factory {command}", description=__doc__,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        prog=f"gc-factory {command}",
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     if command == "init":
         parser.add_argument("--owner", required=True)
         parser.add_argument("--name", default="")
@@ -264,7 +308,11 @@ def main(command: str, argv: list[str]) -> None:
         parser.add_argument("--default-branch", default="")
         parser.add_argument("--source", default="*")
         parser.add_argument("--setup-command", default="")
-        parser.add_argument("--with-action", action="store_true", help="also install the @claude workflow")
+        parser.add_argument(
+            "--with-action",
+            action="store_true",
+            help="also install the @claude workflow",
+        )
         parser.add_argument("--dry-run", action="store_true")
         cmd_init(parser.parse_args(argv))
     elif command == "settings":

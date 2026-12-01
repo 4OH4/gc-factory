@@ -28,7 +28,12 @@ OPEN_PR_BODY = CLEAN_BODY.replace("Closes #70", "Closes #12")
 
 
 def issue(
-    n: int, *labels: str, state: str = "open", body: str = "", user: str = OWNER, **extra: Any
+    n: int,
+    *labels: str,
+    state: str = "open",
+    body: str = "",
+    user: str = OWNER,
+    **extra: Any,
 ) -> dict[str, Any]:
     return {
         "number": n,
@@ -42,18 +47,33 @@ def issue(
 
 
 def pr_entry(
-    n: int, *labels: str, state: str = "open", merged: bool = False, user: str = OWNER, body: str = ""
+    n: int,
+    *labels: str,
+    state: str = "open",
+    merged: bool = False,
+    user: str = OWNER,
+    body: str = "",
 ) -> dict[str, Any]:
     """A PR as GitHub's issue listing holds it: an issue with a `pull_request` key."""
     merged_at = "2026-11-30T12:00:00Z" if merged else None
-    return issue(n, *labels, state=state, body=body, user=user, pull_request={"merged_at": merged_at})
+    return issue(
+        n,
+        *labels,
+        state=state,
+        body=body,
+        user=user,
+        pull_request={"merged_at": merged_at},
+    )
 
 
 class FakeGitHub:
     """Answers the REST paths `board show` may use, from recorded issues, branches and PRs."""
 
     def __init__(
-        self, issues: list[dict[str, Any]], branches: tuple[str, ...] = (), prs: tuple[Recorded, ...] = ()
+        self,
+        issues: list[dict[str, Any]],
+        branches: tuple[str, ...] = (),
+        prs: tuple[Recorded, ...] = (),
     ) -> None:
         self.issues = issues
         self.branches = branches
@@ -78,7 +98,9 @@ class FakeGitHub:
             return [{"name": b} for b in self.branches]
         if found := re.match(r"git/(?:matching-refs|refs)/heads/([^?]*)", path):
             return [
-                {"ref": f"refs/heads/{b}"} for b in self.branches if b.startswith(found.group(1))
+                {"ref": f"refs/heads/{b}"}
+                for b in self.branches
+                if b.startswith(found.group(1))
             ]
         if re.fullmatch(r"pulls(\?.*)?", path):
             return [p.pr for p in self.prs.values()]
@@ -92,10 +114,17 @@ class FakeGitHub:
         if found := re.match(r"issues/(\d+)/comments", path):
             return self.prs[int(found.group(1))].comments
         if found := CHECKS_PATH_RE.match(path):
-            rec = next(p for p in self.prs.values() if p.pr["head"]["sha"] == found.group(1))
+            rec = next(
+                p for p in self.prs.values() if p.pr["head"]["sha"] == found.group(1)
+            )
             return rec.ci(found.group(2), paginate)
         if found := re.match(r"commits/(\w+)", path):
-            return next(c for p in self.prs.values() for c in p.commits if c["sha"] == found.group(1))
+            return next(
+                c
+                for p in self.prs.values()
+                for c in p.commits
+                if c["sha"] == found.group(1)
+            )
         raise AssertionError(f"unexpected REST path: {path}")
 
 
@@ -120,7 +149,10 @@ def github(monkeypatch: pytest.MonkeyPatch) -> list[FakeGitHub]:
 
 
 def run_show(
-    github: list[FakeGitHub], capsys: pytest.CaptureFixture[str], config: Config, fake: FakeGitHub
+    github: list[FakeGitHub],
+    capsys: pytest.CaptureFixture[str],
+    config: Config,
+    fake: FakeGitHub,
 ) -> tuple[dict[int, str], str, str]:
     """Run `board show`; return each listed task number's status heading (T12 as 12), and
     the standard output and error."""
@@ -137,7 +169,10 @@ def run_show(
 
 
 def show(
-    github: list[FakeGitHub], capsys: pytest.CaptureFixture[str], config: Config, fake: FakeGitHub
+    github: list[FakeGitHub],
+    capsys: pytest.CaptureFixture[str],
+    config: Config,
+    fake: FakeGitHub,
 ) -> dict[int, str]:
     """Run `board show`; return each listed task number's status heading."""
     return run_show(github, capsys, config, fake)[0]
@@ -151,17 +186,45 @@ BRANCH = "task-12-parse-dates"
 def tier_c_pr(**kwargs: Any) -> Recorded:
     # Built at collection time too, before the fixture config is in force, so name the
     # fixture's required checks rather than letting Recorded read whatever config is loaded.
-    checks = {n: ("success", "completed") for n in fixture_config().get("checks", "required")}
-    return Recorded(301, body=OPEN_PR_BODY, filename="scripts/x.py", checks=checks, **kwargs)
+    checks = {
+        n: ("success", "completed") for n in fixture_config().get("checks", "required")
+    }
+    return Recorded(
+        301, body=OPEN_PR_BODY, filename="scripts/x.py", checks=checks, **kwargs
+    )
 
 
 @pytest.mark.parametrize(
     ("name", "issues", "branches", "prs", "expected"),
     [
-        ("ready: agent-ready, dependencies closed, no branch", [DONE_DEP, TASK], (), (), "Ready"),
-        ("backlog: a dependency is still open", [issue(11, "agent-ready"), TASK], (), (), "Backlog"),
-        ("backlog: not agent-ready", [DONE_DEP, issue(12, body="Depends on #11")], (), (), "Backlog"),
-        ("in progress: a pushed branch, no PR", [DONE_DEP, TASK], (BRANCH,), (), "In progress"),
+        (
+            "ready: agent-ready, dependencies closed, no branch",
+            [DONE_DEP, TASK],
+            (),
+            (),
+            "Ready",
+        ),
+        (
+            "backlog: a dependency is still open",
+            [issue(11, "agent-ready"), TASK],
+            (),
+            (),
+            "Backlog",
+        ),
+        (
+            "backlog: not agent-ready",
+            [DONE_DEP, issue(12, body="Depends on #11")],
+            (),
+            (),
+            "Backlog",
+        ),
+        (
+            "in progress: a pushed branch, no PR",
+            [DONE_DEP, TASK],
+            (BRANCH,),
+            (),
+            "In progress",
+        ),
         (
             "in progress even if a dependency is open (the branch matches first)",
             [issue(11, "agent-ready"), TASK],
@@ -194,7 +257,11 @@ def tier_c_pr(**kwargs: Any) -> Recorded:
             "agent review: an open PR with failing CI",
             [DONE_DEP, TASK],
             (BRANCH,),
-            (Recorded(301, body=OPEN_PR_BODY, checks={"lint": ("failure", "completed")}),),
+            (
+                Recorded(
+                    301, body=OPEN_PR_BODY, checks={"lint": ("failure", "completed")}
+                ),
+            ),
             "Agent review",
         ),
         (
@@ -247,7 +314,9 @@ def test_github_mode_reaches_ready_and_done_with_nothing_run_after_a_merge(
 ) -> None:
     """Nothing moves a task after a merge (there is no `promote`): closing the issue alone makes
     it Done, and makes the task that depends on it Ready, on the next `board show`."""
-    before = show(github, capsys, project_config, FakeGitHub([issue(11, "agent-ready"), TASK]))
+    before = show(
+        github, capsys, project_config, FakeGitHub([issue(11, "agent-ready"), TASK])
+    )
     after = show(github, capsys, project_config, FakeGitHub([DONE_DEP, TASK]))
     assert (before[11], before[12]) == ("Ready", "Backlog")
     assert (after[11], after[12]) == ("Done", "Ready")
@@ -256,7 +325,9 @@ def test_github_mode_reaches_ready_and_done_with_nothing_run_after_a_merge(
 def test_a_branch_with_a_similar_number_is_another_tasks(
     github: list[FakeGitHub], capsys: pytest.CaptureFixture[str], project_config: Config
 ) -> None:
-    fake = FakeGitHub([issue(12, "agent-ready"), issue(120, "agent-ready")], ("task-120-other",))
+    fake = FakeGitHub(
+        [issue(12, "agent-ready"), issue(120, "agent-ready")], ("task-120-other",)
+    )
     found = show(github, capsys, project_config, fake)
     assert (found[12], found[120]) == ("Ready", "In progress")
 
@@ -285,9 +356,16 @@ def test_the_status_follows_the_task_through_its_life(
     stages = [
         (FakeGitHub([DONE_DEP, TASK]), "Ready"),
         (FakeGitHub([DONE_DEP, TASK], (BRANCH,)), "In progress"),
-        (FakeGitHub([DONE_DEP, TASK], (BRANCH,), (tier_c_pr(comments=[]),)), "Agent review"),
         (
-            FakeGitHub([DONE_DEP, TASK], (BRANCH,), (tier_c_pr(comments=[review(HEAD_SHA), delivery(HEAD_SHA)]),)),
+            FakeGitHub([DONE_DEP, TASK], (BRANCH,), (tier_c_pr(comments=[]),)),
+            "Agent review",
+        ),
+        (
+            FakeGitHub(
+                [DONE_DEP, TASK],
+                (BRANCH,),
+                (tier_c_pr(comments=[review(HEAD_SHA), delivery(HEAD_SHA)]),),
+            ),
             "Human review",
         ),
         (FakeGitHub([DONE_DEP, closed_task]), "Done"),
@@ -316,7 +394,9 @@ def test_another_accounts_issue_and_its_title_are_not_listed(
     github: list[FakeGitHub], capsys: pytest.CaptureFixture[str], project_config: Config
 ) -> None:
     theirs = issue(13, "agent-ready", user=STRANGER, title=STRANGER_TEXT)
-    found, out, err = run_show(github, capsys, project_config, FakeGitHub([DONE_DEP, TASK, theirs]))
+    found, out, err = run_show(
+        github, capsys, project_config, FakeGitHub([DONE_DEP, TASK, theirs])
+    )
     assert found[12] == "Ready" and 13 not in found
     assert STRANGER_TEXT not in out + err
 
@@ -334,9 +414,14 @@ def test_a_dependency_on_another_accounts_closed_issue_never_counts_as_done(
 ) -> None:
     theirs = issue(21, state="closed", user=STRANGER, title=STRANGER_TEXT)
     task = issue(12, "agent-ready", body="Depends on #21")
-    found, out, err = run_show(github, capsys, project_config, FakeGitHub([theirs, task]))
+    found, out, err = run_show(
+        github, capsys, project_config, FakeGitHub([theirs, task])
+    )
     assert found[12] == "Backlog"
-    assert "#12 depends on #21, which another account opened: it never counts as done" in err
+    assert (
+        "#12 depends on #21, which another account opened: it never counts as done"
+        in err
+    )
     assert STRANGER_TEXT not in out + err
 
 
@@ -348,7 +433,12 @@ def test_a_dependency_on_another_accounts_closed_issue_never_counts_as_done(
         (pr_entry(20), "Backlog"),
         (pr_entry(20, state="closed"), "Backlog"),
     ],
-    ids=["merged, the owner's", "merged, another account's", "open", "closed without merging"],
+    ids=[
+        "merged, the owner's",
+        "merged, another account's",
+        "open",
+        "closed without merging",
+    ],
 )
 def test_a_dependency_on_a_pr_counts_as_done_only_once_merged(
     github: list[FakeGitHub],
@@ -358,21 +448,28 @@ def test_a_dependency_on_a_pr_counts_as_done_only_once_merged(
     expected: str,
 ) -> None:
     task = issue(12, "agent-ready", body="Depends on #20")
-    assert show(github, capsys, project_config, FakeGitHub([dependency, task]))[12] == expected
+    assert (
+        show(github, capsys, project_config, FakeGitHub([dependency, task]))[12]
+        == expected
+    )
 
 
 def test_the_phase_log_issue_is_not_a_task(
     github: list[FakeGitHub], capsys: pytest.CaptureFixture[str], project_config: Config
 ) -> None:
     log, notes = issue(36, title="Phase 4 log"), issue(37, title="Phase 4 log notes")
-    found = show(github, capsys, project_config, FakeGitHub([DONE_DEP, TASK, log, notes]))
+    found = show(
+        github, capsys, project_config, FakeGitHub([DONE_DEP, TASK, log, notes])
+    )
     assert found[12] == "Ready" and 37 in found and 36 not in found
 
 
 # --- what goes -----------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("argv", [["set", "12", "Ready"], ["promote"], ["promote", "--dry-run"]])
+@pytest.mark.parametrize(
+    "argv", [["set", "12", "Ready"], ["promote"], ["promote", "--dry-run"]]
+)
 def test_board_has_no_set_or_promote(argv: list[str], project_config: Config) -> None:
     with pytest.raises(SystemExit) as raised:
         board.main(argv, project_config)
@@ -416,9 +513,15 @@ SEARCHED = [
     *ROOT.glob("scripts/**/*.py"),
     # Not docs/AUTOMATION.md: this repo's copy of the method lags the template until the
     # owner's upgrade PR (decision record 0034); templates/docs/AUTOMATION.md is searched.
-    *(ROOT / "docs" / n for n in (
-        "ARCHITECTURE.md", "CONFIGURATION.md", "DEFERRED_WORK.md", "ADOPTION.md",
-    )),
+    *(
+        ROOT / "docs" / n
+        for n in (
+            "ARCHITECTURE.md",
+            "CONFIGURATION.md",
+            "DEFERRED_WORK.md",
+            "ADOPTION.md",
+        )
+    ),
     ROOT / "README.md",
 ]
 
@@ -428,13 +531,19 @@ def test_nothing_outside_the_history_mentions_the_stored_board() -> None:
         f"{p.relative_to(ROOT)}: {m.group(0)}"
         for p in SEARCHED
         if p.is_file()
-        for m in STORED_STATUS_WORDS.finditer(p.read_text(encoding="utf-8", errors="ignore"))
+        for m in STORED_STATUS_WORDS.finditer(
+            p.read_text(encoding="utf-8", errors="ignore")
+        )
     ]
     assert hits == []
 
 
 def test_the_briefs_and_template_carry_no_graphql_budget_warning() -> None:
-    files = [*ROOT.glob("agents/*.md"), *ROOT.glob("skills/**/*.md"), ROOT / "templates/CLAUDE.md"]
+    files = [
+        *ROOT.glob("agents/*.md"),
+        *ROOT.glob("skills/**/*.md"),
+        ROOT / "templates/CLAUDE.md",
+    ]
     assert [p.name for p in files if "GraphQL" in p.read_text(encoding="utf-8")] == []
 
 

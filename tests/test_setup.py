@@ -20,7 +20,13 @@ ROOT = Path(__file__).resolve().parents[1]
 def fresh_repo(tmp_path: Path, git_env: None) -> Path:
     root = tmp_path / "fresh"
     git("init", "-q", "-b", "main", str(root), cwd=tmp_path)
-    git("remote", "add", "origin", "https://github.com/example-owner/fresh.git", cwd=root)
+    git(
+        "remote",
+        "add",
+        "origin",
+        "https://github.com/example-owner/fresh.git",
+        cwd=root,
+    )
     return root
 
 
@@ -34,11 +40,22 @@ def test_init_installs_the_convention(
 ) -> None:
     root = fresh_repo(tmp_path, git_env)
     run_init(root, monkeypatch)
-    for path in ("CLAUDE.md", "README.md", ".factory/config.toml", "docs/PROJECT_CONCEPT.md",
-                 "docs/ARCHITECTURE.md", "docs/PROJECT_PLAN.md", "docs/AUTOMATION.md",
-                 "docs/REVIEW.md", "docs/DEFERRED_WORK.md", "docs/PROJECT_NARRATIVE.md",
-                 "docs/decisions/0000-template.md", "docs/phases/phase-N.md",
-                 "docs/milestones/phase-N.md", ".github/pull_request_template.md"):
+    for path in (
+        "CLAUDE.md",
+        "README.md",
+        ".factory/config.toml",
+        "docs/PROJECT_CONCEPT.md",
+        "docs/ARCHITECTURE.md",
+        "docs/PROJECT_PLAN.md",
+        "docs/AUTOMATION.md",
+        "docs/REVIEW.md",
+        "docs/DEFERRED_WORK.md",
+        "docs/PROJECT_NARRATIVE.md",
+        "docs/decisions/0000-template.md",
+        "docs/phases/phase-N.md",
+        "docs/milestones/phase-N.md",
+        ".github/pull_request_template.md",
+    ):
         assert (root / path).exists(), path
     assert (root / ".github/ISSUE_TEMPLATE/agent-task.yml").exists()
     assert not (root / ".github/workflows/claude.yml").exists()
@@ -50,7 +67,9 @@ def test_the_written_config_is_valid_and_strict(
 ) -> None:
     root = fresh_repo(tmp_path, git_env)
     run_init(root, monkeypatch, "--source", "src/*,lib/*")
-    config = config_mod.parse((root / ".factory/config.toml").read_text(encoding="utf-8"))
+    config = config_mod.parse(
+        (root / ".factory/config.toml").read_text(encoding="utf-8")
+    )
     assert config.repo == "example-owner/fresh"
     assert config.owner == "example-owner"
     assert "areas" not in config.data["project"]
@@ -76,11 +95,15 @@ def test_the_written_config_keeps_every_default_tier_b_entry(
     # A list set in config replaces the default, so a stale copy would loosen the rule.
     root = fresh_repo(tmp_path, git_env)
     run_init(root, monkeypatch)
-    written = config_mod.parse((root / ".factory/config.toml").read_text(encoding="utf-8"))
+    written = config_mod.parse(
+        (root / ".factory/config.toml").read_text(encoding="utf-8")
+    )
     assert set(config_mod.defaults().tier_b_paths()) <= set(written.tier_b_paths())
 
 
-def test_the_installed_forms_have_no_area_dropdown_or_placeholder(tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_installed_forms_have_no_area_dropdown_or_placeholder(
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
     root = fresh_repo(tmp_path, git_env)
     run_init(root, monkeypatch)
     for form in (root / ".github/ISSUE_TEMPLATE").glob("*.yml"):
@@ -89,8 +112,12 @@ def test_the_installed_forms_have_no_area_dropdown_or_placeholder(tmp_path: Path
         assert "id: area" not in text, form.name
 
 
-def test_init_never_overwrites(tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch,
-                               capsys: pytest.CaptureFixture[str]) -> None:
+def test_init_never_overwrites(
+    tmp_path: Path,
+    git_env: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
     root = fresh_repo(tmp_path, git_env)
     (root / "CLAUDE.md").write_text("# Ours\n", encoding="utf-8")
     run_init(root, monkeypatch)
@@ -98,14 +125,19 @@ def test_init_never_overwrites(tmp_path: Path, git_env: None, monkeypatch: pytes
     assert "kept (already there" in capsys.readouterr().out
 
 
-def test_dry_run_writes_nothing(tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_dry_run_writes_nothing(
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
     root = fresh_repo(tmp_path, git_env)
     run_init(root, monkeypatch, "--dry-run")
     assert sorted(p.name for p in root.iterdir()) == [".git"]
 
 
 def test_settings_snippet_names_the_repo_and_branch(
-    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path,
+    git_env: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     root = fresh_repo(tmp_path, git_env)
     run_init(root, monkeypatch)
@@ -122,16 +154,25 @@ def test_doctor_after_init_fails_only_on_the_human_steps(
 ) -> None:
     root = fresh_repo(tmp_path, git_env)
     run_init(root, monkeypatch)
-    failing = {c.name for c in doctor.run_checks(root, offline=True) if c.status == doctor.FAIL}
+    failing = {
+        c.name for c in doctor.run_checks(root, offline=True) if c.status == doctor.FAIL
+    }
     assert failing == {"cost of failure", "settings snippet"}
 
     (root / ".claude").mkdir()
-    (root / ".claude/settings.json").write_text(setup.snippet(config_mod.load(root)), encoding="utf-8")
+    (root / ".claude/settings.json").write_text(
+        setup.snippet(config_mod.load(root)), encoding="utf-8"
+    )
     claude = (root / "CLAUDE.md").read_text(encoding="utf-8")
-    claude = (claude.replace("{{STAGE}}", "development").replace("{{CHEAP}}", "a wrong total")
-              .replace("{{MATTERS}}", "lost data"))
+    claude = (
+        claude.replace("{{STAGE}}", "development")
+        .replace("{{CHEAP}}", "a wrong total")
+        .replace("{{MATTERS}}", "lost data")
+    )
     (root / "CLAUDE.md").write_text(claude, encoding="utf-8")
-    failing = {c.name for c in doctor.run_checks(root, offline=True) if c.status == doctor.FAIL}
+    failing = {
+        c.name for c in doctor.run_checks(root, offline=True) if c.status == doctor.FAIL
+    }
     assert failing == set()
 
 
@@ -166,14 +207,35 @@ def test_upgrade_keeps_the_project_sections(
 
 def test_every_template_placeholder_is_known_or_left_for_the_skill() -> None:
     """A typo in a placeholder would be left in a project's files for ever."""
-    known = {"{{REPO}}", "{{OWNER}}", "{{DEFAULT_BRANCH}}",
-             "{{SOURCE_PATHS}}", "{{SETUP_COMMAND}}", "{{PROJECT_NAME}}",
-             "{{TODAY}}"}
-    for_skill = {"{{PROJECT_SUMMARY}}", "{{COMMAND_SETUP}}", "{{COMMAND_WORKTREE_SETUP}}",
-                 "{{COMMAND_LINT}}", "{{COMMAND_TEST}}", "{{STAGE}}", "{{CHEAP}}", "{{MATTERS}}",
-                 "{{PURPOSE}}", "{{MOTIVATIONS}}", "{{USERS}}", "{{IN_SCOPE}}", "{{OUT_OF_SCOPE}}",
-                 "{{SUCCESS}}", "{{PHASE_0_TITLE}}", "{{PHASE_0_EXIT}}", "{{PHASE_0_DEMO}}",
-                 "{{ADOPTION_ENTRY}}"}
+    known = {
+        "{{REPO}}",
+        "{{OWNER}}",
+        "{{DEFAULT_BRANCH}}",
+        "{{SOURCE_PATHS}}",
+        "{{SETUP_COMMAND}}",
+        "{{PROJECT_NAME}}",
+        "{{TODAY}}",
+    }
+    for_skill = {
+        "{{PROJECT_SUMMARY}}",
+        "{{COMMAND_SETUP}}",
+        "{{COMMAND_WORKTREE_SETUP}}",
+        "{{COMMAND_LINT}}",
+        "{{COMMAND_TEST}}",
+        "{{STAGE}}",
+        "{{CHEAP}}",
+        "{{MATTERS}}",
+        "{{PURPOSE}}",
+        "{{MOTIVATIONS}}",
+        "{{USERS}}",
+        "{{IN_SCOPE}}",
+        "{{OUT_OF_SCOPE}}",
+        "{{SUCCESS}}",
+        "{{PHASE_0_TITLE}}",
+        "{{PHASE_0_EXIT}}",
+        "{{PHASE_0_DEMO}}",
+        "{{ADOPTION_ENTRY}}",
+    }
     found: set[str] = set()
     for path in setup.TEMPLATES.rglob("*"):
         if path.is_file():
@@ -257,7 +319,9 @@ def allows(command: str, config: Config | None = None) -> bool:
         "git archive --output=/tmp/scratch/base.tar 0123abc -- scripts/gc_factory/status.py",
     ],
 )
-def test_snippet_allows_the_task_branch_pushes_and_archive_the_briefs_use(command: str) -> None:
+def test_snippet_allows_the_task_branch_pushes_and_archive_the_briefs_use(
+    command: str,
+) -> None:
     assert allows(command)
 
 
@@ -342,7 +406,9 @@ def test_snippet_allows_no_gh_api_or_gh_project_command() -> None:
     assert [r for r in allow if r.startswith(("Bash(gh api", "Bash(gh project"))] == []
 
 
-def test_configuration_doc_no_longer_says_the_snippet_allows_the_board_or_rest_api() -> None:
+def test_configuration_doc_no_longer_says_the_snippet_allows_the_board_or_rest_api() -> (
+    None
+):
     text = (ROOT / "docs/CONFIGURATION.md").read_text(encoding="utf-8")
     section = text.split("## The settings snippet", 1)[1].split("\n## ", 1)[0]
     [allows] = [ln for ln in section.splitlines() if ln.startswith("- **allows**")]
@@ -352,22 +418,29 @@ def test_configuration_doc_no_longer_says_the_snippet_allows_the_board_or_rest_a
 def test_no_brief_or_skill_calls_gh_api_except_factory_inits_user_read() -> None:
     files = [*ROOT.glob("agents/*.md"), *ROOT.glob("skills/**/*.md")]
     hits = [
-        f"{p.relative_to(ROOT)}: {text[m.start():m.start() + 60]!r}"
+        f"{p.relative_to(ROOT)}: {text[m.start() : m.start() + 60]!r}"
         for p in files
         for text in [p.read_text(encoding="utf-8")]
         for m in re.finditer(r"gh api\b", text)
-        if not (p.parent.name == "factory-init" and text.startswith("gh api user", m.start()))
+        if not (
+            p.parent.name == "factory-init"
+            and text.startswith("gh api user", m.start())
+        )
     ]
     assert hits == []
 
 
-@pytest.mark.parametrize("path", ["agents/delivery-manager.md", "templates/docs/AUTOMATION.md"])
+@pytest.mark.parametrize(
+    "path", ["agents/delivery-manager.md", "templates/docs/AUTOMATION.md"]
+)
 def test_tier_queue_is_not_described_as_listing_every_open_pr(path: str) -> None:
     lines = (ROOT / path).read_text(encoding="utf-8").splitlines()
     assert [ln for ln in lines if "tier queue" in ln and "every open PR" in ln] == []
 
 
-def test_wildcard_rule_with_one_trailing_star_after_a_space_matches_the_bare_command() -> None:
+def test_wildcard_rule_with_one_trailing_star_after_a_space_matches_the_bare_command() -> (
+    None
+):
     pattern = wildcard("git status *")
     assert pattern.fullmatch("git status")
     assert pattern.fullmatch("git status -s")
@@ -401,20 +474,31 @@ def test_snippet_for_another_default_branch_names_only_that_branch() -> None:
         assert allows(command, trunk), command
 
 
-def settings_repo(tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch, *extra: str) -> Path:
+def settings_repo(
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch, *extra: str
+) -> Path:
     root = fresh_repo(tmp_path, git_env)
     run_init(root, monkeypatch, *extra)
     (root / ".claude").mkdir()
     return root
 
 
-def write_settings(root: Path, deny: list[str], allow: list[str] | None = None, name: str = "settings.json") -> None:
+def write_settings(
+    root: Path,
+    deny: list[str],
+    allow: list[str] | None = None,
+    name: str = "settings.json",
+) -> None:
     rules = {"allow": ["Bash(gc-factory:*)"] if allow is None else allow, "deny": deny}
-    (root / ".claude" / name).write_text(json.dumps({"permissions": rules}), encoding="utf-8")
+    (root / ".claude" / name).write_text(
+        json.dumps({"permissions": rules}), encoding="utf-8"
+    )
 
 
 def settings_check(root: Path) -> doctor.Check:
-    (check,) = [c for c in doctor.run_checks(root, offline=True) if c.name == "settings snippet"]
+    (check,) = [
+        c for c in doctor.run_checks(root, offline=True) if c.name == "settings snippet"
+    ]
     return check
 
 
@@ -426,7 +510,11 @@ def test_doctor_fails_settings_that_hold_only_the_pre_widening_deny_rules(
     tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = settings_repo(tmp_path, git_env, monkeypatch)
-    old = ["Bash(gh pr merge:*)", "Edit(./.claude/settings.json)", "Bash(git push origin main:*)"]
+    old = [
+        "Bash(gh pr merge:*)",
+        "Edit(./.claude/settings.json)",
+        "Bash(git push origin main:*)",
+    ]
     write_settings(root, old)
     check = settings_check(root)
     assert check.status == doctor.FAIL

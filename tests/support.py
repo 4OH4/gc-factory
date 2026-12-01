@@ -47,9 +47,17 @@ CHECKS_PATH_RE = re.compile(r"commits/(\w+)/(check-runs|status)(?:\?|$)")
 
 
 def check_run(
-    name: str, conclusion: str | None = "success", status: str = "completed", started_at: str = "t1"
+    name: str,
+    conclusion: str | None = "success",
+    status: str = "completed",
+    started_at: str = "t1",
 ) -> dict[str, Any]:
-    return {"name": name, "conclusion": conclusion, "status": status, "started_at": started_at}
+    return {
+        "name": name,
+        "conclusion": conclusion,
+        "status": status,
+        "started_at": started_at,
+    }
 
 
 def commit_status(context: str, state: str) -> dict[str, Any]:

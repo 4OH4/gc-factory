@@ -109,11 +109,15 @@ class Recorded:
     def ci(self, endpoint: str, paginate: bool) -> Any:
         """Answer the head commit's check-runs or combined-status endpoint."""
         runs = [check_run(n, c, s) for n, (c, s) in self.checks.items()]
-        return check_pages(endpoint, runs if endpoint == "check-runs" else self.statuses, paginate)
+        return check_pages(
+            endpoint, runs if endpoint == "check-runs" else self.statuses, paginate
+        )
 
 
 def serve(
-    monkeypatch: pytest.MonkeyPatch, *prs: Recorded, outside: dict[int, dict[str, Any]] | None = None
+    monkeypatch: pytest.MonkeyPatch,
+    *prs: Recorded,
+    outside: dict[int, dict[str, Any]] | None = None,
 ) -> list[str]:
     """Answer the REST calls `queue` makes from the recorded data; return the paths asked.
 
@@ -160,7 +164,11 @@ def run_queue(capsys: pytest.CaptureFixture[str], *flags: str) -> str:
 
 
 def line_for(out: str, number: int) -> str:
-    summary = ("merge now:", "merge-now added:", "merge-now removed:")  # name PRs, but aren't a PR's line
+    summary = (
+        "merge now:",
+        "merge-now added:",
+        "merge-now removed:",
+    )  # name PRs, but aren't a PR's line
     lines = [
         ln
         for ln in out.splitlines()
@@ -223,9 +231,15 @@ def test_pending_required_checks_are_ci_running(
     ("state", "stage"), [("pending", "ci-running"), ("failure", "ci-failing")]
 )
 def test_a_commit_status_counts_in_the_ci_stage(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], state: str, stage: str
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    state: str,
+    stage: str,
 ) -> None:
-    assert stage_of(monkeypatch, capsys, Recorded(statuses={"deploy/preview": state})) == stage
+    assert (
+        stage_of(monkeypatch, capsys, Recorded(statuses={"deploy/preview": state}))
+        == stage
+    )
 
 
 def test_no_review_is_needs_review(
@@ -238,7 +252,8 @@ def test_review_of_an_older_commit_is_needs_review(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     rec = Recorded(
-        comments=[review(OLD, 50)], commits=[commit(OLD, 60), commit(HEAD_SHA, 20, "feat: more")]
+        comments=[review(OLD, 50)],
+        commits=[commit(OLD, 60), commit(HEAD_SHA, 20, "feat: more")],
     )
     assert stage_of(monkeypatch, capsys, rec) == "needs-review"
 
@@ -263,7 +278,9 @@ def test_unresolved_defect_is_rework(
 def test_unresolved_needs_human_is_rework(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    body = CLEAN_BODY.replace("- Judgement call", "- **Needs human:** pick one.\n- Judgement call")
+    body = CLEAN_BODY.replace(
+        "- Judgement call", "- **Needs human:** pick one.\n- Judgement call"
+    )
     assert stage_of(monkeypatch, capsys, Recorded(body=body)) == "rework"
 
 
@@ -290,7 +307,9 @@ def test_pr_the_merge_gate_accepts_is_ready_to_merge(
 def test_tier_b_without_confirm_later_is_not_ready_to_merge(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    rec = Recorded(filename="PROJECT_PLAN.md", comments=[review(HEAD_SHA), delivery(HEAD_SHA)])
+    rec = Recorded(
+        filename="PROJECT_PLAN.md", comments=[review(HEAD_SHA), delivery(HEAD_SHA)]
+    )
     assert stage_of(monkeypatch, capsys, rec) != "ready-to-merge"
 
 
@@ -308,7 +327,9 @@ def test_tier_b_with_confirm_later_is_ready_to_merge(
 def test_tier_c_with_a_valid_delivery_review_is_awaiting_owner(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    rec = Recorded(filename="scripts/x.py", comments=[review(HEAD_SHA), delivery(HEAD_SHA)])
+    rec = Recorded(
+        filename="scripts/x.py", comments=[review(HEAD_SHA), delivery(HEAD_SHA)]
+    )
     assert stage_of(monkeypatch, capsys, rec) == "awaiting-owner"
 
 
@@ -413,7 +434,9 @@ def test_a_review_by_another_account_is_needs_review(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     stranger = {**unnamed_review(30), "user": {"login": "someone-else"}}
-    assert stage_of(monkeypatch, capsys, Recorded(comments=[stranger])) == "needs-review"
+    assert (
+        stage_of(monkeypatch, capsys, Recorded(comments=[stranger])) == "needs-review"
+    )
 
 
 def test_feat_commit_after_the_named_commit_is_not_covered_even_if_resolved(
@@ -423,7 +446,11 @@ def test_feat_commit_after_the_named_commit_is_not_covered_even_if_resolved(
     rec = Recorded(
         body=RESOLVED_BODY,
         comments=[review(OLD, 50)],
-        commits=[commit(OLD, 60), commit(mid, 40, "feat: more"), commit(HEAD_SHA, 20, "fix: x")],
+        commits=[
+            commit(OLD, 60),
+            commit(mid, 40, "feat: more"),
+            commit(HEAD_SHA, 20, "fix: x"),
+        ],
     )
     assert stage_of(monkeypatch, capsys, rec) == "needs-review"
 
@@ -439,7 +466,9 @@ def test_tier_c_draft_with_a_delivery_review_still_needs_marking_ready(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     rec = Recorded(
-        filename="scripts/x.py", draft=True, comments=[review(HEAD_SHA), delivery(HEAD_SHA)]
+        filename="scripts/x.py",
+        draft=True,
+        comments=[review(HEAD_SHA), delivery(HEAD_SHA)],
     )
     assert stage_of(monkeypatch, capsys, rec) == "ready-for-delivery-review"
 
@@ -506,7 +535,11 @@ def stranger_pr(number: int = 302) -> Recorded:
     """An open PR from another account's fork, with text agents must never see."""
     rec = Recorded(number, body=f"{STRANGER_TEXT}\n\n{CLEAN_BODY}", user=STRANGER)
     rec.pr["title"] = STRANGER_TEXT
-    rec.pr["head"] = {**rec.pr["head"], "ref": "stranger-branch", "repo": {"full_name": "x/app"}}
+    rec.pr["head"] = {
+        **rec.pr["head"],
+        "ref": "stranger-branch",
+        "repo": {"full_name": "x/app"},
+    }
     return rec
 
 
@@ -556,7 +589,11 @@ Writes = list[tuple[str, tuple[str, ...]]]
 
 
 def owner_ready(
-    number: int = 301, after: str = "any order", *, labels: tuple[str, ...] = (), **kw: Any
+    number: int = 301,
+    after: str = "any order",
+    *,
+    labels: tuple[str, ...] = (),
+    **kw: Any,
 ) -> Recorded:
     """A Tier C PR agents are done with, as `awaiting-owner` needs."""
     body = CLEAN_BODY.replace("Closes #70 · Tier A", HEADER + after)
@@ -592,7 +629,9 @@ def added(writes: Writes, number: int) -> bool:
 
 
 def removed(writes: Writes, number: int) -> bool:
-    return any(p == f"issues/{number}/labels/merge-now" and "DELETE" in e for p, e in writes)
+    return any(
+        p == f"issues/{number}/labels/merge-now" and "DELETE" in e for p, e in writes
+    )
 
 
 @pytest.mark.parametrize(
@@ -600,7 +639,10 @@ def removed(writes: Writes, number: int) -> bool:
     [
         ("Closes #70 · **Tier** C · **Merge after:** any order\n\nText", []),
         ("Closes #70 · **Tier** C · **Merge after:** PR #51\n", [51]),
-        ("Closes #70 · **Tier** C · **Merge after:** #51 and PR #52, then #9\n", [51, 52, 9]),
+        (
+            "Closes #70 · **Tier** C · **Merge after:** #51 and PR #52, then #9\n",
+            [51, 52, 9],
+        ),
         ("Closes #70 · **Tier** C\n", []),
         ("Closes #70 · Tier C\n\n**Merge after:** PR #51\n", []),  # not the header line
         ("Closes #70 · **Tier** C · **Merge after:** \nSee PR #51\n", []),
@@ -615,15 +657,30 @@ def test_merge_after_reads_the_pr_numbers_in_the_header_line(
 @pytest.mark.parametrize(
     ("body", "expected"),
     [
-        ("Closes #45 · **Tier** C · **Merge after:** any order (#31 and #27 depend on this one)", []),
-        ("Closes #37 · **Tier** C · **Merge after:** any order (#32 edits §9 of the same template; no overlap)", []),
-        ("Closes #17 · **Tier** C · **Merge after:** Any order (PR #16 edits only the brief)", []),
-        ("Closes #57\n**Tier:** C · **Merge after:** nothing; it may merge before or after #61 (task #29)", []),
+        (
+            "Closes #45 · **Tier** C · **Merge after:** any order (#31 and #27 depend on this one)",
+            [],
+        ),
+        (
+            "Closes #37 · **Tier** C · **Merge after:** any order (#32 edits §9 of the same template; no overlap)",
+            [],
+        ),
+        (
+            "Closes #17 · **Tier** C · **Merge after:** Any order (PR #16 edits only the brief)",
+            [],
+        ),
+        (
+            "Closes #57\n**Tier:** C · **Merge after:** nothing; it may merge before or after #61 (task #29)",
+            [],
+        ),
         ("Closes #57\n**Tier:** C · **Merge after:** None (#61)", []),
         ("Closes #62 · Tier C · Merge after: PR #51", [51]),
         ("Closes #62 · Tier C · merge after: PR #51, PR #52", [51, 52]),
         ("Closes #62 · **Tier** C · **MERGE AFTER:** #51", [51]),
-        ("Closes #50, Closes #51\n**Tier** C\n**Merge after:** PR #48\n\nSee #99", [48]),
+        (
+            "Closes #50, Closes #51\n**Tier** C\n**Merge after:** PR #48\n\nSee #99",
+            [48],
+        ),
         ("Closes #50\n\n**Merge after:** PR #48", []),
     ],
 )
@@ -655,7 +712,9 @@ def test_the_label_is_named_merge_now() -> None:
     assert tier.MERGE_NOW_LABEL == "merge-now"
 
 
-def test_pr_merged_is_true_only_for_a_merged_pr(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_pr_merged_is_true_only_for_a_merged_pr(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     serve(
         monkeypatch,
         outside={
@@ -676,7 +735,9 @@ def test_a_ready_tier_c_pr_gets_merge_now_and_the_last_line_links_the_filter(
     out = run_queue(capsys, "--label")
     assert added(writes, 301)
     assert "merge-now added: PR #301" in out.splitlines()
-    assert line_for(out, 301).startswith("#301 ") and line_for(out, 301).endswith("merge-now")
+    assert line_for(out, 301).startswith("#301 ") and line_for(out, 301).endswith(
+        "merge-now"
+    )
     assert out.splitlines()[-1] == f"merge now: PR #301: {FILTER}"
 
 
@@ -709,7 +770,11 @@ def test_merge_after_an_open_pr_waits_until_it_merges(
     out = run_queue(capsys, "--label")
     assert not added(writes, 301)
     assert "merge-now" not in line_for(out, 301)
-    serve(monkeypatch, owner_ready(301, "PR #351"), outside={351: {**other.pr, "merged": True}})
+    serve(
+        monkeypatch,
+        owner_ready(301, "PR #351"),
+        outside={351: {**other.pr, "merged": True}},
+    )
     writes = label_writes(monkeypatch)
     run_queue(capsys, "--label")
     assert added(writes, 301)
@@ -738,7 +803,9 @@ def test_tier_a_and_b_prs_never_get_merge_now(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], filename: str
 ) -> None:
     rec = Recorded(
-        body=TIER_B_BODY, filename=filename, comments=[review(HEAD_SHA), delivery(HEAD_SHA)]
+        body=TIER_B_BODY,
+        filename=filename,
+        comments=[review(HEAD_SHA), delivery(HEAD_SHA)],
     )
     serve(monkeypatch, rec)
     writes = label_writes(monkeypatch)
@@ -777,7 +844,9 @@ def test_a_correctly_labelled_pr_causes_no_label_call(
     serve(monkeypatch, owner_ready(301, labels=("merge-now",)))
     writes = label_writes(monkeypatch)
     out = run_queue(capsys, "--label")
-    assert writes == [] and "merge-now added" not in out and "merge-now removed" not in out
+    assert (
+        writes == [] and "merge-now added" not in out and "merge-now removed" not in out
+    )
 
 
 def test_a_failed_label_call_keeps_the_queue_output_and_the_other_changes(
@@ -793,7 +862,9 @@ def test_a_failed_label_call_keeps_the_queue_output_and_the_other_changes(
 
     monkeypatch.setattr(tier, "gh_api", failing)
     out = run_queue(capsys, "--label")
-    assert [n for n in (301, 302) if any(x.startswith(f"#{n} ") for x in out.splitlines())] == [301, 302]
+    assert [
+        n for n in (301, 302) if any(x.startswith(f"#{n} ") for x in out.splitlines())
+    ] == [301, 302]
     assert "merge-now change failed: PR #301" in out.splitlines()
     assert "merge-now added: PR #302" in out.splitlines()
 

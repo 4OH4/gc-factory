@@ -22,21 +22,38 @@ def test_version_prints_the_package_version(capsys: pytest.CaptureFixture[str]) 
 
 
 @pytest.mark.parametrize("argv", [["help"], ["--help"], ["-h"], []])
-def test_help_lists_the_commands(argv: list[str], capsys: pytest.CaptureFixture[str]) -> None:
+def test_help_lists_the_commands(
+    argv: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
     cli.main(argv)
     out = capsys.readouterr().out
     assert out.startswith("`gc-factory <command> ...`")
-    commands = ("tier", "board", "task", "pr", "status", "log", "phase", "lead", "usage", "config")
+    commands = (
+        "tier",
+        "board",
+        "task",
+        "pr",
+        "status",
+        "log",
+        "phase",
+        "lead",
+        "usage",
+        "config",
+    )
     for command in commands:
         assert f"gc-factory {command}" in out
 
 
 def test_an_unknown_command_exits_with_a_pointer_to_help() -> None:
-    with pytest.raises(SystemExit, match="unknown command 'nope'; run `gc-factory help`"):
+    with pytest.raises(
+        SystemExit, match="unknown command 'nope'; run `gc-factory help`"
+    ):
         cli.main(["nope"])
 
 
-def test_a_command_is_handed_the_rest_of_the_arguments(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_command_is_handed_the_rest_of_the_arguments(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     from gc_factory import tier
 
     seen: list[list[str]] = []
@@ -71,7 +88,10 @@ def use_fixture_config(monkeypatch: pytest.MonkeyPatch) -> None:
     ],
 )
 def test_config_get_prints_one_value(
-    key: str, expected: str, use_fixture_config: None, capsys: pytest.CaptureFixture[str]
+    key: str,
+    expected: str,
+    use_fixture_config: None,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     cli.main(["config", "get", key])
     assert capsys.readouterr().out == f"{expected}\n"
@@ -83,7 +103,14 @@ def test_config_get_prints_the_six_default_infra_paths(
     cli.main(["config", "get", "tiers.infra.paths"])
     paths = json.loads(capsys.readouterr().out)
     assert len(paths) == 6
-    assert {"infra/*", "*.tf", "*.tf.json", "*.tfvars", "*.tfvars.json", "*.tftpl"} == set(paths)
+    assert {
+        "infra/*",
+        "*.tf",
+        "*.tf.json",
+        "*.tfvars",
+        "*.tfvars.json",
+        "*.tftpl",
+    } == set(paths)
 
 
 def test_config_get_an_unknown_key_exits(use_fixture_config: None) -> None:

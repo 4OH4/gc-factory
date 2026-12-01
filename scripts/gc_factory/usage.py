@@ -48,6 +48,8 @@ def apply_limits(limits: dict[str, Any]) -> None:
     PARALLEL_LOW = int(limits["parallel_low"])
     PARALLEL_HIGH = int(limits["parallel_high"])
     UNREADABLE_PARALLEL = int(limits["parallel_unreadable"])
+
+
 LIMITS = (("5-hour", "five_hour"), ("weekly", "seven_day"))
 
 
@@ -59,14 +61,19 @@ class Limit:
 
 
 def read_token(credentials: Path = CREDENTIALS) -> str:
-    token: str = json.loads(credentials.read_text(encoding="utf-8"))["claudeAiOauth"]["accessToken"]
+    token: str = json.loads(credentials.read_text(encoding="utf-8"))["claudeAiOauth"][
+        "accessToken"
+    ]
     return token
 
 
 def request_usage(token: str) -> Any:
     request = urllib.request.Request(
         USAGE_URL,
-        headers={"Authorization": f"Bearer {token}", "anthropic-beta": "oauth-2025-04-20"},
+        headers={
+            "Authorization": f"Bearer {token}",
+            "anthropic-beta": "oauth-2025-04-20",
+        },
     )
     with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
         return json.load(response)
@@ -105,7 +112,9 @@ def parallel_limit(limits: list[Limit]) -> int:
 
 
 def report(limits: list[Limit]) -> list[str]:
-    lines = [f"{lim.name}: {lim.percent:.0f}% used, resets {lim.resets_at}" for lim in limits]
+    lines = [
+        f"{lim.name}: {lim.percent:.0f}% used, resets {lim.resets_at}" for lim in limits
+    ]
     reached = [lim.name for lim in limits if lim.percent >= PAUSE_AT]
     if reached:
         lines.append(f"pause: {' and '.join(reached)} at or above {PAUSE_AT:.0f}%")
@@ -124,7 +133,10 @@ def read_limits(
     except Exception as exc:  # noqa: BLE001
         # Only the type: the text of an HTTP or parsing error could echo a header or the
         # credentials file. Any failure here must leave work running, not stop it.
-        return [f"usage unavailable ({type(exc).__name__})", f"parallel: {UNREADABLE_PARALLEL}"]
+        return [
+            f"usage unavailable ({type(exc).__name__})",
+            f"parallel: {UNREADABLE_PARALLEL}",
+        ]
 
 
 def main(argv: list[str] | None = None) -> None:

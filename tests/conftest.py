@@ -35,7 +35,9 @@ def project_config() -> Iterator[Config]:
 
 
 @pytest.fixture
-def git_env(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> None:
+def git_env(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """A git identity for temporary repos, and none of the user's own git settings."""
     home = tmp_path_factory.mktemp("git-home")
     gitconfig = home / ".gitconfig"
