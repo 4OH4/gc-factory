@@ -39,7 +39,7 @@ Claude Code ignores a project's `allow` rules until the folder is trusted: open 
 
 ## 4. Check it
 
-Run `/gc-factory:factory-doctor`. It checks that the config is valid, the convention's documents are present, the method's version matches the plugin's, every deny rule in the settings snippet is applied, and that the labels the merge gate puts on PRs exist (the three tier labels, `agent-merged`, `hold` and `needs-human`), and the task labels.
+Run `/gc-factory:factory-doctor`. It checks that the config is valid, the convention's documents are present, the method's version matches the plugin's, every deny rule in the settings snippet is applied, and that the labels the merge gate puts on PRs exist (the three tier labels, `agent-merged`, `hold` and `needs-human`), and the task labels, and that the four issue forms are installed and have no unfilled placeholder.
 
 ## 5. Start
 

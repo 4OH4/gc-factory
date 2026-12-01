@@ -8,7 +8,7 @@
 
 The lead's context grows as a phase runs: on the first project, from 44k to 210k tokens over three batches, about 55k a batch, mostly its own work. Automatic compaction then summarises it at an unplanned moment, and a large context spends usage faster because every turn re-sends it. The lead can't clear or compact its own context, and neither can a timer: scheduled prompts reach the model as plain text, not as built-in commands. Stopping at a threshold would end unattended work after about three batches.
 
-This is a working choice, not a settled answer; the open question is kept in `docs/AUTOMATION.md` §16.
+This is a working choice, not a settled answer; the open question is kept in the plugin's [`docs/LEAD_CONTEXT.md`](../LEAD_CONTEXT.md).
 
 ## Decision
 

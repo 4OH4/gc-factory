@@ -26,7 +26,7 @@ The method is the product, so this file becomes `templates/docs/AUTOMATION.md`: 
 | §1 The model in brief | Generic | Template §1 |
 | §2 Why it works this way | Parameterise | Template §2, as general statements. The figures (six PRs waiting 11 days; 3 of 25 eligible; more than 40 defects) move to `docs/case-studies/news-bot.md` and `PROJECT_CONCEPT.md` |
 | §3 Principles | Generic | Template §3, unchanged |
-| §4 Phases, epics, milestones, the milestone report, triage, the Phase Log | Parameterise | Template §4. GitHub milestones, the triage form and the Phase Log issue become mode-specific; `docs/phase1-review.md` as the report pattern becomes `templates/docs/milestones/phase-N.md` |
+| §4 Phases, epics, milestones, the milestone report, triage, the Phase Log | Parameterise | Template §4. Phases are GitHub milestones, the owner's rough requests come through the "Idea or bug report" form, and the Phase Log is an issue; `docs/phase1-review.md` as the report pattern becomes `templates/docs/milestones/phase-N.md` |
 | §5 The agents | Generic | Template §5. "The lead runs `make eval`" becomes "the lead runs the evaluation command in config" |
 | §6 Who decides what, stop the line | Parameterise | Template §6. The stop-the-line list keeps its generic items; robots.txt, paywalls and third-party article content become an example of a project-specific item, which each project adds in its `CLAUDE.md` |
 | §6 Example: where the line sits (PR #148) | Product-specific | Case study |
@@ -87,10 +87,10 @@ All five briefs and three skills are generic in structure and parameterised in d
 
 | Source | What changes |
 |---|---|
-| `.claude/agents/architect.md` | `--repo 4OH4/news-bot` and `gh issue list` become `gc-factory task` commands; `docs/adr/` and `PROJECT_PLAN.md` come from the convention; the client screenshot rule becomes an example in the project's `CLAUDE.md`; adds the current-state rule and the narrative step, and the rule that a change at a higher level flows down. Triage gets a mode-specific section |
+| `.claude/agents/architect.md` | `--repo 4OH4/news-bot` and `gh issue list` become `gc-factory task` commands; `docs/adr/` and `PROJECT_PLAN.md` come from the convention; the client screenshot rule becomes an example in the project's `CLAUDE.md`; adds the current-state rule and the narrative step, and the rule that a change at a higher level flows down. Triage reads the owner's requests through `gc-factory` commands |
 | `delivery-manager.md` | `scripts/*.py` become `gc-factory` commands; `uv --directory backend sync` and `make lint`/`make test` become "the worktree setup, lint and test commands in `CLAUDE.md`"; `backend/src/newsfeed/extract/` becomes "the evaluation trigger paths" (`gc-factory tier classify` reports it); the owner-only comment filter moves into `gc-factory pr comments` |
 | `test-author.md`, `worker.md`, `reviewer.md` | As above, plus `docs/decisions/`; the worker's screenshot section becomes "a `needs-human` change that alters how something looks" with the detail left to the project; the worker and reviewer get the current-state rule and the narrative step for design changes |
-| `.claude/skills/lead-start` | Deploy alert check (news-bot's deploy workflow) becomes a project-specific example; the six legacy PRs are dropped; the evaluation request uses config; triage, the Phase Log and status checks get mode-specific parts |
+| `.claude/skills/lead-start` | Deploy alert check (news-bot's deploy workflow) becomes a project-specific example; the six legacy PRs are dropped; the evaluation request uses config; triage, the Phase Log and status checks read GitHub through `gc-factory` commands |
 | `lead-finish` | Generic; the handoff note keeps its memory-folder home |
 | `lead-milestone` | Generic; adds a check that `docs/PROJECT_NARRATIVE.md` records the phase's major changes; `DEFERRED_WORK.md` and the report path come from the convention |
 

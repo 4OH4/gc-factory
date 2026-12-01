@@ -89,7 +89,7 @@ SEARCHED = [
 # Every form the old choice took: the mode's name, the option, the branch and task-ID styles.
 OLD_MODE = re.compile(
     r"(?:backlog|github|tracking|either|both)[`\"' ]*modes?\b"
-    r"|--mode\b|task-T\d|BACKLOG\.md|factory-log"
+    r"|--mode\b|task-T\d|BACKLOG\.md|factory-log|mode-specific"
     r"|(?-i:\bT\d+\b)",
     re.IGNORECASE,
 )
@@ -104,3 +104,21 @@ def test_no_text_mentions_the_backlog_mode(path: Path) -> None:
 def test_a_config_that_still_sets_docs_backlog_is_told_to_delete_the_line() -> None:
     with pytest.raises(ConfigError, match=r"removed key docs\.backlog: delete the line"):
         parse("[docs]\nbacklog = 'docs/BACKLOG.md'\n", "test.toml")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "backlog mode", "`github` mode", "tracking modes", "either mode", "both modes", "--mode",
+        "task-T12-parse", "docs/BACKLOG.md", "factory-log", "T25", "mode-specific",
+    ],
+)  # fmt: skip
+def test_the_old_mode_pattern_finds_each_old_form(text: str) -> None:
+    assert OLD_MODE.search(f"some words {text} more words")
+
+
+@pytest.mark.parametrize(
+    "text", ["Backlog", "the Backlog status", "auto mode", "Tier C", "#25", "Phase 4", "T-A"]
+)
+def test_the_old_mode_pattern_leaves_current_wording_alone(text: str) -> None:
+    assert not OLD_MODE.search(f"some words {text} more words")

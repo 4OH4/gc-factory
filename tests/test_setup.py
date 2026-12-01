@@ -195,8 +195,14 @@ def wildcard(pattern: str) -> re.Pattern[str]:
     raw = pattern.replace("\\*", "\0").split("*")
     pieces = [re.escape(p.replace("\0", "*")) for p in raw]
     if len(raw) == 2 and raw[1] == "" and raw[0].endswith(" "):
-        pieces[0] = re.escape(raw[0][:-1]) + "(?: |$)"
+        pieces[0] = re.escape(raw[0][:-1].replace("\0", "*")) + "(?: |$)"
     return re.compile(".*".join(pieces), re.DOTALL)
+
+
+def test_wildcard_keeps_an_escaped_star_in_a_rule_that_ends_in_a_star() -> None:
+    pattern = wildcard("echo \\* *")
+    assert pattern.fullmatch("echo *") and pattern.fullmatch("echo * x")
+    assert not pattern.fullmatch("echo x")
 
 
 def rule_matches(rule: str, command: str) -> bool:
@@ -480,3 +486,17 @@ def test_doctor_still_fails_settings_without_the_gc_factory_allow_rule(
     root = settings_repo(tmp_path, git_env, monkeypatch)
     write_settings(root, snippet_deny(root), allow=[])
     assert settings_check(root).status == doctor.FAIL
+
+
+def test_doctor_says_rule_not_rules_when_one_deny_rule_is_missing(
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = settings_repo(tmp_path, git_env, monkeypatch)
+    deny = snippet_deny(root)
+    write_settings(root, deny[:-1])
+    check = settings_check(root)
+    assert check.status == doctor.FAIL
+    assert f"deny lacks 1 rule: {deny[-1]}" in check.detail
+    assert "1 rules" not in check.detail
+    write_settings(root, deny[:-2])
+    assert "deny lacks 2 rules: " in settings_check(root).detail

@@ -25,6 +25,7 @@ It prints one line per check (`ok`, `warn` or `FAIL`) and ends with "healthy" or
 | `CLAUDE.md sections` | Add the missing factory sections from `${CLAUDE_PLUGIN_ROOT}/templates/CLAUDE.md`, with their markers, in a PR |
 | `cost of failure` | Ask the owner for the stage, what is cheap and what matters, and propose it in a Tier C PR |
 | `settings snippet` | Show `gc-factory settings` and ask the owner to merge it into `.claude/settings.json`. Never edit that file yourself |
+| `issue form <name>` | When missing, copy the form from `${CLAUDE_PLUGIN_ROOT}/templates/github/ISSUE_TEMPLATE/` in a PR (Tier C: the owner merges). When it holds a `{{...}}` placeholder, replace the form with the template's current one, which has none, in the same kind of PR |
 | `labels` | Offer `gc-factory bootstrap` (it changes the repository's settings, so ask first) |
 
 Make no change without the owner's agreement, and never one to `.claude/settings.json`.
