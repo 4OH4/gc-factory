@@ -11,18 +11,20 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A pattern rule must say how it matches: by file name in any folder, or by whole path. In this repo, a pattern without `/` matches the name; with `/`, the whole path (`config.matches`).
 - Changing a default list means checking every shipped copy of it, such as an active key in the config template or a test fixture, because a list set in config replaces the default rather than adding to it (PR #48).
 - A rule that moves from code into config must still be judged by the default branch's copy, or a branch can loosen the rules it is judged by.
+- A read meant to come from the default branch must take the branch's name from somewhere a branch can't change (GitHub's `default_branch`), not from the working tree's config, which the branch controls (PR #72).
 
 ## Designs
 
 - A design built on a tool's reference carries over the tool's hard limits, so check each limit the reference states before planning on it (for example, a workflow script has no shell access) (PR #13).
 - Moving where the project keeps something (its tasks, the Phase Log) moves everything kept there, including the files the installer writes only for the new place, such as the issue forms (PR #35).
 - A file the installer renders must be rendered when it is added by hand, not copied: a copied issue form keeps its unfilled Area placeholder as a dropdown option, which GitHub rejects (PR #35).
+- An installer that keeps a file the project already has must not write config that assumes its own copy was installed, such as required check names for a workflow it didn't write (PR #74).
 
 ## Gates
 
 - A PR that changes a task's status without finishing it must not close that task, because the merge marks every task it closes as done; it closes a housekeeping task instead (PR #12).
 - A gate rule stricter than GitHub's own handling of a state (such as a `skipped` check, which GitHub treats as passing) needs a test for that state and documentation of how a project avoids it (PR #15).
-- A template the plugin ships must pass the plugin's own gate. For a shipped workflow, check every event it listens to and where its check result lands: a `skipped` or failing run reported on a PR's head commit blocks that PR at the gate, though nothing in the PR caused it (PR #44).
+- A template the plugin ships must pass the plugin's own gate. For a shipped workflow, check every event it listens to and where its check result lands: a `skipped` or failing run reported on a PR's head commit blocks that PR at the gate, though nothing in the PR caused it (PR #44). It must also pass once the project follows the plugin's own setup steps: a CI template pinned to one Python version failed after `uv init` chose a newer one (PR #74).
 - A regex that reads one line must not use `\W` or `\s`, which match a newline: an empty field takes its text from the next line, and an empty `Reason:` passes. Use `[^\w\n]` and `[^\S\n]`.
 - Placeholders (`n/a`, `none`, `tbd`) must not satisfy a required field.
 - A parser for a free-text field that agents write (a PR header's "Merge after") is tested against the field's real forms in past PRs, not only the template's: `merge_after` misread 6 of 32 real headers (PR #63).
@@ -58,6 +60,8 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A file shared by parallel agents is written atomically.
 - A config key refused once it is removed also stops the upgrade command that would fix the config, so the error names the key as removed and says how to fix it (PR #15).
 - Before an upgrade PR for this repo's own config, check the open PRs that remove or refuse a config key: if one merges first, the refreshed plugin refuses the config the upgrade PR leaves (PRs #59 and #61).
+- A key added to this repo's own config breaks the pinned copy of the plugin, which refuses keys it doesn't know, in every worktree on that branch (the reviewer's included) and on `main` until the pin is refreshed. The key goes in its own PR, after the refresh (PR #72).
+- A fallback for "the default branch has no such file" must not also catch "the default branch couldn't be read" (a failed fetch, a single-branch clone with no remote ref), or the working tree's copy decides. Establish "no file" positively, and stop otherwise (PR #72).
 - A formatter can change text a module prints: `ruff format` strips an indent shared by every line of a docstring after the first, so a `--help` built from `__doc__` loses its layout (PR #67).
 - A status worked out from GitHub counts only what the owner's account made (its issues and PRs), because on a public repo anyone can open a PR whose body says `Closes #12`, and a status that counts it changes what agents pick up (PR #17).
 
