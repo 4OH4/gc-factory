@@ -1,6 +1,6 @@
 # 0013: Pace against usage limits, rather than stop hard
 
-- **Status:** Accepted
+- **Status:** Accepted; the wait after a weekly pause can be turned off, by [0040](0040-resume-after-the-weekly-reset.md)
 - **Date:** 2026-10-31
 - **Related:** [0001](0001-parallel-work-limited-by-usage.md), [0004](0004-reject-the-two-gear-factory-daemon.md), [0019](0019-lead-context-checkpoint-and-compaction-hook.md), [0022](0022-status-checks-and-the-pr-queue.md); [case study: usage and parallelism](../case-studies/news-bot.md#usage-and-parallelism); [`scripts/gc_factory/usage.py`](../../scripts/gc_factory/usage.py)
 

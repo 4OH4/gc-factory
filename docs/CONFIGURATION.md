@@ -107,6 +107,8 @@ For projects that score output quality with a command (an extraction benchmark, 
 
 ## `[limits]`
 
+`gc-factory config get --gate <key>` prints a value as the merge gate reads it, from the default branch on GitHub, as `config show --gate` does. The lead reads the autonomy settings this way, so a branch's copy of the config can't turn one on.
+
 | Key | Default | Meaning |
 |---|---|---|
 | `pause_at` | `90.0` | Usage percentage, on either limit, at which no new agent starts |
@@ -115,6 +117,7 @@ For projects that score output quality with a command (an extraction benchmark, 
 | `parallel_high` | `5` | Tasks in progress at once above `low_usage_at` |
 | `parallel_unreadable` | `3` | Tasks in progress when usage can't be read |
 | `checkpoint_tokens` | `150000` | Lead context size at which it checkpoints its handoff note at a batch close |
+| `weekly_resume` | `false` | `true`: after a weekly usage pause the lead resumes at the reset without waiting for the owner, for a low-risk project run with no oversight. `gc-factory usage` prints which case applies. Owner-set: the file is Tier C |
 
 ## `[lead]`
 
