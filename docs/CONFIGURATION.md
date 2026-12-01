@@ -58,7 +58,16 @@ Infrastructure files. Every change to one is Tier C, whatever it changes, includ
 
 | Key | Default | Meaning |
 |---|---|---|
-| `paths` | `infra/*`, `*.tf`, `*.tfvars`, `*.tf.json` | Infrastructure files, added to the Tier C list |
+| `paths` | `infra/*`, `*.tf`, `*.tf.json`, `*.tfvars`, `*.tfvars.json` | Infrastructure files, added to the Tier C list |
+
+The default covers an `infra/` folder and Terraform's own files. A project that uses another tool (OpenTofu, Terragrunt, Packer, Bicep, Pulumi, CDK, CloudFormation and so on) keeps its files under `infra/` or adds them to its own `paths`. Setting `paths` replaces the default list, so keep its entries and add yours:
+
+```toml
+[tiers.infra]
+paths = ["infra/*", "*.tf", "*.tf.json", "*.tfvars", "*.tfvars.json", "*.bicep", "Pulumi.*.yaml"]
+```
+
+The gate matches file names only; it doesn't read a file to decide whether it is infrastructure. The config `factory-init` writes leaves `paths` unset, so a project follows the plugin's default until it sets its own.
 
 ## `[checks]`
 

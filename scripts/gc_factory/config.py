@@ -121,8 +121,9 @@ DEFAULTS: dict[str, Any] = {
     "tiers_infra": {  # [tiers.infra] in the file
         # Infrastructure files, Tier C whatever they change: a one-line diff can open access,
         # change billing or destroy stored data, and reading that from the diff is
-        # provider-specific (decision record 0036).
-        "paths": ["infra/*", "*.tf", "*.tfvars", "*.tf.json"],
+        # provider-specific (decision record 0036). Terraform and infra/ only: a project
+        # that uses another tool adds its files to its own list, which replaces this one.
+        "paths": ["infra/*", "*.tf", "*.tf.json", "*.tfvars", "*.tfvars.json"],
     },
     "checks": {
         # CI check names that must have run and passed. Every other check reported on the head
