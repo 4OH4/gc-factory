@@ -33,7 +33,12 @@ def run(*args: str, input_text: str | None = None) -> subprocess.CompletedProces
 
 
 def api(repo: str, path: str, *extra: str, paginate: bool = False) -> Any:
-    """Call `gh api repos/<repo>/<path>` and return the parsed JSON (pages joined if asked)."""
+    """Call `gh api repos/<repo>/<path>` and return the parsed JSON.
+
+    With `paginate`, every page is read: an endpoint whose pages are lists gives one joined
+    list, and one whose pages are objects (such as `commits/<sha>/check-runs`) gives the list
+    of page objects.
+    """
     if not repo:
         sys.exit("no repository: set [project] repo in .factory/config.toml, or add an origin remote")
     args = ["api", f"repos/{repo}/{path}", *extra]
@@ -43,6 +48,6 @@ def api(repo: str, path: str, *extra: str, paginate: bool = False) -> Any:
     if result.returncode != 0:
         sys.exit(f"failed: gh {' '.join(args)}\n{result.stderr.strip()}")
     data = json.loads(result.stdout) if result.stdout.strip() else None
-    if paginate and isinstance(data, list):
+    if paginate and isinstance(data, list) and all(isinstance(page, list) for page in data):
         return [item for page in data for item in page]
     return data

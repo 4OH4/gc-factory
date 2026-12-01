@@ -66,10 +66,12 @@ Infrastructure files. Every change to one is Tier C, whatever it changes, includ
 |---|---|---|
 | `required` | `[]` | CI check names that must have run and passed. Every other check reported on the head commit must have passed too, so a failing check blocks the merge whether it is named or not. **Empty:** there must also be at least one check. Name them once CI is settled, matching any branch ruleset (decision records [0030](decisions/0030-default-required-checks.md) and [0037](decisions/0037-one-list-of-ci-checks.md)) |
 
+A check is any result GitHub holds for the head commit: a check run (what GitHub Actions and most CI apps post), named by its job, or a commit status (what some CI services, deployment previews and coverage tools post), named by its context, such as `ci/jenkins`. The two count alike: a status with state `failure` or `error` blocks the merge, and one with state `pending` holds it until it finishes. If a check run and a status share a name, the worse of the two counts. So an optional tool that posts a failing status, a coverage report say, blocks every merge until it passes or stops posting.
+
 A check that a job skips reports as `skipped`, and a skipped check blocks the merge, named or not. Two kinds of condition need care:
 
 - **On paths.** GitHub reports nothing for a workflow its `paths` filter skipped, so put a condition on which files changed in the workflow's `paths` filter, not in a job's `if:`.
-- **On the event or anything else.** A job whose `if:` tests the event, the branch or another condition reports `skipped` whenever the condition is false. For example, a deploy job with `if: github.event_name == 'push'`, in a workflow that also runs on pull requests, reports `skipped` on every pull request and blocks every merge. Put such jobs in a workflow of their own that doesn't run on pull requests.
+- **On the event or anything else.** A job whose `if:` tests the event, the branch or another condition reports `skipped` whenever the condition is false. For example, a deploy job with `if: github.event_name == 'push'`, in a workflow that also runs on pull requests, reports `skipped` on every pull request and blocks every merge. Put such jobs in a workflow of their own that runs only on pushes to the default branch or on a schedule. Not running on the `pull_request` event isn't enough: a workflow triggered by any push, with no branch filter, also runs when the PR's branch is pushed, and its skipped job lands on the PR's head commit.
 
 So a check that runs only sometimes is fine only if it is not named in `required` and is never reported as `skipped` on a pull request.
 
