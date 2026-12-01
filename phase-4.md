@@ -11,6 +11,10 @@
   - PR #16 (Tier A, merged): follow-up tasks T39 (the gate reads every check run and commit status), T40 (infrastructure paths: Terraform and `infra/` by default, other tools by config, per the owner's correction), T41 (closing keywords only in the PR header; review patterns).
   - PR #17 (Tier C, ready, waiting for the owner): T28, task status worked out from GitHub, no Project board. 815 source and 1,853 total lines; the gate's size refusal is expected. Record 0035 supersedes 0031.
   - PR #14 closed in favour of PR #17.
+- **Batch 3** (2026-12-01, about 15 minutes of agent time): three PRs merged by agents, no rework.
+  - PR #19 (Tier A): T45, the architect's backlog update: adds T43 (task status and the PR queue count only the owner's account) and T44 (a task shows In progress as soon as its branch exists), and edits T21, T22, T34 and T41.
+  - PR #20 (Tier A, high risk): T39. The merge gate and `tier queue` read every page of check runs and every commit status; a name reported both ways keeps the worse state.
+  - PR #21 (Tier B): T41. Closing keywords only in the PR header line, in the method template, the PR template, four briefs and lead-milestone; eight new REVIEW.md lines.
 - The design step was skipped by the owner's agreement: PR #10's plan section and the backlog entries serve as Phase 4's design.
 
 ## Decisions to confirm
@@ -25,6 +29,10 @@
 - PR #17: record 0035 Accepted, superseding 0031.
 - PR #16 (architect): T39 counts commit statuses with the worse state winning, so a failing optional status blocks the merge; T40's config template stops copying the default list; T41 is brief text only, no gate check.
 - PR #12 (lead): T25 shows Done on the board because the merge commit says "Closes T25"; left as is (cost of failure: cheap, the task is on hold).
+- PR #20: `gh.api` joins pages only when every page is a list, and otherwise returns the pages as they came (no GitHub endpoint mixes them). Undo: change that one test in `scripts/gc_factory/gh.py`.
+- PR #21: no narrative entry, because the design didn't change. Undo: add one.
+- PR #19: six entries in its PR header, all checked accurate by the reviewer.
+- Owner (chat, 2026-12-01): agents may create this repo's labels and the Phase 4 and Phase 5 milestones for T22. T22 runs alone after batch 3.
 
 ## Friction
 
@@ -32,11 +40,14 @@
 - **Splitting a large change (3 occurrences, PR #14).** Each cut of T28 left main inconsistent in a new way: briefs calling removed commands, then no route to Ready in `github` mode. The template edits made every part Tier C, so the split saved the owner no merges.
 - **Closing keywords (2, PRs #12 and #12's merge).** The gate needs a closing line and the board counts that task Done, so a status change needs a housekeeping task; and `tier merge` copies every "Closes T<n>" in the body, including prose.
 - **Second review skipped for a docs-only rework (1, PR #13).** The method exempts only test-only reworks. Accepted after the fact as cheap.
-- **Harness refusals (many, every agent).** Compound commands, heredocs joined to git, gh or uv, process substitution, `HOME=...` prefixes and force-pushes were refused; agents re-ran steps one at a time. Worktrees holding untracked files can't be removed by agents or the lead.
+- **Harness refusals (many, every agent, including batch 3's delivery manager, a reviewer and the T39 worker).** Compound commands, heredocs joined to git, gh or uv, process substitution, `HOME=...` prefixes and force-pushes were refused; agents re-ran steps one at a time. Worktrees holding untracked files can't be removed by agents or the lead.
 - **`gc-factory phase` reports Phase 3 (1, lead).** It treats only "done" as finished, not "paused", so log commands need `--phase 4`.
 - **Pinned copy lags the plugin (3, PRs #15 to #17).** Worktrees' own `bin/gc-factory` refuses this repo's config (T30's removed keys); reviewers used the pinned copy.
 - **Worker started on a stale commit (1, PR #17).** Its commit landed on the wrong branch; it reset and re-pushed.
 - **`tier classify` prints no size (1).** Workers measured size by hand.
+- **Test author outside its scope (1, T39).** It changed a fake in `tests/test_board_status.py`, mechanically; the delivery manager allowed it.
+- **Wrong tier in a PR header (1, PR #20).** The worker wrote Tier B, then corrected it to Tier A.
+- **Stale overlap paragraphs (2, T39 and T41).** Both called the T28 branch unmerged after PR #17 merged; workers ignored them on the lead's instruction.
 - **No outbound network for agents (1, T35).** Documentation pages couldn't be read.
 
 ## Proposed process changes
@@ -52,11 +63,16 @@
 - The gate reads every check run and commit status: task T39.
 - Infrastructure paths, Terraform by default: task T40.
 - PR #15's cheap notes: placed in T39 and T40, or dropped with reasons (dead `config._merge` branch; method version bump at phase end; this repo's docs/AUTOMATION.md §6 follows the pin refresh). Recorded in T42's notes.
-- Batch 2 follow-ups, being written as tasks by the architect: status from GitHub counts only the owner's PRs (matters: trust rule); a task being built shows Ready until its branch is pushed; T34 drops the `gh project` allow rules; T22 drops `[github]` and T30's removed keys from this repo's config and checks T25; the eval fixture's board mentions; surviving mutations in PR #17; three more REVIEW.md lines for T41.
+- Batch 2 follow-ups: written as T43 and T44 and folded into T21, T22, T34 and T41 in PR #19 (done). They were: status from GitHub counts only the owner's PRs (matters: trust rule); a task being built shows Ready until its branch is pushed; T34 drops the `gh project` allow rules; T22 drops `[github]` and T30's removed keys from this repo's config and checks T25; the eval fixture's board mentions; surviving mutations in PR #17; three more REVIEW.md lines for T41.
 - Phase 5 tasks T-A to T-E: add to the backlog after the owner reads the findings. Undecided.
-- T28: PR #17, waiting for the owner's merge.
-- T27 (Ruff reformat): held until T28 lands, so T28 doesn't rebase through a reformat. Carried to the next batch.
+- T27 (Ruff reformat): last, alone, after the logic tasks.
 - Leftover worktrees (agent-afd8fbb7854993cda, agent-a36b6fadd510c7549, agent-a73d96d00a02b2027 and others): owner to remove.
+- Batch 3 reviewers' notes, to be written as tasks or folded into tasks by the architect after T22 moves tracking to issues (undecided until then):
+  - matters (trust rule): T34's new `status` command would list other accounts' PRs; T43 doesn't say a `Depends on` naming another account's closed issue never counts.
+  - matters: T43's Context has a closing keyword followed by `#12`, which a worker copying the Context into a PR body would carry in github mode.
+  - cheap: `templates/github/workflows/claude.yml` may leave a skipped result on a PR's head commit, which the gate blocks; PR #20's three surviving mutations; `docs/EXTRACTION_MAP.md` item 8 still says "every check run"; `task show` fails for a task added after the branch was cut; T44 doesn't cover an agent that stops before committing; T43's overlap paragraph omits T29; T21's note overstates two fixture files; T41-era wording gaps (keyword definition missing from architect and lead-milestone, a blank line splitting REVIEW.md's Gates list, §5.6 silent on commit messages); this repo's `.github/pull_request_template.md` lacks the new comment (Tier C).
+  - two REVIEW.md patterns: moving a step earlier in a brief changes what each stop path leaves behind; a rule forbidding text must be checked against steps that copy text word for word.
+- T22 (move to GitHub issues): next, alone; the owner merges it (Tier C).
 
 ## Notes
 
