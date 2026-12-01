@@ -41,6 +41,21 @@ def test_condition_requires_mention_and_trusted_author_for_each_event() -> None:
         assert "author_association" in clause
 
 
+def test_trusted_author_check_reads_the_commenter_not_the_issue_author() -> None:
+    text = template_text()
+    condition = text[text.index("if: |") : text.index("runs-on:")]
+    comment_rule, issues_rule = re.split(r"\) \|\|\n", condition)
+    assert "github.event.comment.author_association" in comment_rule
+    assert "github.event.issue.author_association" not in comment_rule
+    assert "github.event.issue.author_association" in issues_rule
+
+
+def test_issue_comment_trigger_keeps_created_only() -> None:
+    lines = template_text().splitlines()
+    start = lines.index("  issue_comment:")
+    assert lines[start + 1].strip() == "types: [created]"
+
+
 def test_file_map_still_installs_the_template() -> None:
     pairs = setup.file_map(config_mod.defaults(), with_action=True)
     assert (TEMPLATE, ".github/workflows/claude.yml") in pairs
