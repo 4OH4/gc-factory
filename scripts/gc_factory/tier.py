@@ -663,12 +663,28 @@ def set_tier_label(number: int, tier: str, current: set[str]) -> None:
 MERGE_NOW_LABEL = "merge-now"
 
 
+MERGE_AFTER_FIELD = re.compile(r"merge[^\w\n]+after[^\w\n]*:[ \t*_]*", re.IGNORECASE)
+NAMES_NO_PR = re.compile(r"(any[^\w\n]+order|nothing|none)\b", re.IGNORECASE)
+
+
 def merge_after(body: str) -> list[int]:
-    """The PR numbers named after `**Merge after:**` in the body's header line (its first
-    line), in order. "any order", or no field, names none."""
-    lines = body.splitlines()
-    _, marker, rest = (lines[0] if lines else "").partition("**Merge after:**")
-    return [int(n) for n in re.findall(r"#(\d+)", rest)] if marker else []
+    """The PR numbers a "Merge after" field names, in order. The field is read from the header
+    (the lines before the first blank line), bold or not, in any case. A field that starts
+    "any order", "nothing" or "none" names none, whatever its explanation mentions; so does
+    a missing field."""
+    header: list[str] = []
+    for line in body.splitlines():
+        if not line.strip():
+            break
+        header.append(line)
+    for line in header:
+        found = MERGE_AFTER_FIELD.search(line)
+        if found:
+            rest = line[found.end() :]
+            if NAMES_NO_PR.match(rest):
+                return []
+            return [int(n) for n in re.findall(r"#(\d+)", rest)]
+    return []
 
 
 def pr_merged(number: int) -> bool:
@@ -692,12 +708,15 @@ def sync_merge_now(prs: list[dict[str, Any]], records: list[dict[str, Any]]) -> 
     for pr in prs:
         number = pr["number"]
         has = MERGE_NOW_LABEL in {label["name"] for label in pr.get("labels", [])}
-        if wanted[number] and not has:
-            gh_api(f"issues/{number}/labels", "-X", "POST", "-f", f"labels[]={MERGE_NOW_LABEL}")
-            changes.append(f"{MERGE_NOW_LABEL} added: PR #{number}")
-        elif has and not wanted[number]:
-            gh_api(f"issues/{number}/labels/{MERGE_NOW_LABEL}", "-X", "DELETE")
-            changes.append(f"{MERGE_NOW_LABEL} removed: PR #{number}")
+        try:
+            if wanted[number] and not has:
+                gh_api(f"issues/{number}/labels", "-X", "POST", "-f", f"labels[]={MERGE_NOW_LABEL}")
+                changes.append(f"{MERGE_NOW_LABEL} added: PR #{number}")
+            elif has and not wanted[number]:
+                gh_api(f"issues/{number}/labels/{MERGE_NOW_LABEL}", "-X", "DELETE")
+                changes.append(f"{MERGE_NOW_LABEL} removed: PR #{number}")
+        except SystemExit:
+            changes.append(f"{MERGE_NOW_LABEL} change failed: PR #{number}")
     return changes
 
 
@@ -953,11 +972,10 @@ def records_for(prs: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def cmd_queue(as_json: bool, label: bool = False) -> None:
     mine, others = open_prs()
     records = records_for(mine)
-    changes = sync_merge_now(mine, records) if label else []
     if as_json:
-        for change in changes:
+        print(json.dumps(records, indent=2), flush=True)
+        for change in sync_merge_now(mine, records) if label else []:
             print(change, file=sys.stderr)
-        print(json.dumps(records, indent=2))
         return
     for r in records:
         closes = ",".join(f"#{n}" for n in r["tasks"]) or "-"
@@ -968,7 +986,8 @@ def cmd_queue(as_json: bool, label: bool = False) -> None:
         print("no open PRs from the owner" if others else "no open PRs")
     if others:
         print(not_owners_line(others))
-    for change in changes:
+    sys.stdout.flush()
+    for change in sync_merge_now(mine, records) if label else []:
         print(change)
     ready = [f"PR #{r['pr']}" for r in records if r["merge_now"]]
     if ready:

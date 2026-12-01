@@ -315,7 +315,7 @@ If the second review still finds defects, the delivery manager doesn't loop. It 
 
 A reviewer's **Needs human:** item also goes to the lead. For the stop-the-line list (§6), the lead treats it as stop-the-line, or decides it, records a `Confirm later` entry and marks the item resolved. A residual risk that matters, at any review, always goes to the human by the referral below, and the lead can't settle it.
 
-**The referral.** The lead adds the `hold` label (so `gc-factory tier merge` refuses), asks the human in the chat with what remains, a recommended answer and which figures are estimates, records the answer in the Phase Log and marks the item resolved. On a Tier C PR it stays a draft until the answer. The lead removes `hold` after the human answers.
+**The referral.** The lead adds the `hold` label (so `gc-factory tier merge` refuses), asks the human in the chat with what remains, a recommended answer and which figures are estimates, records the answer in the Phase Log and marks the item resolved. On a Tier C PR it stays a draft until the answer. The lead removes `hold` after the human answers. After adding or removing `hold` the lead runs `gc-factory tier queue --label`, so the `merge-now` label follows (§8 step 9).
 
 A chain of small dependent tasks in one area can still go to one test author and one worker, as a single PR.
 

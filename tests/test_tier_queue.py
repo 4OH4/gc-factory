@@ -614,6 +614,27 @@ def test_merge_after_reads_the_pr_numbers_in_the_header_line(
 
 
 @pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        ("Closes #45 · **Tier** C · **Merge after:** any order (#31 and #27 depend on this one)", []),
+        ("Closes #37 · **Tier** C · **Merge after:** any order (#32 edits §9 of the same template; no overlap)", []),
+        ("Closes #17 · **Tier** C · **Merge after:** Any order (PR #16 edits only the brief)", []),
+        ("Closes #57\n**Tier:** C · **Merge after:** nothing; it may merge before or after #61 (task #29)", []),
+        ("Closes #57\n**Tier:** C · **Merge after:** None (#61)", []),
+        ("Closes #62 · Tier C · Merge after: PR #51", [51]),
+        ("Closes #62 · Tier C · merge after: PR #51, PR #52", [51, 52]),
+        ("Closes #62 · **Tier** C · **MERGE AFTER:** #51", [51]),
+        ("Closes #50, Closes #51\n**Tier** C\n**Merge after:** PR #48\n\nSee #99", [48]),
+        ("Closes #50\n\n**Merge after:** PR #48", []),
+    ],
+)
+def test_merge_after_reads_the_header_forms_agents_really_write(
+    body: str, expected: list[int]
+) -> None:
+    assert tier.merge_after(body) == expected
+
+
+@pytest.mark.parametrize(
     ("stage", "after", "merged", "expected"),
     [
         ("awaiting-owner", [], set(), True),
@@ -758,6 +779,24 @@ def test_a_correctly_labelled_pr_causes_no_label_call(
     writes = label_writes(monkeypatch)
     out = run_queue(capsys, "--label")
     assert writes == [] and "merge-now added" not in out and "merge-now removed" not in out
+
+
+def test_a_failed_label_call_keeps_the_queue_output_and_the_other_changes(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    serve(monkeypatch, owner_ready(301), owner_ready(302))
+    inner = tier.gh_api
+
+    def failing(path: str, *extra: str, paginate: bool = False) -> Any:
+        if "-X" in extra and path == "issues/301/labels":
+            raise SystemExit("gh: HTTP 500")
+        return inner(path, *extra, paginate=paginate)
+
+    monkeypatch.setattr(tier, "gh_api", failing)
+    out = run_queue(capsys, "--label")
+    assert [n for n in (301, 302) if any(x.startswith(f"#{n} ") for x in out.splitlines())] == [301, 302]
+    assert "merge-now change failed: PR #301" in out.splitlines()
+    assert "merge-now added: PR #302" in out.splitlines()
 
 
 def test_queue_without_label_shows_merge_now_but_changes_no_label(
