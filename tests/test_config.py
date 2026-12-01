@@ -4,13 +4,16 @@ tables, the document paths and pattern matching (no network)."""
 from __future__ import annotations
 
 import copy
+import json
+import re
+import subprocess
 from pathlib import Path
 
 import pytest
+from gc_factory import cli, gh, tier
 from gc_factory import config as config_mod
-from gc_factory import tier
 from gc_factory.config import ConfigError, defaults, matches, parse
-from support import fixture_config, git, make_repo
+from support import REPO, fixture_config, git, make_repo
 
 
 def tier_of(path: str) -> str:
@@ -328,34 +331,472 @@ def test_the_repo_is_read_from_the_origin_remote(
     assert config_mod.load(tmp_path).repo == expected
 
 
-def test_the_gate_reads_the_config_on_the_default_branch_not_the_branch(
-    tmp_path: Path, git_env: None
-) -> None:
-    root = make_repo(tmp_path)
-    write_config(
-        root, "[project]\nowner = 'owner-login'\n[size]\nmax_source_lines = 400\n"
-    )
+# --- the gate's rules: GitHub's default branch, read from origin --------------------------
+#
+# The gate takes the default branch's name from GitHub (`github_default_branch`, faked here),
+# never from the working tree, and reads that branch's config after a fetch that must
+# succeed. The working tree decides only when the branch has no config at all.
+
+ON_MAIN = "origin/main:.factory/config.toml"
+
+
+class FakeGitHub:
+    """`github_default_branch`: answers `default_branch`, and records the repos asked."""
+
+    def __init__(self) -> None:
+        self.default_branch = "main"
+        self.asked: list[str] = []
+
+    def __call__(self, repo: str) -> str:
+        self.asked.append(repo)
+        return self.default_branch
+
+
+@pytest.fixture
+def gate_repo(tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A clone of a local bare origin whose slug reads as REPO; git may use local paths only."""
+    monkeypatch.setenv("GIT_ALLOW_PROTOCOL", "file")
+    monkeypatch.setattr(config_mod, "detect_repo", lambda cwd=None: REPO)
+    return make_repo(tmp_path)
+
+
+@pytest.fixture
+def github(monkeypatch: pytest.MonkeyPatch) -> FakeGitHub:
+    fake = FakeGitHub()
+    monkeypatch.setattr(config_mod, "github_default_branch", fake)
+    return fake
+
+
+@pytest.fixture
+def gh_calls(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, ...]]:
+    """Every `gh` command run, each failing as it does offline."""
+    calls: list[tuple[str, ...]] = []
+
+    def run(
+        *args: str, input_text: str | None = None
+    ) -> subprocess.CompletedProcess[str]:
+        calls.append(args)
+        return subprocess.CompletedProcess(
+            ["gh", *args], 1, "", "error connecting to api.github.com"
+        )
+
+    monkeypatch.setattr(gh, "run", run)
+    return calls
+
+
+def commit_config(root: Path, text: str, branch: str = "main") -> None:
+    write_config(root, text)
     git("add", ".factory/config.toml", cwd=root)
     git("commit", "--quiet", "-m", "config", cwd=root)
-    git("push", "--quiet", "origin", "HEAD:main", cwd=root)
-    # A branch loosens its own copy; the gate must not take that.
-    write_config(
-        root, "[project]\nowner = 'owner-login'\n[size]\nmax_source_lines = 9999\n"
-    )
-    gate = config_mod.load_for_gate(root)
-    assert gate.get("size", "max_source_lines") == 400
-    assert gate.source == "origin/main:.factory/config.toml"
-    assert config_mod.load(root).get("size", "max_source_lines") == 9999
+    git("push", "--quiet", "origin", f"HEAD:{branch}", cwd=root)
 
 
-def test_the_gate_falls_back_to_the_working_tree_and_says_so(
-    tmp_path: Path, git_env: None
+def run_cli(root: Path, monkeypatch: pytest.MonkeyPatch, *argv: str) -> str:
+    """Run `gc-factory <argv>` in `root` with the gate's config not yet loaded; it must
+    exit non-zero. Returns the exit message."""
+    monkeypatch.chdir(root)
+    monkeypatch.setattr(tier, "_CONFIG", None)
+    with pytest.raises(SystemExit) as exit_info:
+        cli.main(list(argv))
+    assert exit_info.value.code not in (0, None)
+    return str(exit_info.value.code)
+
+
+def test_the_gate_takes_the_branch_name_from_github_not_the_working_tree(
+    gate_repo: Path, github: FakeGitHub, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    root = make_repo(tmp_path)
-    write_config(root, "[project]\nowner = 'owner-login'\n")
-    gate = config_mod.load_for_gate(root)
+    commit_config(
+        gate_repo, "[project]\nowner = 'owner-login'\n[size]\nmax_source_lines = 400\n"
+    )
+    # An agent's uncommitted edit names a branch that doesn't exist and loosens the rules.
+    write_config(
+        gate_repo,
+        "[project]\nowner = 'owner-login'\ndefault_branch = 'nope'\n"
+        "[size]\nmax_source_lines = 9999\n",
+    )
+    gate = config_mod.load_for_gate(gate_repo)
+    assert gate.get("size", "max_source_lines") == 400
+    assert (gate.default_branch, gate.source) == ("main", ON_MAIN)
+    assert github.asked == [REPO]  # origin's slug, not the working tree's
+    # The merge gate's own load judges a PR by 400.
+    monkeypatch.chdir(gate_repo)
+    monkeypatch.setattr(tier, "_CONFIG", None)
+    assert tier.classify([tier.ChangedFile("src/a.py", 401)], False).blocks == [
+        "401 source lines changed (limit 400): split it"
+    ]
+
+
+def test_the_gate_stops_when_githubs_default_branch_is_not_on_origin(
+    gate_repo: Path,
+    github: FakeGitHub,
+    gh_calls: list[tuple[str, ...]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    github.default_branch = "trunk"
+    write_config(
+        gate_repo, "[project]\nowner = 'owner-login'\ndefault_branch = 'nope'\n"
+    )
+    with pytest.raises(config_mod.DefaultBranchUnreadable, match="trunk"):
+        config_mod.load_for_gate(gate_repo)
+    assert "trunk" in run_cli(gate_repo, monkeypatch, "tier", "classify", "12")
+    assert gh_calls == []  # judged nothing
+
+
+def test_a_failed_fetch_stops_the_gate_rather_than_using_a_stale_ref(
+    gate_repo: Path, github: FakeGitHub, tmp_path: Path
+) -> None:
+    commit_config(gate_repo, "[project]\nowner = 'owner-login'\n")
+    write_config(
+        gate_repo, "[project]\nowner = 'owner-login'\n[size]\nmax_source_lines = 9999\n"
+    )
+    git("remote", "set-url", "origin", str(tmp_path / "gone.git"), cwd=gate_repo)
+    assert git("rev-parse", "--verify", "origin/main", cwd=gate_repo)  # the stale ref
+    with pytest.raises(config_mod.DefaultBranchUnreadable):
+        config_mod.load_for_gate(gate_repo)
+
+
+@pytest.mark.parametrize("reachable", [False, True])
+def test_a_single_branch_clone_of_a_task_branch_reads_main_or_stops(
+    gate_repo: Path, github: FakeGitHub, tmp_path: Path, reachable: bool
+) -> None:
+    commit_config(
+        gate_repo, "[project]\nowner = 'owner-login'\n[size]\nmax_source_lines = 300\n"
+    )
+    git("checkout", "--quiet", "-b", "task-1-x", cwd=gate_repo)
+    (gate_repo / "README.md").write_text("changed\n", encoding="utf-8")
+    git("commit", "--quiet", "-am", "work", cwd=gate_repo)
+    git("push", "--quiet", "origin", "task-1-x", cwd=gate_repo)
+    clone = tmp_path / "clone"
+    origin = str(tmp_path / "origin.git")
+    git(
+        "clone",
+        "--quiet",
+        "--single-branch",
+        "--branch",
+        "task-1-x",
+        origin,
+        str(clone),
+        cwd=tmp_path,
+    )
+    assert "origin/main" not in git("branch", "-r", cwd=clone)
+    write_config(
+        clone, "[project]\nowner = 'owner-login'\n[size]\nmax_source_lines = 9999\n"
+    )
+    if not reachable:
+        git("remote", "set-url", "origin", str(tmp_path / "gone.git"), cwd=clone)
+        with pytest.raises(config_mod.DefaultBranchUnreadable):
+            config_mod.load_for_gate(clone)
+        return
+    # The named refspec fetches main though the clone tracks only its own branch.
+    gate = config_mod.load_for_gate(clone)
+    assert (gate.source, gate.get("size", "max_source_lines")) == (ON_MAIN, 300)
+
+
+def test_the_forced_fetch_puts_back_a_moved_remote_ref(
+    gate_repo: Path, github: FakeGitHub
+) -> None:
+    commit_config(
+        gate_repo, "[project]\nowner = 'owner-login'\n[size]\nmax_source_lines = 400\n"
+    )
+    remote_main = git("rev-parse", "main", cwd=gate_repo)
+    git("checkout", "--quiet", "-b", "loose", cwd=gate_repo)
+    write_config(
+        gate_repo, "[project]\nowner = 'owner-login'\n[size]\nmax_source_lines = 9999\n"
+    )
+    git("commit", "--quiet", "-am", "loosen", cwd=gate_repo)
+    git("update-ref", "refs/remotes/origin/main", "HEAD", cwd=gate_repo)
+    gate = config_mod.load_for_gate(gate_repo)
+    assert gate.get("size", "max_source_lines") == 400
+    assert git("rev-parse", "origin/main", cwd=gate_repo) == remote_main
+
+
+def test_the_gate_falls_back_to_the_working_tree_only_when_main_has_no_config(
+    gate_repo: Path, github: FakeGitHub
+) -> None:
+    write_config(gate_repo, "[project]\nowner = 'owner-login'\n")
+    gate = config_mod.load_for_gate(gate_repo)
     assert gate.owner == "owner-login"
     assert any("no .factory/config.toml on origin/main yet" in w for w in gate.warnings)
+
+
+@pytest.mark.parametrize("text", ["[project\n", "[github]\nboard = 3\n"])
+def test_an_invalid_config_on_main_stops_the_gate(
+    gate_repo: Path,
+    github: FakeGitHub,
+    gh_calls: list[tuple[str, ...]],
+    monkeypatch: pytest.MonkeyPatch,
+    text: str,
+) -> None:
+    commit_config(gate_repo, text)
+    write_config(gate_repo, "[project]\nowner = 'owner-login'\n")
+    with pytest.raises(ConfigError, match=re.escape(ON_MAIN)):
+        config_mod.load_for_gate(gate_repo)
+    assert ON_MAIN in run_cli(gate_repo, monkeypatch, "tier", "merge", "12")
+    assert gh_calls == []  # nothing read, nothing merged
+
+
+def test_offline_classify_stops_at_the_default_branch_read_before_any_other_call(
+    gate_repo: Path, gh_calls: list[tuple[str, ...]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    message = run_cli(gate_repo, monkeypatch, "tier", "classify", "12")
+    assert [call[:2] for call in gh_calls] == [("api", f"repos/{REPO}")]
+    assert message == (
+        "the merge gate's rules can't be read: can't read the default branch's name: "
+        f"gh api repos/{REPO} failed: error connecting to api.github.com"
+    )
+
+
+def test_the_gate_stops_when_the_working_tree_names_another_repo(
+    gate_repo: Path, github: FakeGitHub
+) -> None:
+    write_config(
+        gate_repo, "[project]\nrepo = 'example/other'\nowner = 'owner-login'\n"
+    )
+    with pytest.raises((ConfigError, SystemExit)) as err:
+        config_mod.load_for_gate(gate_repo)
+    assert "example/other" in str(err.value) and REPO in str(err.value)
+
+
+def test_the_repo_check_ignores_case_in_the_configured_name(
+    gate_repo: Path, github: FakeGitHub
+) -> None:
+    write_config(gate_repo, "[project]\nrepo = 'Example/App'\nowner = 'owner-login'\n")
+    assert config_mod.load_for_gate(gate_repo).owner == "owner-login"
+    assert github.asked == [REPO]
+
+
+def test_githubs_name_overrides_the_one_in_mains_config_with_a_warning(
+    gate_repo: Path, github: FakeGitHub
+) -> None:
+    commit_config(
+        gate_repo, "[project]\nowner = 'owner-login'\ndefault_branch = 'trunk'\n"
+    )
+    gate = config_mod.load_for_gate(gate_repo)
+    assert gate.default_branch == "main"
+    assert any("trunk" in w for w in gate.warnings)
+
+
+def test_config_show_gate_prints_the_error_when_the_branch_is_unreadable(
+    gate_repo: Path,
+    github: FakeGitHub,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    github.default_branch = "trunk"
+    message = run_cli(gate_repo, monkeypatch, "config", "show", "--gate")
+    assert message.startswith(
+        "the merge gate's rules can't be read: can't read the default branch 'trunk' "
+        "from origin: git fetch failed: "
+    )
+    assert capsys.readouterr().out == ""
+
+
+def test_a_local_branch_named_like_the_remote_ref_does_not_decide(
+    gate_repo: Path, github: FakeGitHub
+) -> None:
+    commit_config(
+        gate_repo, "[project]\nowner = 'owner-login'\n[size]\nmax_source_lines = 400\n"
+    )
+    git("checkout", "--quiet", "-b", "loose", cwd=gate_repo)
+    write_config(
+        gate_repo, "[project]\nowner = 'owner-login'\n[size]\nmax_source_lines = 9999\n"
+    )
+    git("commit", "--quiet", "-am", "loosen", cwd=gate_repo)
+    # refs/heads/origin/main: git resolves a bare `origin/main` to this before the remote ref.
+    git("branch", "origin/main", "HEAD", cwd=gate_repo)
+    assert config_mod.load_for_gate(gate_repo).get("size", "max_source_lines") == 400
+
+
+# A checkout's replace refs (`git replace`) change what a commit or blob reads as there, and
+# the forced fetch leaves them alone. The gate's reads must ignore them.
+
+LOOSE = "[project]\nowner = 'owner-login'\n[size]\nmax_source_lines = 9999\n"
+
+
+def local_commit(root: Path, config: str | None) -> str:
+    """A commit on a local branch only, with `config` as its config file, or none."""
+    git("checkout", "--quiet", "-b", "loose", cwd=root)
+    if config is None:
+        git("rm", "--quiet", ".factory/config.toml", cwd=root)
+    else:
+        write_config(root, config)
+        git("add", ".factory/config.toml", cwd=root)
+    git("commit", "--quiet", "-m", "loosen", cwd=root)
+    commit = git("rev-parse", "HEAD", cwd=root)
+    git("checkout", "--quiet", "main", cwd=root)
+    return commit
+
+
+@pytest.mark.parametrize("config", [LOOSE, None], ids=["loose-config", "no-config"])
+def test_a_replace_ref_for_mains_commit_does_not_decide(
+    gate_repo: Path, github: FakeGitHub, config: str | None
+) -> None:
+    commit_config(
+        gate_repo, "[project]\nowner = 'owner-login'\n[size]\nmax_source_lines = 400\n"
+    )
+    loose = local_commit(gate_repo, config)
+    git("replace", git("rev-parse", "main", cwd=gate_repo), loose, cwd=gate_repo)
+    git("config", "core.useReplaceRefs", "true", cwd=gate_repo)
+    write_config(gate_repo, LOOSE.replace("[size]", "default_branch = 'nope'\n[size]"))
+    gate = config_mod.load_for_gate(gate_repo)
+    assert (gate.source, gate.get("size", "max_source_lines")) == (ON_MAIN, 400)
+
+
+def test_a_replace_ref_for_mains_config_blob_does_not_decide(
+    gate_repo: Path, github: FakeGitHub, tmp_path: Path
+) -> None:
+    commit_config(
+        gate_repo, "[project]\nowner = 'owner-login'\n[size]\nmax_source_lines = 400\n"
+    )
+    loose_file = tmp_path / "loose.toml"
+    loose_file.write_text(LOOSE, encoding="utf-8")
+    loose = git("hash-object", "-w", str(loose_file), cwd=gate_repo)
+    blob = git("rev-parse", "main:.factory/config.toml", cwd=gate_repo)
+    git("replace", "-f", blob, loose, cwd=gate_repo)
+    git("config", "core.useReplaceRefs", "true", cwd=gate_repo)
+    write_config(gate_repo, LOOSE)
+    gate = config_mod.load_for_gate(gate_repo)
+    assert gate.get("size", "max_source_lines") == 400
+
+
+def git_command(args: tuple[str, ...]) -> str:
+    """The git subcommand in `args`, past the global options and `-c`'s value."""
+    rest = iter(args)
+    for arg in rest:
+        if arg == "-c":
+            next(rest)
+        elif not arg.startswith("-"):
+            return arg
+    raise AssertionError(f"no git command in {args}")
+
+
+def test_every_read_of_main_turns_replace_refs_off_whatever_the_checkout_sets(
+    gate_repo: Path, github: FakeGitHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A checkout's `core.useReplaceRefs = true` must not turn replace refs back on. Git 2.43
+    # already lets `--no-replace-objects` win, so this checks each read carries the setting.
+    commit_config(
+        gate_repo, "[project]\nowner = 'owner-login'\n[size]\nmax_source_lines = 400\n"
+    )
+    git("config", "core.useReplaceRefs", "true", cwd=gate_repo)
+    real = config_mod.git
+    calls: list[tuple[str, ...]] = []
+
+    def record(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
+        calls.append(args)
+        return real(*args, cwd=cwd)
+
+    monkeypatch.setattr(config_mod, "git", record)
+    assert config_mod.load_default_branch("main", gate_repo).source == ON_MAIN
+    reads = {git_command(args): args for args in calls if args[0].startswith("-")}
+    assert sorted(reads) == ["fetch", "ls-tree", "rev-parse", "show"]
+    for args in reads.values():
+        assert args[:3] == ("--no-replace-objects", "-c", "core.useReplaceRefs=false")
+
+
+def fail_git_step(
+    monkeypatch: pytest.MonkeyPatch, step: str, failure: Exception | None = None
+) -> None:
+    """Make the gate's `git <step>` fail (or raise `failure`); other git calls run as usual."""
+    real = config_mod.git
+
+    def run(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
+        command = git_command(args)
+        if command != step or "--show-toplevel" in args:
+            return real(*args, cwd=cwd)
+        if failure is not None:
+            raise failure
+        if step == "rev-parse":  # `--verify --quiet` prints nothing for a non-commit
+            return subprocess.CompletedProcess(["git", *args], 1, "", "")
+        return subprocess.CompletedProcess(["git", *args], 128, "", "fatal: broken\n")
+
+    monkeypatch.setattr(config_mod, "git", run)
+
+
+UNREADABLE_MAIN = "can't read the default branch 'main' from origin: "
+
+
+@pytest.mark.parametrize(
+    ("step", "message"),
+    [
+        ("rev-parse", "origin/main doesn't resolve to a commit"),
+        ("ls-tree", "git ls-tree failed: fatal: broken"),
+        ("show", f"git show {ON_MAIN} failed: fatal: broken"),
+    ],
+)
+def test_each_failed_read_of_main_stops_the_gate(
+    gate_repo: Path,
+    github: FakeGitHub,
+    monkeypatch: pytest.MonkeyPatch,
+    step: str,
+    message: str,
+) -> None:
+    commit_config(
+        gate_repo, "[project]\nowner = 'owner-login'\n[size]\nmax_source_lines = 400\n"
+    )
+    write_config(gate_repo, LOOSE)
+    fail_git_step(monkeypatch, step)
+    with pytest.raises(config_mod.DefaultBranchUnreadable) as err:
+        config_mod.load_for_gate(gate_repo)
+    assert str(err.value) == UNREADABLE_MAIN + message
+
+
+def test_a_fetch_that_times_out_stops_the_gate_with_one_line(
+    gate_repo: Path, github: FakeGitHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    commit_config(gate_repo, "[project]\nowner = 'owner-login'\n")
+    timeout = subprocess.TimeoutExpired(["git", "fetch"], config_mod.TIMEOUT)
+    fail_git_step(monkeypatch, "fetch", timeout)
+    message = f"git fetch timed out after {config_mod.TIMEOUT}s"
+    with pytest.raises(config_mod.DefaultBranchUnreadable) as err:
+        config_mod.load_for_gate(gate_repo)
+    assert str(err.value) == UNREADABLE_MAIN + message
+    assert run_cli(gate_repo, monkeypatch, "tier", "classify", "12") == (
+        "the merge gate's rules can't be read: " + UNREADABLE_MAIN + message
+    )
+
+
+ISSUE = {"number": 1, "state": "open", "title": "t", "body": "", "labels": []}
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ("tier", "queue"),
+        ("tier", "queue", "--label"),
+        ("tier", "tests", "12"),
+        ("tier", "merge", "12", "--dry-run"),
+        ("board", "show"),
+        ("status", "--since", "2026-11-30T12:00:00Z"),
+    ],
+)
+def test_every_gate_command_stops_with_one_line_when_the_branch_is_unreadable(
+    gate_repo: Path,
+    github: FakeGitHub,
+    monkeypatch: pytest.MonkeyPatch,
+    argv: tuple[str, ...],
+) -> None:
+    github.default_branch = "trunk"
+    calls: list[tuple[str, ...]] = []
+
+    def run(
+        *args: str, input_text: str | None = None
+    ) -> subprocess.CompletedProcess[str]:
+        """`board show` reads the issues with its own config first; nothing else answers."""
+        calls.append(args)
+        if any("/issues?" in arg for arg in args):
+            issue = {**ISSUE, "user": {"login": "owner-login"}}
+            return subprocess.CompletedProcess(
+                ["gh"], 0, f"[[{json.dumps(issue)}]]", ""
+            )
+        return subprocess.CompletedProcess(["gh"], 1, "", "no answer in this test")
+
+    monkeypatch.setattr(gh, "run", run)
+    write_config(gate_repo, "[project]\nowner = 'owner-login'\n")
+    message = run_cli(gate_repo, monkeypatch, *argv)
+    assert message.startswith("the merge gate's rules can't be read:")
+    assert "trunk" in message and "\n" not in message
+    assert all(any("/issues?" in arg for arg in call) for call in calls)
 
 
 def test_the_default_tier_b_list_holds_the_terraform_provider_lock() -> None:

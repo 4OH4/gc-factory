@@ -42,14 +42,11 @@ def config_main(argv: list[str]) -> None:
     p_get.add_argument("key")
     sub.add_parser("check", help="validate .factory/config.toml")
     args = parser.parse_args(argv)
+    gate = getattr(args, "gate", False)
     try:
-        config = (
-            config_mod.load_for_gate()
-            if getattr(args, "gate", False)
-            else config_mod.load()
-        )
+        config = config_mod.load_for_gate() if gate else config_mod.load()
     except config_mod.ConfigError as err:
-        sys.exit(str(err))
+        sys.exit(config_mod.gate_error(err) if gate else str(err))
     for warning in config.warnings:
         print(f"warning: {warning}", file=sys.stderr)
     if args.command == "show":
