@@ -14,6 +14,7 @@ gc-factory config    show, get, check                (the merged project config)
 gc-factory doctor                                    (check the project's setup)
 gc-factory init      --owner LOGIN ...               (install the templates; factory-init)
 gc-factory settings                                  (the settings snippet for the human)
+gc-factory automode  [--json]                        (the owner's auto-mode exception; read-only)
 gc-factory upgrade                                   (update the method to the plugin's)
 gc-factory version
 """
@@ -128,6 +129,10 @@ def main(argv: list[str] | None = None) -> None:
             from . import doctor
 
             doctor.main(rest)
+        elif command == "automode":
+            from . import automode
+
+            automode.main(rest)
         elif command in ("init", "settings", "upgrade"):
             from . import setup
 
