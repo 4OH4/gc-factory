@@ -540,7 +540,10 @@ def test_offline_classify_stops_at_the_default_branch_read_before_any_other_call
 ) -> None:
     message = run_cli(gate_repo, monkeypatch, "tier", "classify", "12")
     assert [call[:2] for call in gh_calls] == [("api", f"repos/{REPO}")]
-    assert f"repos/{REPO}" in message and "pulls" not in message
+    assert message == (
+        "the merge gate's rules can't be read: can't read the default branch's name: "
+        f"gh api repos/{REPO} failed: error connecting to api.github.com"
+    )
 
 
 def test_the_gate_stops_when_the_working_tree_names_another_repo(
@@ -580,7 +583,11 @@ def test_config_show_gate_prints_the_error_when_the_branch_is_unreadable(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     github.default_branch = "trunk"
-    assert "trunk" in run_cli(gate_repo, monkeypatch, "config", "show", "--gate")
+    message = run_cli(gate_repo, monkeypatch, "config", "show", "--gate")
+    assert message.startswith(
+        "the merge gate's rules can't be read: can't read the default branch 'trunk' "
+        "from origin: git fetch failed: "
+    )
     assert capsys.readouterr().out == ""
 
 
@@ -598,6 +605,118 @@ def test_a_local_branch_named_like_the_remote_ref_does_not_decide(
     # refs/heads/origin/main: git resolves a bare `origin/main` to this before the remote ref.
     git("branch", "origin/main", "HEAD", cwd=gate_repo)
     assert config_mod.load_for_gate(gate_repo).get("size", "max_source_lines") == 400
+
+
+# A checkout's replace refs (`git replace`) change what a commit or blob reads as there, and
+# the forced fetch leaves them alone. The gate's reads must ignore them.
+
+LOOSE = "[project]\nowner = 'owner-login'\n[size]\nmax_source_lines = 9999\n"
+
+
+def local_commit(root: Path, config: str | None) -> str:
+    """A commit on a local branch only, with `config` as its config file, or none."""
+    git("checkout", "--quiet", "-b", "loose", cwd=root)
+    if config is None:
+        git("rm", "--quiet", ".factory/config.toml", cwd=root)
+    else:
+        write_config(root, config)
+        git("add", ".factory/config.toml", cwd=root)
+    git("commit", "--quiet", "-m", "loosen", cwd=root)
+    commit = git("rev-parse", "HEAD", cwd=root)
+    git("checkout", "--quiet", "main", cwd=root)
+    return commit
+
+
+@pytest.mark.parametrize("config", [LOOSE, None], ids=["loose-config", "no-config"])
+def test_a_replace_ref_for_mains_commit_does_not_decide(
+    gate_repo: Path, github: FakeGitHub, config: str | None
+) -> None:
+    commit_config(
+        gate_repo, "[project]\nowner = 'owner-login'\n[size]\nmax_source_lines = 400\n"
+    )
+    loose = local_commit(gate_repo, config)
+    git("replace", git("rev-parse", "main", cwd=gate_repo), loose, cwd=gate_repo)
+    write_config(gate_repo, LOOSE.replace("[size]", "default_branch = 'nope'\n[size]"))
+    gate = config_mod.load_for_gate(gate_repo)
+    assert (gate.source, gate.get("size", "max_source_lines")) == (ON_MAIN, 400)
+
+
+def test_a_replace_ref_for_mains_config_blob_does_not_decide(
+    gate_repo: Path, github: FakeGitHub, tmp_path: Path
+) -> None:
+    commit_config(
+        gate_repo, "[project]\nowner = 'owner-login'\n[size]\nmax_source_lines = 400\n"
+    )
+    loose_file = tmp_path / "loose.toml"
+    loose_file.write_text(LOOSE, encoding="utf-8")
+    loose = git("hash-object", "-w", str(loose_file), cwd=gate_repo)
+    blob = git("rev-parse", "main:.factory/config.toml", cwd=gate_repo)
+    git("replace", "-f", blob, loose, cwd=gate_repo)
+    write_config(gate_repo, LOOSE)
+    gate = config_mod.load_for_gate(gate_repo)
+    assert gate.get("size", "max_source_lines") == 400
+
+
+def fail_git_step(
+    monkeypatch: pytest.MonkeyPatch, step: str, failure: Exception | None = None
+) -> None:
+    """Make the gate's `git <step>` fail (or raise `failure`); other git calls run as usual."""
+    real = config_mod.git
+
+    def run(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
+        command = next(arg for arg in args if not arg.startswith("-"))
+        if command != step or "--show-toplevel" in args:
+            return real(*args, cwd=cwd)
+        if failure is not None:
+            raise failure
+        if step == "rev-parse":  # `--verify --quiet` prints nothing for a non-commit
+            return subprocess.CompletedProcess(["git", *args], 1, "", "")
+        return subprocess.CompletedProcess(["git", *args], 128, "", "fatal: broken\n")
+
+    monkeypatch.setattr(config_mod, "git", run)
+
+
+UNREADABLE_MAIN = "can't read the default branch 'main' from origin: "
+
+
+@pytest.mark.parametrize(
+    ("step", "message"),
+    [
+        ("rev-parse", "origin/main doesn't resolve to a commit"),
+        ("ls-tree", "git ls-tree failed: fatal: broken"),
+        ("show", f"git show {ON_MAIN} failed: fatal: broken"),
+    ],
+)
+def test_each_failed_read_of_main_stops_the_gate(
+    gate_repo: Path,
+    github: FakeGitHub,
+    monkeypatch: pytest.MonkeyPatch,
+    step: str,
+    message: str,
+) -> None:
+    commit_config(
+        gate_repo, "[project]\nowner = 'owner-login'\n[size]\nmax_source_lines = 400\n"
+    )
+    write_config(gate_repo, LOOSE)
+    fail_git_step(monkeypatch, step)
+    with pytest.raises(config_mod.DefaultBranchUnreadable) as err:
+        config_mod.load_for_gate(gate_repo)
+    assert str(err.value) == UNREADABLE_MAIN + message
+
+
+def test_a_fetch_that_times_out_stops_the_gate_with_one_line(
+    gate_repo: Path, github: FakeGitHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    commit_config(gate_repo, "[project]\nowner = 'owner-login'\n")
+    timeout = subprocess.TimeoutExpired(["git", "fetch"], config_mod.TIMEOUT)
+    fail_git_step(monkeypatch, "fetch", timeout)
+    message = f"git fetch timed out after {config_mod.TIMEOUT}s"
+    with pytest.raises(config_mod.DefaultBranchUnreadable) as err:
+        config_mod.load_for_gate(gate_repo)
+    assert str(err.value) == UNREADABLE_MAIN + message
+    assert run_cli(gate_repo, monkeypatch, "tier", "classify", "12") == (
+        "the merge gate's rules can't be read: " + UNREADABLE_MAIN + message
+    )
 
 
 ISSUE = {"number": 1, "state": "open", "title": "t", "body": "", "labels": []}

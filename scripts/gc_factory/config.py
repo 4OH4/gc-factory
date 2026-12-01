@@ -11,10 +11,11 @@ root. `*` matches across folders, so `src/*` covers everything under `src/`.
 The merge gate must not take its rules from the branch it is judging, because a branch could
 carry a looser copy. `load_for_gate` therefore asks GitHub which branch is the default (the
 working tree's `[project] default_branch` is the branch's to change), fetches that branch
-from `origin`, and reads its config. It falls back to the working tree only when the branch
-resolves to a commit with no config, as for a new repository's first PRs. In every other
-case it can't read the branch (GitHub unreachable, the fetch failing, no such ref) it raises
-`DefaultBranchUnreadable`, and the gate stops. `gc-factory protect` uses the same read.
+from `origin`, and reads its config, ignoring the checkout's replace refs. It falls back to
+the working tree only when the branch resolves to a commit with no config, as for a new
+repository's first PRs. In every other case it can't read the branch (GitHub unreachable,
+the fetch failing or timing out, no such ref) it raises `DefaultBranchUnreadable`, and the
+gate stops. `gc-factory protect` uses the same read.
 
 Requirements: Python 3.11+ (standard library only: `tomllib`).
 """
@@ -458,26 +459,37 @@ def _pin_branch(config: Config, branch: str, named: object) -> Config:
 def load_default_branch(branch: str, cwd: Path | None = None) -> Config:
     """`origin/<branch>`'s config after a forced fetch of that branch: the gate's rules.
 
-    The fetch must succeed and the ref must resolve to a commit, or this raises
+    The fetch must succeed, in time, and the ref must resolve to a commit, or this raises
     DefaultBranchUnreadable. Only a commit with no config, as for a new repository's first
     PRs, falls back to the working tree's config, with a warning. An invalid file raises
-    ConfigError. Either way `project.default_branch` is `branch`.
+    ConfigError. Either way `project.default_branch` is `branch`. Every read ignores the
+    checkout's replace refs (`git replace`), which would otherwise change what the branch's
+    commit and its config read as in this checkout only.
     """
     ref = f"refs/remotes/origin/{branch}"  # in full, so a local `origin/<branch>` can't win
     unreadable = f"can't read the default branch {branch!r} from origin"
-    fetched = git("fetch", "--quiet", "origin", f"+refs/heads/{branch}:{ref}", cwd=cwd)
+
+    def read(*args: str) -> subprocess.CompletedProcess[str]:
+        try:
+            return git("--no-replace-objects", *args, cwd=cwd)
+        except subprocess.TimeoutExpired:
+            raise DefaultBranchUnreadable(
+                f"{unreadable}: git {args[0]} timed out after {TIMEOUT}s"
+            ) from None
+
+    fetched = read("fetch", "--quiet", "origin", f"+refs/heads/{branch}:{ref}")
     if fetched.returncode != 0:
         raise DefaultBranchUnreadable(
             f"{unreadable}: git fetch failed: {_first_line(fetched)}"
         )
-    resolved = git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}", cwd=cwd)
+    resolved = read("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
     commit = resolved.stdout.strip()
     if resolved.returncode != 0 or not commit:
         raise DefaultBranchUnreadable(
             f"{unreadable}: origin/{branch} doesn't resolve to a commit"
         )
     # "No config" is established positively: the commit resolves and lists no such file.
-    listed = git("ls-tree", "--name-only", commit, "--", CONFIG_PATH, cwd=cwd)
+    listed = read("ls-tree", "--name-only", commit, "--", CONFIG_PATH)
     if listed.returncode != 0:
         raise DefaultBranchUnreadable(
             f"{unreadable}: git ls-tree failed: {_first_line(listed)}"
@@ -490,7 +502,7 @@ def load_default_branch(branch: str, cwd: Path | None = None) -> Config:
         )
         return _pin_branch(working, branch, None)
     source = f"origin/{branch}:{CONFIG_PATH}"
-    shown = git("show", f"{commit}:{CONFIG_PATH}", cwd=cwd)
+    shown = read("show", f"{commit}:{CONFIG_PATH}")
     if shown.returncode != 0:
         raise DefaultBranchUnreadable(
             f"{unreadable}: git show {source} failed: {_first_line(shown)}"
