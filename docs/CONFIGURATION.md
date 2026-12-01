@@ -129,23 +129,29 @@ For projects that score output quality with a command (an extraction benchmark, 
 
 A plugin can't ship permission rules, so `factory-init` prints `templates/settings/settings.json` for the human to merge into `.claude/settings.json`. Agents never edit that file. The snippet:
 
-- **allows** the routine steps: editing files in the repo, `gc-factory`, the git commands the briefs use, pushes to `task-` branches, and the `gh` commands for issues, PRs and runs. It allows no `gh api` or `gh project` command: `gc-factory status` and `gc-factory task triage` do the reads and the one label removal the briefs need;
+- **allows** the routine steps: editing files in the repo, `gc-factory`, the git commands the briefs use, pushing and deleting a `task-` branch, and the `gh` commands for issues, PRs and runs. It allows no `gh api` or `gh project` command: `gc-factory status` and `gc-factory task triage` do the reads and the one label removal the briefs need;
 - **denies** what agents must never do: `gh pr merge`, any `gh api` call that names a merge, and approving PRs (merging goes through `gc-factory tier merge`), pushing to the default branch, force pushes other than `--force-with-lease` to a task branch, forced worktree removal, deleting or editing the repository, secrets and variables, `gh auth`, editing the settings files, and reading or editing `.env` files and Claude Code's credentials.
 
 File rules are written as `Edit(...)`, which covers every file-editing tool; a `Write(...)` rule is never matched. Claude Code ignores a project's `allow` rules until the folder is trusted, while `deny` rules apply at once.
 
 **Kinds of rule.** Agents make no outbound requests, so this was read from the text that ships inside Claude Code 2.1.333, not from its documentation pages. That version matches a `Bash(...)` rule in one of three ways:
 
-- **prefix**, a rule ending in `:*`: `Bash(gh pr merge:*)` matches `gh pr merge` and `gh pr merge` followed by a space and anything. A `*` earlier in such a rule is not expanded, so a rule can't mix the two forms;
-- **wildcard**, a `*` anywhere else: it matches any text, spaces and `/` included, and the text before the first `*` must start the command. `Bash(gh api *merge*)` matches `gh api -X PUT repos/o/r/pulls/5/merge` as well as `gh api repos/o/r/pulls/5/merge -X PUT`;
+- **prefix**, a rule ending in `:*`: `Bash(gh pr merge:*)` matches `gh pr merge` and `gh pr merge` followed by a space and anything. It matches only up to a whole word, so `Bash(git push origin task-:*)` never matches `git push origin task-31-x`. A `*` earlier in such a rule is not expanded, so a rule can't mix the two forms, and a wildcard rule that must end in a colon and anything is written `:**`;
+- **wildcard**, a `*` anywhere else: it matches any text, spaces and `/` included, and the text before the first `*` must start the command; `\*` is a literal star. `Bash(gh api *merge*)` matches `gh api -X PUT repos/o/r/pulls/5/merge` as well as `gh api repos/o/r/pulls/5/merge -X PUT`. `Bash(git push origin task-*)` matches `git push origin task-31-x`, and also `git push origin task-31-x:main`, so each such allow rule is paired with deny rules that catch every way its `*` could reach the default branch;
 - **exact**: no `*`, the whole command.
 
-Before it checks a deny rule, Claude Code removes quotes and leading variable assignments, and checks each part of a compound command (`&&`, `;`, `|`) by itself. It also has hard-deny rules (`autoMode.hard_deny`), but those are instructions to auto mode's classifier, and it reads them only from user, managed or command-line settings, never from a project's `.claude/settings.json`, so the snippet can't use them.
+Claude Code reads a run of spaces or a tab as one space, and drops a leading `timeout <n>` and any redirection such as `2>&1`. Before it checks a deny rule, it also removes quotes and leading variable assignments, and checks each part of a compound command (`&&`, `;`, `|`) by itself. It also has hard-deny rules (`autoMode.hard_deny`), but those are instructions to auto mode's classifier, and it reads them only from user, managed or command-line settings, never from a project's `.claude/settings.json`, so the snippet can't use them.
 
 | Deny rule | Kind | What it stops |
 |---|---|---|
 | `Bash(gh api *merge*)` | wildcard | the REST merge endpoint for a PR (`pulls/<n>/merge`) and for branches (`merges`), and the GraphQL `mergePullRequest` and `mergeBranch` mutations, with the arguments in any order |
 | `Bash(gh api *Merge*)` | wildcard | the GraphQL `enablePullRequestAutoMerge` mutation (rules match case-sensitively) |
+| `Bash(git push *:main*)`, `Bash(git push *:refs/heads/main*)` | wildcard | a push whose refspec names the default branch as its destination (`task-31-x:main`, `HEAD:main`, `:main`, which deletes it), with the default branch's name in place of `main` |
+| `Bash(git push * main)`, `Bash(git push * main *)` | wildcard | a push that names the default branch as a word of its own (`git push origin task-31-x main`, `git push origin --delete main`) |
+| `Bash(git push *task-* *)` | wildcard | a second word after an allowed task branch: another refspec (`HEAD`, `:`, `+main`) or an option such as `--delete` |
+| `Bash(git push *task-*:**)` | wildcard | a colon in a task branch push: an explicit destination such as `task-31-x:heads/main`, or a pattern (`task-*:*`) |
+| `Bash(git push *task-*\**)`, `Bash(git push *task-*?*)`, `Bash(git push *task-*[*)` | wildcard | a shell pattern in the task branch, which the shell would expand to whatever file names match, such as a file named `task-x:main` |
+| `Bash(git archive *--remote*)` | wildcard | an archive read from another repository, where `--exec` names a command to run |
 | every other `Bash(...)` rule | prefix | the command it names, written that way round |
 | `Edit(...)` and `Read(...)` rules | path | the files they name |
 
