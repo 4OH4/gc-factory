@@ -29,6 +29,7 @@ It prints one line per check (`ok`, `warn` or `FAIL`) and ends with "healthy" or
 | `auto mode exception` | Only a `warn`: auto mode's classifier has refused agents' task-branch pushes without it (the cause is unknown), and the owner then pushes them by hand. Show `gc-factory automode`'s fragment; the owner applies it by merging it into `~/.claude/settings.json` (`autoMode.allow`, after `"$defaults"`). For a different wording, show the owner both. The check reads only the owner's own settings, not managed settings. Agents never edit `~/.claude/settings.json` |
 | `weekly resume` | Information only: the owner turned on `[limits] weekly_resume`. To turn it off, propose a config PR (Tier C: the owner merges) |
 | `milestone sign-off` | A `warn`: the owner set `[milestones] sign_off = "none"`, so agents merge each milestone report and start the next phase. The owner turns sign-off back on with a config PR that removes the line or sets `"owner"` (Tier C: the owner merges) |
+| `early project` | A `warn`: the owner set `[tiers] early_project = true`, so agents merge changes to check configuration, `.gitignore`, `Dockerfile` and CI workflows (not `claude*`). Once the project's checks have settled, propose a config PR that removes the line (Tier C: the owner merges) |
 | `labels` | Offer `gc-factory bootstrap` (it changes the repository's settings, so ask first) |
 
 Make no change without the owner's agreement, and never one to `.claude/settings.json` or `~/.claude/settings.json`.

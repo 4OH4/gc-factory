@@ -28,6 +28,9 @@ tier_c = ["Dockerfile", ".dockerignore"]
 # Added to the decide-and-record documents (plan, architecture, REVIEW.md, decision records).
 # Dependencies and contracts belong here.
 tier_b = ["pyproject.toml", "requirements*.txt", "*.lock", "package.json", "package-lock.json", "Cargo.toml", "go.mod", "go.sum", ".terraform.lock.hcl", "Gemfile"]
+# For a new project with no settled checks: true makes the files that define the checks,
+# .gitignore, Dockerfile, .dockerignore and the CI workflows (not claude*) Tier B. Off by default.
+# early_project = false
 
 [tiers.infra]
 # Infrastructure files, Tier C whatever they change: a one-line change can open access,

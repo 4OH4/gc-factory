@@ -39,7 +39,9 @@ The documentation convention's paths. Change them only to map an existing repo's
 
 ## `[tiers]`
 
-**Always Tier C, whatever the config says:** `.factory/*`, `.claude/*`, `.github/*`, `CLAUDE.md` in any folder (Claude Code loads nested ones too), `.gitignore`, and the `claude`, `automation`, `concept` and `milestones` paths above (the `milestones` path unless `[milestones] sign_off` is `"none"`). A needs-human PR or task is Tier C too.
+**Always Tier C, whatever the config says:** `.factory/*`, `.claude/*`, `.github/*` other than the workflows below, `CLAUDE.md` in any folder (Claude Code loads nested ones too), and the `claude`, `automation`, `concept` and `milestones` paths above (the `milestones` path unless `[milestones] sign_off` is `"none"`). A needs-human PR or task is Tier C too.
+
+**Tier C unless `early_project` is on:** `.gitignore` in any folder, the workflows under `.github/workflows/` other than `claude*`, the files that define the checks (`check_config_names`, and `[tool.*]` changes or renames of `split_toml` files), and the `tier_c` entries that are in the default list (`Dockerfile`, `.dockerignore`). With the setting on, these are Tier B, unless another Tier C pattern also matches the file.
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -47,6 +49,7 @@ The documentation convention's paths. Change them only to map an existing repo's
 | `tier_b` | `pyproject.toml`, `requirements*.txt`, `*.lock`, `package.json`, `package-lock.json`, `Cargo.toml`, `go.mod`, `go.sum`, `.terraform.lock.hcl`, `Gemfile` | Added to the decide-and-record documents (`architecture`, `plan`, `review`, `decisions`). Dependencies and contracts belong here |
 | `test_infrastructure` | `conftest.py` under `tests/` folders | Tier B, because it keeps every other test honest. Also exempt from `check_config_names` |
 | `check_config_names` | `Makefile`, `.pre-commit-config.yaml`, `conftest.py`, `pyproject.toml`, `pytest.ini`, `tox.ini`, `setup.cfg`, `ruff.toml`, `mypy.ini`, `pyrightconfig.json`, `.coveragerc`, `tsconfig*.json`, ESLint, Prettier, Jest, Vitest and Playwright configuration, and their dotted forms | The files that define the checks, Tier C by name in any folder, because each tool takes the nearest one it finds: a two-line `pytest.ini` can replace the test settings |
+| `early_project` | `false` | `true`, for a new project with no settled checks: the paths in "Tier C unless `early_project` is on" above are Tier B, so agents merge them after the independent review with a `Confirm later` entry, and each reason names the setting. Other `tier_c` entries, `.github/workflows/claude*`, and everything always Tier C stay Tier C. An agent could weaken CI with only the reviewer to catch it, though `[checks] required` still holds. Turn it off once the checks have settled. Owner-set: the file is Tier C (decision record [0042](decisions/0042-early-project-tiers.md)) |
 | `split_toml` | `["pyproject.toml"]` | Exact paths of TOML files where a change inside a `[tool.*]` table, or to a table header, is Tier C, and anything else (such as dependencies) follows the other rules. The gate reads the file at the head to tell, because a patch's context lines don't show which table a line is in. Renaming the file away is Tier C |
 
 ### `[tiers.infra]`
