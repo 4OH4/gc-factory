@@ -11,26 +11,35 @@ from typing import Any
 
 import pytest
 
-from gc_factory import board, bootstrap, config as config_mod, doctor, gh
+from gc_factory import backlog, board, bootstrap, config as config_mod, doctor, gh, tasks, tier
 from gc_factory.config import Config
-from support import CHECKS_PATH_RE, CLEAN_BODY, REPO, fixture_config
-from test_tier_queue import HEAD_SHA, Recorded, delivery, review
+from support import CHECKS_PATH_RE, CLEAN_BODY, OWNER, REPO, fixture_config
+from test_tier_queue import HEAD_SHA, STRANGER, STRANGER_TEXT, Recorded, delivery, review
 
 ROOT = Path(__file__).resolve().parent.parent
 OPEN_PR_BODY = CLEAN_BODY.replace("Closes #70", "Closes #12")
 
 
 def issue(
-    n: int, *labels: str, state: str = "open", body: str = "", **extra: Any
+    n: int, *labels: str, state: str = "open", body: str = "", user: str = OWNER, **extra: Any
 ) -> dict[str, Any]:
     return {
         "number": n,
         "title": f"Issue {n}",
+        "user": {"login": user},
         "state": state,
         "body": body,
         "labels": [{"name": name} for name in labels],
         **extra,
     }
+
+
+def pr_entry(
+    n: int, *labels: str, state: str = "open", merged: bool = False, user: str = OWNER, body: str = ""
+) -> dict[str, Any]:
+    """A PR as GitHub's issue listing holds it: an issue with a `pull_request` key."""
+    merged_at = "2026-11-30T12:00:00Z" if merged else None
+    return issue(n, *labels, state=state, body=body, user=user, pull_request={"merged_at": merged_at})
 
 
 class FakeGitHub:
@@ -48,7 +57,14 @@ class FakeGitHub:
         self.paths.append(path)
         assert repo == REPO
         if re.fullmatch(r"issues(\?.*)?", path):
-            return self.issues  # a real listing would also hold PRs; these carry no marker
+            # GitHub's issue listing also holds every PR, marked with a `pull_request` key.
+            listed = {i["number"] for i in self.issues}
+            opened = [
+                pr_entry(p.number, body=p.pr["body"], user=p.pr["user"]["login"])
+                for p in self.prs.values()
+                if p.number not in listed
+            ]
+            return [*self.issues, *opened]
         if found := re.fullmatch(r"issues/(\d+)", path):
             return next(i for i in self.issues if i["number"] == int(found.group(1)))
         if re.fullmatch(r"branches(\?.*)?", path):
@@ -96,19 +112,28 @@ def github(monkeypatch: pytest.MonkeyPatch) -> list[FakeGitHub]:
     return served
 
 
+def run_show(
+    github: list[FakeGitHub], capsys: pytest.CaptureFixture[str], config: Config, fake: FakeGitHub
+) -> tuple[dict[int, str], str, str]:
+    """Run `board show`; return each listed task number's status heading (T12 as 12), and
+    the standard output and error."""
+    github.append(fake)
+    board.main(["show"], config)
+    out, err = capsys.readouterr()
+    status, found = "", {}
+    for line in out.splitlines():
+        if line and not line.startswith(" ") and line.endswith(":"):
+            status = line[:-1]
+        elif found_number := re.match(r"\s+[#T](\d+)\b", line):
+            found[int(found_number.group(1))] = status
+    return found, out, err
+
+
 def show(
     github: list[FakeGitHub], capsys: pytest.CaptureFixture[str], config: Config, fake: FakeGitHub
 ) -> dict[int, str]:
     """Run `board show`; return each listed task number's status heading."""
-    github.append(fake)
-    board.main(["--quiet", "show"], config)
-    status, found = "", {}
-    for line in capsys.readouterr().out.splitlines():
-        if line and not line.startswith(" ") and line.endswith(":"):
-            status = line[:-1]
-        elif found_number := re.match(r"\s+#(\d+)\b", line):
-            found[int(found_number.group(1))] = status
-    return found
+    return run_show(github, capsys, config, fake)[0]
 
 
 DONE_DEP = issue(11, "agent-ready", state="closed")
@@ -141,6 +166,20 @@ def tier_c_pr(**kwargs: Any) -> Recorded:
             "agent review: an open PR awaiting review",
             [DONE_DEP, TASK],
             (BRANCH,),
+            (Recorded(301, body=OPEN_PR_BODY, comments=[]),),
+            "Agent review",
+        ),
+        (
+            "ready: an open PR from another account doesn't count",
+            [DONE_DEP, TASK],
+            (),
+            (Recorded(301, body=OPEN_PR_BODY, comments=[], user=STRANGER),),
+            "Ready",
+        ),
+        (
+            "agent review: the same PR from the owner, with no branch",
+            [DONE_DEP, TASK],
+            (),
             (Recorded(301, body=OPEN_PR_BODY, comments=[]),),
             "Agent review",
         ),
@@ -250,6 +289,92 @@ def test_the_status_follows_the_task_through_its_life(
     assert [show(github, capsys, project_config, fake)[12] for fake, _ in stages] == [
         want for _, want in stages
     ]
+
+
+# --- only the owner's issues and PRs count (#33) -----------------------------------------
+
+
+def test_backlog_mode_a_pr_from_another_account_does_not_put_the_task_in_review(
+    github: list[FakeGitHub], capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = fixture_config(project__tracking="backlog")
+    tier.use_config(config)  # PR bodies say `Closes T12` in backlog mode
+    text = "# Backlog\n\n## T12: Parse dates\n\n- **Status:** agent-ready\n- **Depends on:** none\n"
+    monkeypatch.setattr(tasks, "load_backlog", lambda config=None: backlog.parse(text))
+    monkeypatch.setattr(board, "merged_task_ids", lambda config: set())
+    body = CLEAN_BODY.replace("Closes #70", "Closes T12")
+    pr = Recorded(301, body=body, comments=[], user=STRANGER)
+    found = show(github, capsys, config, FakeGitHub([], prs=(pr,)))
+    assert found[12] not in ("Agent review", "Human review")
+
+
+def test_show_with_no_owner_login_stops_naming_the_key(
+    github: list[FakeGitHub], capsys: pytest.CaptureFixture[str]
+) -> None:
+    config = fixture_config(project__owner="")
+    tier.use_config(config)
+    github.append(FakeGitHub([DONE_DEP, TASK]))
+    with pytest.raises(SystemExit) as raised:
+        board.main(["show"], config)
+    assert raised.value.code not in (0, None)
+    assert "[project] owner" in f"{raised.value.code}{capsys.readouterr().err}"
+
+
+def test_another_accounts_issue_and_its_title_are_not_listed(
+    github: list[FakeGitHub], capsys: pytest.CaptureFixture[str], project_config: Config
+) -> None:
+    theirs = issue(13, "agent-ready", user=STRANGER, title=STRANGER_TEXT)
+    found, out, err = run_show(github, capsys, project_config, FakeGitHub([DONE_DEP, TASK, theirs]))
+    assert found[12] == "Ready" and 13 not in found
+    assert STRANGER_TEXT not in out + err
+
+
+def test_a_pr_in_the_issue_listing_is_not_a_task(
+    github: list[FakeGitHub], capsys: pytest.CaptureFixture[str], project_config: Config
+) -> None:
+    fake = FakeGitHub([DONE_DEP, TASK, pr_entry(40, "agent-ready")])
+    found = show(github, capsys, project_config, fake)
+    assert found[12] == "Ready" and 40 not in found
+
+
+def test_a_dependency_on_another_accounts_closed_issue_never_counts_as_done(
+    github: list[FakeGitHub], capsys: pytest.CaptureFixture[str], project_config: Config
+) -> None:
+    theirs = issue(21, state="closed", user=STRANGER, title=STRANGER_TEXT)
+    task = issue(12, "agent-ready", body="Depends on #21")
+    found, out, err = run_show(github, capsys, project_config, FakeGitHub([theirs, task]))
+    assert found[12] == "Backlog"
+    assert "#12 depends on #21, which another account opened: it never counts as done" in err
+    assert STRANGER_TEXT not in out + err
+
+
+@pytest.mark.parametrize(
+    ("dependency", "expected"),
+    [
+        (pr_entry(20, state="closed", merged=True), "Ready"),
+        (pr_entry(20, state="closed", merged=True, user=STRANGER), "Ready"),
+        (pr_entry(20), "Backlog"),
+        (pr_entry(20, state="closed"), "Backlog"),
+    ],
+    ids=["merged, the owner's", "merged, another account's", "open", "closed without merging"],
+)
+def test_a_dependency_on_a_pr_counts_as_done_only_once_merged(
+    github: list[FakeGitHub],
+    capsys: pytest.CaptureFixture[str],
+    project_config: Config,
+    dependency: dict[str, Any],
+    expected: str,
+) -> None:
+    task = issue(12, "agent-ready", body="Depends on #20")
+    assert show(github, capsys, project_config, FakeGitHub([dependency, task]))[12] == expected
+
+
+def test_the_phase_log_issue_is_not_a_task(
+    github: list[FakeGitHub], capsys: pytest.CaptureFixture[str], project_config: Config
+) -> None:
+    log, notes = issue(36, title="Phase 4 log"), issue(37, title="Phase 4 log notes")
+    found = show(github, capsys, project_config, FakeGitHub([DONE_DEP, TASK, log, notes]))
+    assert found[12] == "Ready" and 37 in found and 36 not in found
 
 
 # --- what goes -----------------------------------------------------------------------

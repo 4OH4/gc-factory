@@ -168,3 +168,18 @@ def test_notes_and_summary_go_to_the_log_branch_without_touching_the_checkout(
 def test_done_must_be_the_status_itself(line: str, done: bool) -> None:
     plan = f"### Phase 0: First\n{line}\n\n### Phase 1: Second\n- **Status:** not started.\n"
     assert phaselog.current_phase(plan) == (1 if done else 0)
+
+
+@pytest.mark.parametrize(
+    ("title", "is_log"),
+    [
+        ("Phase 4 log", True),
+        ("  phase 12 LOG \n", True),
+        ("Phase 4 log notes", False),
+        ("Phase log", False),
+        ("Fix the Phase 4 log", False),
+    ],
+)
+def test_a_log_issue_is_known_by_its_title(title: str, is_log: bool) -> None:
+    issue = {"number": 36, "title": title, "labels": [], "user": {"login": "owner-login"}}
+    assert phaselog.is_log_issue(issue) is is_log
