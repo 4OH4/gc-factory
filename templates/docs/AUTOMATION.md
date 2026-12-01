@@ -184,11 +184,11 @@ It can't wait in place for background agents, so it hands back a short status wh
 
 ### 5.4 Test author
 
-The test author works from the task and the existing code, before any fix or implementation exists. It sets the task to In progress and creates `task-<ID>-<slug>` from the up-to-date remote default branch. It writes tests for the acceptance examples, including one test through the real path the data takes for any feature that crosses components. It confirms the tests fail, and fail for the right reason, then commits them to the task branch as `test:` with a `Test-Author: yes` trailer, which is how the test change report tells its commits from a worker's. It pushes and reports its branch, SHA and worktree path. CI doesn't run on a branch without a PR, so red commits don't affect it.
+The test author works from the task and the existing code, before any fix or implementation exists. It creates `task-<ID>-<slug>` from the up-to-date remote default branch and pushes it at once, before writing any test; the pushed branch is what shows the task as In progress. It writes tests for the acceptance examples, including one test through the real path the data takes for any feature that crosses components. It confirms the tests fail, and fail for the right reason, then commits them to the task branch as `test:` with a `Test-Author: yes` trailer, which is how the test change report tells its commits from a worker's. It pushes and reports its branch, SHA and worktree path. CI doesn't run on a branch without a PR, so red commits don't affect it.
 
 ### 5.5 Worker
 
-The delivery manager frees the test author's worktree with `git worktree remove`, as a branch can only be checked out in one, and the worker takes the same branch. It can't inspect that worktree, because isolated agents are refused git commands aimed at another worktree, so it relies on git refusing a dirty tree and on the SHA in the test author's report. Where a task has no test author (§7.2), the worker creates the branch and sets the status. The worker implements the task until the tests pass, and rebases on the default branch before opening the PR. It can add tests of its own. If it believes a test author's test is wrong, it may change it only with a reason in the PR, and the reviewer judges that change. If the change alters what a document describes, the worker updates that document in the same PR, and adds a `docs/PROJECT_NARRATIVE.md` entry for a design change (§13). It then opens the PR, with any `Confirm later` items in the header.
+The delivery manager frees the test author's worktree with `git worktree remove`, as a branch can only be checked out in one, and the worker takes the same branch. It can't inspect that worktree, because isolated agents are refused git commands aimed at another worktree, so it relies on git refusing a dirty tree and on the SHA in the test author's report. Where a task has no test author (§7.2), the worker creates the branch and pushes it at once, which is what shows the task as In progress. The worker implements the task until the tests pass, and rebases on the default branch before opening the PR. It can add tests of its own. If it believes a test author's test is wrong, it may change it only with a reason in the PR, and the reviewer judges that change. If the change alters what a document describes, the worker updates that document in the same PR, and adds a `docs/PROJECT_NARRATIVE.md` entry for a design change (§13). It then opens the PR, with any `Confirm later` items in the header.
 
 ### 5.6 Reviewer
 
@@ -309,7 +309,7 @@ It records them in its "Independent review" comment on a `Checks done:` line, wh
 ## 8. The life of a task (Gear 2)
 
 1. **Ready.** The task is Ready once it is `agent-ready`, not `blocked`, and its dependencies are done; `gc-factory board show` lists it.
-2. **Red.** The test author creates `task-<ID>-<slug>` and commits failing tests to it.
+2. **Red.** The test author creates `task-<ID>-<slug>`, pushes it at once (the pushed branch is what shows the task as In progress), and commits failing tests to it. In a chain, the branch is named after the first task and the later tasks show under Backlog until the PR opens, because each depends on the one before.
 3. **Green.** The worker implements the task, verifies it and opens the PR.
 4. **CI.** The checks named in `[checks] required` must have run and passed, and every other check reported on the head commit must have passed too. With none named, there must be at least one.
 5. **Review.** A fresh reviewer writes its findings.
