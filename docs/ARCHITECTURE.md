@@ -46,7 +46,7 @@ Claude Code loads the agents, skills and hook while the plugin is enabled, and p
 | Evaluation expectations and the code they score never share a PR (§6) | `classify` blocks; `evaluation_failure` needs the scores |
 | Test changes are visible to the reviewer (§7.3) | `gc-factory tier tests` |
 | Finished PRs don't wait unnoticed (§11) | `gc-factory tier queue` |
-| A task is Ready only when its dependencies are closed, and its status is worked out, never stored (§1, §8) | `gc-factory board show` (`board.status_of`, with each PR's stage from `tier.queue_records`) |
+| A task is Ready only when it is `agent-ready`, not `blocked`, and its dependencies are closed, and its status is worked out, never stored (§1, §8) | `gc-factory board show` (`board.status_of`, with each PR's stage from `tier.queue_records`) |
 | Trust only the owner's text (§4) | `gc-factory task show`, `gc-factory pr comments`, `tier.is_owner` |
 | Parallelism follows usage (§11) | `gc-factory usage` |
 | Checkpoint the lead's context (§11) | `gc-factory lead context` |

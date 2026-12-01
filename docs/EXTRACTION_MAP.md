@@ -59,7 +59,7 @@ It becomes `templates/CLAUDE.md`, whose sections are marked either **factory** (
 | Code conventions | Product-specific | Template placeholder |
 | Testing (no network, synthetic fixtures, test-first, `REVIEW.md`) | Mostly generic | Template keeps no network, synthetic fixtures and test-first. Evaluation snapshots and `NEWSFEED_FIXTURES_DIR` go to the case study |
 | Workflow: writing issues, picking up work, branches, commits, PRs, who decides, the human's role | Generic | Template, factory section. "Issue" becomes "task"; branch names come from the task ID; the PR rules name `gc-factory tier`. Adds the current-state rule and the narrative step |
-| Workflow: board and GitHub | Parameterise | Template, with one short section per tracking mode. The board URL, the owner login and the REST examples come from config |
+| Workflow: board and GitHub | Parameterise | Template, with one short section per tracking mode. There is no board: status is worked out from GitHub (record 0035). The owner login and the REST examples come from config |
 | Workflow: shared files | Product-specific | Template placeholder |
 | Things agents must not do | Mixed | Generic items stay in the factory section (credentials, weakening checks, `--dangerously-skip-permissions`, merging other than through the gate, editing settings). Product items (IAM, production, eval files, article content, client tracking) become examples |
 | Decisions | Parameterise | `docs/adr/` becomes `docs/decisions/` from config |
@@ -113,11 +113,11 @@ All stay standard-library Python, and run through one launcher, `bin/gc-factory`
 | Source | Group | What changes |
 |---|---|---|
 | `scripts/tier.py` (1013) | Parameterise | `REPO`, the required and conditional checks, every path table (Tier B, Tier C, check configuration names, the split `pyproject.toml`, test, source and generated paths, test infrastructure), the size limits, the evaluation paths and the base branch move to config. The Terraform rules are dropped: every file in `[tiers.infra] paths` is Tier C ([0036](decisions/0036-every-infrastructure-file-is-tier-c.md)). The owner check uses the configured login. The merge commit names the task, so `backlog` mode can tell a task is done from git. The legacy-PR note in the docstring is dropped |
-| `scripts/board.py` (412) | Parameterise | Repo, owner and project number from config. Gains a file backend for `backlog` mode behind the same commands |
+| `scripts/board.py` (412) | Parameterise | Repo and owner from config. Reads status from GitHub on each call, over REST only, and stores nothing (record 0035). Keeps a file backend for tasks in `backlog` mode behind the same commands |
 | `scripts/lead.py` (257) | Parameterise | `uv sync` and the pre-commit hook check become the optional `[lead] setup_command`; the rest is generic |
 | `scripts/context.py` (80) | Generic | The 150k threshold moves to config |
 | `scripts/usage.py` (126) | Generic | The thresholds move to config. The token handling is unchanged: never printed or saved, fail-open |
-| `scripts/bootstrap_github.py` (795) | Mostly product-specific | Keeps labels, milestones and the board; drops the 21 seed issues. Milestones come from the phases in `docs/PROJECT_PLAN.md`; area labels from config |
+| `scripts/bootstrap_github.py` (795) | Mostly product-specific | Keeps labels and milestones; drops the board and the 21 seed issues. Milestones come from the phases in `docs/PROJECT_PLAN.md`; area labels from config |
 | `backend/tests/scripts/test_{tier,tier_queue,board,lead,context,usage}.py` | Parameterise | Ported to `tests/`, made to run against the config-driven scripts, with news-bot paths replaced by a test config |
 | `test_deploy_image.py`, `test_client_makefile.py` | Product-specific | Stay behind |
 
@@ -157,7 +157,7 @@ Adjustment two: **`docs/BACKLOG.md` is Tier A only for status and new tasks.** T
 |---|---|---|
 | `4OH4/news-bot` | every brief, `lead-start`, `tier.py`, `board.py`, `lead.py`, `settings.json` | `[project] repo` in config, or gh's `{owner}/{repo}` placeholders |
 | `4OH4` (the trusted login) | every brief's `--jq` filters, `lead-start`, `tier.py` (as `author_association == "OWNER"`) | `[project] owner`. The gate now compares the login, which also works for organisation repos, where the owner's association is `MEMBER` |
-| Board `https://github.com/users/4OH4/projects/1`, `gh project item-add 1 --owner 4OH4` | `CLAUDE.md`, `board.py`, `architect.md` | `[github] project_number`, `project_owner` |
+| Board `https://github.com/users/4OH4/projects/1`, `gh project item-add 1 --owner 4OH4` | `CLAUDE.md`, `board.py`, `architect.md` | Nothing: the board does not exist, and status is worked out from GitHub (record 0035) |
 | `docs/adr/`, root-level `PROJECT_PLAN.md`, `REVIEW.md`, `DEFERRED_WORK.md`, `AUTOMATION.md`, `docs/phase1-review.md` | briefs, skills, `tier.py` | `[docs]` paths, defaulting to the convention |
 | `REQUIRED_CHECKS = ("lint", "test", "docker")`, `CONDITIONAL_CHECKS = ("terraform", "client")` | `tier.py` | `[checks] required`; no conditional list, because every other reported check must pass too ([0037](decisions/0037-one-list-of-ci-checks.md)). With none named, there must be at least one |
 | `backend/src/*`, `client/*` (source), `backend/tests/*` and client test globs (tests), `eval/results/*`, `uv.lock`, `package-lock.json` (generated), 400 and 1,500 lines | `tier.py`, briefs | `[size]` |
@@ -186,12 +186,12 @@ Adjustment two: **`docs/BACKLOG.md` is Tier A only for status and new tasks.** T
 | A task | An issue in the agent-task shape; ID `#12` | A section `## T12: Title` in `docs/BACKLOG.md` with the same fields; ID `T12` |
 | Reading a task | `gc-factory task show 12` (the body and the owner's comments only) | `gc-factory task show T12` (the section) |
 | Branches, commits, PRs | `task-12-<slug>`, `Closes #12` | `task-T12-<slug>`, `Closes T12` (GitHub ignores it; the gate reads it) |
-| Status | The Project board, through `gc-factory board` | The same commands, with a file backend: **Done** comes from git (a merge commit on the default branch with `Closes T12`, which `gc-factory tier merge` writes, or `Status: done` in the file); **Ready** is computed from dependencies; **In progress**, **Agent review** and **Human review** are kept in a local file in the git directory, shared by every worktree on the machine and never committed. No status change needs a commit to the default branch, so parallel PRs don't conflict on it |
-| Promotion | `board promote`: closed issues to Done, unblocked `agent-ready` to Ready | The same rule over `docs/BACKLOG.md` |
+| Status | The Project board, through `gc-factory board` | Worked out from GitHub on each `gc-factory board show`, and stored nowhere, in both modes (record 0035). **Done:** the issue is closed (in `backlog` mode, its Status is `done` or `dropped`, or a merge closes it). **Human review** and **Agent review:** an open PR closes it, by its `tier queue` stage. **In progress:** a branch `task-<ID>-*` is pushed. **Ready:** `agent-ready`, not `blocked`, every dependency Done. No status change needs a commit or a per-machine file, so parallel PRs don't conflict on it |
+| Promotion | `board promote`: closed issues to Done, unblocked `agent-ready` to Ready | None: closing a task makes it Done and its dependants Ready on the next `board show` |
 | The Phase Log | An issue, "Phase N log" | A file `phase-N.md` on a branch `factory-log`, which only the lead writes, pushed straight to that branch through `gc-factory log`. Updates need no PR and can't conflict with work branches. The human reads it on GitHub or with `gc-factory log show` |
 | Triage | The "Idea or bug report" form | The owner adds a task with `Status: triage` (a rough request; the architect rewrites it in the task shape, keeping the original text) |
 | Phase milestones | GitHub milestones | The `Phase:` field on each task |
-| `bootstrap` | Labels, milestones, the board | Labels only (`tier:*`, `hold`, `agent-merged`, `needs-human`), because PRs still use them |
+| `bootstrap` | Labels, milestones, the board | Labels and milestones, with no board |
 | PRs, CI and the merge gate | GitHub | **Still GitHub.** `backlog` mode keeps PRs, CI, `gc-factory tier merge` and its labels. A deeper "no GitHub" mode with local branches and a local merge gate is recorded in `docs/DEFERRED_WORK.md`, not built |
 
 The scripts keep both modes behind one set of commands (`task`, `board`, `log`), so the briefs say "the task" and "the task's status" and call the same commands either way.

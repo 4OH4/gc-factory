@@ -308,7 +308,7 @@ It records them in its "Independent review" comment on a `Checks done:` line, wh
 
 ## 8. The life of a task (Gear 2)
 
-1. **Ready.** The task is Ready once it is `agent-ready` and its dependencies are done; `gc-factory board show` lists it.
+1. **Ready.** The task is Ready once it is `agent-ready`, not `blocked`, and its dependencies are done; `gc-factory board show` lists it.
 2. **Red.** The test author creates `task-<ID>-<slug>` and commits failing tests to it.
 3. **Green.** The worker implements the task, verifies it and opens the PR.
 4. **CI.** The checks named in `[checks] required` must have run and passed, and every other check reported on the head commit must have passed too. With none named, there must be at least one.
