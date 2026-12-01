@@ -742,9 +742,26 @@ def test_the_workflow_runs_the_lint_steps_and_names_the_default_branch(
     tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = fresh_repo(tmp_path, git_env)
-    run_init(root, monkeypatch)
+    run_init(root, monkeypatch, "--default-branch", "trunk")
     workflow = (root / ".github/workflows/ci.yml").read_text(encoding="utf-8")
     assert "run: uv run ruff format --check ." in workflow
     assert "run: uv run ruff check ." in workflow
-    assert "branches: [main]" in workflow
+    assert "branches: [trunk]" in workflow
     assert "{{" not in workflow
+    # The merge gate waits for check runs named by `name:`, which must match the job keys.
+    assert re.findall(r"^    name: (\w+)$", workflow, re.MULTILINE) == ["lint", "test"]
+    assert job_names(workflow) == ["lint", "test"]
+
+
+def test_setup_command_replaces_uv_sync_in_claude_md_and_config(
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = fresh_repo(tmp_path, git_env)
+    run_init(root, monkeypatch, "--setup-command", "make deps")
+    claude = (root / "CLAUDE.md").read_text(encoding="utf-8")
+    assert "make deps" in claude
+    assert "uv sync" not in claude
+    config = config_mod.parse(
+        (root / ".factory/config.toml").read_text(encoding="utf-8")
+    )
+    assert config.get("lead", "setup_command") == "make deps"

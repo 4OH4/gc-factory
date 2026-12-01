@@ -217,6 +217,9 @@ def cmd_init(args: argparse.Namespace) -> None:
     filled = values(config, name, source, setup)
     if python:
         filled.update(UV_COMMANDS)
+        # the owner's own setup command replaces uv sync everywhere
+        if args.setup_command:
+            filled["{{COMMAND_SETUP}}"] = filled["{{COMMAND_WORKTREE_SETUP}}"] = setup
 
     # Name the required checks only when init installs the workflow that reports them.
     writes_ci = python and not (root / CI_TARGET).exists()

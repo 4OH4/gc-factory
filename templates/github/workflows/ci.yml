@@ -1,6 +1,6 @@
 # Lint and test on every PR and on the default branch. The job names are the check names the merge gate
-# requires ([checks] required in .factory/config.toml). The jobs pin Python 3.12: change
-# python-version to the version your project targets.
+# requires ([checks] required in .factory/config.toml). The jobs set no Python version: uv picks one
+# that meets the project's requires-python in pyproject.toml, downloading it if the runner has none.
 name: CI
 
 on:
@@ -18,8 +18,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
-        with:
-          python-version: "3.12"
       - run: uv sync
       - run: uv run ruff check .
       - run: uv run ruff format --check .
@@ -30,7 +28,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
-        with:
-          python-version: "3.12"
       - run: uv sync
       - run: uv run pytest -q
