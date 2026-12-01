@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-
 import pytest
 
 from gc_factory import backlog, tasks
@@ -132,7 +131,6 @@ def test_several_statuses_are_fine_when_each_is_known() -> None:
 def test_next_id_is_one_past_the_highest_and_never_reuses_one() -> None:
     assert backlog.next_id(backlog.parse(task(1) + task(7) + task(3))) == "T8"
     assert backlog.next_id(backlog.parse("# Empty\n")) == "T1"
-
 
 
 # --- tasks.parse_id ---------------------------------------------------------------------
