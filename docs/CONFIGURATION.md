@@ -117,7 +117,7 @@ For projects that score output quality with a command (an extraction benchmark, 
 | `parallel_high` | `5` | Tasks in progress at once above `low_usage_at` |
 | `parallel_unreadable` | `3` | Tasks in progress when usage can't be read |
 | `checkpoint_tokens` | `150000` | Lead context size at which it checkpoints its handoff note at a batch close |
-| `weekly_resume` | `false` | `true`: after a weekly usage pause the lead resumes at the reset without waiting for the owner, for a low-risk project run with no oversight. `gc-factory usage` prints which case applies, reading the key from the default branch as the merge gate does; if that read fails, the lead waits. Owner-set: the file is Tier C |
+| `weekly_resume` | `false` | `true`: after a weekly usage pause the lead resumes at the reset without waiting for the owner, for a low-risk project run with no oversight. `gc-factory usage` prints which case applies, reading the key from the default branch as the merge gate does (in a new repo, until the default branch has a config file, that means the working tree's copy); if that read fails, the lead waits. Owner-set: the file is Tier C |
 
 ## `[lead]`
 

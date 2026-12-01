@@ -468,6 +468,7 @@ def test_the_working_trees_copy_alone_never_turns_resuming_on(
         config_mod.ConfigError("could not reach GitHub"),
         OSError("no git"),
         KeyError("x"),
+        SystemExit(1),
     ],
 )
 def test_a_failed_gate_read_says_to_wait_for_the_owner(

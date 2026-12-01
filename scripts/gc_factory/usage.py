@@ -13,7 +13,9 @@ The endpoint is undocumented, so a failed lookup prints "usage unavailable" foll
 if usage can't be read, work continues as normal.
 
 On a weekly pause it also prints what the lead should do, from [limits] weekly_resume as
-the merge gate reads it: the default branch's copy, never the working tree's.
+the merge gate reads it: the default branch's copy, never the working tree's (except
+that, as for the gate, a new repository whose default branch has no config yet falls back
+to the working tree's).
 
 Requirements: Python 3.11+ (standard library only).
 """
@@ -55,13 +57,14 @@ def apply_limits(limits: dict[str, Any]) -> None:
 
 def weekly_resume() -> bool:
     """[limits] weekly_resume as the merge gate reads it, from the default branch on
-    GitHub, so an uncommitted edit or a checked-out branch can't turn it on. Any failure
+    GitHub, so an uncommitted edit or a checked-out branch can't turn it on (until the default
+    branch has a config file, the gate falls back to the working tree's, and so does this). Any failure
     to read it means off: the lead then waits for the owner."""
     try:
         from . import config as config_mod
 
         return config_mod.load_for_gate().data["limits"]["weekly_resume"] is True
-    except Exception:  # noqa: BLE001
+    except (Exception, SystemExit):  # noqa: BLE001  gh.run exits on a timeout or no gh
         return False
 
 
