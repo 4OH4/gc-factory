@@ -9,6 +9,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A rule must match the whole class of change, not one example path or line. Each tool takes the nearest configuration file, so a rule for one config file must cover every folder; a one-line IAM change shows its risk only through the lines around it. Ask what else does the same job under another name or in another place.
 - A new item in a first-match list must be checked against the items above it, because one of them may already match.
 - A pattern rule must say how it matches: by file name in any folder, or by whole path. In this repo, a pattern without `/` matches the name; with `/`, the whole path (`config.matches`).
+- Changing a default list means checking every shipped copy of it, such as an active key in the config template or a test fixture, because a list set in config replaces the default rather than adding to it (PR #48).
 - A rule that moves from code into config must still be judged by the default branch's copy, or a branch can loosen the rules it is judged by.
 
 ## Designs

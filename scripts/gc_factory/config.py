@@ -75,6 +75,7 @@ DEFAULTS: dict[str, Any] = {
             "Cargo.toml",
             "go.mod",
             "go.sum",
+            ".terraform.lock.hcl",
             "Gemfile",
         ],
         # Test infrastructure keeps every other test honest: Tier B, not Tier A.
@@ -123,7 +124,7 @@ DEFAULTS: dict[str, Any] = {
         # change billing or destroy stored data, and reading that from the diff is
         # provider-specific (decision record 0036). Terraform and infra/ only: a project
         # that uses another tool adds its files to its own list, which replaces this one.
-        "paths": ["infra/*", "*.tf", "*.tf.json", "*.tfvars", "*.tfvars.json"],
+        "paths": ["infra/*", "*.tf", "*.tf.json", "*.tfvars", "*.tfvars.json", "*.tftpl"],
     },
     "checks": {
         # CI check names that must have run and passed. Every other check reported on the head
@@ -149,7 +150,7 @@ DEFAULTS: dict[str, Any] = {
             "e2e/*",
             "*/e2e/*",
         ],
-        "generated": ["*.lock", "package-lock.json", "go.sum"],
+        "generated": ["*.lock", "package-lock.json", "go.sum", ".terraform.lock.hcl"],
     },
     "evaluation": {
         "command": "",  # e.g. "make eval"; empty turns the evaluation rules off

@@ -68,7 +68,6 @@ def use_fixture_config(monkeypatch: pytest.MonkeyPatch) -> None:
         ("project.owner", "owner-login"),
         ("checks.required", '["lint", "test", "docker"]'),
         ("size.max_source_lines", "400"),
-        ("tiers.infra.paths", '["infra/*", "*.tf", "*.tf.json", "*.tfvars", "*.tfvars.json"]'),
     ],
 )
 def test_config_get_prints_one_value(
@@ -76,6 +75,15 @@ def test_config_get_prints_one_value(
 ) -> None:
     cli.main(["config", "get", key])
     assert capsys.readouterr().out == f"{expected}\n"
+
+
+def test_config_get_prints_the_six_default_infra_paths(
+    use_fixture_config: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cli.main(["config", "get", "tiers.infra.paths"])
+    paths = json.loads(capsys.readouterr().out)
+    assert len(paths) == 6
+    assert {"infra/*", "*.tf", "*.tf.json", "*.tfvars", "*.tfvars.json", "*.tftpl"} == set(paths)
 
 
 def test_config_get_an_unknown_key_exits(use_fixture_config: None) -> None:
@@ -89,7 +97,8 @@ def test_config_show_prints_the_merged_config(
     cli.main(["config", "show"])
     data = json.loads(capsys.readouterr().out)
     assert data["project"]["repo"] == "example/app"
-    assert data["tiers_infra"] == {"paths": ["infra/*", "*.tf", "*.tf.json", "*.tfvars", "*.tfvars.json"]}
+    assert len(data["tiers_infra"]["paths"]) == 6
+    assert "*.tftpl" in data["tiers_infra"]["paths"]
     assert "conditional" not in data["checks"]
 
 

@@ -30,6 +30,7 @@ Read, without changing anything:
 - the default branch, the last few commits, and whether the default branch exists on the remote (`git ls-remote --heads origin`);
 - `README.md`, any `CLAUDE.md`, and existing documents that look like a concept, plan, architecture, decision records (`docs/adr/`, `docs/decisions/`), review notes or a deferred list;
 - the languages, package manager and build files, to propose the setup, worktree setup, lint and test commands and the source paths;
+- infrastructure files other than Terraform's and `infra/` (for example `Pulumi.yaml`, `*.bicep`, `template.yaml`, `cdk.json`, `terragrunt.hcl`), noted for step 3;
 - CI workflows in `.github/workflows/`, for the check names (job names) the merge gate should require;
 - the owner's login: `gh api user --jq .login`.
 
@@ -44,7 +45,8 @@ Use AskUserQuestion for the choices, and ask in the chat for the free text. Prop
 3. **What the project is for**: its purpose, its motivations, who it is for, what's in and out of scope, and what success looks like. For an existing repo, draft these from the README and ask the owner to correct them.
 4. **The cost of failure**: the project's stage (for example "development; the owner is the only user"), what failures are cheap, and what failures matter (third parties harmed, a bill, a leaked secret, data that can't be recreated, anything public that shouldn't be). Agents use this to judge how much a problem matters, and the owner confirms it at each milestone.
 5. **The commands and areas**: confirm your proposed setup, worktree setup, lint and test commands, the source paths, and two to six areas for labels.
-6. **For an existing repo only**: how to map each document you found (step 5): keep it where it is and point the config at it (recommended), or move it into the convention.
+6. **Infrastructure tool**: does the project use an infrastructure tool other than Terraform (for example OpenTofu, Terragrunt, Pulumi, CloudFormation, Bicep or CDK)? Propose what step 2 found. If yes, propose the tool's file patterns for the owner to confirm; step 4 uses them. For a tool whose program is ordinary code (Pulumi, CDK), settings files alone are not enough: also propose the folder holding the program (for example `deploy/*`), or moving it under `infra/`. If no, leave `paths` unset, so the project follows the plugin's default.
+7. **For an existing repo only**: how to map each document you found (step 5): keep it where it is and point the config at it (recommended), or move it into the convention.
 
 ## 4. Install the templates
 
@@ -56,6 +58,8 @@ gc-factory init --owner <login> --mode <github|backlog> --name "<project name>" 
 ```
 
 Run it with `--dry-run` first if the repo already has documents, to see what it would write and what it would keep. Add `--with-action` only if the owner wants the `@claude` GitHub Action. It never overwrites a file; it lists what it kept and the placeholders left to fill.
+
+If the owner confirmed another infrastructure tool, then edit the `[tiers.infra]` section of the written `.factory/config.toml`. Run `gc-factory config get tiers.infra.paths` first, and set `paths` to those default entries plus the confirmed patterns (setting `paths` replaces the default list). For Pulumi: `paths = [<the default entries>, "Pulumi.yaml", "Pulumi.*.yaml", "<the program folder>/*"]`, with the entries written out. If the owner said no other tool, leave `paths` unset.
 
 ## 5. Map existing documents
 
