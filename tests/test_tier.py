@@ -1437,6 +1437,7 @@ def fake_github(
     comments: list[dict[str, Any]],
     filename: str = "docs/x.md",
     runs: list[dict[str, Any]] | None = None,
+    statuses: list[dict[str, Any]] | None = None,
 ) -> list[tuple[str, tuple[str, ...]]]:
     """Answer `cmd_merge`'s REST calls; the check runs default to the named checks passing."""
     calls: list[tuple[str, tuple[str, ...]]] = []
@@ -1452,7 +1453,7 @@ def fake_github(
         if path == "issues/70":
             return {"labels": []}
         if (found := CHECKS_PATH_RE.match(path)) and found.group(1) == HEAD:
-            items = runs if found.group(2) == "check-runs" else []
+            items = runs if found.group(2) == "check-runs" else statuses or []
             return check_pages(found.group(2), items, paginate)
         if path.startswith("issues/70/comments"):
             return comments
@@ -1531,6 +1532,19 @@ def test_merge_refuses_a_failing_check_run_on_the_second_page(
     assert not [p for p, _ in calls if p.endswith("/merge")]
 
 
+def test_merge_refuses_a_failing_commit_status_on_the_second_page(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    statuses = [commit_status(f"ci-{n:03}", "success") for n in range(100)]
+    statuses.append(commit_status("ci-100", "failure"))  # the 101st
+    calls = fake_github(monkeypatch, pr(title="docs: x"), REVIEWED, statuses=statuses)
+    with pytest.raises(SystemExit) as exit_info:
+        tier.cmd_merge(70, dry_run=False)
+    assert exit_info.value.code == 1
+    assert "check 'ci-100' is failure" in capsys.readouterr().out
+    assert not [p for p, _ in calls if p.endswith("/merge")]
+
+
 def test_merge_stops_when_reading_the_commit_statuses_fails(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -1562,6 +1576,15 @@ def serve_checks(
         return check_pages(found.group(2), items, paginate)
 
     monkeypatch.setattr(tier, "gh_api", gh_api)
+
+
+def test_a_failing_run_outranks_a_pending_status_of_the_same_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    serve_checks(monkeypatch, [check_run("test", "failure")], [commit_status("test", "pending")])
+    checks = tier.fetch_checks(HEAD)
+    assert checks == {"test": "failure"}
+    assert tier.ci_state(checks) == "failing"
 
 
 def test_latest_check_run_wins(monkeypatch: pytest.MonkeyPatch) -> None:

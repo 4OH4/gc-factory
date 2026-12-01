@@ -207,7 +207,7 @@ The owner was not available, so these were taken on the owner's behalf as the mo
 5. **The compaction hook ships in the plugin.** The brief expected it in the settings snippet; the docs show a plugin can ship hooks, so it does, and the snippet carries only permissions.
 6. **Architecture rules stay in `CLAUDE.md`.** `docs/ARCHITECTURE.md` describes the blocks and links to the rules.
 7. **`docs/milestones/` is Tier C** (above).
-8. **Default required checks.** With no checks named in config, every check run on the head commit must have passed, and there must be at least one. A project names its checks once it has a ruleset.
+8. **Default required checks.** With no checks named in config, every check reported on the head commit, run or status, must have passed, and there must be at least one. A project names its checks once it has a ruleset.
 9. **Branches are `task-<ID>-<slug>` in both modes** (news-bot used `issue-<N>-<slug>`), so one push rule in the settings snippet covers both modes.
 10. **The infrastructure rule applies by default** rather than "when `*.tf` files exist": it only ever matches infrastructure files, so in a repo with none it never fires, which is the same outcome without a repo scan.
 11. **Stacked PRs.** Each phase of this brief is one PR, based on the previous phase's branch, so each diff reads on its own. They merge in order.
