@@ -65,7 +65,7 @@ Tasks are entries in `docs/BACKLOG.md`, in the same shape: a heading `## T<n>: <
 
 ## Deliver
 
-- Create a task for the design PR to close, because `gc-factory tier merge` needs a `Closes` line, which goes in the PR's header line only (no other closing keyword in the body, and none in a commit message): in `github` mode a "Phase <n> design" issue; in `backlog` mode a `Phase <n> design` entry in `docs/BACKLOG.md`.
+- Create a task for the design PR to close, because `gc-factory tier merge` needs a `Closes` line, which goes in the PR's header line only (no other closing keyword (`close`, `fix` or `resolve` in any form, followed by a task reference) in the body, and none in a commit message): in `github` mode a "Phase <n> design" issue; in `backlog` mode a `Phase <n> design` entry in `docs/BACKLOG.md`.
 - Commit `docs/phases/phase-<n>.md` (and, in `backlog` mode, the new tasks) to a branch `task-<ID>-phase-<n>-design` from the up-to-date remote default branch, and open a non-draft PR following `.github/pull_request_template.md` (in `github` mode with `--milestone "<the phase's milestone>"`; if there is none, leave it unset and say so in your report). Mid-phase changes take the same route.
 - Make NO outbound HTTP requests. git/gh calls to GitHub are fine, wrapped in `timeout 120`.
 - Keep commands simple, because the harness refuses what it can't verify: don't join `cd` to a heredoc or an inline script, and don't use values computed at runtime. A quoted `cat` heredoc works. A refused compound can apply only its earlier part, so check what took effect. Write files with the Write tool.

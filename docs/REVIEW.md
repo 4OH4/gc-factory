@@ -14,13 +14,14 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 ## Designs
 
 - A design built on a tool's reference carries over the tool's hard limits, so check each limit the reference states before planning on it (for example, a workflow script has no shell access) (PR #13).
+- Moving where the project keeps something (its tasks, the Phase Log) moves everything kept there, including the files the installer writes only for the new place, such as the issue forms (PR #35).
+- A file the installer renders must be rendered when it is added by hand, not copied: a copied issue form keeps `- {{AREA}}`, which GitHub rejects (PR #35).
 
 ## Gates
 
 - A PR that changes a task's status without finishing it must not close that task, because the merge marks every task it closes as done; it closes a housekeeping task instead (PR #12).
 - A gate rule stricter than GitHub's own handling of a state (such as a `skipped` check, which GitHub treats as passing) needs a test for that state and documentation of how a project avoids it (PR #15).
 - A template the plugin ships must pass the plugin's own gate. For a shipped workflow, check every event it listens to and where its check result lands: a `skipped` or failing run reported on a PR's head commit blocks that PR at the gate, though nothing in the PR caused it (PR #44).
-
 - A regex that reads one line must not use `\W` or `\s`, which match a newline: an empty field takes its text from the next line, and an empty `Reason:` passes. Use `[^\w\n]` and `[^\S\n]`.
 - Placeholders (`n/a`, `none`, `tbd`) must not satisfy a required field.
 - A trailer that a gate reads must sit in the last paragraph of the commit message.
@@ -41,6 +42,9 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A change split across PRs must leave the default branch coherent after each merge, in every tracking mode: cut it by rule, not by file type, and check each mode's route to Ready and Done (PR #14).
 - Text that orders one PR against another ("Merge after", "run after") is checked against that PR's state when the PR is opened, because the other PR may have merged or closed since the text was drafted (PR #16).
 - When a rework changes a task's fields (its dependencies, risk or size), check the task's free text for sentences that now contradict them (PR #16).
+- Moving a step earlier in a brief, such as pushing the branch before the work, changes what every stop or abandon path leaves behind: check each exit path (PR #19).
+- A rule that forbids some text must be checked against every step that copies text in word for word from elsewhere, because the source may hold that text (PR #21).
+- When a step changes in a brief, search the method template for every paragraph that describes that agent's step, not only the sections the task names (PR #37).
 
 ## Scripts
 
