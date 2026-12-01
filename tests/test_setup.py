@@ -426,7 +426,8 @@ def test_doctor_fails_settings_that_hold_only_the_pre_widening_deny_rules(
     assert check.status == doctor.FAIL
     missing = len(snippet_deny(root)) - len(old)
     assert f"{missing}" in check.detail
-    assert "Bash(git push *:main*)" in check.detail
+    first_missing = [r for r in snippet_deny(root) if r not in old][0]
+    assert first_missing in check.detail
     assert "gc-factory settings" in check.detail
 
 

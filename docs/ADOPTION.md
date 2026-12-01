@@ -39,7 +39,7 @@ Claude Code ignores a project's `allow` rules until the folder is trusted: open 
 
 ## 4. Check it
 
-Run `/gc-factory:factory-doctor`. It checks that the config is valid, the convention's documents are present, the method's version matches the plugin's, the settings snippet is applied, and that the labels the merge gate puts on PRs exist (the three tier labels, `agent-merged`, `hold` and `needs-human`), and the task labels.
+Run `/gc-factory:factory-doctor`. It checks that the config is valid, the convention's documents are present, the method's version matches the plugin's, every deny rule in the settings snippet is applied, and that the labels the merge gate puts on PRs exist (the three tier labels, `agent-merged`, `hold` and `needs-human`), and the task labels.
 
 ## 5. Start
 
@@ -47,4 +47,4 @@ Write or confirm the plan's first phase in `docs/PROJECT_PLAN.md`, then run `/gc
 
 ## Upgrading
 
-`factory-doctor` compares the version line at the top of `docs/AUTOMATION.md` with the plugin's, and offers an upgrade when the plugin is newer. An upgrade replaces the method and the factory's marked sections of `CLAUDE.md` (between `gc-factory:begin` and `gc-factory:end`), and keeps the "Project-specific" section of `docs/AUTOMATION.md` and every project section of `CLAUDE.md`. It is a Tier C PR.
+`factory-doctor` compares the version line at the top of `docs/AUTOMATION.md` with the plugin's, and offers an upgrade when the plugin is newer. An upgrade replaces the method and the factory's marked sections of `CLAUDE.md` (between `gc-factory:begin` and `gc-factory:end`), and keeps the "Project-specific" section of `docs/AUTOMATION.md` and every project section of `CLAUDE.md`. It is a Tier C PR. When an upgrade changes the settings snippet, doctor's settings check fails until the owner applies the new one from `gc-factory settings`.

@@ -162,3 +162,9 @@ The architect labelled each issue with a size and an area, but nothing in the pl
 The method document every project installs also lost two parts that describe the plugin, not the project: the open question about the lead's context (old section 16) and the compaction hook's internals (old Appendix A). They now live in the plugin's `docs/LEAD_CONTEXT.md`, and the Learnings section stays.
 
 `doctor` now checks the four issue forms: it warns for a missing one and fails for one with an unfilled placeholder, because GitHub rejects such a form and a project had been reported healthy with two of them broken (PR #35).
+
+## 2026-12-01: what the settings' deny rules can't stop
+
+PR #49's second review found that allowed commands that run other commands, such as `git rebase -x` or a test an agent writes and runs, can still reach `main`, whatever the deny rules say. The owner merged PR #49 accepting that at the development stage, with branch protection on the default branch deferred (PR #54, `docs/DEFERRED_WORK.md`). The plan (NFR-4), the architecture, the method's section 9 and section 11, and the configuration reference now say what the deny rules stop and what gets past them.
+
+`doctor` now checks every deny rule of the current settings snippet, not a fixed three. A project that had applied the snippet before PR #49 kept the route that pushes a task branch onto the default branch (`git push origin task-x:main`), and doctor reported the settings as applied. The owner now re-applies the snippet after any pin refresh that changes it.
