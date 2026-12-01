@@ -4,7 +4,7 @@ Each project's factory settings live in one file, `.factory/config.toml`, which 
 
 **Why TOML in `.factory/`.** TOML has comments and is easy to read, and Python reads it with the standard library (Python 3.11 or later), so the plugin needs no install step. A folder of its own keeps it out of `.claude/`, which agents can't write, so `factory-init` can create it.
 
-**Who owns it.** The file is Tier C: agents propose changes in a PR, and the human merges them. The merge gate reads it from the default branch on the remote (`origin/<default_branch>`), not from the branch it is judging, so a branch can't carry a looser copy. Until the default branch has a config file (a new repo), the gate uses the working tree's and says so.
+**Who owns it.** The file is Tier C: agents propose changes in a PR, and the human merges them. The merge gate reads it from the default branch on the remote, not from the branch it is judging, so a branch can't carry a looser copy. The gate takes that branch's name from GitHub (`gh api repos/<repo>`, for the `origin` remote's repository) and fetches it from `origin`. Until the default branch has a config file (a new repo), the gate uses the working tree's and says so. If it can't read the branch at all (GitHub unreachable, the fetch failing, no such branch on `origin`, an invalid file there, or a `[project] repo` that differs from the `origin` remote's), `gc-factory tier`, `board show`, `status` and `config show --gate` stop with a one-line error rather than judge by the working tree's copy, so they don't work offline.
 
 **Patterns.** One rule throughout: a pattern without a `/` matches a file's name in any folder (`CLAUDE.md`, `*.lock`); a pattern with a `/` matches the whole path from the repo root (`src/*`). `*` matches across folders, so `src/*` covers everything under `src/`.
 
@@ -14,7 +14,7 @@ Each project's factory settings live in one file, `.factory/config.toml`, which 
 |---|---|---|
 | `repo` | the `origin` remote | `owner/name` on GitHub |
 | `owner` | empty | The only GitHub login whose issues, PRs and comments agents trust. While empty, the gate trusts no review, and the task commands, `gc-factory board show` and `gc-factory tier queue` refuse to run. Agents post as the owner's account too, so this is also whose reviews the gate reads |
-| `default_branch` | `"main"` | The branch PRs merge into |
+| `default_branch` | `"main"` | The branch PRs merge into, as the lead's tidy-up and the installed templates name it. The merge gate doesn't use it to choose the branch it reads: it uses GitHub's default branch, and warns if the config on that branch names another |
 
 A config that still has `[project] tracking` (tasks are always GitHub issues, so there is nothing to choose; [decision record 0038](decisions/0038-tasks-are-always-github-issues.md)), `[docs] backlog` or `[project] areas` is refused the same way, with a message that says to delete the line. A config that still has a `[github]` section, which held the Project board's owner and number before status was worked out from GitHub ([decision record 0035](decisions/0035-tasks-are-issues-with-status-worked-out.md)), is refused like a removed key, with a message that says to delete the section and its lines.
 

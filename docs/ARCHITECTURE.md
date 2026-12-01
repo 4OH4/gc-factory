@@ -38,7 +38,7 @@ Claude Code loads the agents, skills and hook while the plugin is enabled, and p
 | Rule (in `templates/docs/AUTOMATION.md`) | Enforced by |
 |---|---|
 | The tier comes from the diff (§9) | `gc-factory tier classify` (`scripts/gc_factory/tier.py`, `classify`) |
-| Agents can't loosen their own limits (principle 6) | The fixed Tier C list in `config.py`; the gate reads config from the default branch (`config.load_for_gate`); the scripts live outside the project |
+| Agents can't loosen their own limits (principle 6) | The fixed Tier C list in `config.py`; the gate reads config from the branch GitHub reports as the default, after a fetch that must succeed, and stops when it can't (`config.load_for_gate`); the scripts live outside the project |
 | Merge only through the gate, and only when every condition holds (§9) | `gc-factory tier merge` (`gate_failures`), plus the settings snippet, which allows no `gh api` command and denies `gh pr merge`, `gh api` calls that name a merge, and pushes to the default branch; commands that run other commands get past it (`docs/DEFERRED_WORK.md`) |
 | Review states its checks; Defect and Needs human items block (§7.3) | `gate_failures`, `checks_statement_failure`, `unresolved` |
 | Tier B needs a `Confirm later` entry (§6) | `has_confirm_later` |
@@ -55,7 +55,7 @@ Claude Code loads the agents, skills and hook while the plugin is enabled, and p
 ## How the blocks connect
 
 - **Agents to scripts.** Briefs and skills call `gc-factory` commands by name, never paths. Plugin variables such as `${CLAUDE_PLUGIN_ROOT}` are not set in the agents' shell, so the launcher finds the scripts beside itself.
-- **Scripts to the project.** `config.load` reads `.factory/config.toml` from the current checkout; `config.load_for_gate` reads it from the remote default branch. Missing keys take strict defaults (`config.DEFAULTS`).
+- **Scripts to the project.** `config.load` reads `.factory/config.toml` from the current checkout; `config.load_for_gate` reads it from the branch GitHub reports as the default (`config.github_default_branch`), after a forced fetch from `origin` (`config.load_default_branch`), and raises `config.DefaultBranchUnreadable` when it can't, which the gate's commands turn into a one-line error. Missing keys take strict defaults (`config.DEFAULTS`).
 - **Tasks are issues.** `task`, `board` and `log` read GitHub issues, with a log issue for the Phase Log. `board` works out each status from the task, the remote's `task-*` branches and the owner's open PRs, over REST. Briefs say "the task" and call these commands.
 - **Permissions.** A plugin can't ship permission rules, so `factory-init` prints `templates/settings/settings.json` for the human to merge into `.claude/settings.json`, and `factory-doctor` checks that every deny rule in the snippet is applied.
 
