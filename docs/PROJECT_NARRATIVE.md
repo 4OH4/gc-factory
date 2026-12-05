@@ -288,3 +288,7 @@ A local check moves trust from GitHub to a script on the agents' machine, so the
 ## 2026-12-05: The per-PR version step is removed
 
 Removed the rule, added with the 0.2.0 release (#127), that every PR changing the method templates raises the plugin's version by a patch step. The owner decided the version isn't raised for each change. It went from `CLAUDE.md` "Checks", the Phase 4 lessons in `docs/AUTOMATION.md`, the Phase 4B design and the plan (#138).
+
+## 2026-12-05: a failed read of the usage thresholds falls back to the strictest known values
+
+Task #132 makes `gc-factory usage` read its thresholds from the default branch, so an uncommitted edit can't turn pacing off. As first designed, a failed read gave the plugin's defaults, so a project whose merged config is stricter (say `pause_at = 70`) would pace at 90 until the read worked again, and an agent can make the read fail with one edit to its own working tree. That would let agents loosen their own limits. A failed read now uses, for each threshold, the lowest of the plugin's default, the working tree's value and the value in the copy of the default branch the clone last fetched, which no file edit changes, with `weekly_resume` off. Pausing on a failed read was set aside: it would change how the delivery manager and the lead read a pause, and stop all work on a passing network fault. `usage` still carries on when it can't read usage itself. The design's decision is in [`phases/phase-4B.md`](phases/phase-4B.md).
