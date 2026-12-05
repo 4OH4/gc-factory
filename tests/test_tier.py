@@ -1065,6 +1065,31 @@ def test_not_done_anywhere_is_refused_quoting_the_text_around_it() -> None:
     assert "not done" in quote and quote in line and len(quote) < len(line)
 
 
+@pytest.mark.parametrize(
+    ("mutation", "refused"),
+    [
+        # Each joiner the rule allows between a check's name and "skipped".
+        ("mutation were skipped", True),
+        ("mutation - skipped", True),
+        ("mutation checks: skipped", True),
+        ("Mutation Is Skipped", True),
+        ("skipped `mutation`", True),
+        # No side reaches across a comma, a semicolon or a parenthesis.
+        ("mutation, skipped twice before", False),
+        ("mutation; skipped twice before", False),
+        ("mutation (skipped twice before)", False),
+        ("mutation `skipped`", False),
+    ],
+)
+def test_skipped_counts_only_when_joined_to_a_check_name(
+    mutation: str, refused: bool
+) -> None:
+    line = f"Checks done: red, {mutation}, test change report, REVIEW.md"
+    failures = checks_failures(line)
+    assert bool(failures) is refused, failures
+    assert all(f.startswith(MUTATION_SKIPPED) for f in failures), failures
+
+
 # --- gate_failures: named checks, and every other check that ran ----------------------
 
 NAMED = {"lint": "success", "test": "success"}
@@ -1204,6 +1229,18 @@ def test_confirm_later_below_the_header_must_move_into_it() -> None:
             "into the header, above the first section"
         )
     ]
+
+
+def test_a_numbered_entry_below_the_other_marker_form_counts() -> None:
+    header = (
+        "Closes #70 · Tier B\n**Confirm later**:\n1. Chose A. Reason: b. To undo: c."
+    )
+    assert tier_b_failures(header) == []
+
+
+def test_a_marker_in_an_html_comment_below_the_header_is_not_an_entry() -> None:
+    body = CLEAN_BODY + "\n## Notes\n<!-- **Confirm later:** an example -->\n"
+    assert tier.confirm_later_failure(body) == NO_CONFIRM
 
 
 def test_tier_a_needs_no_confirm_later_entry() -> None:

@@ -897,6 +897,28 @@ def test_merge_after_text_naming_no_pr_keeps_merge_now_off_and_says_so(
     assert note.endswith(', or write "any order"'), note
 
 
+def test_an_empty_merge_after_field_keeps_merge_now_off_and_says_so(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    serve(monkeypatch, owner_ready(301, ""))
+    writes = label_writes(monkeypatch)
+    out = run_queue(capsys, "--label")
+    assert not added(writes, 301)
+    [note] = notes_under(out, 301)
+    assert note.startswith("Merge after says '', which names no PR number"), note
+
+
+def test_merge_after_notes_appear_only_once_agents_are_done(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    rec = owner_ready(301, "the milestone report PR")
+    rec.comments = [review(HEAD_SHA)]  # no Delivery review yet
+    serve(monkeypatch, rec)
+    out = run_queue(capsys)
+    assert "ready-for-delivery-review" in line_for(out, 301)
+    assert notes_under(out, 301) == []
+
+
 def test_merge_after_no_dependency_gets_merge_now_and_no_note(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
