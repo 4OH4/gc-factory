@@ -18,6 +18,10 @@ default_branch = "{{DEFAULT_BRANCH}}"
 # reported on the head commit must have passed too. Empty: there must also be at least one
 # check. Name them once CI is settled.
 required = []
+# Where the merge check runs. "actions": GitHub Actions runs the checks on each PR.
+# "local": `gc-factory checks` runs them on the agents' machine and posts a commit status,
+# and GitHub runs them nightly as an independent check. Without this key: "actions".
+# where = "local"
 
 [tiers]
 # Added to the factory's fixed Tier C list (.factory/, .claude/, .github/, CLAUDE.md,
