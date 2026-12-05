@@ -62,6 +62,16 @@ Claude Code loads the agents, skills and hook while the plugin is enabled, and p
 - **Tasks are issues.** `task`, `board` and `log` read GitHub issues, with a log issue for the Phase Log. `board` works out each status from the task, the remote's `task-*` branches and the owner's open PRs, over REST. Briefs say "the task" and call these commands.
 - **Permissions.** A plugin can't ship permission rules, so `factory-init` prints `templates/settings/settings.json` for the human to merge into `.claude/settings.json`, and `factory-doctor` checks that every deny rule in the snippet is applied.
 
+## What the design relies on in Claude Code
+
+The method assumes that a delivery manager (itself an agent the lead started) can start its test authors, workers and reviewers in the background and carry on while they run. That assumption does not hold on the version tested, so an agent started by a delivery manager runs in the foreground and the delivery manager waits until it finishes.
+
+- **Result (foreground).** Tested on Claude Code 2.1.334 on 5 December 2026, in a session in this repo started by the lead at the owner's request. The first-level agent's Agent tool accepted `description`, `prompt`, `subagent_type`, `model`, `effort` and `isolation`, and had no `run_in_background` parameter. The agent passed `run_in_background: true` anyway: the call was not rejected and had no effect. Its start call for a second-level agent took about 110 seconds, the length of the child's whole run. The child's metadata said `requestShape: "foreground"`, `spawnDepth: 2`. The first-level agent, started by the lead with `run_in_background`, said `"background"`, `spawnDepth: 1`. So only the lead can start agents in the background.
+- **Not tested.** Whether the plugin's own `gc-factory:delivery-manager` agent type behaves differently as the first-level agent. It has the same Agent tool, so no difference is expected.
+- **How to check it again.** In a Claude Code session, ask a first-level agent to start a second-level one with `run_in_background: true` and a command that sleeps for 60 seconds, and to note the time before and after the start call. The start call returns within a few seconds when background starts work, and after about 60 seconds when they don't. Then read the two newest subagent metadata files (`~/.claude/projects/<folder>/<session>/subagents/agent-<id>.meta.json`): `requestShape` is `"background"` or `"foreground"`, and `spawnDepth` is 2 for the second-level agent.
+
+The delivery manager's brief and `templates/docs/AUTOMATION.md` §5.3 still describe background starts. Task 105 (long work and blocking delivery managers) changes them to fit this result.
+
 ## Design principles
 
 - The method's rules are written once, in `templates/docs/AUTOMATION.md`; briefs, skills and scripts implement them, and a change to a rule changes all of them in the same PR.

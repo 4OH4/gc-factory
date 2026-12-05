@@ -288,3 +288,7 @@ A local check moves trust from GitHub to a script on the agents' machine, so the
 ## 2026-12-05: The per-PR version step is removed
 
 Removed the rule, added with the 0.2.0 release (#127), that every PR changing the method templates raises the plugin's version by a patch step. The owner decided the version isn't raised for each change. It went from `CLAUDE.md` "Checks", the Phase 4 lessons in `docs/AUTOMATION.md`, the Phase 4B design and the plan (#138).
+
+## 2026-12-05: Agents started by a delivery manager run in the foreground
+
+[Record 0005](decisions/0005-the-two-gear-model.md)'s pilot found that a delivery manager could start its agents in the background. The first alpha-test project then ran several hundred such agents in the foreground, and two long stalls followed. A test in a lead session on Claude Code 2.1.334 settled it: a first-level agent's Agent tool has no `run_in_background` parameter, and the second-level agent it started ran in the foreground (`requestShape: "foreground"`, `spawnDepth: 2`), so its starter waited about 110 seconds for it. Only the lead's own starts run in the background. `docs/ARCHITECTURE.md` now records the result, the version and date, and how to check it again. Task 105 changes the delivery manager's brief and the method to fit (#104).
