@@ -15,13 +15,15 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A read meant to come from the default branch must take the branch's name from somewhere a branch can't change (GitHub's `default_branch`), not from the working tree's config, which the branch controls (PR #72).
 - Letting agents merge a CI workflow lets them merge every repository secret and the token's write permissions, not only the checks it runs, so a workflow change can merge or push around the merge gate. Keep workflows Tier C in any rule that releases files to agents (PR #87).
 
-## Designs
+## Designs and reports
 
 - A design built on a tool's reference carries over the tool's hard limits, so check each limit the reference states before planning on it (for example, a workflow script has no shell access) (PR #13).
 - Moving where the project keeps something (its tasks, the Phase Log) moves everything kept there, including the files the installer writes only for the new place, such as the issue forms (PR #35).
 - A file the installer renders must be rendered when it is added by hand, not copied: a copied issue form keeps its unfilled Area placeholder as a dropdown option, which GitHub rejects (PR #35).
 - An installer that keeps a file the project already has must not write config that assumes its own copy was installed, such as required check names for a workflow it didn't write (PR #74).
 - A new phase heading in the plan must be one the scripts parse: check what `gc-factory phase` prints once the phase before it is marked done, and that the milestone and Phase Log names match. A phase the lead will run also needs its design file, or lead-start sends it to the architect again (PR #112).
+- A design's list of the PRs the owner must merge comes from the tier rules, task by task: every `needs-human` task, and every task whose scope touches a fixed Tier C name, which matches in any folder (`templates/CLAUDE.md` is Tier C), or a human-owned document such as `docs/PROJECT_CONCEPT.md`. A list written from memory missed four, which makes the owner a bottleneck nobody planned for (PR #112).
+- When a rework changes a figure in a report, search the report, its PR body and the documents it updates for every other place the figure appears: a worktree count was corrected under "Risks" and left stale in the process-review table (PR #80).
 
 ## Gates
 
@@ -76,6 +78,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A test for a guard must reach the guard's line.
 - A test of a rule must use the real input that showed the defect, not a tidied-up copy.
 - A case-insensitive comparison needs a test where the configured value, not only the input, differs in case (PR #45).
+- When a value changes type, such as a phase number becoming a string, test every comparison it takes part in with values whose text order and number order differ (9 and 10), or a comparison left on the raw value passes every test (PR #116).
 - When a feature is removed, a test that forbids its old text must cover every form the removal takes out, not only the feature's name, and tests in the feature's test file that cover code which stays move to another file rather than going with it (PR #51).
 - A guard test's pattern needs tests of its own, with text it must catch and text it must leave alone, or a form it misses passes unnoticed: the old-mode guard missed "mode-specific" (PR #60).
 - Stubs must copy real side effects: a stub that skips a file the real command writes hides the defect that file would show.
