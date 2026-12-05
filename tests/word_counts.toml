@@ -10,13 +10,13 @@ total = 3733
 
 [roles.delivery-manager]
 file = "agents/delivery-manager.md"
-words = 2565
-total = 4721
+words = 2575
+total = 4731
 
 [roles.reviewer]
 file = "agents/reviewer.md"
-words = 2284
-total = 4440
+words = 2254
+total = 4410
 
 [roles.test-author]
 file = "agents/test-author.md"
@@ -25,10 +25,10 @@ total = 3053
 
 [roles.worker]
 file = "agents/worker.md"
-words = 2365
-total = 4521
+words = 2345
+total = 4501
 
 [roles.lead]
 file = "skills/lead-start/SKILL.md"
-words = 5285
-total = 7441
+words = 5295
+total = 7451

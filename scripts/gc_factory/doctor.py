@@ -10,7 +10,7 @@ It checks:
   * the method's version in docs/AUTOMATION.md matches the plugin's (an upgrade is offered
     with `gc-factory upgrade` if it is behind);
   * the four issue forms are installed and have no unfilled placeholder (GitHub rejects such a form);
-  * CLAUDE.md has the factory's sections, a filled-in cost of failure, and a project-section size within 1.5 times the template's;
+  * CLAUDE.md has the factory's sections, a filled-in cost of failure, and a whole-file size within 1.5 times the template's;
   * the settings snippet is applied: .claude/settings.json allows gc-factory and denies what
     agents must never do;
   * the owner's ~/.claude/settings.json has the auto-mode exception for task-branch pushes
