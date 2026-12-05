@@ -13,7 +13,7 @@ Guidance for Claude Code agents working in this repository. `docs/PROJECT_CONCEP
 
 `tally` reads a CSV file of personal expenses (date, amount, category, note) and prints the total spent in each category, largest first, with the overall total. It is a small Python package with no dependencies beyond the standard library.
 
-The current phase and its goals are in `docs/PROJECT_PLAN.md` (`gc-factory phase` prints its number). Don't build ahead of the current phase unless a task asks you to.
+The current phase and its goals are in `docs/PROJECT_PLAN.md` (`gc-factory phase` prints its name, such as 4 or 4B). Don't build ahead of the current phase unless a task asks you to.
 
 ## Commands
 
@@ -97,7 +97,7 @@ Agents write most new tasks. The human reads a task first to understand what is 
 
 ### Pull requests
 - Follow `.github/pull_request_template.md`. The top is a header line (`Closes <task>`, the risk tier, the merge order), any `Confirm later` entries, Context and Task (copied from the task), a Summary of two or three sentences and "For human review", in that order. Below a `## Evidence` heading, the ticked acceptance criteria, verification (commands and results), design notes and follow-ups go in collapsed sections.
-- **Documents describe the project as it is now.** If your change affects a document (`README.md`, this file, `docs/ARCHITECTURE.md`, `docs/PROJECT_PLAN.md`, decision records), update it in the same PR, replacing what is no longer true. Don't leave "we used to" or dated notes. If the change alters the design or the plan, add an entry to `docs/PROJECT_NARRATIVE.md` saying what changed and why, linking its decision record if there is one. The narrative and the decision records are the only places for history.
+- **Documents describe the project as it is now.** If your change affects a document (`README.md`, this file, `docs/ARCHITECTURE.md`, `docs/PROJECT_PLAN.md`, decision records), update it in the same PR, replacing what is no longer true. Don't leave "we used to" or dated notes. If the change alters the design or the plan, add a narrative entry as a new file, `docs/narrative/<date>-<slug>.md`, saying what changed and why, linking its decision record if there is one. The narrative (folded from those files at each milestone) and the decision records are the only places for history.
 - The tier comes from the diff: `gc-factory tier classify <PR>`. The human merges Tier C. The delivery manager merges Tier A and B, and only through `gc-factory tier merge`. Never merge to the default branch any other way. One size limit applies to every PR (`gc-factory config get size`; by default 400 source lines and 1,500 lines in total, not counting generated files).
 
 ### Who decides what
@@ -158,7 +158,7 @@ This project uses **`backlog`** tracking mode. The `gc-factory` commands work th
 <!-- gc-factory:begin decisions -->
 ## Decisions
 
-Lasting decisions are recorded in `docs/decisions/`. Read the relevant records before working in an area. Agents write decision records as decide-and-record work: status `Accepted`, Tier B, with a `Confirm later` entry that the human reviews at the milestone. Don't reverse a recorded decision without a new record that supersedes it, and an entry in `docs/PROJECT_NARRATIVE.md`. If you make a notable design choice within a task, mention it in the PR so it can be captured as a record if needed.
+Lasting decisions are recorded in `docs/decisions/`. Read the relevant records before working in an area. Agents write decision records as decide-and-record work: status `Accepted`, Tier B, with a `Confirm later` entry that the human reviews at the milestone. Don't reverse a recorded decision without a new record that supersedes it, and a narrative entry. If you make a notable design choice within a task, mention it in the PR so it can be captured as a record if needed.
 <!-- gc-factory:end decisions -->
 
 ## Key references
@@ -169,7 +169,7 @@ Lasting decisions are recorded in `docs/decisions/`. Read the relevant records b
 - `docs/AUTOMATION.md`: the way of working; §13 says where everything lives
 - `docs/REVIEW.md`: failure patterns from real defects
 - `docs/decisions/`: decision records
-- `docs/PROJECT_NARRATIVE.md`: the project's history: pivots, changes and decisions
+- `docs/PROJECT_NARRATIVE.md`: the project's history: pivots, changes and decisions; `docs/narrative/` holds entries not yet folded in
 - `docs/DEFERRED_WORK.md`: work put off on purpose, reviewed at each milestone
 - `docs/phases/`, `docs/milestones/`: phase designs and milestone reports
 - `.factory/config.toml`: the factory's settings for this project (Tier C)

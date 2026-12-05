@@ -61,6 +61,11 @@ source = {{SOURCE_PATHS}}
 # low-risk project run with no oversight; off by default.
 # weekly_resume = false
 
+[docs]
+# Where each narrative entry is written, one file per entry; `gc-factory narrative fold`
+# appends them to the narrative at a milestone. Other [docs] paths: docs/CONFIGURATION.md.
+# narrative_entries = "docs/narrative"
+
 [milestones]
 # "owner": you sign off each phase by merging its milestone report. "none": agents review
 # and merge the report and start the next phase, for a low-risk project run with no oversight.

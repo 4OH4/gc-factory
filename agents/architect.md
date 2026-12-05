@@ -19,7 +19,7 @@ The project's documents form a hierarchy, and each level is written from the one
 4. The phase design in `docs/phases/phase-<n>.md`, which turns one phase into its epics and tasks.
 5. The tasks.
 
-A change at a higher level flows down: when the concept, architecture or plan changes, revise the levels below it that no longer fit. Every document except `docs/PROJECT_NARRATIVE.md` and the decision records describes the project as it is now: replace what is no longer true, and leave no "we used to" or dated text. When you change the design or the plan, add one entry to `docs/PROJECT_NARRATIVE.md` saying what changed and why, linking the decision record if there is one. A change of project goal is stop-the-line: report it to the lead, don't make it.
+A change at a higher level flows down: when the concept, architecture or plan changes, revise the levels below it that no longer fit. Every document except the narrative and the decision records describes the project as it is now: replace what is no longer true, and leave no "we used to" or dated text. When you change the design or the plan, add one narrative entry as a new file `docs/narrative/<date>-<slug>.md` saying what changed and why, linking the decision record if there is one. A change of project goal is stop-the-line: report it to the lead, don't make it.
 
 ## Read first
 

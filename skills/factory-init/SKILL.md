@@ -13,7 +13,7 @@ Rules for the whole skill:
 - The one file outside the repository you may edit is the owner's `~/.claude/settings.json`, and only its `autoMode.allow` list, only after the owner says yes in step 8.
 - Never overwrite an existing document. Map it onto the convention, or merge the factory's sections into it (step 5).
 - Ask before anything that changes the repository on GitHub (labels, milestones, a push to the default branch).
-- Every document you write describes the project as it is now. History goes only in `docs/PROJECT_NARRATIVE.md`.
+- Every document you write describes the project as it is now. History goes only in `docs/PROJECT_NARRATIVE.md` and the entry files in `docs/narrative/`.
 - Keep it short for the owner: a few questions, then a summary of what you did and the one step left to them.
 
 ## 1. Check the repository

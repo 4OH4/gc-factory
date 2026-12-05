@@ -17,7 +17,7 @@ How to use this template:
 - Keep it short (one to two pages). Record the decision and the reasoning behind
   it, not the whole debate.
 - Don't edit an Accepted record to change the decision; write a new one that
-  supersedes it, and add an entry to docs/PROJECT_NARRATIVE.md linking both.
+  supersedes it, and add a narrative entry linking both.
 - Agents write decision records as decide-and-record work: Tier B, with a
   `Confirm later` entry that the human reviews at the milestone.
 -->

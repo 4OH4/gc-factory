@@ -74,6 +74,7 @@ DEFAULTS: dict[str, Any] = {
         "decisions": "docs/decisions",
         "phases": "docs/phases",
         "milestones": "docs/milestones",
+        "narrative_entries": "docs/narrative",
     },
     "tiers": {
         # Added to the fixed set and to the human-owned documents.
@@ -209,7 +210,7 @@ DEFAULTS: dict[str, Any] = {
 # (Tier B). Folders get a trailing /*.
 TIER_C_DOCS = ("automation", "concept", "milestones")
 TIER_B_DOCS = ("plan", "architecture", "review", "decisions")
-FOLDER_DOCS = ("decisions", "phases", "milestones")
+FOLDER_DOCS = ("decisions", "phases", "milestones", "narrative_entries")
 
 # String keys that take one of a fixed set of values, matched exactly.
 CHOICES = {

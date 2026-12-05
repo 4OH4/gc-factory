@@ -97,7 +97,7 @@ By default (`[milestones] sign_off = "owner"`), sign-off is always a positive co
 
 Everything else stays as it is: every other Tier C path, `needs-human`, and the stop-the-line list (§6), which still stops building. What the owner gives up is the planned check before the next phase is built on unconfirmed decisions.
 
-The report gets an independent review before it reaches the human. Its PR also marks the phase **done** in `docs/PROJECT_PLAN.md`, because the lead finds the current phase from that word, and it adds the milestone's entry to `docs/PROJECT_NARRATIVE.md`, after checking that the narrative records the phase's major changes (§13). A rejected decision becomes a task in the next phase, and it doesn't block sign-off unless the human says so. After sign-off, the lead closes the phase's GitHub milestone and moves carried tasks to the next phase. Only process fixes that the next phase relies on go first, and the rest carry forward.
+The report gets an independent review before it reaches the human. Its PR also marks the phase **done** in `docs/PROJECT_PLAN.md`, because the lead finds the current phase from that word, and it adds the milestone's narrative entry, after checking that the narrative records the phase's major changes (§13), and folds the phase's entry files into `docs/PROJECT_NARRATIVE.md` with `gc-factory narrative fold` (§13). A rejected decision becomes a task in the next phase, and it doesn't block sign-off unless the human says so. After sign-off, the lead closes the phase's GitHub milestone and moves carried tasks to the next phase. Only process fixes that the next phase relies on go first, and the rest carry forward.
 
 **Feedback during a phase.** The human can try work in progress at any time and comment in the chat, or file a rough bug or idea for triage. They can also comment on the Phase Log issue. The lead turns each comment into a task or a follow-up.
 
@@ -130,7 +130,7 @@ The rules:
 
 | Role | Gear | Runs as | Model | Can change |
 |---|---|---|---|---|
-| Lead | 1 | Main session, through `/gc-factory:lead-start` | Opus | Only generated evaluation results, the Phase Log, the milestone report, the phase's status line in `docs/PROJECT_PLAN.md`, `docs/PROJECT_NARRATIVE.md`, `docs/DEFERRED_WORK.md`, "Project-specific" in this document and the cost-of-failure statement in `CLAUDE.md` |
+| Lead | 1 | Main session, through `/gc-factory:lead-start` | Opus | Only generated evaluation results, the Phase Log, the milestone report, the phase's status line in `docs/PROJECT_PLAN.md`, `docs/PROJECT_NARRATIVE.md` and its entry files in `docs/narrative/`, `docs/DEFERRED_WORK.md`, "Project-specific" in this document and the cost-of-failure statement in `CLAUDE.md` |
 | Architect | 1 | `gc-factory:architect`, fresh per phase or epic | Opus | The phase design and tasks, and the documents above them when a design change needs it |
 | Delivery manager | 2 | `gc-factory:delivery-manager`, in the background, fresh per batch | Sonnet, Opus if that falls short | No, except merging through `gc-factory tier merge` |
 | Test author | 2 | `gc-factory:test-author`, one per task | Sonnet, Opus for high-risk tasks | Tests only |
@@ -163,7 +163,7 @@ The architect is a fresh subagent, which keeps long planning work out of the lea
 - **tasks** in the agent-task shape, with acceptance examples, scope, interfaces and dependencies: issues following `.github/ISSUE_TEMPLATE/agent-task.yml`;
 - **a risk flag** (`**Risk:** high`) on any task that needs Opus or sits above the cost-of-failure statement.
 
-When a higher-level document changes, the architect revises the levels below it that no longer fit (§13), and records the change in `docs/PROJECT_NARRATIVE.md`. It also triages the owner's rough requests (§4) into tasks of the same shape, reading only text the owner's account wrote.
+When a higher-level document changes, the architect revises the levels below it that no longer fit (§13), and records the change as a narrative entry file in `docs/narrative/`. It also triages the owner's rough requests (§4) into tasks of the same shape, reading only text the owner's account wrote.
 
 An acceptance example is a concrete given/when/then case in plain language. For example: "Given a report with one failed item, when the report command runs, then that item appears under failures." Examples describe behaviour. Interfaces are named in the task, so the test author and worker can work independently.
 
@@ -192,7 +192,7 @@ The test author works from the task and the existing code, before any fix or imp
 
 ### 5.5 Worker
 
-The delivery manager frees the test author's worktree with `git worktree remove`, as a branch can only be checked out in one, and the worker takes the same branch. It can't inspect that worktree, because isolated agents are refused git commands aimed at another worktree, so it relies on git refusing a dirty tree and on the SHA in the test author's report. Where a task has no test author (§7.2), the worker creates the branch and pushes it at once, which is what shows the task as In progress, and it deletes that branch as the test author does if it stops before its first commit. The worker implements the task until the tests pass, and rebases on the default branch before opening the PR. It can add tests of its own. If it believes a test author's test is wrong, it may change it only with a reason in the PR, and the reviewer judges that change. If the change alters what a document describes, the worker updates that document in the same PR, and adds a `docs/PROJECT_NARRATIVE.md` entry for a design change (§13). It then opens the PR, with any `Confirm later` items in the header.
+The delivery manager frees the test author's worktree with `git worktree remove`, as a branch can only be checked out in one, and the worker takes the same branch. It can't inspect that worktree, because isolated agents are refused git commands aimed at another worktree, so it relies on git refusing a dirty tree and on the SHA in the test author's report. Where a task has no test author (§7.2), the worker creates the branch and pushes it at once, which is what shows the task as In progress, and it deletes that branch as the test author does if it stops before its first commit. The worker implements the task until the tests pass, and rebases on the default branch before opening the PR. It can add tests of its own. If it believes a test author's test is wrong, it may change it only with a reason in the PR, and the reviewer judges that change. If the change alters what a document describes, the worker updates that document in the same PR, and adds a narrative entry file in `docs/narrative/` for a design change (§13). It then opens the PR, with any `Confirm later` items in the header.
 
 ### 5.6 Reviewer
 
@@ -336,7 +336,7 @@ A chain of small dependent tasks in one area can still go to one test author and
 
 | Tier | Contents | Who merges |
 |---|---|---|
-| **A** | Everything not in B or C, including source code, tests, `docs/DEFERRED_WORK.md`, `docs/PROJECT_NARRATIVE.md`, `docs/phases/` and the rest of `docs/` | Delivery manager |
+| **A** | Everything not in B or C, including source code, tests, `docs/DEFERRED_WORK.md`, `docs/PROJECT_NARRATIVE.md`, `docs/narrative/`, `docs/phases/` and the rest of `docs/` | Delivery manager |
 | **B** | Decide-and-record changes: `docs/PROJECT_PLAN.md`, `docs/ARCHITECTURE.md`, `docs/REVIEW.md`, `docs/decisions/`; dependency manifests and lockfiles, and contracts the project lists (`[tiers] tier_b`); test infrastructure (`[tiers] test_infrastructure`); evaluation expectations and scorer (`[evaluation] expectations`) | Delivery manager, with a `Confirm later` entry |
 | **C** | `CLAUDE.md` (in any folder), `docs/AUTOMATION.md`, `docs/PROJECT_CONCEPT.md`, `docs/milestones/` (Tier B when `[milestones] sign_off` is `"none"`), `.factory/`, `.claude/`, `.github/`, `.gitignore`; anything in `[tiers] tier_c` (by default `Dockerfile` and `.dockerignore`); the files that define the checks (below); every infrastructure file (below); and any `needs-human` PR or task. An early project releases some of these to Tier B (below) | Human |
 
@@ -468,7 +468,7 @@ Each kind of information has one home, and other documents link to it instead of
 | How a phase will be built | `docs/phases/phase-<n>.md` |
 | What failure looks like here | `docs/REVIEW.md` |
 | Why a lasting choice was made | `docs/decisions/` |
-| How the project came to be as it is | `docs/PROJECT_NARRATIVE.md` |
+| How the project came to be as it is | `docs/PROJECT_NARRATIVE.md`, with entries not yet folded in `docs/narrative/` |
 | What a phase delivered, and what the human confirmed | `docs/milestones/phase-<n>.md` |
 | Rules for how agents work | This document, then the plugin's agents and skills, then `CLAUDE.md` |
 | Current work and its status | issues. Status: `gc-factory board show` |
@@ -491,17 +491,17 @@ The project's documents form a hierarchy, and each level is written from the one
 4. **Phase design** (`docs/phases/phase-<n>.md`): turns one phase into its epics and tasks.
 5. **Tasks:** issues.
 
-A change at a higher level flows down. When the concept, architecture or plan changes, the architect revises the levels below it that no longer fit, and `docs/PROJECT_NARRATIVE.md` records the change. A change of project goal is stop-the-line (§6): agents report it, and don't make it.
+A change at a higher level flows down. When the concept, architecture or plan changes, the architect revises the levels below it that no longer fit, and a narrative entry records the change. A change of project goal is stop-the-line (§6): agents report it, and don't make it.
 
 ### The current-state rule
 
-Every document except `docs/PROJECT_NARRATIVE.md` and `docs/decisions/` describes the project as it is now. When something changes, the agent making the change updates those documents to the new state, and adds an entry to `docs/PROJECT_NARRATIVE.md` saying what changed and why, linking its decision record if there is one. Dated "we used to do X" text doesn't belong in a current-state document: a reader who meets it can't tell which version is true. The history lives in one place instead.
+Every document except `docs/PROJECT_NARRATIVE.md`, `docs/narrative/` and `docs/decisions/` describes the project as it is now. When something changes, the agent making the change updates those documents to the new state, and adds a narrative entry saying what changed and why, linking its decision record if there is one. The entry is a new file, `docs/narrative/<date>-<slug>.md`, not an edit to the narrative: PRs that run in parallel all add their entries, and a shared file conflicted on every rebase. The lead folds the files into `docs/PROJECT_NARRATIVE.md` at each milestone, so between milestones the narrative is in pieces. Dated "we used to do X" text doesn't belong in a current-state document: a reader who meets it can't tell which version is true. The history lives in one place instead.
 
 - **Architect:** changes to the design, the plan and the tasks.
 - **Worker:** documents its PR makes untrue, in the same PR, and a narrative entry when the change alters the design (a component, an interface between components, a rule or a lasting choice).
-- **Lead:** the phase's status, the cost of failure, and the narrative entries for a phase closing, a change of plan or a change to how the project is built.
+- **Lead:** the phase's status, the cost of failure, and the narrative entries (files) for a phase closing, a change of plan or a change to how the project is built.
 
-The reviewer checks it on every PR: a missing update is a defect when it would mislead the next agent, and otherwise a note. `/gc-factory:lead-milestone` checks that the narrative records the phase's major changes before the report goes to the human. A decision record is never edited to change its decision: a new record supersedes it, and the narrative links both.
+The reviewer checks it on every PR: a missing update is a defect when it would mislead the next agent, and otherwise a note. `/gc-factory:lead-milestone` checks that the narrative records the phase's major changes before the report goes to the human, then folds the entry files into it. A decision record is never edited to change its decision: a new record supersedes it, and the narrative links both.
 
 Some things are deliberately kept out of the default branch:
 
@@ -515,7 +515,7 @@ Every agent reads `CLAUDE.md` on every dispatch, so a long one makes each rule l
 
 ## 14. (Reserved)
 
-Decisions about the method itself are recorded with the plugin. The project's own lasting decisions go in `docs/decisions/`, and its story in `docs/PROJECT_NARRATIVE.md`.
+Decisions about the method itself are recorded with the plugin. The project's own lasting decisions go in `docs/decisions/`, and its story in `docs/PROJECT_NARRATIVE.md`, fed by entry files in `docs/narrative/`.
 
 ## 15. Learnings
 
