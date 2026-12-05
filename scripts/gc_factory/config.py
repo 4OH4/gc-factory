@@ -154,7 +154,7 @@ DEFAULTS: dict[str, Any] = {
         # commit must have passed too. Empty means there must also be at least one check.
         "required": [],
         # Where the merge check runs: "actions" (GitHub Actions) or "local" (`gc-factory
-        # checks` on the agents' machine). No key means "actions" (decision record 0043).
+        # checks` on the agents' machine). No key means "actions" (decision record 0044).
         "where": "actions",
     },
     "size": {
@@ -218,7 +218,7 @@ CHOICES = {
 }
 
 # The context of the commit status that `gc-factory checks` posts in local mode (decision
-# record 0043 holds the contract for it).
+# record 0044 holds the contract for it).
 CHECK_STATUS_CONTEXT = "gc-factory/checks"
 
 

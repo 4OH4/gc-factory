@@ -33,8 +33,9 @@ not a security boundary.
 `merge` is the only way an agent may merge a PR. That is a rule in CLAUDE.md, which the
 settings snippet backs up: it allows no `gh api` command, and denies `gh pr merge`, any
 `gh api` command that names a merge and any that names commit statuses (rules that match
-the command's text, so a command that hides the endpoint can still get past them). It refuses unless every condition in
-`gate_failures` holds, and pins the merge to the head SHA it checked.
+the command's text, so a command that hides the endpoint can still get past them). It
+refuses unless every condition in `gate_failures` holds, and pins the merge to the head SHA
+it checked.
 
 Uses the REST API only (separate allowance from GraphQL).
 Requirements: Python 3.11+ (standard library only), git, gh.

@@ -1,4 +1,4 @@
-# 0043: Where the merge check runs is a setup choice, local by default
+# 0044: Where the merge check runs is a setup choice, local by default
 
 - **Status:** Accepted
 - **Date:** 2026-12-05

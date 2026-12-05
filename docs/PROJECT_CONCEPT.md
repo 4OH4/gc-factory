@@ -30,7 +30,7 @@ A developer or small team who owns a repository on GitHub, uses Claude Code, and
 - The scripts that enforce the rules: the merge gate, the board, tasks, the Phase Log, session start and finish, usage pacing, the GitHub bootstrap.
 - A documentation convention every project gets, and the skills that install and check it.
 - Tasks as GitHub issues, with phases as milestones and status worked out from GitHub.
-- The merge check: the project's lint and tests, run locally or on GitHub Actions as the project chooses, and a CI workflow template (decision record 0043).
+- The merge check: the project's lint and tests, run locally or on GitHub Actions as the project chooses, and a CI workflow template (decision record 0044).
 - An eval suite that measures the plugin against working without it.
 
 ### Out of scope
