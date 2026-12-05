@@ -282,7 +282,7 @@ Tests catch the cases somebody thought of, and review looks for the ones nobody 
 - Docs, config-only changes, spikes and tooling chores skip the test author. A `refactor` or `perf` change also skips it, because the existing tests must pass unchanged.
 - Fixtures stay synthetic, and tests stay offline, as `CLAUDE.md` requires.
 - Red tests never go on the default branch, because they would fail required CI for every other PR.
-- Tasks are sized with their tests counted, under the size limit set in `[size]` in config (by default 400 source lines and 1,500 lines in total). A task aims at the source limit and about four-fifths of the total, so rework still fits. The test author keeps tests lean: one per acceptance example, shared setup in fixtures, parametrised rather than near-duplicate tests.
+- Tasks are sized with their tests counted, under the size limit set in `[size]` in config (by default 400 source lines and 1,500 lines in total). The count follows what a reviewer has to read: a removed line counts towards the total but not the source limit, because checking that nothing still uses it takes a search and the tests, not a reading. A commit that only reformats, which the reviewer confirms by re-running the formatter on its parent and getting exactly that commit, counts towards neither, once the reviewer names it on a `Formatting only:` line in its "Independent review" comment. A task aims at the source limit and about four-fifths of the total, so rework still fits. The test author keeps tests lean: one per acceptance example, shared setup in fixtures, parametrised rather than near-duplicate tests.
 - **A split made mid-flight** (rare once sizing is right) is reported by the worker or delivery manager, and the lead or architect opens one sub-task per part. Each part's PR closes its own sub-task, and only the last PR also closes the parent, because `gc-factory tier merge` requires a `Closes` line and an early close would mark the parent done.
 
 ### 7.3 What the reviewer checks
@@ -359,7 +359,7 @@ Everything else stays Tier C: `.factory/`, `.claude/`, everything under `.github
 `gc-factory tier merge` refuses unless all of these hold:
 
 - the owner's login is set in config, the PR is open, not a draft, from a branch in this repo, based on the default branch, mergeable, and CI is green;
-- it is Tier A or B and within the size limit (§7.2);
+- it is Tier A or B and within the size limit (§7.2), counting removed lines towards the total only and leaving out the formatting-only commits the latest Independent review confirms;
 - the body has a `Closes` line for its task, and one "For human review" section, filled in, with no **Needs human:** item and no unresolved **Defect:** item;
 - it has no `hold` label;
 - it has an "Independent review" comment from the owner's account whose `Checks done:` line states that the §7.3 checks were done;
