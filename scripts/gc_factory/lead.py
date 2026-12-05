@@ -293,11 +293,22 @@ def tidy_branches(
     return kept
 
 
-def read_board(root: Path) -> list[str]:
-    """The board listing for `status_board`; its warnings are printed."""
-    result = run(sys.executable, str(CLI), "board", "show", cwd=root)
+# The exit code of the last failed `board show`, for `status_board(None)` to name.
+board_exit_code = 0
+
+
+def read_board(root: Path) -> list[str] | None:
+    """The board listing for `status_board`; its warnings are printed.
+
+    None when `gc-factory board show` exits non-zero, so a failure isn't read as an empty board.
+    """
+    global board_exit_code
+    result = run(sys.executable, str(CLI), "board", "show", cwd=root, check=False)
     if result.stderr.strip():
         print(result.stderr.strip())
+    if result.returncode != 0:
+        board_exit_code = result.returncode
+        return None
     return result.stdout.strip().splitlines()
 
 
@@ -332,7 +343,13 @@ def summary(repo: str, owner: str) -> None:
         print(f"open PRs from other accounts, not shown: {len(prs) - len(mine)}")
 
 
-def status_board(lines: list[str]) -> None:
+def status_board(lines: list[str] | None) -> None:
+    if lines is None:
+        print(
+            f"Board: couldn't be read (gc-factory board show exited {board_exit_code}); "
+            "see the error above"
+        )
+        return
     shown, current = [], ""
     for line in lines:
         if not line.startswith(" "):

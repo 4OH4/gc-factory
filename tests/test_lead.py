@@ -467,3 +467,33 @@ def test_owner_command_forces_each_worktree_once_and_is_empty_for_none(
     assert command.count("--force") == 1
     assert "--force --force" not in command
     assert str(tmp_path) in command
+
+
+def test_a_failing_board_show_is_reported_not_read_as_an_empty_board(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def fake_subprocess_run(
+        args: list[str], **_: Any
+    ) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(args, 1, "", "board: gh failed\n")
+
+    monkeypatch.setattr(lead.subprocess, "run", fake_subprocess_run)
+    board = lead.read_board(tmp_path)
+    assert board is None
+    lead.status_board(board)
+    printed = capsys.readouterr().out
+    assert "board: gh failed" in printed
+    assert (
+        "Board: couldn't be read (gc-factory board show exited 1); "
+        "see the error above" in printed
+    )
+    assert "nothing Ready" not in printed
+
+
+def test_an_empty_board_still_says_nothing_is_ready(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    lead.status_board([])
+    assert "Board: nothing Ready, In progress or in review" in capsys.readouterr().out

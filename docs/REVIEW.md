@@ -13,7 +13,8 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A rule that moves from code into config must still be judged by the default branch's copy, or a branch can loosen the rules it is judged by.
 - A setting described as read the way the merge gate reads it must be read that way where it takes effect, not only where it is reported: the lead resumed on `gc-factory usage`'s read of the working tree, while only the milestone report used `config get --gate` (PR #86).
 - A read meant to come from the default branch must take the branch's name from somewhere a branch can't change (GitHub's `default_branch`), not from the working tree's config, which the branch controls (PR #72).
-- Letting agents merge a CI workflow lets them merge every repository secret and the token's write permissions, not only the checks it runs, so a workflow change can merge or push around the merge gate. Keep workflows Tier C in any rule that releases files to agents (PR #87).
+- Letting agents merge a CI workflow lets them use every repository secret and the token's write permissions, not only the checks it runs, so a workflow change can merge or push around the merge gate. Keep workflows Tier C in any rule that releases files to agents (PR #87).
+- A released file name doesn't release a folder that stays Tier C: a check-file name inside a kept folder, such as `.github/workflows/eslint.config.yml`, stays Tier C, and a test pins it (PR #87).
 
 ## Designs and reports
 
@@ -25,6 +26,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - Two PRs in one batch can take the same next-free decision-record number, because each looks only at `main`: check the number against open PRs as well (PRs #122 and #123 both took 0043).
 - A design's list of the PRs the owner must merge comes from the tier rules, task by task: every `needs-human` task, and every task whose scope touches a fixed Tier C name, which matches in any folder (`templates/CLAUDE.md` is Tier C), or a human-owned document such as `docs/PROJECT_CONCEPT.md`. A list written from memory missed four, which makes the owner a bottleneck nobody planned for (PR #112).
 - When a rework changes a figure in a report, search the report, its PR body and the documents it updates for every other place the figure appears: a worktree count was corrected under "Risks" and left stale in the process-review table (PR #80).
+- A count in a milestone report is checked against the tasks filed since it was written, and recounted after a late merge (PR #80).
 
 ## Gates
 
@@ -70,9 +72,10 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A config key refused once it is removed also stops the upgrade command that would fix the config, so the error names the key as removed and says how to fix it (PR #15).
 - Before an upgrade PR for this repo's own config, check the open PRs that remove or refuse a config key: if one merges first, the updated plugin refuses the config the upgrade PR leaves (PRs #59 and #61).
 - A key added to this repo's own config breaks the installed plugin, which refuses keys it doesn't know, in every worktree on that branch (the reviewer's included) and on `main` until the owner updates it. The key goes in its own PR, after the update (PR #72).
-- A fail-open read that catches `Exception` misses `sys.exit`, which `gh.run` raises on a timeout or a missing gh: catch `SystemExit` as well (PR #86).
+- A fail-open read that catches `Exception` misses `sys.exit`, which `gh.run` raises on a timeout or a missing `gh`: catch `SystemExit` as well, or the fallback never runs (PR #86).
 - A fallback for "the default branch has no such file" must not also catch "the default branch couldn't be read" (a failed fetch, a single-branch clone with no remote ref), or the working tree's copy decides. Establish "no file" positively, and stop otherwise (PR #72).
 - A formatter can change text a module prints: `ruff format` strips an indent shared by every line of a docstring after the first, so a `--help` built from `__doc__` loses its layout (PR #67).
+- A read of the default branch ignores replace refs, and a git flag that turns a feature off may also need the matching `-c` setting for older versions of git (PR #82).
 - A status worked out from GitHub counts only what the owner's account made (its issues and PRs), because on a public repo anyone can open a PR whose body says `Closes #12`, and a status that counts it changes what agents pick up (PR #17).
 
 ## Tests that can fail
@@ -85,7 +88,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - When a feature is removed, a test that forbids its old text must cover every form the removal takes out, not only the feature's name, and tests in the feature's test file that cover code which stays move to another file rather than going with it (PR #51).
 - A guard test's pattern needs tests of its own, with text it must catch and text it must leave alone, or a form it misses passes unnoticed: the old-mode guard missed "mode-specific" (PR #60).
 - Stubs must copy real side effects: a stub that skips a file the real command writes hides the defect that file would show.
+- A fake of a helper must keep the helper's failure behaviour (`run(check=True)` exits): fake the lowest layer, such as `subprocess.run`, so the code's own error path runs (PR #148).
 - A mutation spot-check is cheap: break the key line and confirm a test fails.
 - A fixture that runs before every test and sets a module-level value hides that value's default from every test: a test of the default then can't fail. Restore the import-time value instead (PR #86).
 - A new check inside a command that tests run whole (`doctor.run_checks`) must isolate every file outside the repo it reads: adding a `~/.claude` read made nine existing tests read the developer's real settings (PR #81).
-- A fail-open read that catches `Exception` misses `sys.exit`, which `gh.run` raises on a timeout or a missing `gh`: catch `SystemExit` as well, or the fallback never runs (PR #86).

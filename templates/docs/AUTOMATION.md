@@ -91,7 +91,7 @@ By default (`[milestones] sign_off = "owner"`), sign-off is always a positive co
 - the milestone reports folder is Tier B rather than Tier C, so the report PR carries a `Confirm later` entry saying sign-off is off, and the lead merges it through `gc-factory tier merge` after the independent review and its own Delivery review, then starts the next phase;
 - the report's first line, "Settings in force", says sign-off is off, and that its decisions are unconfirmed until the owner reads them;
 - the lead judges an elapsed-time exit criterion itself, and says why in the report;
-- the report PR holds only files agents may merge. Its two Tier C parts, the cost-of-failure change to `CLAUDE.md` and the "Project-specific" notes in this file, go in a second PR with its own task, which takes the normal Tier C route and waits for the owner without blocking anything. The report says where they went;
+- the report PR holds only files agents may merge. Its two Tier C parts, the cost-of-failure change to `CLAUDE.md` and the "Project-specific" notes in this file, go in a second PR with its own task (or an earlier phase's open owner-notes PR, closing that task), which takes the normal Tier C route and waits for the owner without blocking anything. The report says where they went;
 - tasks waiting only for the owner, such as that second PR's task and Tier C `process` tasks, carry forward and don't stop the next phase's milestone;
 - if the report's review leaves an item for the owner, such as a **Needs human:** item, the report can't merge, so the lead stops and tells the owner.
 
