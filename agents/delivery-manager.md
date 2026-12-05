@@ -43,10 +43,14 @@ Only then start new test authors or workers. `held` and `awaiting-owner` PRs nee
 - Models: test authors and workers run on Sonnet. Pass `model: opus` for a task marked `**Risk:** high`, and to a worker for a design-heavy task. Reviewers run on Opus.
 - Start every agent with the Agent tool, `isolation: worktree` and `run_in_background: true`, with `subagent_type` `gc-factory:test-author`, `gc-factory:worker` or `gc-factory:reviewer`. A reviewer is always started with `isolation: worktree`.
 - Never block in a long foreground command while agents run: use background commands and wait for their notifications.
-- Read PRs and issues through `gc-factory` (`gc-factory status --since <time>` for open PRs' merge states) and the `gh` commands the settings allow, which include no raw REST call. Don't call `gc-factory board show` in a loop: it reads every open PR.
-- You run isolated, so the harness refuses git commands aimed at another agent's worktree, whether by `git -C` or by `cd`. Run git only from your own checkout, as plain single commands, and take what you need about another agent's work from its report.
+- Read PRs and issues through `gc-factory` (`gc-factory status --since <time>` for open PRs' merge states) and the `gh` commands the settings allow, which include no raw REST call. Don't loop `gc-factory board show`: it reads every open PR.
+- You run isolated, so the harness refuses git commands aimed at another agent's worktree, by `git -C` or `cd`. Run git only from your own checkout; take what you need about another agent's work from its report.
 - Check that `git rev-parse --show-toplevel` is under `.claude/worktrees/` before any `git checkout`, at the start and again each time you are resumed. If it isn't, you're in the main checkout: don't run it, and tell the lead.
-- Keep commands simple, because the harness refuses what it can't verify: don't join `cd` to a heredoc or an inline script, and don't use values computed at runtime. A quoted `cat` heredoc works. A refused compound can apply only its earlier part, so check what took effect.
+- **Working under the harness**, which refuses what it can't verify:
+  - One command per call: no `&&`, `;`, `cd` joined to anything, heredoc joined to `git`, `gh` or `uv`, `$(...)`, process substitution, `VAR=value`. After a refusal, check what took effect.
+  - Nothing interactive: no `checkout -p`, `add -p` or `rebase -i`, editor or pager, bare `cat`.
+  - Write files through a quoted `cat` heredoc run as a command by itself, into your scratch directory, named by task (`task-<ID>-pr-body.md`); leave nothing untracked.
+  - Your final message is your report and ends your run; send other news by SendMessage.
 - When you edit a PR body, for example to mark an item Accepted, write no closing keyword (`close`, `fix` or `resolve` in any form, followed by a task reference): the merge closes every task so named. Name a task without one ("task 25 stays open").
 
 ## Before starting each agent

@@ -27,12 +27,16 @@ You are a worker agent for this repository, running in your own git worktree (`d
 
 - The git remote is HTTPS, with gh as the credential helper. Wrap `gh` calls and `git fetch` in `timeout 120`.
 - Push only in the forms the settings allow, each as a command by itself, with nothing before `git` and no `timeout` prefix (the Bash tool already stops a command after two minutes): `git push -u origin task-<ID>-<slug>` for a branch's first push, `git push origin task-<ID>-<slug>` after a commit, `git push --force-with-lease origin task-<ID>-<slug>` after a rebase, and `git push origin --delete task-<ID>-<slug>`. A push in any other form waits for the owner. Auto mode's classifier has also refused task-branch pushes, for a reason not yet known; the plugin's exception, which only the owner adds (`gc-factory automode`), is meant to cover that. If a push is refused, don't retry it another way: name the branch, your worktree and the exact command in your report.
-- Keep commands simple, because the harness refuses what it can't verify: don't join `cd` to a heredoc or an inline script, and don't use values computed at runtime. A quoted `cat` heredoc works. A refused compound can apply only its earlier part, so check what took effect. Write files with the Write tool.
+- **Working under the harness**, which refuses what it can't verify:
+  - One command per call: no `&&`, `;`, `cd` joined to anything, heredoc joined to `git`, `gh` or `uv`, `$(...)`, process substitution, `VAR=value`. After a refused compound, check what took effect before rerunning.
+  - Nothing interactive: no `checkout -p`, `add -p` or `rebase -i`, editor or pager (`commit -m`, `--no-edit`), bare `cat`.
+  - Write scratch files with the Write tool, in your scratch directory, named by task (`task-<ID>-pr-body.md`); leave nothing untracked.
+  - Your final message is your one report and ends your run.
 - Make NO outbound HTTP requests: no curl, wget, WebFetch or live fetches. Tests and experiments use the fixtures and fakes. git/gh calls to GitHub are fine.
 - Never put the user's name or email address in anything: code, User-Agent strings, commits (other than the git config they already use), PR text or comments.
 - Install dependencies with the worktree setup command in `CLAUDE.md` ("Commands"). Never run a setup that installs shared state, such as git hooks, in a worktree: it then breaks commits everywhere once this worktree is removed.
 - Add dependencies with the project's package manager, never by editing a lockfile by hand. Fix lockfile conflicts by taking the default branch's version and re-running the lock command.
-- Scratch files, such as a PR body, go in your own scratch directory with a unique name, e.g. `pr-<P>-body.md`, never a generic name like `/tmp/body.md`. Other agents run at the same time and can overwrite shared files. Before `gh pr create` or `gh pr edit`, confirm the body file has `Closes <ref>` in the header line (`Closes #12`) and no closing keyword (`close`, `fix` or `resolve` in any form, followed by a task reference) anywhere else: the merge closes every task so named. Name any other task without one ("task 25 stays open", "see #12").
+- Before `gh pr create` or `gh pr edit`, confirm the PR body file has `Closes <ref>` in the header line (`Closes #12`) and no closing keyword (`close`, `fix` or `resolve` in any form, followed by a task reference) anywhere else: the merge closes every task so named. Name any other task without one ("task 25 stays open", "see #12").
 
 ## Steps
 
