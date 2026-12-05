@@ -158,3 +158,4 @@ Lasting decisions are recorded in `docs/decisions/`. Read the relevant records b
 - `docs/decisions/`, `docs/PROJECT_NARRATIVE.md`: decisions and history
 - `docs/DEFERRED_WORK.md`: ideas not on the plan
 - `docs/case-studies/news-bot.md`: how it ran on its first project
+- `docs/FACTORY_ANALYSIS.md`: how to analyse a project the factory has built and draw learnings for the plugin
