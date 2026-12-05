@@ -24,7 +24,7 @@ import re
 import sys
 
 from . import config as config_mod
-from . import gh
+from . import gh, phaselog
 from .config import Config
 
 BASE_LABELS: list[tuple[str, str, str]] = [
@@ -64,7 +64,7 @@ PR_LABELS: list[tuple[str, str, str]] = [
     ),
 ]
 PHASE_RE = re.compile(
-    r"^#{2,4}[^\S\n]+Phase[^\S\n]+(\d+)\b(?:[^\S\n]*[:.\-–][^\S\n]*(.*?))?[^\S\n]*$",
+    rf"^#{{2,4}}[^\S\n]+Phase[^\S\n]+({phaselog.PHASE_NAME})\b(?:[^\S\n]*[:.\-–][^\S\n]*(.*?))?[^\S\n]*$",
     re.MULTILINE,
 )
 
@@ -80,9 +80,9 @@ def labels_for(config: Config) -> list[tuple[str, str, str]]:
 
 
 def milestones_from_plan(plan: str) -> list[tuple[str, str]]:
-    """("Phase N", its title) for each phase heading in the plan."""
+    """("Phase N" or "Phase 4B", its title) for each phase heading in the plan."""
     return [
-        (f"Phase {m.group(1)}", (m.group(2) or "").strip())
+        (f"Phase {phaselog.normalise_phase(m.group(1))}", (m.group(2) or "").strip())
         for m in PHASE_RE.finditer(plan)
     ]
 
