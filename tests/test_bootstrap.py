@@ -65,6 +65,12 @@ Text.
 
 ### Phase 4
 
+### Phase 4B: Lessons from the first project
+
+### Phase 5: Automate the loop
+
+### Phase 4Bonus: not a phase
+
 ### Phase five: not a number
 
 Phase 6: not a heading
@@ -81,6 +87,8 @@ def test_one_milestone_per_numbered_phase_heading() -> None:
             "Phase 4",
             "",
         ),  # a phase heading with no title is still a phase, as the Phase Log counts it
+        ("Phase 4B", "Lessons from the first project"),
+        ("Phase 5", "Automate the loop"),
     ]
 
 
