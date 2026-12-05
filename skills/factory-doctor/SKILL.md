@@ -30,6 +30,7 @@ It prints one line per check (`ok`, `warn` or `FAIL`) and ends with "healthy" or
 | `weekly resume` | Information only: the owner turned on `[limits] weekly_resume`. To turn it off, propose a config PR (Tier C: the owner merges) |
 | `milestone sign-off` | A `warn`: the owner set `[milestones] sign_off = "none"`, so agents merge each milestone report and start the next phase. The owner turns sign-off back on with a config PR that removes the line or sets `"owner"` (Tier C: the owner merges) |
 | `early project` | A `warn`: the owner set `[tiers] early_project = true`, so agents merge changes to check configuration, `.gitignore` and `Dockerfile`; CI workflows stay Tier C. Once the project's checks have settled, propose a config PR that removes the line (Tier C: the owner merges) |
+| `CLAUDE.md size` | A `warn`: the whole `CLAUDE.md` is over one and a half times the plugin's template, and every agent reads the whole file on every dispatch. The line also says how many of its words are in the project's own sections. At the next milestone, list the project rules that haven't come into play and propose removing them, or moving lessons to the "Project-specific" section of `docs/AUTOMATION.md`, the Phase Log or a decision record, in a Tier C PR |
 | `labels` | Offer `gc-factory bootstrap` (it changes the repository's settings, so ask first) |
 
 Make no change without the owner's agreement, and never one to `.claude/settings.json` or `~/.claude/settings.json`.

@@ -22,6 +22,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A file the installer renders must be rendered when it is added by hand, not copied: a copied issue form keeps its unfilled Area placeholder as a dropdown option, which GitHub rejects (PR #35).
 - An installer that keeps a file the project already has must not write config that assumes its own copy was installed, such as required check names for a workflow it didn't write (PR #74).
 - A new phase heading in the plan must be one the scripts parse: check what `gc-factory phase` prints once the phase before it is marked done, and that the milestone and Phase Log names match. A phase the lead will run also needs its design file, or lead-start sends it to the architect again (PR #112).
+- Two PRs in one batch can take the same next-free decision-record number, because each looks only at `main`: check the number against open PRs as well (PRs #122 and #123 both took 0043).
 - A design's list of the PRs the owner must merge comes from the tier rules, task by task: every `needs-human` task, and every task whose scope touches a fixed Tier C name, which matches in any folder (`templates/CLAUDE.md` is Tier C), or a human-owned document such as `docs/PROJECT_CONCEPT.md`. A list written from memory missed four, which makes the owner a bottleneck nobody planned for (PR #112).
 - When a rework changes a figure in a report, search the report, its PR body and the documents it updates for every other place the figure appears: a worktree count was corrected under "Risks" and left stale in the process-review table (PR #80).
 
@@ -50,7 +51,8 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A brief must call scripts by command name (`gc-factory tier`), not path: plugin variables are not set in the agents' shell.
 - A step that reads something later must name where it is stored, because agent reports and lead sessions don't persist.
 - A promise to record something is not a record: the step that promises it writes it.
-- A brief must stay complete by itself. If a rule moves, every brief that needs it carries it.
+- A brief must stay complete by itself. If a rule moves, every brief that needs it carries it. The one exception is text a `gc-factory` command prints at the moment it applies, when the brief names the command at that step (decision record 0043).
+- A PR that raises a count in `tests/word_counts.toml` says why, and why the text couldn't go in config, a command or a rarely run skill.
 - A change split across PRs must leave the default branch coherent after each merge: cut it by rule, not by file type, and check the route to Ready and Done (PR #14).
 - Text that orders one PR against another ("Merge after", "run after") is checked against that PR's state when the PR is opened, because the other PR may have merged or closed since the text was drafted (PR #16).
 - When a rework changes a task's fields (its dependencies, risk or size), check the task's free text for sentences that now contradict them (PR #16).

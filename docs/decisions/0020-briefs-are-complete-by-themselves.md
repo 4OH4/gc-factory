@@ -1,6 +1,6 @@
 # 0020: The method document describes; the briefs are complete by themselves
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by [0043](0043-options-go-in-config-and-commands-not-briefs.md)
 - **Date:** 2026-11-01
 - **Related:** [0005](0005-the-two-gear-model.md), [0019](0019-lead-context-checkpoint-and-compaction-hook.md); [case study: the lead's context](../case-studies/news-bot.md#the-leads-context); [`agents/`](../../agents/), [`skills/`](../../skills/)
 

@@ -80,7 +80,7 @@ The report lives at `docs/milestones/phase-<n>.md`, following the skeleton `docs
 - **Deferred work:** each entry in `docs/DEFERRED_WORK.md` that is due for a look gets address, accept or stays deferred, and resolved entries are removed.
 - **Risks and parked work:** anything unresolved, any PR the review process could not clear, anything carried forward to the next phase, and any cloud resources still running.
 - **Process measures:** the numbers in §10.
-- **Process review:** the §10 numbers against the previous milestone, a status table giving every friction item and proposal, and every follow-up with no task, a status with its evidence: address (the recommended change and the measure that shows it worked), accept (the reason; items sharing one are grouped) or defer (an entry in `docs/DEFERRED_WORK.md` saying why and when to look again). A follow-up with a task carries forward as that task, a dropped follow-up is accepted, and an undecided one needs a status. Addressed items past the three-task limit (§10) go to `docs/DEFERRED_WORK.md`. The review also covers how the last milestone's changes turned out, the human's own friction notes, and any upgrade of the plugin during the phase.
+- **Process review:** the §10 numbers against the previous milestone, a status table giving every friction item and proposal, and every follow-up with no task, a status with its evidence: address (the recommended change and the measure that shows it worked), accept (the reason; items sharing one are grouped) or defer (an entry in `docs/DEFERRED_WORK.md` saying why and when to look again). A follow-up with a task carries forward as that task, a dropped follow-up is accepted, and an undecided one needs a status. Addressed items past the three-task limit (§10) go to `docs/DEFERRED_WORK.md`. The review gives the `CLAUDE.md size` line from `gc-factory doctor` against the last milestone's, and a row for each project rule in `CLAUDE.md` that didn't come into play this phase (address means remove it). It also covers how the last milestone's changes turned out, the human's own friction notes, and any upgrade of the plugin during the phase.
 - **Next phase:** proposed goal, and anything found this phase that changes the plan.
 - **Cost of failure:** the lead's statement for the next phase, and what changed (§6). Merging the report confirms it.
 
@@ -503,6 +503,10 @@ Some things are deliberately kept out of the default branch:
 - **Worktrees:** `.claude/worktrees/` is git-ignored.
 - **Local settings and secrets:** `.env` and `.claude/settings.local.json` are git-ignored.
 - **The lead's handoff note:** kept in Claude Code's memory folder, because it describes one session's state.
+
+### What goes in `CLAUDE.md`
+
+Every agent reads `CLAUDE.md` on every dispatch, so a long one makes each rule less likely to be followed. Add a rule only when every agent must act on it every time. A lesson goes to "Project-specific" below, the Phase Log or a decision record. `gc-factory doctor` reports `CLAUDE.md`'s size, and the milestone review prunes it.
 
 ## 14. (Reserved)
 

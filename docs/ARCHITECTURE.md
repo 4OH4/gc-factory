@@ -22,7 +22,7 @@ Claude Code loads the agents, skills and hook while the plugin is enabled, and p
 
 | Block | What it does | Where it lives | Status |
 |---|---|---|---|
-| Role briefs | One brief per Gear 2 or Gear 1 subagent: architect, delivery manager, test author, worker, reviewer. Each is complete by itself, so no agent needs `AUTOMATION.md` in context | `agents/*.md` | Built |
+| Role briefs | One brief per Gear 2 or Gear 1 subagent: architect, delivery manager, test author, worker, reviewer. Each is complete by itself, so no agent needs `AUTOMATION.md` in context. A command may print the instruction that applies in a case, if the brief names it. `tests/word_counts.toml` records each brief's words | `agents/*.md` | Built |
 | Lead skills | The lead's session start, finish and milestone, with the status check, usage pauses and recovery after compaction | `skills/lead-start`, `lead-finish`, `lead-milestone` | Built |
 | Setup skills | `factory-init` installs the convention and config in a project, and offers the owner the auto-mode exception for task-branch pushes; `factory-doctor` checks it | `skills/factory-init`, `factory-doctor`, backed by `gc-factory init`, `settings`, `automode` (read-only), `upgrade` and `doctor` | Built |
 | Compaction hook | After compaction, tells the lead to follow its "After compaction" steps | `hooks/hooks.json` | Built |
@@ -31,7 +31,7 @@ Claude Code loads the agents, skills and hook while the plugin is enabled, and p
 | Scripts | The rules, in standard-library Python (3.11+) | `scripts/gc_factory/` | Built |
 | Templates | The documentation convention, the `CLAUDE.md` sections, the full method, issue and PR templates, the settings snippet (with the uv, Ruff and pytest allow rules), the CI workflow `factory-init` installs for a Python or empty repository, and the config | `templates/` | Built |
 | Manifest | Name, version and description; Claude Code finds the other blocks by folder | `.claude-plugin/plugin.json` | Built |
-| Tests | Offline tests for the scripts | `tests/` | Built |
+| Tests | Offline tests for the scripts, and the word-count test that keeps `tests/word_counts.toml` in step with the briefs, the lead's start skill and the `CLAUDE.md` template | `tests/` | Built |
 | Eval suite | Seven cases and their graders for `claude plugin eval`, a fixture project with planted traps, and a shared set-up script | `evals/` | Built |
 
 ## Which script enforces which rule
@@ -66,7 +66,7 @@ Claude Code loads the agents, skills and hook while the plugin is enabled, and p
 - The method's rules are written once, in `templates/docs/AUTOMATION.md`; briefs, skills and scripts implement them, and a change to a rule changes all of them in the same PR.
 - Strict defaults: a missing config key never loosens a rule.
 - Standard library only, so the plugin needs no install step.
-- Briefs stay complete by themselves.
+- Briefs stay complete by themselves, and short. A brief may leave a case-specific instruction to a `gc-factory` command that prints it when it applies, naming the command at that step. A new option goes to a setup question in config first, then a command, then a rarely run skill; prose in a brief or the `CLAUDE.md` template is the exception (decision record 0043).
 
 The hard rules for working on this repo are in `CLAUDE.md`.
 

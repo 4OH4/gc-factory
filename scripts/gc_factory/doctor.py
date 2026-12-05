@@ -10,7 +10,7 @@ It checks:
   * the method's version in docs/AUTOMATION.md matches the plugin's (an upgrade is offered
     with `gc-factory upgrade` if it is behind);
   * the four issue forms are installed and have no unfilled placeholder (GitHub rejects such a form);
-  * CLAUDE.md has the factory's sections, and a filled-in cost of failure;
+  * CLAUDE.md has the factory's sections, a filled-in cost of failure, and a whole-file size within 1.5 times the template's;
   * the settings snippet is applied: .claude/settings.json allows gc-factory and denies what
     agents must never do;
   * the owner's ~/.claude/settings.json has the auto-mode exception for task-branch pushes
@@ -142,6 +142,21 @@ def check_method_version(root: Path, config: Config) -> list[Check]:
     return [Check("method version", OK, project)]
 
 
+CLAUDE_SIZE_WARN_FACTOR = 1.5
+
+
+def claude_size(text: str, template_words: int) -> Check:
+    """Report how long the project's CLAUDE.md is, which every agent reads on every dispatch."""
+    own = len(setup.BLOCK_RE.sub("", text).split())
+    total = len(text.split())
+    detail = (
+        f"{total:,} words in all, {own:,} of them in project sections (the plugin's "
+        f"template: {template_words:,}); every agent reads the whole file on every dispatch"
+    )
+    limit = template_words * CLAUDE_SIZE_WARN_FACTOR
+    return Check("CLAUDE.md size", WARN if total > limit else OK, detail)
+
+
 def check_claude(root: Path, config: Config) -> list[Check]:
     path = root / config.doc("claude")
     if not path.exists():
@@ -170,6 +185,8 @@ def check_claude(root: Path, config: Config) -> list[Check]:
         checks.append(Check("cost of failure", FAIL, "not filled in yet"))
     else:
         checks.append(Check("cost of failure", OK, "stated"))
+    template = (setup.TEMPLATES / "CLAUDE.md").read_text(encoding="utf-8")
+    checks.append(claude_size(text, len(template.split())))
     return checks
 
 
