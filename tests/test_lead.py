@@ -10,7 +10,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from gc_factory import context, lead
+from gc_factory import config, context, lead
+from gc_factory.config import Config
 from support import OWNER, git, make_repo
 
 LOCK_REASON = "claude agent 4242 is using this"
@@ -77,12 +78,23 @@ def test_branch_of_locked_worktree_is_kept_and_tidy_does_not_fail(repo: Path) ->
 
 
 def fake_session(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
+    repo: Path, monkeypatch: pytest.MonkeyPatch, gate: str | Exception = ""
 ) -> tuple[list[str], dict[str, Any]]:
-    """Stub the steps that need GitHub or a network; record what they were given."""
+    """Stub the steps that need GitHub or a network; record what they were given.
+
+    `gate` is the default branch's config as `config.load_for_gate` reads it: its TOML
+    text, or the exception the read raises.
+    """
     calls: list[str] = []
     seen: dict[str, Any] = {}
     monkeypatch.setattr(lead, "main_checkout", lambda: repo)
+
+    def load_for_gate(*_: Any, **__: Any) -> Config:
+        if isinstance(gate, Exception):
+            raise gate
+        return config.parse(gate, "the default branch's .factory/config.toml")
+
+    monkeypatch.setattr(config, "load_for_gate", load_for_gate)
 
     def update_main(root: Path, default: str) -> list[str]:
         seen["default"] = default
@@ -139,7 +151,9 @@ def test_the_session_reads_its_branch_and_setup_from_the_config(
         '[project]\nowner = "owner-login"\n[lead]\nsetup_command = "make setup"\n',
         encoding="utf-8",
     )
-    _, seen = fake_session(repo, monkeypatch)
+    _, seen = fake_session(
+        repo, monkeypatch, gate='[lead]\nsetup_command = "make setup"\n'
+    )
 
     lead.cmd("start")
 
@@ -315,6 +329,119 @@ def test_a_pre_commit_hook_pointing_into_a_worktree_is_flagged(tmp_path: Path) -
     )
     warnings = lead.ensure_env_and_hook(tmp_path, "")
     assert len(warnings) == 1 and "points into an agent worktree" in warnings[0]
+
+
+# --- the setup command comes from the default branch's config (#113) -------------------
+
+FROM_DEFAULT = '[lead]\nsetup_command = "touch from-default"\n'
+FROM_WORKING = '[lead]\nsetup_command = "touch from-working"\n'
+UNREADABLE = config.DefaultBranchUnreadable(
+    "can't read the default branch's name: gh api repos/example/app failed: no network"
+)
+
+
+@pytest.fixture
+def plain(tmp_path: Path, git_env: None) -> Path:
+    """A main checkout with an origin and no agent worktrees, so nothing else warns."""
+    return make_repo(tmp_path)
+
+
+def write_config(root: Path, text: str) -> None:
+    """The main checkout's working copy of the config (uncommitted)."""
+    (root / ".factory").mkdir(exist_ok=True)
+    (root / ".factory" / "config.toml").write_text(text, encoding="utf-8")
+
+
+def run_setup_session(
+    root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    gate: str | Exception,
+    kind: str = "start",
+    *real: str,
+) -> list[str]:
+    """Run a session with the real setup step (and any other `real` steps of `lead`);
+    return its warnings, one per line."""
+    keep = {name: getattr(lead, name) for name in ("ensure_env_and_hook", *real)}
+    fake_session(root, monkeypatch, gate=gate)
+    for name, function in keep.items():
+        monkeypatch.setattr(lead, name, function)
+    lead.cmd(kind)
+    printed = capsys.readouterr().out
+    section = printed.split("Kept back", 1)[1] if "Kept back" in printed else ""
+    return [line for line in section.splitlines() if line.strip().startswith("- ")]
+
+
+def warning_naming(warnings: list[str], *parts: str) -> str:
+    found = [w for w in warnings if all(p.lower() in w.lower() for p in parts)]
+    assert found, f"no warning names {parts}: {warnings}"
+    return found[0]
+
+
+@pytest.mark.parametrize("kind", ["start", "finish"])
+def test_a_local_edit_to_the_setup_command_does_not_run_and_is_reported(
+    plain: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    kind: str,
+) -> None:
+    write_config(plain, FROM_WORKING)
+
+    warnings = run_setup_session(plain, monkeypatch, capsys, FROM_DEFAULT, kind)
+
+    assert (plain / "from-default").exists()
+    assert not (plain / "from-working").exists()
+    warning_naming(warnings, "touch from-working", "touch from-default")
+
+
+def test_on_another_branch_the_default_branchs_setup_command_runs_with_both_warnings(
+    plain: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    git("checkout", "--quiet", "-b", "feature-x", cwd=plain)
+    write_config(plain, FROM_WORKING)
+    git("add", ".factory/config.toml", cwd=plain)
+    git("commit", "--quiet", "-m", "branch config", cwd=plain)
+
+    warnings = run_setup_session(
+        plain, monkeypatch, capsys, FROM_DEFAULT, "start", "update_main"
+    )
+
+    assert (plain / "from-default").exists()
+    assert not (plain / "from-working").exists()
+    warning_naming(warnings, "feature-x")
+    warning_naming(warnings, "touch from-working", "touch from-default")
+
+
+def test_an_unreadable_default_branch_skips_the_setup_command_and_says_why(
+    plain: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write_config(plain, FROM_WORKING)
+
+    warnings = run_setup_session(plain, monkeypatch, capsys, UNREADABLE)
+
+    assert not (plain / "from-working").exists()
+    warning_naming(warnings, "setup", "skip", "failed: no network")
+
+
+def test_no_setup_command_on_the_default_branch_runs_nothing(
+    plain: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write_config(plain, FROM_WORKING)
+
+    run_setup_session(plain, monkeypatch, capsys, "")
+
+    assert not (plain / "from-working").exists()
+
+
+def test_matching_setup_commands_run_as_before_with_no_new_warning(
+    plain: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write_config(plain, FROM_DEFAULT)
+
+    warnings = run_setup_session(plain, monkeypatch, capsys, FROM_DEFAULT)
+
+    assert (plain / "from-default").exists()
+    assert not [w for w in warnings if "setup" in w.lower() or "touch" in w]
 
 
 # --- lead context -----------------------------------------------------------------------
