@@ -74,3 +74,10 @@ def test_check_claude_reports_ok_for_a_modest_claude_md(tmp_path: Path) -> None:
 
 def test_no_claude_md_means_no_size_line(tmp_path: Path) -> None:
     assert size_line(tmp_path) == []
+
+
+def test_the_status_compares_project_sections_not_the_whole_file() -> None:
+    # Whole file 5,008+ words (over 3,234), project sections 10: ok.
+    assert doctor.claude_size(marked(5000) + text_of(10), 2156).status == doctor.OK
+    # Project sections 3,300 (over 3,234) inside a larger file: warn.
+    assert doctor.claude_size(marked(100) + text_of(3300), 2156).status == doctor.WARN

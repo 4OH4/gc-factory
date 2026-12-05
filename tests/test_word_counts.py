@@ -14,7 +14,7 @@ TEMPLATE = "templates/CLAUDE.md"
 LEAD = "skills/lead-start/SKILL.md"
 HEADER = """# Words each role reads on every dispatch: its brief, plus the CLAUDE.md template, which every
 # agent also reads. tests/test_word_counts.py fails when a count here and its file disagree.
-# A PR that raises a count says why in its PR (decision record on options and briefs).
+# A PR that raises a count says why in its PR (decision record 0043).
 """
 
 
@@ -58,6 +58,8 @@ def mismatches(root: Path, recorded: dict) -> list[str]:
             found.append(f"{file}: no entry in the word-count file")
             continue
         n = words(root, file)
+        if entry.get("file") != file:
+            found.append(f"{file}: file recorded {entry.get('file')}")
         if entry.get("words") != n:
             found.append(f"{file}: words recorded {entry.get('words')}, actual {n}")
         if entry.get("total") != n + template:
@@ -138,3 +140,10 @@ def test_counted_files_are_the_briefs_then_the_lead_start_skill() -> None:
 
 def test_an_unchanged_copy_has_no_mismatches(copy: Path) -> None:
     assert mismatches(copy, recorded_for(copy)) == []
+
+
+def test_an_entry_naming_the_wrong_file_is_reported(copy: Path) -> None:
+    recorded = recorded_for(copy)
+    recorded["roles"]["worker"]["file"] = "agents/other.md"
+    found = mismatches(copy, recorded)
+    assert len(found) == 1 and "agents/worker.md" in found[0]
