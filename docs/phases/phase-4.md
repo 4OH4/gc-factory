@@ -16,7 +16,7 @@ Three autonomy settings followed, for the owner's alpha test on a new, low-risk 
 Task 70 is in Phase 4B, by the owner's decision: it is high risk, its GitHub API details are untested until the owner's first run, and a new control on what agents can merge shouldn't be rushed to close Phase 4. Until it merges, this repo's `main` stays unprotected, as the owner accepted on PR #49. Its design is here, with one small follow-on:
 
 - **#70, GitHub settings**, after #79 and #77. A new `gc-factory protect` command applies a repository ruleset named `gc-factory` on the default branch (a pull request required, with 0 approvals; no force pushes; no deletion) and turns on "automatically delete head branches". It shares `skills/factory-init/SKILL.md`, `setup.py`, the config template, `docs/ADOPTION.md` and `docs/CONFIGURATION.md` with #30, which has merged, and it reuses #79's read of the default branch. Record 0039 has the reasoning, and "Task 70: what this design settles" below has the parts its first draft left open.
-- **This repo's choice**, a one-line Tier C PR after #70 merges and the owner refreshes the pin: it adds `[branch_protection] admin_bypass = true` to this repo's `.factory/config.toml`. The lead files it as a small task when #70 merges, and its text says it starts only after the owner has refreshed the pin. The board shows it Ready as soon as #70 closes and can't see the refresh, and a worker that started earlier would find every `gc-factory` command failing in that task's worktrees.
+- **This repo's choice**, a one-line Tier C PR after #70 merges and the owner updates the installed plugin: it adds `[branch_protection] admin_bypass = true` to this repo's `.factory/config.toml`. The lead files it as a small task when #70 merges, labelled `blocked` until the owner has updated the installed plugin, because the board would otherwise show it Ready as soon as #70 closes and can't see the update. A worker that started earlier would find every `gc-factory` command failing in that task's worktrees.
 
 `gc-factory protect` reaches GitHub the way `bootstrap` and `doctor` do: the script runs `gh api` itself. The settings snippet allows `gc-factory` and no raw `gh api` command, and its deny rules match only the command an agent types, so no snippet change is needed.
 
@@ -29,9 +29,9 @@ How the settings fit the rest of the factory, checked while designing:
 
 ### Why this repo's line is a separate PR
 
-The pinned copy of the plugin that runs this repo refuses a config with a key it doesn't know (`ConfigError: unknown key branch_protection`), and `config.load_for_gate` reads the working tree's config before the default branch's. So if #70's PR carried the line, every `gc-factory` command (`task show`, `pr comments`, `tier classify`, `tier tests`) would fail in every worktree on #70's branch, the reviewer's and any rework worker's included, and on `main` from the merge until the owner refreshes the pin. Committing the line last would still break the reviewer and any rework. A separate PR after the refresh breaks nothing, at the cost of one more one-line merge for the owner. It is also the same route an existing project takes to record its choice (below), so this repo uses it first.
+The installed plugin that runs this repo refuses a config with a key it doesn't know (`ConfigError: unknown key branch_protection`), and `config.load_for_gate` reads the working tree's config before the default branch's. So if #70's PR carried the line, every `gc-factory` command (`task show`, `pr comments`, `tier classify`, `tier tests`) would fail in every worktree on #70's branch, the reviewer's and any rework worker's included, and on `main` from the merge until the owner updates the installed plugin. Committing the line last would still break the reviewer and any rework. A separate PR after the update breaks nothing, at the cost of one more one-line merge for the owner. It is also the same route an existing project takes to record its choice (below), so this repo uses it first.
 
-The sequence: the owner merges #70; refreshes the pin (`git -C /home/rst/repo/_ref/gc-factory-pinned pull --ff-only`, then restarts the lead); merges the one-line PR; then, from the main checkout, runs `/home/rst/repo/_ref/gc-factory-pinned/bin/gc-factory protect --dry-run`, then the same without `--dry-run`. At the next milestone, the lead's upgrade PR brings this repo's method copy and `CLAUDE.md` up to the templates that #70 changes (decision record 0034); it is not a separate task.
+The sequence: the owner merges #70; updates the installed plugin (`claude plugin marketplace update gc-factory`, then `claude plugin update gc-factory@gc-factory`, then restarts the lead; the update reaches the alpha-test project too); merges the one-line PR; then, from the main checkout, runs `gc-factory protect --dry-run`, then the same without `--dry-run`. #70 changes the method's templates, so it raises the method version, and after the update `doctor` shows this repo's method copy behind. The lead then opens the upgrade PR, which brings this repo's method copy and `CLAUDE.md` up to the templates that #70 changes (decision record 0034, as #127's record amends it); it is not a separate task.
 
 ### Task 70: what this design settles
 
@@ -70,7 +70,7 @@ Two epics: tasks 30 and 75 with the hotfixes 79 and 77, and the autonomy setting
 
 ```
 Phase 4: #30 uv defaults (PR #74), #75 review lessons (PR #76); hotfixes #79 gate reads the default branch, #77 task-branch pushes; autonomy settings #83 weekly resume (PR #86) ── #84 sign-off, #85 early-project tiers (PR #87) ── milestone
-Phase 4B: #70 GitHub settings ── owner: merge, refresh pin ── this repo's config line (Tier C) ── owner: gc-factory protect ── Phase 4B milestone
+Phase 4B: #70 GitHub settings ── owner: merge, update the plugin ── this repo's config line (Tier C) ── owner: gc-factory protect ── Phase 4B milestone
 ```
 
 ## Contract changes and decision records
@@ -94,7 +94,7 @@ Phase 4B: #70 GitHub settings ── owner: merge, refresh pin ── this repo'
 
 ## First point the human can use something
 
-Straight after #70 merges, the pin is refreshed and this repo's config line merges: `gc-factory protect --dry-run` in this repo shows what it would set, and the owner applies it.
+Straight after #70 merges, the owner updates the installed plugin and this repo's config line merges: `gc-factory protect --dry-run` in this repo shows what it would set, and the owner applies it.
 
 ## Cost of failure
 
@@ -110,6 +110,6 @@ As in `CLAUDE.md`. #70 sits in "Matters", because it changes a control on what a
 - **An existing project records its choice through a Tier C config PR** that `doctor`'s fix text describes, not through `gc-factory upgrade`, because an upgrade never changes a project's config. Undo: an upgrade question that writes the key.
 - **A separate `protect` command, not part of `bootstrap`.** The lead runs `bootstrap` for labels as agent work; a change to the repository's protection needs the owner's yes, so it gets its own command. Undo: fold it into `bootstrap`.
 - **No required status checks and no merge-method limit in the ruleset.** The gate checks CI, and a required check would also hold the owner's merges. Undo: add the rule in `wanted_ruleset`.
-- **This repo's `admin_bypass = true` goes in a one-line Tier C PR after the pin refresh,** not in #70's PR, because the pinned copy would refuse the config in every worktree on #70's branch; that task starts only after the refresh, for the same reason. Undo: put the line in #70's PR and accept the broken worktrees.
+- **This repo's `admin_bypass = true` goes in a one-line Tier C PR after the plugin update,** not in #70's PR, because the installed plugin would refuse the config in every worktree on #70's branch; that task starts only after the update, for the same reason. Undo: put the line in #70's PR and accept the broken worktrees.
 - **#70 follows #30** rather than running beside it, because they share five files. Undo: drop the dependency and rebase whichever merges second.
 - **Follow-ups dropped** as cheap and rare (each fails loudly or only affects wording): numbers written after "any order" in a "Merge after" field (the template defines the field's two forms); the missing gh error text when a `merge-now` label change fails; tests of `tier queue --json --label`'s standard error; PR #63's and PR #68's stale evidence lines; a lower-case `t12` case for the old-mode guard; Ruff's import grouping of `gc_factory` and `support` (the owner chose Ruff's defaults with no overrides); `ruff format --check` on its own line in `CLAUDE.md`; the wording of PR #67's narrative entry; a test for a split TOML rename (both directions are already tested).

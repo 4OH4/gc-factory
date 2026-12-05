@@ -55,7 +55,7 @@ Phases 0 to 3 follow the owner's extraction brief: extract faithfully first, the
 
 - **Why:** the plugin carries the first project's full machinery: two tracking modes, a Project board, pattern rules for one cloud's Terraform, and an intricate overlap between batches. A review on 2026-11-30 measured each feature against what most projects need, and the owner decided what goes and what stays.
 - **Epics and order:**
-  1. Tasks as GitHub issues, with status worked out from GitHub and no Project board (PR #17). Then the owner refreshes the pinned plugin, so the factory here can run without a board, and this repo moves to issues (#23), before the `backlog` mode it uses is removed (#27).
+  1. Tasks as GitHub issues, with status worked out from GitHub and no Project board (PR #17). Then the owner refreshed the pinned plugin that then ran this repo, so the factory here could run without a board, and this repo moved to issues (#23), before the `backlog` mode it used was removed (#27).
   2. The merge gate: every infrastructure file is Tier C, and one list of CI checks (PR #15).
   3. The lead: no context counter (#28, on hold at the owner's request). Fewer labels, and a shorter method document (#29). Up to two delivery managers, overlapping at Closing, stay as they are; Phase 4B makes that a setup choice (#107).
   4. uv, Ruff and pytest as the plugin's defaults, with a CI workflow template (#30), after this repo adopts Ruff's current defaults (#26).
@@ -76,7 +76,7 @@ Phases 0 to 3 follow the owner's extraction brief: extract faithfully first, the
   1. Phase names the scripts can read: `gc-factory phase`, the Phase Log, milestones and the design file accept a name such as `4B` (#114). First, and merged before the Phase 4 report (PR #80), so that the current phase is 4B once Phase 4 is done. Every other task waits for it.
   2. The design constraint (#95), then narrative entries as one file per PR, folded at each milestone (#106), straight after it, because most of this phase's PRs add a narrative entry.
   3. The merge gate's text parsing (#96), before the gate's other changes.
-  4. GitHub settings: `factory-init` offers branch protection and automatic deletion of merged branches through `gc-factory protect` (#70; record 0039; design in `docs/phases/phase-4.md`), then `factory-init` on an existing Python project keeps its own CI workflow (#78). This repo turns protection on through a one-line Tier C config PR after #70 merges and the owner refreshes the pin.
+  4. GitHub settings: `factory-init` offers branch protection and automatic deletion of merged branches through `gc-factory protect` (#70; record 0039; design in `docs/phases/phase-4.md`), then `factory-init` on an existing Python project keeps its own CI workflow (#78). This repo turns protection on through a one-line Tier C config PR after #70 merges and the owner updates the installed plugin.
   5. Where checks run, as a setup choice with local checks and a nightly GitHub run as the recommended default: the decision and the settings rule (#97), the gate (#98), `gc-factory checks` (#99), the CI templates (#100, after #78), the setup question (#101, after #70 and #78) and the nightly result (#102). Local mode is offered only once the gate can trust a local result.
   6. Agents leave their worktrees clean, and the owner gets one command for leftovers (#103).
   7. Nested agents that block: an investigation (#104), then long work kept out of a delivery manager's rounds and a time limit on every test (#105).
@@ -85,9 +85,10 @@ Phases 0 to 3 follow the owner's extraction brief: extract faithfully first, the
   10. A change to a setting the owner chose is a question in its own PR (#110).
   11. The analysis guide's sources (#111), then a register of the plugin's assumptions about Claude Code, GitHub and the Anthropic account, and how each is checked (#94).
   12. Commands run from config are read from the default branch: an investigation of how `lead start` runs `setup_command` from the main checkout's working copy, and its fix (#113).
+  13. From the Phase 4 milestone: the 0.2.0 release, with a rule for raising the version, and this repo running the factory from the installed plugin, the same copy the alpha-test project uses (#127), at once, so the owner's update after batch 2 brings it; `tier classify` prints every PR's size (#128); and three process changes: the size limit counts what a reviewer reads (#129), one block on working under the harness in four briefs (#130), and no second review after a rework that applies the reviewer's own wording to a document that states no rule (#131); and the usage thresholds read from the default branch, so an uncommitted edit can't turn pacing off (#132, moved here from Phase 5 by the owner).
 - **Design:** `docs/phases/phase-4B.md`.
 - **Exit:** the tasks above are merged or closed by an investigation's result, except #107 while the owner holds #28; `factory-init` on a fresh private repository offers local checks by default and reaches a green `factory-doctor`; this repo's default branch is protected; the tests and CI pass.
-- **Milestone demo:** in this repo: `gc-factory phase` prints `4B`; `gc-factory init` in an empty scratch directory writes local checks by default, with the nightly CI template; `gc-factory checks <an open PR>` waits for its GitHub checks and reports them; `gc-factory doctor` shows the merge check and branch protection `ok`; `gc-factory tier classify` on this repo's branch-protection config PR marks it a settings question; the word-count test fails when a brief grows without its count; the milestone PR folds the phase's narrative entry files with `gc-factory narrative fold`. The steps and what each shows are in the design.
+- **Milestone demo:** in this repo: `gc-factory phase` prints `4B`; `gc-factory init` in an empty scratch directory writes local checks by default, with the nightly CI template; `gc-factory checks <an open PR>` waits for its GitHub checks and reports them; `gc-factory doctor` shows the merge check and branch protection `ok`; `gc-factory tier classify` on this repo's branch-protection config PR marks it a settings question; the word-count test fails when a brief grows without its count; the milestone PR folds the phase's narrative entry files with `gc-factory narrative fold`; `gc-factory version` prints `0.2.0` or later; `gc-factory tier classify` prints a PR's size; `gc-factory usage` reads its thresholds from the default branch. The steps and what each shows are in the design.
 - **Status:** planned; tasks written.
 
 ### Phase 5: Automate the loop
@@ -96,7 +97,7 @@ Phases 0 to 3 follow the owner's extraction brief: extract faithfully first, the
 - **Epics:** first, an investigation of what Claude Code's dynamic workflows and routines support today (PR #13). Then the delivery manager's loop as a workflow script, and lead sessions started by GitHub events. Those tasks are planned from the investigation's findings.
 - **Exit and milestone demo:** set when the tasks are planned.
 - **Findings so far:** `docs/PHASE_5_FINDINGS.md` (PR #13) answers what could be checked offline and proposes the tasks.
-- **Status:** the investigation (PR #13) is done; the other tasks are not yet written; the build follows Phase 4B.
+- **Status:** the investigation (PR #13) is done; one task from the Phase 4 milestone is written, late review follow-ups (#133); the others are not yet written; the build follows Phase 4B.
 
 ## Risks and open questions
 
