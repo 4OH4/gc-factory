@@ -92,7 +92,9 @@ def fake_session(
     def load_for_gate(*_: Any, **__: Any) -> Config:
         if isinstance(gate, Exception):
             raise gate
-        return config.parse(gate, "the default branch's .factory/config.toml")
+        return config.parse(
+            gate, "origin/main:.factory/config.toml"
+        )  # as the real read
 
     monkeypatch.setattr(config, "load_for_gate", load_for_gate)
 
@@ -462,6 +464,7 @@ def run_with_gate_read(
 
 REAL_ENSURE = lead.ensure_env_and_hook
 REAL_LOAD_FOR_GATE = config.load_for_gate
+REAL_UPDATE_MAIN = lead.update_main
 
 
 @pytest.mark.parametrize(
@@ -520,6 +523,48 @@ def test_the_real_read_runs_the_pushed_command_not_an_uncommitted_edit(
     assert (plain / "from-default").exists()
     assert not (plain / "from-working").exists()
     warning_naming(warnings, "touch from-working", "touch from-default")
+
+
+def test_a_checkout_fast_forwarded_to_a_new_setup_command_is_not_reported_as_differing(
+    plain: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The owner merged a new command; the clean checkout is one commit behind. The
+    session fast-forwards it, so the working copy matches by the time it is compared."""
+    write_config(plain, FROM_WORKING)
+    git("add", ".factory/config.toml", cwd=plain)
+    git("commit", "--quiet", "-m", "old command", cwd=plain)
+    write_config(plain, FROM_DEFAULT)
+    git("commit", "--quiet", "-am", "new command", cwd=plain)
+    git("push", "--quiet", "origin", "HEAD:main", cwd=plain)
+    git("reset", "--quiet", "--hard", "HEAD~1", cwd=plain)
+    monkeypatch.setattr(config, "github_default_branch", lambda repo: "main")
+    fake_session(plain, monkeypatch)
+    monkeypatch.setattr(config, "load_for_gate", REAL_LOAD_FOR_GATE)
+    monkeypatch.setattr(lead, "ensure_env_and_hook", REAL_ENSURE)
+    monkeypatch.setattr(lead, "update_main", REAL_UPDATE_MAIN)
+
+    lead.cmd("start")
+
+    printed = capsys.readouterr().out
+    assert (plain / "from-default").exists()
+    assert not (plain / "from-working").exists()
+    assert "differs" not in printed and "touch from-working" not in printed
+
+
+def test_a_default_branch_read_from_anywhere_but_origin_runs_nothing(
+    plain: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Only a config read from `origin/<branch>` counts as the default branch's: a
+    fallback whose source differs from the working copy's still runs nothing."""
+    write_config(plain, FROM_WORKING)
+
+    def read(*_: Any, **__: Any) -> Config:
+        return config.parse(FROM_WORKING, "/elsewhere/.factory/config.toml")
+
+    warnings = run_with_gate_read(plain, monkeypatch, capsys, read)
+
+    assert not (plain / "from-working").exists()
+    warning_naming(warnings, "setup command skipped", "touch from-working")
 
 
 # --- lead context -----------------------------------------------------------------------
