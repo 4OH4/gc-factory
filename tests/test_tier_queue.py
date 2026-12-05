@@ -5,11 +5,12 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
-from gc_factory import tier
+from gc_factory import gh, tier
 from support import (
     CHECKS_LINE,
     CHECKS_PATH_RE,
@@ -118,13 +119,32 @@ def serve(
     monkeypatch: pytest.MonkeyPatch,
     *prs: Recorded,
     outside: dict[int, dict[str, Any]] | None = None,
+    errors: dict[int, int] | None = None,
 ) -> list[str]:
     """Answer the REST calls `queue` makes from the recorded data; return the paths asked.
 
     `outside` holds PRs that aren't in the open list, by number; any other number not in
-    `prs` is a 404 (the real `gh_api` exits)."""
+    `prs` is a 404 (the real `gh_api` exits). `gh.run` answers `pulls/<n>` from the same
+    data, failing as the real `gh` does: a 404 for an unknown number, and the HTTP status
+    in `errors` for the numbers listed there."""
     asked: list[str] = []
     by_number = {p.number: p for p in prs}
+
+    def run(*args: str, **_: Any) -> subprocess.CompletedProcess[str]:
+        found = next((m for a in args if (m := re.search(r"pulls/(\d+)$", a))), None)
+        assert found, f"unexpected gh call: {args}"
+        n = int(found.group(1))
+        if n in (errors or {}):
+            status = (errors or {})[n]
+            return subprocess.CompletedProcess(
+                ["gh", *args], 1, "", f"gh: Server Error (HTTP {status})"
+            )
+        data = by_number[n].pr if n in by_number else (outside or {}).get(n)
+        if data is None:
+            return subprocess.CompletedProcess(
+                ["gh", *args], 1, '{"message":"Not Found"}', "gh: Not Found (HTTP 404)"
+            )
+        return subprocess.CompletedProcess(["gh", *args], 0, json.dumps(data), "")
 
     def gh_api(path: str, *extra: str, paginate: bool = False) -> Any:
         asked.append(path)
@@ -155,6 +175,7 @@ def serve(
         return next(p for p in prs if p.pr["head"]["sha"] == sha)
 
     monkeypatch.setattr(tier, "gh_api", gh_api)
+    monkeypatch.setattr(gh, "run", run)
     return asked
 
 
@@ -176,6 +197,18 @@ def line_for(out: str, number: int) -> str:
     ]
     assert len(lines) == 1, out
     return lines[0]
+
+
+def notes_under(out: str, number: int) -> list[str]:
+    """The `! ` notes printed under a PR's line, indented, without the `! `."""
+    lines = out.splitlines()
+    start = next(i for i, ln in enumerate(lines) if ln.startswith(f"#{number} "))
+    notes: list[str] = []
+    for ln in lines[start + 1 :]:
+        if not (ln[:1].isspace() and ln.lstrip().startswith("! ")):
+            break
+        notes.append(ln.lstrip()[2:])
+    return notes
 
 
 def stage_of(
@@ -593,10 +626,11 @@ def owner_ready(
     after: str = "any order",
     *,
     labels: tuple[str, ...] = (),
+    header: str = HEADER,
     **kw: Any,
 ) -> Recorded:
     """A Tier C PR agents are done with, as `awaiting-owner` needs."""
-    body = CLEAN_BODY.replace("Closes #70 · Tier A", HEADER + after)
+    body = CLEAN_BODY.replace("Closes #70 · Tier A", header + after)
     return Recorded(
         number,
         body=body,
@@ -651,7 +685,7 @@ def removed(writes: Writes, number: int) -> bool:
 def test_merge_after_reads_the_pr_numbers_in_the_header_line(
     body: str, expected: list[int]
 ) -> None:
-    assert tier.merge_after(body) == expected
+    assert tier.merge_after(body).prs == expected
 
 
 @pytest.mark.parametrize(
@@ -687,7 +721,24 @@ def test_merge_after_reads_the_pr_numbers_in_the_header_line(
 def test_merge_after_reads_the_header_forms_agents_really_write(
     body: str, expected: list[int]
 ) -> None:
-    assert tier.merge_after(body) == expected
+    assert tier.merge_after(body) == tier.MergeAfter(prs=expected, unreadable=None)
+
+
+@pytest.mark.parametrize(
+    ("after", "expected"),
+    [
+        ("the milestone report PR", ([], "the milestone report PR")),
+        ("no dependency.", ([], None)),
+        ("No dependencies", ([], None)),
+        ("n/a", ([], None)),
+        ("#351 (task)", ([351], None)),
+    ],
+)
+def test_merge_after_reports_a_field_that_names_no_pr(
+    after: str, expected: tuple[list[int], str | None]
+) -> None:
+    found = tier.merge_after(f"{HEADER}{after}\n\nText")
+    assert (found.prs, found.unreadable) == expected
 
 
 @pytest.mark.parametrize(
@@ -712,7 +763,7 @@ def test_the_label_is_named_merge_now() -> None:
     assert tier.MERGE_NOW_LABEL == "merge-now"
 
 
-def test_pr_merged_is_true_only_for_a_merged_pr(
+def test_merge_after_state_tells_merged_open_closed_not_a_pr_and_unknown_apart(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     serve(
@@ -722,9 +773,17 @@ def test_pr_merged_is_true_only_for_a_merged_pr(
             52: {"number": 52, "state": "closed", "merged": False},
             53: {"number": 53, "state": "open", "merged": False},
         },
+        errors={55: 502},
     )
-    assert [tier.pr_merged(n) for n in (51, 52, 53)] == [True, False, False]
-    assert tier.pr_merged(54) is False  # a 404: an issue, or nothing
+    numbers = (51, 52, 53, 54, 55)  # 54 is a 404: an issue, or nothing
+    assert [tier.merge_after_state(n) for n in numbers] == [
+        "merged",
+        "closed",
+        "open",
+        "not-a-pr",
+        "unknown",
+    ]
+    assert [tier.pr_merged(n) for n in numbers] == [True, False, False, False, False]
 
 
 def test_a_ready_tier_c_pr_gets_merge_now_and_the_last_line_links_the_filter(
@@ -780,22 +839,116 @@ def test_merge_after_an_open_pr_waits_until_it_merges(
     assert added(writes, 301)
 
 
+NOT_A_PR_NOTE = (
+    "Merge after names #351, which is not a PR (an issue, or no such number), so merge-now "
+    'stays off: edit the header to name the PR that must merge first, or write "any order"'
+)
+CLOSED_NOTE = (
+    "Merge after names PR #351, which was closed without merging, so merge-now stays off: "
+    "edit the header"
+)
+UNKNOWN_NOTE = (
+    "couldn't read #351 from GitHub, so merge-now stays off until the next run"
+)
+OPEN_351 = {351: {"number": 351, "state": "open", "merged": False}}
+CLOSED_351 = {351: {"number": 351, "state": "closed", "merged": False}}
+
+
 @pytest.mark.parametrize(
-    "outside",
+    ("after", "outside", "errors", "note"),
     [
-        {},  # an issue, or a missing number: REST says 404
-        {351: {"number": 351, "state": "closed", "merged": False}},  # closed unmerged
+        ("#351 (task)", {}, {}, NOT_A_PR_NOTE),  # an issue: REST says 404
+        ("PR #351", CLOSED_351, {}, CLOSED_NOTE),
+        ("PR #351", OPEN_351, {}, None),  # waiting for an open PR is normal
+        ("PR #351", {}, {351: 502}, UNKNOWN_NOTE),
     ],
 )
-def test_merge_after_a_number_that_is_not_a_merged_pr_fails_closed(
+def test_merge_after_a_number_that_is_not_a_merged_pr_fails_closed_and_says_why(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
+    after: str,
     outside: dict[int, dict[str, Any]],
+    errors: dict[int, int],
+    note: str | None,
 ) -> None:
-    serve(monkeypatch, owner_ready(301, "PR #351"), outside=outside)
+    serve(monkeypatch, owner_ready(301, after), outside=outside, errors=errors)
     writes = label_writes(monkeypatch)
-    run_queue(capsys, "--label")
+    out = run_queue(capsys, "--label")
     assert not added(writes, 301)
+    assert "awaiting-owner" in line_for(out, 301)
+    expected = [note] if note else []
+    assert notes_under(out, 301) == expected
+    assert json.loads(run_queue(capsys, "--json"))[0]["notes"] == expected
+
+
+def test_merge_after_text_naming_no_pr_keeps_merge_now_off_and_says_so(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    serve(monkeypatch, owner_ready(301, "the milestone report PR"))
+    writes = label_writes(monkeypatch)
+    out = run_queue(capsys, "--label")
+    assert not added(writes, 301)
+    assert "merge-now" not in line_for(out, 301)
+    [note] = notes_under(out, 301)
+    assert note.startswith(
+        "Merge after says 'the milestone report PR', which names no PR number, so "
+        "merge-now stays off: name the PR as #"
+    ), note
+    assert note.endswith(', or write "any order"'), note
+
+
+def test_merge_after_no_dependency_gets_merge_now_and_no_note(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    header = "Closes #70 · **Tier** C · Merge after: "
+    serve(monkeypatch, owner_ready(301, "no dependency.", header=header))
+    writes = label_writes(monkeypatch)
+    out = run_queue(capsys, "--label")
+    assert added(writes, 301)
+    assert notes_under(out, 301) == []
+
+
+def test_a_pr_held_by_nothing_in_its_wording_has_no_notes(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    serve(monkeypatch, Recorded(301), owner_ready(302))
+    out = run_queue(capsys)
+    assert not [ln for ln in out.splitlines() if ln.lstrip().startswith("!")], out
+    records = json.loads(run_queue(capsys, "--json"))
+    assert [r["notes"] for r in records] == [[], []]
+
+
+def test_a_review_whose_checks_line_skips_a_check_is_needs_review_and_says_why(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    line = "Checks done: red, mutation skipped, test change report, REVIEW.md"
+    skipped = {**review(HEAD_SHA), "body": f"## Independent review\nFine.\n{line}"}
+    serve(monkeypatch, Recorded(comments=[skipped]))
+    out = run_queue(capsys)
+    assert "needs-review" in line_for(out, 301)
+    assert notes_under(out, 301) == [
+        (
+            "'Checks done:' says the mutation check was skipped ('mutation skipped'): do it, "
+            "or write 'mutation n/a' with the reason if it doesn't apply"
+        )
+    ]
+
+
+def test_a_tier_b_pr_the_gate_refuses_at_delivery_review_says_why(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    rec = Recorded(
+        filename="PROJECT_PLAN.md", comments=[review(HEAD_SHA), delivery(HEAD_SHA)]
+    )
+    serve(monkeypatch, rec)
+    out = run_queue(capsys)
+    assert "ready-for-delivery-review" in line_for(out, 301)
+    assert notes_under(out, 301) == [
+        (
+            "Tier B, but the header has no **Confirm later:** entry: add one directly below "
+            "the header line, with what was decided, the reason and how to undo it"
+        )
+    ]
 
 
 @pytest.mark.parametrize("filename", ["docs/x.md", "PROJECT_PLAN.md"])
