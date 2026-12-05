@@ -8,24 +8,29 @@ Phase 4B applies what the first alpha-test project taught (`docs/PROJECT_PLAN.md
 
 **Then the constraint and the narrative.** #95 records where options go and commits each role's word count, which later tasks update. #106 follows straight after it: most tasks in this phase add a narrative entry, and once entries are files they stop colliding. #96 fixes the gate's text parsing before the gate's other changes.
 
+**Tasks from the Phase 4 milestone.** The report the owner signed off (PR #80) marked several items "address", and the owner decided on 2026-12-05 that this repo runs the factory from the plugin installed in the owner's user scope, the same copy the alpha-test project uses, not from a pinned clone. #127 raises the plugin's version to 0.2.0 and records that decision. It runs at once, beside batch 2, and should merge before the owner updates the installed plugin when batch 2 finishes, so that the update brings 0.2.0 and `doctor` then shows both projects their method copy is behind. #128 makes `tier classify` print every PR's size, after #96. The three process tasks, each stating what should improve and its measure, follow: #129 (the size limit's count, after #128), #130 (one block on working under the harness, after #95 and #103) and #131 (no second review after a wording-only rework). Two more went to Phase 5: #132, the usage thresholds read from the default branch, which the owner may move here, and #133, the late review follow-ups. Of the report row that grouped #128 with two other fixes, `gc-factory phase` skipping a paused phase is done by #114, and the missing `merge-now` in `docs/ADOPTION.md` is in #70's list of documents. #24 (a listing in another marketplace) and #28 (on hold) were carried here from Phase 4; #24 is the owner's decision and needs no agent work until then.
+
 **Then the tracks, in parallel where their code files differ:**
 
-- *GitHub settings:* #70, after #106 (they share four code files), then #78. #70 is high risk and `needs-human`, so the owner merges it; this repo's one-line config PR follows the owner's pin refresh, as `docs/phases/phase-4.md` describes.
+- *GitHub settings:* #70, after #106 (they share four code files), then #78. #70 is high risk and `needs-human`, so the owner merges it; this repo's one-line config PR follows the owner's update of the installed plugin, as `docs/phases/phase-4.md` describes.
 - *Where checks run:* #97 and #96, then #98, #99, #100 (after #78), #101 (after #70 and #78) and #102. Local mode is offered by `factory-init` (#101) only once the gate can trust a local result (#98). This repo stays in Actions mode.
 - *Agents that don't block or leave mess:* #103; #104, then #105; #108, then #109; #107, which waits for #28 while the owner holds it.
 - *The owner's settings and the factory's assumptions:* #110 (after #96 and #106); #111, then #94; #113.
 - *Phase names:* #117, the two tests #116's review found missing. Tests only, with no dependency.
+- *From the milestone:* #127 now; #128, then #129; #130; #131.
 
 **Shared files.** Code files decide what runs together: no two tasks in progress change the same script, skill or brief, except as noted below. Taken from each task's "Files / modules in scope":
 
-- *Scripts:* `scripts/gc_factory/config.py` (#70, #97, #98, #99, #102, #106, #107, #109), `setup.py` (#70, #78, #99, #100, #101, #105), `cli.py` (#70, #99, #103, #106, #107, #109), `tier.py` (#96, #97's docstring, #98, #110), `lead.py` (#102, #103, #109, #113), `doctor.py` (#70, #95, #101), `board.py` (#105, #107), `phaselog.py` (#107, #117's docstring).
-- *Skills:* `skills/factory-init/SKILL.md` (#70, #78, #99, #100, #101, #105, #106, #107), `skills/lead-start/SKILL.md` (#102, #103, #105, #106, #107, #109, #110), `skills/lead-milestone/SKILL.md` (#70, #95, #106, #110), `skills/factory-doctor/SKILL.md` (#70, #95, #101).
-- *Briefs:* `agents/worker.md` (#96, #103, #106), `agents/delivery-manager.md` (#99, #105, #107), `agents/reviewer.md` (#96, #106), `agents/architect.md` (#105, #106).
+- *Scripts:* `scripts/gc_factory/config.py` (#70, #97, #98, #99, #102, #106, #107, #109), `setup.py` (#70, #78, #99, #100, #101, #105), `cli.py` (#70, #99, #103, #106, #107, #109), `tier.py` (#96, #97's docstring, #98, #110, #128, #129), `lead.py` (#102, #103, #109, #113), `doctor.py` (#70, #95, #101), `board.py` (#105, #107), `phaselog.py` (#107, #117's docstring).
+- *Skills:* `skills/factory-init/SKILL.md` (#70, #78, #99, #100, #101, #105, #106, #107), `skills/lead-start/SKILL.md` (#102, #103, #105, #106, #107, #109, #110), `skills/lead-milestone/SKILL.md` (#70, #95, #106, #110), `skills/factory-doctor/SKILL.md` (#70, #95, #101, and #128's description line).
+- *Briefs:* `agents/worker.md` (#96, #103, #106, #128, #129, #130), `agents/delivery-manager.md` (#99, #105, #107, #130, #131), `agents/reviewer.md` (#96, #106, #129, #130), `agents/test-author.md` (#103, #130), `agents/architect.md` (#105, #106).
 - *Templates:* `templates/CLAUDE.md` (#99, #106), `templates/github/workflows/ci.yml` (#100, #105).
 
-Three kinds of overlap don't hold a task back, and whichever PR merges second rebases. First, the documents and templates where each task adds its own rows or section: `docs/ARCHITECTURE.md`, `docs/CONFIGURATION.md`, `docs/ADOPTION.md`, `README.md`, `templates/docs/AUTOMATION.md` and `templates/factory/config.toml` (#70, #97, #98, #99, #101, #102, #106, #107, #109 each add a section). Second, a brief that two tasks change by a sentence each in different sections, as #96 and #103 do to `agents/worker.md`. Third, `tests/word_counts.toml`: after #95, every PR that changes a brief, `skills/lead-start/SKILL.md` or the `CLAUDE.md` template updates it, and the PR that merges second regenerates it after rebasing. The test files follow their scripts.
+Three kinds of overlap don't hold a task back, and whichever PR merges second rebases. First, the documents and templates where each task adds its own rows or section: `docs/ARCHITECTURE.md`, `docs/CONFIGURATION.md`, `docs/ADOPTION.md`, `README.md`, `templates/docs/AUTOMATION.md` and `templates/factory/config.toml` (#70, #97, #98, #99, #101, #102, #106, #107, #109 each add a section). Second, a brief that two tasks change by a sentence each in different sections, as #96 and #103 do to `agents/worker.md`; so do #128 and #129 to the worker's size step, beside #130's block in "Environment", and #131 to the delivery manager's rework step, beside #130's block. #127 changes lines of `CLAUDE.md`, `docs/REVIEW.md` and `templates/docs/AUTOMATION.md` that no other task changes. Third, `tests/word_counts.toml`: after #95, every PR that changes a brief, `skills/lead-start/SKILL.md` or the `CLAUDE.md` template updates it, and the PR that merges second regenerates it after rebasing. The test files follow their scripts.
 
 **Suggested batches.** Batch 1: #114 alone (merged). Batch 2: #95, #96, #97, #103, #111, #117, and the investigations #104 and #108. In it, #96 and #97 meet only in `tier.py`'s docstring, and #96 and #103 only in different sentences of `agents/worker.md`. Batch 3: #106 beside #113, then whatever the board shows Ready that shares no code file with them. #113 shares `lead.py` with #103, so it waits if #103 is still open. #70 starts after #106 merges, through its `Depends on #106` line, because the two share `config.py`, `cli.py`, `skills/factory-init/SKILL.md` and `skills/lead-milestone/SKILL.md`.
+
+#127 runs at once, beside batch 2, as a one-task batch or added to batch 2's delivery manager. In batch 3, #128 (once #96 has merged) and #131 join; #130 joins when #95 and #103 have merged. #128 and #129 both change `tier.py`, as do #98 and #110: #129 waits for #128 through its dependency, and the lead keeps both apart from #98 and #110.
 
 ## Demo
 
@@ -39,6 +44,8 @@ Every step runs in this repo, from an up-to-date checkout of `main`.
 6. In a scratch worktree, add a sentence to `agents/worker.md`: `uv run pytest -q tests/test_word_counts.py` fails, naming the brief and its committed count (#95).
 7. `gc-factory lead start` prints one ready-to-run command for leftover worktrees, or says there are none (#103).
 8. The milestone PR itself runs `gc-factory narrative fold`, which moves the phase's entry files into `docs/PROJECT_NARRATIVE.md` (#106).
+9. `gc-factory version` prints `0.2.0` or later, and after this repo's upgrade PR `gc-factory doctor` shows `method version` as `ok` (#127).
+10. `gc-factory tier classify <an open PR>` prints the PR's size against the limits, with removed lines counted only in the total (#128, #129).
 
 The gate's handling of a local status (accepted only when tested against the default branch's current tip) can't be shown here, because this repo stays in Actions mode. #98's tests show it (`uv run pytest -q tests/test_tier.py`). Optionally, it can be shown in the fresh private repository from the exit criterion: `gc-factory checks <PR>` posts a status the gate accepts, and a merge to its default branch makes the gate ask for a fresh run.
 
@@ -53,7 +60,7 @@ The plan lists the epics in build order. There are no epic issues: the milestone
  ├─ #95 word counts ─┬─ #106 narrative files ─┬─ #110 settings questions (also #96)
  │                   │                        ├─ #94 assumptions register (also #111)
  │                   │                        └─ #70 GitHub settings ── #78 existing projects' CI ── #100, #101
- │                   │                             └─ owner: merge, refresh pin ── this repo's config line (Tier C) ── owner: gc-factory protect
+ │                   │                             └─ owner: merge, update the plugin ── this repo's config line (Tier C) ── owner: gc-factory protect
  │                   ├─ #99 (below)
  │                   ├─ #107 parallel work (also #28, on hold)
  │                   └─ #109 (below)
@@ -67,6 +74,10 @@ The plan lists the epics in build order. There are no epic issues: the milestone
  ├─ #111 guide sources ── #94
  └─ #113 config commands from the default branch
 #117 phase-name tests (no dependency)
+#127 release 0.2.0, installed plugin (no dependency) ── owner: merge, update the plugin ── this repo's upgrade PR (Tier C)
+#96 ── #128 size line ── #129 size count
+#95, #103 ── #130 harness block
+#131 wording-only rework (no dependency)
 ```
 
 ## Contract changes and decision records
@@ -75,35 +86,39 @@ The plan lists the epics in build order. There are no epic issues: the milestone
 - New commands: `gc-factory checks [setup | <PR>]` (#99), `gc-factory narrative fold` (#106), `gc-factory hook clean-tree` (#103), `gc-factory watch` (#109), `gc-factory protect [--dry-run]` (#70).
 - New config: `[checks] where`, the lint and test commands, `timeout_minutes` and `nightly_workflow` (#97, #99, #102); `[branch_protection] admin_bypass` (#70); `[docs] narrative_entries` (#106); the parallel-work setting (#107) and the watch setting (#109), named in their tasks.
 - The gate requires the `gc-factory/checks` status in local mode and checks its base (#98); the settings snippet denies agents posting commit statuses (#97); `tier classify` and `tier queue` treat a setting change as a question (#110).
-- Decision records: where options go (#95), where checks run (#97), narrative entries as files (#106), long work and the delivery manager's rounds (#105), parallel work as a setup choice, superseding 0012 (#107), watching jobs (#109), setting changes as questions (#110), the dependency assumptions register (#94). Record 0039 (#70) exists. #28's record, superseding 0019, waits with #28.
+- The plugin's version is 0.2.0, in four places a test keeps in step (#127). `tier classify` prints every PR's size (#128). The gate counts removed lines only towards the total limit, and leaves out a commit the latest review confirms on a `Formatting only:` line (#129).
+- Decision records: where options go (#95), where checks run (#97), narrative entries as files (#106), long work and the delivery manager's rounds (#105), parallel work as a setup choice, superseding 0012 (#107), watching jobs (#109), setting changes as questions (#110), the dependency assumptions register (#94), this repo running from the installed plugin, superseding part of 0034 (#127), and how the size limit counts (#129). Record 0039 (#70) exists. #28's record, superseding 0019, waits with #28.
 
 ## Check against later phases
 
 - **Phase 5 (automate the loop)** scripts the delivery manager's loop, and this phase changes that loop: rounds with no long waits (#105), the parallel-work setting (#107), `gc-factory watch` (#109) and `gc-factory checks` (#99). Its investigation (`docs/PHASE_5_FINDINGS.md`) should be re-read against them before its tasks are written. In local mode no CI runs on a PR, so a session started by GitHub events can't wait for a check-run event; it would react to the `gc-factory/checks` status instead.
 - **Phase 3 (evaluate):** the eval suite's rework (#22) must answer the new setup question, so its fixture passes `--checks` to `gc-factory init` explicitly.
 - **Later phase names:** Phase 5 keeps its number. A phase inserted later takes a letter, as #114 allows.
+- **Phase 5 already holds two tasks from the Phase 4 milestone:** #132 (usage thresholds from the default branch, high risk; the owner may move it here, and it shares no file with this phase's tasks but `templates/docs/AUTOMATION.md` and `docs/ARCHITECTURE.md`) and #133 (late review follow-ups, which change `lead.py` and `skills/lead-milestone/SKILL.md` after this phase's tasks do).
 
 ## What the human and agents need first
 
-- **Before PR #80 merges:** #114 has merged (PR #116), and the owner refreshes the pin (`git -C /home/rst/repo/_ref/gc-factory-pinned pull --ff-only`, then restart the lead). The lead runs the pinned copy, so without the refresh its `gc-factory phase` would print 5 once Phase 4 is done. PR #80 is rebased onto `main` first, which now holds this design (PR #112) and #114.
+- **When batch 2 finishes:** the owner merges #127, then updates the installed plugin (`claude plugin marketplace update gc-factory`, then `claude plugin update gc-factory@gc-factory`) and restarts the lead here and the sessions in the alpha-test project. One update reaches both projects. Until it, the lead's installed copy (0.1.0, commit a1ccabb) has no `--phase 4B`, so the Phase 4B log is read and written with `gh issue view` and `gh issue comment` on #126. After it, `doctor` shows this repo's method copy behind at 0.2.0, and the lead opens the upgrade PR (Tier C), which the owner merges.
 - **Owner merges.** These come from the tier rules, not from judgement: a PR for a `needs-human` task is Tier C, and so is a PR that touches a fixed Tier C name (`CLAUDE.md` in any folder, `.github/`, `.factory/`) or a human-owned document (`docs/AUTOMATION.md`, `docs/PROJECT_CONCEPT.md`).
-  - `needs-human`: #70 (high risk), #97 (it also changes `docs/PROJECT_CONCEPT.md`), #98, #110, and the investigations #104 and #113. #108 changes no file, so it reaches the owner only if its result needs a PR.
-  - By path: #94 (`CLAUDE.md`, this repo's `docs/AUTOMATION.md`), #95 (`CLAUDE.md`), #99 (`templates/CLAUDE.md`) and #106 (`CLAUDE.md`, `templates/CLAUDE.md`, `evals/fixture-project/CLAUDE.md`, `.github/pull_request_template.md`).
-  - After #70: the pin refresh, this repo's config line and `gc-factory protect` (`docs/phases/phase-4.md`).
+  - `needs-human`: #70 (high risk), #97 (it also changes `docs/PROJECT_CONCEPT.md`), #98, #110, the investigations #104 and #113, and the process tasks #129 (high risk) and #131, which change a condition of the gate and a review rule of the method. #108 changes no file, so it reaches the owner only if its result needs a PR.
+  - By path: #94 (`CLAUDE.md`, this repo's `docs/AUTOMATION.md`), #95 (`CLAUDE.md`), #99 (`templates/CLAUDE.md`), #106 (`CLAUDE.md`, `templates/CLAUDE.md`, `evals/fixture-project/CLAUDE.md`, `.github/pull_request_template.md`) and #127 (`CLAUDE.md`, `docs/AUTOMATION.md`, `.factory/config.toml`).
+  - After #70: the plugin update, this repo's config line and `gc-factory protect` (`docs/phases/phase-4.md`). After #127: the plugin update and this repo's upgrade PR.
 
-  That is ten of the phase's 22 open tasks, eleven if #108 ends in a PR. #95 and #97 are in batch 2 and #106 in batch 3, and #106, #70 and #78 wait on #95 in a chain, so the phase waits on the owner early. The delivery manager queues each one and carries on with Tier A and B work meanwhile.
-- **After #97 merges and the pin is refreshed,** the owner re-applies `gc-factory settings` to `.claude/settings.json`, because `gc-factory doctor` fails until the new deny rule is there.
+  That is 13 of the 27 tasks agents build in this phase, 14 if #108 ends in a PR. The milestone also holds #28, on hold, and #24, the owner's own decision on a listing elsewhere. #95, #97 and #127 are in batch 2 or beside it and #106 in batch 3, and #106, #70 and #78 wait on #95 in a chain, so the phase waits on the owner early. The delivery manager queues each one and carries on with Tier A and B work meanwhile.
+- **After #97 merges and the plugin is updated,** the owner re-applies `gc-factory settings` to `.claude/settings.json`, because `gc-factory doctor` fails until the new deny rule is there.
 - **Investigations** (#104, #108, #113) carry `needs-human`: a live run or an answer may be the owner's. Their texts say what.
 - **For the exit criterion,** the owner creates an empty private repository before the milestone and gives the lead its name.
 - **Agents** need no new allow-list entries: the new commands run under `Bash(gc-factory:*)`.
 
 ## First point the human can use something
 
-After #114 merges and the pin is refreshed, `gc-factory phase` prints `4B`. The first change the owner feels is #103: `gc-factory lead start` prints one command for leftover worktrees. For the alpha-test project, local checks are usable once #101 merges, or earlier through a Tier C config PR once #100 has merged.
+After the owner's update when batch 2 finishes, the lead's own `gc-factory` takes phase names, so `gc-factory phase` prints `4B` and the log commands work without `gh` by hand. The first change the owner feels is #103: `gc-factory lead start` prints one command for leftover worktrees. For the alpha-test project, local checks are usable once #101 merges, or earlier through a Tier C config PR once #100 has merged.
 
 ## Cost of failure
 
-As in `CLAUDE.md`. Several tasks change what lets agents merge, which "Cost of failure" says matters: what the gate accepts in `Checks done:` and `Confirm later` (#96), the gate's trust of a local status (#98), the command that posts it (#99), the settings classification (#110), the config commands run from a working copy (#113) and branch protection (#70). Each is `**Risk:** high`, with Opus for the worker and the reviewer.
+As in `CLAUDE.md`. Several tasks change what lets agents merge, which "Cost of failure" says matters: what the gate accepts in `Checks done:` and `Confirm later` (#96), the gate's trust of a local status (#98), the command that posts it (#99), the settings classification (#110), the config commands run from a working copy (#113), branch protection (#70) and the gate's size count (#129). Each is `**Risk:** high`, with Opus for the worker and the reviewer. So is #132 in Phase 5, the usage thresholds, if the owner moves it here.
+
+#127 changes the cost-of-failure statement itself, on the owner's decision: a bug merged to `main` reaches no project until the owner updates the installed plugin, and an update then reaches both projects at once.
 
 ## Decisions to confirm later
 
@@ -120,3 +135,13 @@ As in `CLAUDE.md`. Several tasks change what lets agents merge, which "Cost of f
 - **No epic issues**, because the plan's ordered list and the graph above do the job. Undo: file a parent issue per epic with a checklist.
 - **Shared documents don't hold tasks back;** shared scripts, skills and briefs do, except a brief that two tasks change by a sentence each in different sections. Undo: the lead treats the documents in "Shared files" as shared when batching, and keeps #96 and #103 apart.
 - **NFR-5 says when a setup choice earns its place,** rather than the plan arguing an exception for this phase. Undo: restore NFR-5's earlier wording and add a line to Phase 4B instead.
+- **One version number for the plugin and the method,** in four places a test keeps in step (the manifest, `gc-factory version`, `pyproject.toml` and the template's method line), with none in `marketplace.json`, so Claude Code reads it from one place (#127). Undo: give the method its own number in the template and drop it from the test.
+- **The release rule raises a patch step for a change to `templates/CLAUDE.md`'s marked sections as well as `templates/docs/AUTOMATION.md`,** because `gc-factory upgrade` copies both and runs only when `doctor` sees the versions differ; every such PR raises it, even several times between updates, because an agent can't tell which version the owner last installed (#127). Undo: the line in `CLAUDE.md` "Checks".
+- **This repo's method copy stays at 0.1.0 in #127,** and is brought up to date by the upgrade PR after the owner's update, so its version line never claims text it doesn't have. Undo: run `gc-factory upgrade` in #127's PR.
+- **#129 counts removed lines towards the total only, and leaves out a reviewer-confirmed formatting commit,** rather than weighting removed lines or running the formatter in the gate. It loosens the count for an ordinary edit too: 300 lines edited count 300 source lines, not 600. Undo: the counting in `size_counts`.
+- **#129 and #131 are `needs-human`,** as the Phase 4 report said (changes to the gate and to the method's review rule), though by their files alone they would be Tier A; #130 changes briefs only and is Tier A. Undo: remove the label.
+- **#128 leaves out two items of its report row:** `gc-factory phase` and a paused phase (done by #114) and `docs/ADOPTION.md`'s `merge-now` (in #70). Undo: add them to #128.
+- **#130 depends on #95 and #103** rather than running in batch 2, because both change the lines its block replaces. Undo: remove the lines and rebase.
+- **#132 reads `[limits]` once per run from the default branch and falls back to the plugin's defaults,** as the report recommends, rather than to the stricter of the defaults and the working tree's values; a project whose merged thresholds are stricter than the defaults gets the defaults while the read fails. Undo: the fallback in `gate_limits`.
+- **#132 and #133 are in Phase 5,** as the report proposed; the owner may move #132 here. Undo: change their milestone.
+- **The follow-up for task 70 from PR #82's review** (catch a config error from the repository check) went into #70's text rather than #133. Undo: move the bullet.
