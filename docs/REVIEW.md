@@ -88,6 +88,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - When a feature is removed, a test that forbids its old text must cover every form the removal takes out, not only the feature's name, and tests in the feature's test file that cover code which stays move to another file rather than going with it (PR #51).
 - A guard test's pattern needs tests of its own, with text it must catch and text it must leave alone, or a form it misses passes unnoticed: the old-mode guard missed "mode-specific" (PR #60).
 - Stubs must copy real side effects: a stub that skips a file the real command writes hides the defect that file would show.
+- A fake of a helper must keep the helper's failure behaviour (`run(check=True)` exits): fake the lowest layer, such as `subprocess.run`, so the code's own error path runs (PR #148).
 - A mutation spot-check is cheap: break the key line and confirm a test fails.
 - A fixture that runs before every test and sets a module-level value hides that value's default from every test: a test of the default then can't fail. Restore the import-time value instead (PR #86).
 - A new check inside a command that tests run whole (`doctor.run_checks`) must isolate every file outside the repo it reads: adding a `~/.claude` read made nine existing tests read the developer's real settings (PR #81).

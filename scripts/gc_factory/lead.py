@@ -303,7 +303,7 @@ def read_board(root: Path) -> list[str] | None:
     None when `gc-factory board show` exits non-zero, so a failure isn't read as an empty board.
     """
     global board_exit_code
-    result = run(sys.executable, str(CLI), "board", "show", cwd=root)
+    result = run(sys.executable, str(CLI), "board", "show", cwd=root, check=False)
     if result.stderr.strip():
         print(result.stderr.strip())
     if result.returncode != 0:

@@ -474,12 +474,12 @@ def test_a_failing_board_show_is_reported_not_read_as_an_empty_board(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    def fake_run(
-        *args: str, cwd: Path | None = None, check: bool = True
+    def fake_subprocess_run(
+        args: list[str], **_: Any
     ) -> subprocess.CompletedProcess[str]:
-        return subprocess.CompletedProcess(list(args), 1, "", "board: gh failed\n")
+        return subprocess.CompletedProcess(args, 1, "", "board: gh failed\n")
 
-    monkeypatch.setattr(lead, "run", fake_run)
+    monkeypatch.setattr(lead.subprocess, "run", fake_subprocess_run)
     board = lead.read_board(tmp_path)
     assert board is None
     lead.status_board(board)
