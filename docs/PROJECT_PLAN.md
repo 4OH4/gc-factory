@@ -82,6 +82,7 @@ Phases 0 to 3 follow the owner's extraction brief: extract faithfully first, the
   7. Watching long-running jobs with a script: an investigation (#108), then `gc-factory watch` (#109).
   8. A change to a setting the owner chose is a question in its own PR (#110).
   9. The analysis guide's sources (#111).
+  10. Commands run from config are read from the default branch: an investigation of how `lead start` runs `setup_command` from the main checkout's working copy, and its fix (#113).
 - **Shared files:** #100 and #101 follow Phase 5's #70 and #78, which change `factory-init`, `setup.py` and the CI template first; #88's review of setup covers the new setup questions too.
 - **Exit:** the tasks above are merged or closed by an investigation's result; `factory-init` on a fresh private repository offers local checks by default and reaches a green `factory-doctor`; the tests and CI pass.
 - **Milestone demo:** in this repo, `gc-factory checks <PR>` posts a status the gate accepts, and a merge to `main` makes the gate ask for a fresh run; `gc-factory tier queue` marks a settings-only PR as a question; the word-count test fails when a brief grows without its count.
