@@ -26,7 +26,7 @@ Everything else stays Tier C whatever the setting: `.factory/`, `.claude/`, ever
 
 - The key is in `.factory/config.toml`, which is fixed Tier C and which the gate reads from the default branch, so agents can't turn it on.
 - The workflows that define the CI jobs stay Tier C, so an agent can't remove or skip a job, though a released configuration file can change what a job runs (a `Makefile` target, a `[tool.pytest]` table). `[checks] required` is in the Tier C config too, and the gate refuses a PR unless each required check ran and passed.
-- The factory's own files and the CI workflows are untouched, so nothing the setting releases can read a secret or write to the repository.
+- The factory's own files and the CI workflows are untouched, so the setting gives no file more access than the code CI already runs (a released `conftest.py` runs inside CI with whatever that job is given).
 - Released files are Tier B, not A, so each merge carries a `Confirm later` entry, and the reviewer checks each such change for a weakened check (a test path or rule turned off, a lowered threshold, a check skipped).
 - `doctor` warns while it is on, and every milestone report says so and recommends turning it off once the checks have settled.
 
