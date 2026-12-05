@@ -15,8 +15,8 @@ total = 4731
 
 [roles.reviewer]
 file = "agents/reviewer.md"
-words = 2254
-total = 4410
+words = 2320
+total = 4476
 
 [roles.test-author]
 file = "agents/test-author.md"
@@ -25,8 +25,8 @@ total = 3053
 
 [roles.worker]
 file = "agents/worker.md"
-words = 2345
-total = 4501
+words = 2380
+total = 4536
 
 [roles.lead]
 file = "skills/lead-start/SKILL.md"

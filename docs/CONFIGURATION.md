@@ -91,12 +91,14 @@ One size limit for every PR, so review stays effective. An oversized PR is split
 
 | Key | Default | Meaning |
 |---|---|---|
-| `max_source_lines` | `400` | Lines added or removed in source files |
+| `max_source_lines` | `400` | Lines added in source files |
 | `max_total_lines` | `1500` | Lines added or removed in all files except generated ones |
 | `source` | `["*"]` | What counts as source |
 | `not_source` | `*.md`, `*.rst`, `*.txt`, `docs/*` | Counted in the total, not as source |
 | `tests` | common test file and folder patterns | Counted in the total, not as source; also what the test change report reads |
 | `generated` | `*.lock`, `package-lock.json`, `go.sum`, `.terraform.lock.hcl` | Not counted at all |
+
+What counts follows what a reviewer has to read, the same way for every project. A removed source line counts towards `max_total_lines` but not `max_source_lines`: an edit of 300 lines counts 300 source lines and 600 in total. A commit that only reformats is left out of both counts once the owner account's latest "Independent review" comment names it on a `Formatting only: <sha>` line, which the reviewer writes after re-running the project's formatter on the commit's parent and getting exactly that commit. A named SHA that is not one of the PR's commits is counted, and `gc-factory tier classify` says so. The commits are read only when a PR is over a limit and the review names one.
 
 ## `[evaluation]`
 

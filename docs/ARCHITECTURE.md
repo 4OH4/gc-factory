@@ -44,7 +44,7 @@ Claude Code loads the agents, skills and hook while the plugin is enabled, and p
 | Only `gc-factory checks` posts the merge check's status (decision record 0044) | The settings snippet's deny rule `Bash(gh api *statuses*)`, which `gc-factory doctor` requires |
 | Review states its checks; Defect and Needs human items block (§7.3) | `gate_failures`, `checks_statement_failure`, `unresolved` |
 | Tier B needs a `Confirm later` entry (§6) | `confirm_later_failure`, which says what to write |
-| One size limit for every PR (§7.2) | `size_blocks` |
+| One size limit for every PR, counting removed lines towards the total only and leaving out the formatting-only commits the latest owner review confirms (§7.2) | `size_counts`, `count_blocks`, `formatting_commits` |
 | Evaluation expectations and the code they score never share a PR (§6) | `classify` blocks; `evaluation_failure` needs the scores |
 | Test changes are visible to the reviewer (§7.3) | `gc-factory tier tests` |
 | Finished PRs don't wait unnoticed (§11) | `gc-factory tier queue --label`, which keeps the `merge-now` label on the PRs the owner can merge now, and prints why a PR is held when the reason is a field's wording or a "Merge after" number that isn't a PR it can wait for |
