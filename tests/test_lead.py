@@ -444,6 +444,84 @@ def test_matching_setup_commands_run_as_before_with_no_new_warning(
     assert not [w for w in warnings if "setup" in w.lower() or "touch" in w]
 
 
+def run_with_gate_read(
+    root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    read: Any,
+) -> list[str]:
+    """A start session whose default-branch read is `read`; its warnings."""
+    fake_session(root, monkeypatch)
+    monkeypatch.setattr(config, "load_for_gate", read)
+    monkeypatch.setattr(lead, "ensure_env_and_hook", REAL_ENSURE)
+    lead.cmd("start")
+    printed = capsys.readouterr().out
+    section = printed.split("Kept back", 1)[1] if "Kept back" in printed else ""
+    return [line for line in section.splitlines() if line.strip().startswith("- ")]
+
+
+REAL_ENSURE = lead.ensure_env_and_hook
+REAL_LOAD_FOR_GATE = config.load_for_gate
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        config.ConfigError(
+            "the working tree's [project] repo is example/other, but the origin remote "
+            "is example/app: the gate reads the origin's rules, so make them match"
+        ),
+        SystemExit("timed out after 120s: gh api repos/example/app ..."),
+    ],
+    ids=["config-error", "gh-timeout"],
+)
+def test_any_failed_read_of_the_default_branch_skips_the_setup_command(
+    plain: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    error: BaseException,
+) -> None:
+    write_config(plain, FROM_WORKING)
+
+    def read(*_: Any, **__: Any) -> Config:
+        raise error
+
+    warnings = run_with_gate_read(plain, monkeypatch, capsys, read)
+
+    assert not (plain / "from-working").exists()
+    warning_naming(warnings, "setup command skipped", str(error))
+
+
+def test_with_no_config_on_the_default_branch_yet_the_working_copys_never_runs(
+    plain: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The real read falls back to the working copy for a new repo; the setup doesn't."""
+    write_config(plain, FROM_WORKING)
+    monkeypatch.setattr(config, "github_default_branch", lambda repo: "main")
+
+    warnings = run_with_gate_read(plain, monkeypatch, capsys, REAL_LOAD_FOR_GATE)
+
+    assert not (plain / "from-working").exists()
+    warning_naming(warnings, "setup command skipped", "no .factory/config.toml")
+
+
+def test_the_real_read_runs_the_pushed_command_not_an_uncommitted_edit(
+    plain: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write_config(plain, FROM_DEFAULT)
+    git("add", ".factory/config.toml", cwd=plain)
+    git("commit", "--quiet", "-m", "config", cwd=plain)
+    git("push", "--quiet", "origin", "HEAD:main", cwd=plain)
+    write_config(plain, FROM_WORKING)
+    monkeypatch.setattr(config, "github_default_branch", lambda repo: "main")
+
+    warnings = run_with_gate_read(plain, monkeypatch, capsys, REAL_LOAD_FOR_GATE)
+
+    assert (plain / "from-default").exists()
+    assert not (plain / "from-working").exists()
+    warning_naming(warnings, "touch from-working", "touch from-default")
+
+
 # --- lead context -----------------------------------------------------------------------
 
 
