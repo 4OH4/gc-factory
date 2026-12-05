@@ -21,6 +21,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - Moving where the project keeps something (its tasks, the Phase Log) moves everything kept there, including the files the installer writes only for the new place, such as the issue forms (PR #35).
 - A file the installer renders must be rendered when it is added by hand, not copied: a copied issue form keeps its unfilled Area placeholder as a dropdown option, which GitHub rejects (PR #35).
 - An installer that keeps a file the project already has must not write config that assumes its own copy was installed, such as required check names for a workflow it didn't write (PR #74).
+- A new phase heading in the plan must be one the scripts parse: check what `gc-factory phase` prints once the phase before it is marked done, and that the milestone and Phase Log names match. A phase the lead will run also needs its design file, or lead-start sends it to the architect again (PR #112).
 
 ## Gates
 

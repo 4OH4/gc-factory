@@ -1,6 +1,6 @@
 # Phase 4 design: the remaining work
 
-Phase 4 started without a design file, by the owner's agreement: the plan's Phase 4 section and the backlog entries served as its design, and its tasks are the issues in the Phase 4 milestone. This file covers what is left, from 1 December 2026: the owner's request for GitHub settings, and the reviewers' last follow-ups.
+Phase 4 started without a design file, by the owner's agreement: the plan's Phase 4 section and the backlog entries served as its design, and its tasks are the issues in the Phase 4 milestone. This file covers what is left, from 1 December 2026: the owner's request for GitHub settings, and the reviewers' last follow-ups. The GitHub settings, task 70, are now in Phase 4B by the owner's decision; their design stays here, and Phase 4B's design (`docs/phases/phase-4B.md`) points to it.
 
 ## Approach
 
@@ -46,15 +46,15 @@ Task 70's text is amended to match these points before it starts.
   - Given `gc-factory init` with neither `--admin-bypass` nor `--no-admin-bypass`, then the written config has no `[branch_protection]` section.
 - **Scope.** `skills/lead-milestone/SKILL.md` joins task 70's scope, for its one line on the demo; the briefs still need no change, because the script refuses an apply the owner hasn't recorded. This repo's `.factory/config.toml` leaves task 70's scope (it goes in the follow-on PR). That file was what made task 70 Tier C, so task 70 gains the `needs-human` label instead: its PR is a draft that the owner merges, as before, because it changes a control on what agents can merge.
 
-On hold, outside this design: #28 (no context counter; overlap between batches now stays, and Phase 4B's #107 makes it a setup choice), #24 (a marketplace listing; needs the owner), and Phase 3's #22 and #25.
+On hold, outside this design: #28 (no context counter; `blocked`, the owner's hold), #24 (a marketplace listing; needs the owner), and Phase 3's #22 and #25.
 
 ## Demo
 
-- In an empty public repository that the owner creates: `claude --plugin-dir <this repo>`, then `/gc-factory:factory-init`. Accept the uv defaults and protection with the admin bypass, and say yes to the GitHub settings. Then `/gc-factory:factory-doctor` reports healthy, with `ok` on `branch protection` and `delete head branches`, and the repository's Rules page shows the `gc-factory` ruleset.
-- In this repo: `gc-factory board show` reads task status from issues and PRs; `gc-factory doctor` shows the protection in place; `gc-factory protect --dry-run` says there is nothing to change.
+- In an empty repository that the owner creates: `claude --plugin-dir <this repo>`, then `/gc-factory:factory-init`. Accept the uv defaults. Then `/gc-factory:factory-doctor` reports healthy.
+- In this repo: `gc-factory board show` reads task status from issues and PRs.
 - In an agent session with the snippet applied: `gh api` is refused on a PR's merge endpoint.
 
-A private repository on GitHub's free plan has no rulesets: there, `factory-init` and `factory-doctor` say so and carry on.
+Task 70's demo is part of Phase 4B's (`docs/phases/phase-4B.md`).
 
 ## Epics
 
@@ -63,7 +63,7 @@ One epic: the tasks above. No epic issue.
 ## Task graph
 
 ```
-#30 uv defaults (PR #74) ── #70 GitHub settings ── owner: merge, refresh pin ── this repo's config line (Tier C) ── owner: gc-factory protect ── milestone
+#30 uv defaults (PR #74) ── #70 GitHub settings ── owner: merge, refresh pin ── this repo's config line (Tier C) ── owner: gc-factory protect ── Phase 4B milestone
 ```
 
 ## Contract changes and decision records
@@ -83,7 +83,7 @@ One epic: the tasks above. No epic issue.
 - Nothing before #70 but #30's merge (PR #74).
 - Agents need nothing new: `gc-factory protect --dry-run` runs under the existing `Bash(gc-factory:*)` rule, with the owner's `gh` login, which is an admin of this repo.
 - After #70: the owner's steps in "Why this repo's line is a separate PR".
-- The demo, and the deferred entry's test of protection with no bypass, each need an empty public repository. Creating a public repository is the owner's step (`CLAUDE.md`: ask the owner before publishing anything elsewhere), so the owner creates it before the milestone and gives the lead its name; until then the milestone report lists that part of the demo as untested. A private repository on a paid plan also works.
+- Task 70's demo, and the deferred entry's test of protection with no bypass, each need an empty public repository. Creating a public repository is the owner's step (`CLAUDE.md`: ask the owner before publishing anything elsewhere), so the owner creates it before the Phase 4B milestone and gives the lead its name; until then the milestone report lists that part of the demo as untested. A private repository on a paid plan also works.
 
 ## First point the human can use something
 
@@ -105,5 +105,4 @@ As in `CLAUDE.md`. #70 sits in "Matters", because it changes a control on what a
 - **No required status checks and no merge-method limit in the ruleset.** The gate checks CI, and a required check would also hold the owner's merges. Undo: add the rule in `wanted_ruleset`.
 - **This repo's `admin_bypass = true` goes in a one-line Tier C PR after the pin refresh,** not in #70's PR, because the pinned copy would refuse the config in every worktree on #70's branch; that task starts only after the refresh, for the same reason. Undo: put the line in #70's PR and accept the broken worktrees.
 - **#70 follows #30** rather than running beside it, because they share five files. Undo: drop the dependency and rebase whichever merges second.
-- **The feature belongs in Phase 4**, because it is a `factory-init` default (requirement FR-4), and the exit criterion and demo now include it. Undo: move #70 and the exit and demo lines to Phase 5.
 - **Follow-ups dropped** as cheap and rare (each fails loudly or only affects wording): numbers written after "any order" in a "Merge after" field (the template defines the field's two forms); the missing gh error text when a `merge-now` label change fails; tests of `tier queue --json --label`'s standard error; PR #63's and PR #68's stale evidence lines; a lower-case `t12` case for the old-mode guard; Ruff's import grouping of `gc_factory` and `support` (the owner chose Ruff's defaults with no overrides); `ruff format --check` on its own line in `CLAUDE.md`; the wording of PR #67's narrative entry; a test for a split TOML rename (both directions are already tested).
