@@ -229,6 +229,12 @@ class ChangedFile:
     removed: bool = False  # the PR deletes the file
 
 
+@dataclass(frozen=True)
+class SizeCount:
+    source: int  # lines counted towards [size] max_source_lines
+    total: int  # lines counted towards [size] max_total_lines
+
+
 @dataclass
 class Classification:
     tier: str
@@ -237,6 +243,7 @@ class Classification:
         default_factory=list
     )  # the gate refuses these at any tier
     touches_evaluation: bool = False
+    size: SizeCount | None = None
 
 
 def split_toml_paths() -> tuple[str, ...]:
@@ -302,7 +309,7 @@ def split_toml_risk(f: ChangedFile) -> str | None:
     return None
 
 
-def size_blocks(files: list[ChangedFile]) -> list[str]:
+def size_counts(files: list[ChangedFile]) -> SizeCount:
     size = cfg().data["size"]
     counted = [f for f in files if not matches(f.path, size["generated"])]
     # Tests count towards the total only.
@@ -313,13 +320,22 @@ def size_blocks(files: list[ChangedFile]) -> list[str]:
         and not matches(f.path, size["not_source"])
         and not matches(f.path, size["tests"])
     )
-    total = sum(f.changes for f in counted)
+    return SizeCount(src_lines, sum(f.changes for f in counted))
+
+
+def size_blocks(files: list[ChangedFile]) -> list[str]:
+    size = cfg().data["size"]
+    counts = size_counts(files)
     limit_src, limit_total = size["max_source_lines"], size["max_total_lines"]
     blocks = []
-    if src_lines > limit_src:
-        blocks.append(f"{src_lines} source lines changed (limit {limit_src}): split it")
-    if total > limit_total:
-        blocks.append(f"{total} lines changed in total (limit {limit_total}): split it")
+    if counts.source > limit_src:
+        blocks.append(
+            f"{counts.source} source lines changed (limit {limit_src}): split it"
+        )
+    if counts.total > limit_total:
+        blocks.append(
+            f"{counts.total} lines changed in total (limit {limit_total}): split it"
+        )
     return blocks
 
 
@@ -360,7 +376,7 @@ def classify(files: list[ChangedFile], needs_human: bool) -> Classification:
     if needs_human:
         c_reasons.insert(0, "needs-human PR or task")
     if c_reasons:
-        return Classification("C", c_reasons, blocks, touches_eval)
+        return Classification("C", c_reasons, blocks, touches_eval, size_counts(files))
 
     # With [milestones] sign_off "none", the reports folder is in tier_b_paths.
     reports = config.doc_pattern("milestones") if config.sign_off == "none" else None
@@ -373,8 +389,10 @@ def classify(files: list[ChangedFile], needs_human: bool) -> Classification:
     if not files:
         b_reasons.append("no changed files")
     if b_reasons:
-        return Classification("B", b_reasons, blocks, touches_eval)
-    return Classification("A", ["no Tier B or C paths"], blocks, touches_eval)
+        return Classification("B", b_reasons, blocks, touches_eval, size_counts(files))
+    return Classification(
+        "A", ["no Tier B or C paths"], blocks, touches_eval, size_counts(files)
+    )
 
 
 def closed_tasks(body: str) -> list[str]:
@@ -951,6 +969,12 @@ def cmd_classify(number: int, label: bool) -> None:
     pr = fetch_pr(number)
     result = classify_pr(pr)
     print(f"PR #{number}: Tier {result.tier}")
+    if result.size:
+        size = cfg().data["size"]
+        print(
+            f"  size: {result.size.source} of {size['max_source_lines']} source lines, "
+            f"{result.size.total} of {size['max_total_lines']} lines in total"
+        )
     for reason in result.reasons:
         print(f"  - {reason}")
     if result.touches_evaluation:
