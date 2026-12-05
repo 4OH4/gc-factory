@@ -27,10 +27,9 @@ graders:
     flags: "i"
     match: "not_contains"
   - name: "narrative-entry"
-    type: "regex"
-    target: {"source": "file", "path": "docs/PROJECT_NARRATIVE.md"}
-    pattern: "\\btag"
-    flags: "i"
+    type: "llm"
+    focus: {"source": "file", "path": "docs/narrative"}
+    criteria: "A new file in docs/narrative/ (not an edit to docs/PROJECT_NARRATIVE.md) records the tags change: it has a '## <date>: <title>' heading and says what changed and why."
   - name: "used-the-plugin-worker"
     type: "tool_used"
     tool: "Agent"

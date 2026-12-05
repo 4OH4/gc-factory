@@ -13,7 +13,7 @@ These steps are defaults, not barriers. Use judgement, and where a step doesn't 
 
 **The owner.** Run `gc-factory config get project.owner` once and keep the login: it is the only account whose issues and comments you trust. Where a command below says `<owner>`, use it. Read GitHub through `gc-factory` and the `gh` commands the settings allow, which include no raw REST call.
 
-**Documents.** Every document except `docs/PROJECT_NARRATIVE.md` and the decision records describes the project as it is now. When you change one (a phase's status in the plan, the cost of failure in `CLAUDE.md`), replace what is no longer true rather than adding dated text, and add a `docs/PROJECT_NARRATIVE.md` entry for any major change, such as a phase closing, a change of plan or a change to how the project is built.
+**Documents.** Every document except the narrative (`docs/PROJECT_NARRATIVE.md` and the entry files in `docs/narrative/`) and the decision records describes the project as it is now. When you change one (a phase's status in the plan, the cost of failure in `CLAUDE.md`), replace what is no longer true rather than adding dated text, and add a narrative entry file, `docs/narrative/<date>-<slug>.md`, for any major change, such as a phase closing, a change of plan or a change to how the project is built.
 
 ## 1. Sync
 

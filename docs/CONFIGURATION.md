@@ -35,6 +35,7 @@ The documentation convention's paths. Change them only to map an existing repo's
 | `narrative` | `docs/PROJECT_NARRATIVE.md` | A |
 | `decisions` (folder) | `docs/decisions` | B |
 | `phases` (folder) | `docs/phases` | A |
+| `narrative_entries` (folder) | `docs/narrative` | A: one file per narrative entry, folded into `narrative` by `gc-factory narrative fold` at each milestone |
 | `milestones` (folder) | `docs/milestones` | C by default: a milestone report is the human's sign-off. B when `[milestones] sign_off` is `"none"`, and agents merge it |
 
 ## `[tiers]`

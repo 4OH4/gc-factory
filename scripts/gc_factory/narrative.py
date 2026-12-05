@@ -78,6 +78,7 @@ def main(argv: list[str] | None = None) -> None:
         path.write_text(fold(old, texts), encoding="utf-8")
         for p in files:
             p.unlink()
-        print(f"folded {len(files)} entries into {target}")
+        noun = "entry" if len(files) == 1 else "entries"
+        print(f"folded {len(files)} {noun} into {target}")
     for p in files:
         print(f"  {p.relative_to(root)}")

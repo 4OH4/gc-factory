@@ -2,7 +2,7 @@
 
 The major stages in the factory's life: what changed, when and why. This is the one place for history. Every other document, except the decision records in [`docs/decisions/`](decisions/), describes the factory as it is now.
 
-Add an entry when something major changes, at the bottom, headed with its date. Say what changed and why, and link its decision record. The agent that makes the change adds the entry in the same PR.
+Add an entry when something major changes, as a new file `docs/narrative/<YYYY-MM-DD>-<slug>.md` holding one entry exactly as it will read here: a `## <date>: <title>` heading, then what changed and why, linking its decision record. The agent that makes the change adds the file in the same PR, so parallel PRs never edit the same file. At each milestone the lead runs `gc-factory narrative fold`, which appends the files to this document in name order and deletes them. Between milestones, the newest entries are in `docs/narrative/`.
 
 The factory was built inside a single-user product, and ran there for two milestones before it was extracted into this repo. The evidence for each stage below, with that project's PRs and figures, is in [the case study](case-studies/news-bot.md).
 

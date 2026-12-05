@@ -1,34 +1,34 @@
 # Words each role reads on every dispatch: its brief, plus the CLAUDE.md template, which every
 # agent also reads. tests/test_word_counts.py fails when a count here and its file disagree.
 # A PR that raises a count says why in its PR (decision record 0043).
-template = { file = "templates/CLAUDE.md", words = 2156 }
+template = { file = "templates/CLAUDE.md", words = 2178 }
 
 [roles.architect]
 file = "agents/architect.md"
-words = 1577
-total = 3733
+words = 1582
+total = 3760
 
 [roles.delivery-manager]
 file = "agents/delivery-manager.md"
 words = 2575
-total = 4731
+total = 4753
 
 [roles.reviewer]
 file = "agents/reviewer.md"
-words = 2254
-total = 4410
+words = 2257
+total = 4435
 
 [roles.test-author]
 file = "agents/test-author.md"
 words = 897
-total = 3053
+total = 3075
 
 [roles.worker]
 file = "agents/worker.md"
-words = 2345
-total = 4501
+words = 2349
+total = 4527
 
 [roles.lead]
 file = "skills/lead-start/SKILL.md"
-words = 5324
-total = 7480
+words = 5334
+total = 7512

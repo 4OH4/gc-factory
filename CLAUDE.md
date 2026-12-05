@@ -43,7 +43,7 @@ Put effort where it matters. Report cheap problems in a line, with the fix, and 
 
 ## Documents
 
-Every document except `docs/PROJECT_NARRATIVE.md` and `docs/decisions/` describes the repo as it is now. When something changes, update those documents to the new state and add an entry to `docs/PROJECT_NARRATIVE.md` saying what changed and why, linking the decision record if there is one. Don't leave dated "we used to" text in the current-state documents. Top-level documents in `docs/` have names in capitals; numbered records keep their slug names (`0001-two-gears.md`, `phase-3.md`).
+Every document except `docs/PROJECT_NARRATIVE.md`, `docs/narrative/` and `docs/decisions/` describes the repo as it is now. When something changes, update those documents to the new state and add a narrative entry as a new file, `docs/narrative/<date>-<slug>.md`, saying what changed and why, linking the decision record if there is one; the lead folds the entries into `docs/PROJECT_NARRATIVE.md` at each milestone. Don't leave dated "we used to" text in the current-state documents. Top-level documents in `docs/` have names in capitals; numbered records keep their slug names (`0001-two-gears.md`, `phase-3.md`).
 
 ## Checks
 
@@ -99,7 +99,7 @@ Agents write most new tasks. The human reads a task first to understand what is 
 
 ### Pull requests
 - Follow `.github/pull_request_template.md`. The top is a header line (`Closes <task>`, the risk tier, the merge order), any `Confirm later` entries, Context and Task (copied from the task), a Summary of two or three sentences and "For human review", in that order. Below a `## Evidence` heading, the ticked acceptance criteria, verification (commands and results), design notes and follow-ups go in collapsed sections.
-- **Documents describe the project as it is now.** If your change affects a document (`README.md`, this file, `docs/ARCHITECTURE.md`, `docs/PROJECT_PLAN.md`, decision records), update it in the same PR, replacing what is no longer true. Don't leave "we used to" or dated notes. If the change alters the design or the plan, add an entry to `docs/PROJECT_NARRATIVE.md` saying what changed and why, linking its decision record if there is one. The narrative and the decision records are the only places for history.
+- **Documents describe the project as it is now.** If your change affects a document (`README.md`, this file, `docs/ARCHITECTURE.md`, `docs/PROJECT_PLAN.md`, decision records), update it in the same PR, replacing what is no longer true. Don't leave "we used to" or dated notes. If the change alters the design or the plan, add a narrative entry as a new file, `docs/narrative/<date>-<slug>.md`, saying what changed and why, linking its decision record if there is one. The narrative (folded from those files at each milestone) and the decision records are the only places for history.
 - The tier comes from the diff: `gc-factory tier classify <PR>`. The human merges Tier C. The delivery manager merges Tier A and B, and only through `gc-factory tier merge`. Never merge to the default branch any other way. One size limit applies to every PR (`gc-factory config get size`; by default 400 source lines and 1,500 lines in total, not counting generated files).
 
 ### Who decides what
@@ -146,7 +146,7 @@ Read PRs and issues through `gc-factory` (`gc-factory status --since <time>` for
 <!-- gc-factory:begin decisions -->
 ## Decisions
 
-Lasting decisions are recorded in `docs/decisions/`. Read the relevant records before working in an area. Agents write decision records as decide-and-record work: status `Accepted`, Tier B, with a `Confirm later` entry that the human reviews at the milestone. Don't reverse a recorded decision without a new record that supersedes it, and an entry in `docs/PROJECT_NARRATIVE.md`. If you make a notable design choice within a task, mention it in the PR so it can be captured as a record if needed.
+Lasting decisions are recorded in `docs/decisions/`. Read the relevant records before working in an area. Agents write decision records as decide-and-record work: status `Accepted`, Tier B, with a `Confirm later` entry that the human reviews at the milestone. Don't reverse a recorded decision without a new record that supersedes it, and a narrative entry. If you make a notable design choice within a task, mention it in the PR so it can be captured as a record if needed.
 <!-- gc-factory:end decisions -->
 
 ## Key references
@@ -155,7 +155,7 @@ Lasting decisions are recorded in `docs/decisions/`. Read the relevant records b
 - `docs/CONFIGURATION.md`: every setting, with defaults
 - `docs/ADOPTION.md`: adding the factory to a repo
 - `docs/REVIEW.md`: failure patterns for the plugin's own code and briefs
-- `docs/decisions/`, `docs/PROJECT_NARRATIVE.md`: decisions and history
+- `docs/decisions/`, `docs/PROJECT_NARRATIVE.md`: decisions and history (`docs/narrative/` holds entries not yet folded in)
 - `docs/DEFERRED_WORK.md`: ideas not on the plan
 - `docs/case-studies/news-bot.md`: how it ran on its first project
 - `docs/FACTORY_ANALYSIS.md`: how to analyse a project the factory has built and draw learnings for the plugin

@@ -1,6 +1,6 @@
 ---
 name: lead-milestone
-description: Prepare a factory phase milestone, or act on the human's sign-off. Runs the demo, writes the milestone report with a status and recommendation for every friction item and proposal, checks the narrative, opens the report PR (and merges it itself when the owner has turned sign-off off), and after it merges closes the phase and opens the process tasks. Use when the phase's work is done (/gc-factory:lead-start step 2, item 5), when the milestone report is awaiting sign-off, or when it has merged.
+description: Prepare a factory phase milestone, or act on the human's sign-off. Runs the demo, writes the milestone report with a status and recommendation for every friction item and proposal, checks the narrative and folds its entry files into it, opens the report PR (and merges it itself when the owner has turned sign-off off), and after it merges closes the phase and opens the process tasks. Use when the phase's work is done (/gc-factory:lead-start step 2, item 5), when the milestone report is awaiting sign-off, or when it has merged.
 ---
 
 # Lead session: milestone
@@ -11,7 +11,7 @@ You are the **lead** in `docs/AUTOMATION.md` §5.1. `/gc-factory:lead-start` sen
 
 The Phase Log (`gc-factory log show`) is the source for the report. Agent reports and lead sessions don't persist, so anything not in the log is not in the report.
 
-Every document except `docs/PROJECT_NARRATIVE.md` and the decision records describes the project as it is now. When you update one below, replace what is no longer true; don't add dated text.
+Every document except the narrative (`docs/PROJECT_NARRATIVE.md` and the entry files in `docs/narrative/`) and the decision records describes the project as it is now. When you update one below, replace what is no longer true; don't add dated text.
 
 ## 1. Prepare the milestone
 
@@ -34,7 +34,7 @@ Every document except `docs/PROJECT_NARRATIVE.md` and the decision records descr
    - **defer:** an entry in `docs/DEFERRED_WORK.md`, saying why it is deferred and when to look at it again. The row points to that entry.
 
    The table replaces a "top three friction points" list. The limit of three `process` tasks per phase still applies (part 2): addressed items past the limit get an entry in `docs/DEFERRED_WORK.md`, so that a later milestone reads them.
-4. **Check the narrative.** `docs/PROJECT_NARRATIVE.md` must record the phase's major changes: a change of plan or design, a new decision record, a change to how the project is built, anything the human overturned, and the phase's close. Compare it with the Phase Log and the decision records added this phase, and add any entry that is missing, each linking its decision record if there is one. Add the entry for this milestone itself, linking the report.
+4. **Check the narrative.** The narrative must record the phase's major changes. Until this step the phase's entries are files in `docs/narrative/`, so read them together with `docs/PROJECT_NARRATIVE.md`. It must show: a change of plan or design, a new decision record, a change to how the project is built, anything the human overturned, and the phase's close. Compare it with the Phase Log and the decision records added this phase, and add any entry that is missing as a file, each linking its decision record if there is one. Add the entry for this milestone itself, linking the report. Then run `gc-factory narrative fold` and commit the result in the report PR. An entry merged after the report's branch was made stays a file and is folded at the next milestone.
 5. Update the phase's status in `docs/PROJECT_PLAN.md` in the same PR, and mark the phase **done** there (`**Status:** done.`, with the date): `/gc-factory:lead-start` step 2 and `gc-factory phase` rely on that word. Open it as a draft PR on `task-phase-<n>-milestone`, closing the Phase Log's task if it has one (`Closes #<log issue>`), in the PR's header line only: no other closing keyword (`close`, `fix` or `resolve` in any form, followed by a task reference) in the body or in a commit message. It is Tier C. Start `subagent_type: gc-factory:reviewer` on it, with `isolation: worktree`, to check the report's claims against the Phase Log and the evidence, clear what it finds, then mark the PR ready.
 
    **With `none`**, the report PR holds only files agents may merge, and is Tier B:
