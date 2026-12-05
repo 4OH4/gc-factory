@@ -136,7 +136,7 @@ For projects that score output quality with a command (an extraction benchmark, 
 
 | Key | Default | Meaning |
 |---|---|---|
-| `setup_command` | `""` | Run in the main checkout by `gc-factory lead start` and `finish`, for example `uv sync`. Read from the default branch as the merge gate reads it, never from the working copy, so an uncommitted edit, an unpushed commit or another branch checked out doesn't change what runs; `lead start` warns when the working copy names a different command. If the default branch can't be read, or has no config file yet, nothing runs and `lead start` says why. Owner-set: the file is Tier C |
+| `setup_command` | `""` | Run in the main checkout by `gc-factory lead start` and `finish`, for example `uv sync`. Read from the default branch as the merge gate reads it, never from the working copy, so an uncommitted edit, an unpushed commit or another branch checked out doesn't change what runs; both commands warn when the working copy names a different command. If the default branch can't be read, or has no config file yet, nothing runs and both say why. Owner-set: the file is Tier C |
 
 ## The settings snippet
 
