@@ -4,7 +4,9 @@
 Each phase holds one or more epics and ends in a milestone: a working demo the human uses and
 signs off. The architect turns one phase at a time into a phase design (docs/phases/) and
 tasks. Tier B. The lead marks a phase done at its milestone: `gc-factory phase` and the lead's
-skills look for the word "done" in a phase's Status line. -->
+skills look for the word "done" in a phase's Status line. A phase added between two others
+takes the earlier number and a letter (Phase 4B), and its files, milestone and log use that name
+(`docs/phases/phase-4B.md`). -->
 
 ## Requirements
 

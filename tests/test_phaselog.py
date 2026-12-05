@@ -40,43 +40,43 @@ PLAN = """# Project plan
 
 def test_phases_lists_each_phase_with_whether_it_is_done() -> None:
     assert phaselog.phases(PLAN) == [
-        (0, False),
-        (1, True),
-        (2, True),
-        (3, False),
-        (4, False),
+        ("0", False),
+        ("1", True),
+        ("2", True),
+        ("3", False),
+        ("4", False),
     ]
 
 
 def test_a_status_in_a_deeper_heading_belongs_to_its_phase() -> None:
     # Phase 2's Status sits under "#### Exit", which is still part of Phase 2.
-    assert dict(phaselog.phases(PLAN))[2] is True
+    assert dict(phaselog.phases(PLAN))["2"] is True
 
 
 def test_a_status_after_the_phase_ends_does_not_count() -> None:
     # The "## Risks" section closes Phase 4, so its Status line is not Phase 4's.
-    assert dict(phaselog.phases(PLAN))[4] is False
+    assert dict(phaselog.phases(PLAN))["4"] is False
 
 
 def test_the_current_phase_is_the_first_after_the_last_done() -> None:
     # Phase 0 has no Status line, but the phases after it are done: the plan moved on.
-    assert phaselog.current_phase(PLAN) == 3
+    assert phaselog.current_phase(PLAN) == "3"
 
 
 @pytest.mark.parametrize(
     ("plan", "expected"),
     [
-        ("### Phase 0: A\n\n### Phase 1: B\n", 0),
-        ("### Phase 0: A\n- **Status:** done\n### Phase 1: B\n", 1),
+        ("### Phase 0: A\n\n### Phase 1: B\n", "0"),
+        ("### Phase 0: A\n- **Status:** done\n### Phase 1: B\n", "1"),
         (
             "### Phase 0: A\n- **Status:** done\n### Phase 1: B\n- **Status:** done\n",
             None,
         ),
         ("# A plan with no phases\n", None),
-        ("## Phase 2 - Late start\n", 2),
+        ("## Phase 2 - Late start\n", "2"),
     ],
 )
-def test_current_phase(plan: str, expected: int | None) -> None:
+def test_current_phase(plan: str, expected: str | None) -> None:
     assert phaselog.current_phase(plan) == expected
 
 
@@ -84,8 +84,8 @@ def test_phase_or_current_prefers_the_phase_given(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(phaselog, "read_plan", lambda config: PLAN)
-    assert phaselog.phase_or_current(fixture_config(), 7) == 7
-    assert phaselog.phase_or_current(fixture_config(), None) == 3
+    assert phaselog.phase_or_current(fixture_config(), "7") == "7"
+    assert phaselog.phase_or_current(fixture_config(), None) == "3"
 
 
 def test_phase_or_current_with_every_phase_done_exits(
@@ -109,7 +109,7 @@ def test_phase_or_current_with_every_phase_done_exits(
 )
 def test_done_must_be_the_status_itself(line: str, done: bool) -> None:
     plan = f"### Phase 0: First\n{line}\n\n### Phase 1: Second\n- **Status:** not started.\n"
-    assert phaselog.current_phase(plan) == (1 if done else 0)
+    assert phaselog.current_phase(plan) == ("1" if done else "0")
 
 
 @pytest.mark.parametrize(
@@ -130,3 +130,83 @@ def test_a_log_issue_is_known_by_its_title(title: str, is_log: bool) -> None:
         "user": {"login": "owner-login"},
     }
     assert phaselog.is_log_issue(issue) is is_log
+
+
+PLAN_4B = """### Phase 3: Reader
+- **Status:** done
+
+### Phase 4: Personalisation
+- **Status:** {four}
+
+### Phase 4B: Lessons from the first project
+- **Status:** {four_b}
+
+### Phase 5: Automate the loop
+"""
+
+
+@pytest.mark.parametrize(
+    ("four", "four_b", "expected"),
+    [
+        ("done", "not started", "4B"),
+        ("done", "done", "5"),
+        ("not started", "not started", "4"),
+    ],
+)
+def test_phase_4b_sits_between_4_and_5(four: str, four_b: str, expected: str) -> None:
+    plan = PLAN_4B.format(four=four, four_b=four_b)
+    assert phaselog.current_phase(plan) == expected
+
+
+def test_a_letter_phase_is_named_in_upper_case_without_leading_zeros() -> None:
+    plan = "### Phase 4b\n\n## Phase 04B - Title\n"
+    assert phaselog.phases(plan) == [("4B", False), ("4B", False)]
+
+
+@pytest.mark.parametrize(
+    "heading", ["### Phase 4Bonus", "### Phase B4", "### Phase five", "### Phase 4BB"]
+)
+def test_these_headings_are_not_phases(heading: str) -> None:
+    assert phaselog.phases(heading + "\n") == []
+
+
+def test_phase_key_orders_letters_between_numbers() -> None:
+    names = ["5", "4B", "10", "4", "4A"]
+    assert sorted(names, key=phaselog.phase_key) == ["4", "4A", "4B", "5", "10"]
+
+
+def test_log_where_normalises_the_phase_and_looks_for_that_title(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(phaselog, "find_issue", lambda config, phase: None)
+    phaselog.main(["where", "--phase", "4b"])
+    assert "no 'Phase 4B log' issue yet" in capsys.readouterr().out
+
+
+def test_log_where_refuses_two_letters(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as exit_info:
+        phaselog.main(["where", "--phase", "4BB"])
+    assert exit_info.value.code == 2
+    assert "not a phase name: '4BB'" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("title", "is_log"), [("Phase 4B log", True), ("Phase 4B logbook", False)]
+)
+def test_a_lettered_log_issue_is_known_by_its_title(title: str, is_log: bool) -> None:
+    issue = {
+        "number": 5,
+        "title": title,
+        "labels": [],
+        "user": {"login": "owner-login"},
+    }
+    assert phaselog.is_log_issue(issue) is is_log
+
+
+def test_gc_factory_phase_prints_the_lettered_name(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    plan = PLAN_4B.format(four="done", four_b="not started")
+    monkeypatch.setattr(phaselog, "read_plan", lambda config: plan)
+    phaselog.phase_main([])
+    assert capsys.readouterr().out.strip() == "4B"
