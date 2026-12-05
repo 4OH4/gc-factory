@@ -513,6 +513,77 @@ def test_the_size_limits_come_from_the_config() -> None:
     ]
 
 
+def classify_output(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    *files: Any,
+) -> list[str]:
+    monkeypatch.setattr(tier, "fetch_pr", lambda number: pr(number=number))
+    monkeypatch.setattr(tier, "fetch_files", lambda number: list(files))
+    tier.cmd_classify(70, label=False)
+    return capsys.readouterr().out.splitlines()
+
+
+def test_classify_prints_the_size_under_the_tier_for_every_pr(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    lines = classify_output(
+        monkeypatch, capsys, F(EXTRACT_FILE, 120), F("backend/tests/a.py", 360)
+    )
+    assert lines[0].startswith("PR #70: Tier")
+    assert lines[1] == "  size: 120 of 400 source lines, 480 of 1500 lines in total"
+    assert not [ln for ln in lines if "merge blocked" in ln]
+
+
+def test_classify_prints_the_size_and_still_blocks_an_oversize_pr(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    lines = classify_output(monkeypatch, capsys, F(EXTRACT_FILE, 450))
+    assert lines[1] == "  size: 450 of 400 source lines, 450 of 1500 lines in total"
+    assert "  ! merge blocked: 450 source lines changed (limit 400): split it" in lines
+
+
+def test_classify_size_line_ignores_generated_files(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    lines = classify_output(monkeypatch, capsys, F("backend/uv.lock", 900))
+    assert lines[1] == "  size: 0 of 400 source lines, 0 of 1500 lines in total"
+
+
+def test_classify_size_line_names_the_configured_limits(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    tier.use_config(
+        fixture_config(size__max_source_lines=200, size__max_total_lines=300)
+    )
+    lines = classify_output(monkeypatch, capsys, F(EXTRACT_FILE, 5))
+    assert lines[1] == "  size: 5 of 200 source lines, 5 of 300 lines in total"
+
+
+SIZE_CASES = [
+    [],
+    [F(EXTRACT_FILE, MAX_SRC_LINES)],
+    [F(EXTRACT_FILE, MAX_SRC_LINES + 1)],
+    [F("backend/tests/a.py", MAX_TOTAL_LINES + 1)],
+    [F(EXTRACT_FILE, MAX_SRC_LINES + 1), F("backend/tests/a.py", MAX_TOTAL_LINES)],
+    [F("backend/uv.lock", 5000), F("client/e2e/helpers.ts", 10)],
+]
+
+
+@pytest.mark.parametrize("files", SIZE_CASES)
+def test_size_blocks_agree_with_size_counts(files: list[Any]) -> None:
+    counts = tier.size_counts(files)
+    blocks = tier.size_blocks(files)
+    assert any("source lines" in b for b in blocks) == (counts.source > MAX_SRC_LINES)
+    assert any("in total" in b for b in blocks) == (counts.total > MAX_TOTAL_LINES)
+
+
+def test_size_counts_is_a_frozen_pair_of_counts() -> None:
+    counts = tier.size_counts([F(EXTRACT_FILE, 7), F("backend/tests/a.py", 3)])
+    assert counts == tier.SizeCount(source=7, total=10)
+    assert classify(F(EXTRACT_FILE, 7)).size == tier.SizeCount(source=7, total=7)
+
+
 EVAL_BLOCK = (
     "changes the evaluation expectations or scorer alongside the code they score"
 )

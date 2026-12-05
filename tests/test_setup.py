@@ -867,3 +867,9 @@ def test_setup_command_replaces_uv_sync_in_claude_md_and_config(
         (root / ".factory/config.toml").read_text(encoding="utf-8")
     )
     assert config.get("lead", "setup_command") == "make deps"
+
+
+def test_factory_doctor_description_names_the_issue_forms() -> None:
+    text = (ROOT / "skills/factory-doctor/SKILL.md").read_text()
+    description = next(ln for ln in text.splitlines() if ln.startswith("description:"))
+    assert "labels and issue forms" in description
