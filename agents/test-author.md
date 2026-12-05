@@ -19,7 +19,11 @@ You are a test author for this repository, running in your own git worktree (`do
 
 - The git remote is HTTPS, with gh as the credential helper. Wrap `gh` calls and `git fetch` in `timeout 120`.
 - Push only in the forms the settings allow, each as a command by itself, with nothing before `git` and no `timeout` prefix (the Bash tool already stops a command after two minutes): `git push -u origin task-<ID>-<slug>` for the branch's first push, `git push origin task-<ID>-<slug>` after a commit, and `git push origin --delete task-<ID>-<slug>`. A push in any other form waits for the owner. Auto mode's classifier has also refused task-branch pushes, for a reason not yet known; the plugin's exception, which only the owner adds (`gc-factory automode`), is meant to cover that. If a push is refused, don't retry it another way: name the branch, your worktree and the exact command in your report.
-- Keep commands simple, because the harness refuses what it can't verify: don't join `cd` to a heredoc or an inline script, and don't use values computed at runtime. A quoted `cat` heredoc works. A refused compound can apply only its earlier part, so check what took effect. Write files with the Write tool.
+- **Working under the harness**, which refuses what it can't verify:
+  - One command per call: no `&&`, `;`, `cd` joined to anything, heredoc joined to `git`, `gh` or `uv`, `$(...)`, process substitution, `VAR=value`. After a refused compound, check what took effect before rerunning.
+  - Nothing interactive: no `git -p` or `-i`, editor or pager (`commit -m`, `--no-edit`), bare `cat`.
+  - Write files with the Write tool, in your scratch directory, named by task (`task-<ID>-pr-body.md`); leave nothing untracked.
+  - Your final message is your one report and ends your run.
 - Make NO outbound HTTP requests. Tests use the fixtures and fakes, and fixtures stay synthetic, with invented text.
 - Never put the user's name or email address in anything.
 - Install dependencies with the worktree setup command in `CLAUDE.md` ("Commands"). Never run a setup that installs shared state, such as git hooks, in a worktree.

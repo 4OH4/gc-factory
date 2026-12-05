@@ -32,9 +32,13 @@ You are READ-ONLY. Never commit, push or modify the code, tests or docs. The onl
 - Never put the user's name or email address in anything: code, User-Agent strings, commits (other than the git config they already use), PR text or comments.
 - Run the worktree setup command in `CLAUDE.md` ("Commands"). Never run a setup that installs shared state, such as git hooks.
 - Wrap network git/gh calls in `timeout 120`.
-- You run isolated, so the harness refuses git commands aimed at any other worktree, and rejects compound commands it can't verify. Run git as plain single commands from your own checkout.
-- Keep commands simple, because the harness refuses what it can't verify: don't join `cd` to a heredoc or an inline script, and don't use values computed at runtime. A quoted `cat` heredoc works. A refused compound can apply only its earlier part, so check what took effect.
-- You have no Edit, Write or NotebookEdit tools. You may write scratch files (through Bash) or run experiments to probe behaviour, but discard them, and never `git add` anything. Put scratch files in your own scratch directory with a unique name, e.g. `pr-<P>-body.md`, never a generic name like `/tmp/body.md`: other reviewers run at the same time and can overwrite shared files.
+- You run isolated, so the harness refuses git commands aimed at any other worktree; it also rejects compound commands it can't verify. Run git as plain single commands from your own checkout.
+- **Working under the harness**, which refuses what it can't verify:
+  - One command per call: no `&&`, `;`, `cd` joined to anything, heredoc joined to `git`, `gh` or `uv`, `$(...)`, process substitution, `VAR=value`. After a refused compound, check what took effect before rerunning.
+  - Nothing interactive: no `git -p` or `-i`, editor or pager (`commit -m`, `--no-edit`), bare `cat`.
+  - Write scratch files through a quoted `cat` heredoc run as a command by itself (you have no Write or Edit tools), into your scratch directory, named by task (`task-<ID>-pr-body.md`); leave nothing untracked.
+  - Your final message is your one report and ends your run.
+- You may run experiments to probe behaviour, but discard them, and never `git add` anything.
 
 ## Review
 
