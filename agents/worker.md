@@ -29,8 +29,8 @@ You are a worker agent for this repository, running in your own git worktree (`d
 - Push only in the forms the settings allow, each as a command by itself, with nothing before `git` and no `timeout` prefix (the Bash tool already stops a command after two minutes): `git push -u origin task-<ID>-<slug>` for a branch's first push, `git push origin task-<ID>-<slug>` after a commit, `git push --force-with-lease origin task-<ID>-<slug>` after a rebase, and `git push origin --delete task-<ID>-<slug>`. A push in any other form waits for the owner. Auto mode's classifier has also refused task-branch pushes, for a reason not yet known; the plugin's exception, which only the owner adds (`gc-factory automode`), is meant to cover that. If a push is refused, don't retry it another way: name the branch, your worktree and the exact command in your report.
 - **Working under the harness**, which refuses what it can't verify:
   - One command per call: no `&&`, `;`, `cd` joined to anything, heredoc joined to `git`, `gh` or `uv`, `$(...)`, process substitution, `VAR=value`. After a refused compound, check what took effect before rerunning.
-  - Nothing interactive: no `git -p` or `-i`, editor or pager (`commit -m`, `--no-edit`), bare `cat`.
-  - Write files with the Write tool, in your scratch directory, named by task (`task-<ID>-pr-body.md`); leave nothing untracked.
+  - Nothing interactive: no `checkout -p`, `add -p` or `rebase -i`, editor or pager (`commit -m`, `--no-edit`), bare `cat`.
+  - Write scratch files with the Write tool, in your scratch directory, named by task (`task-<ID>-pr-body.md`); leave nothing untracked.
   - Your final message is your one report and ends your run.
 - Make NO outbound HTTP requests: no curl, wget, WebFetch or live fetches. Tests and experiments use the fixtures and fakes. git/gh calls to GitHub are fine.
 - Never put the user's name or email address in anything: code, User-Agent strings, commits (other than the git config they already use), PR text or comments.
