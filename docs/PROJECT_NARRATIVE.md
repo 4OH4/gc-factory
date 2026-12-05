@@ -288,3 +288,7 @@ A local check moves trust from GitHub to a script on the agents' machine, so the
 ## 2026-12-05: The per-PR version step is removed
 
 Removed the rule, added with the 0.2.0 release (#127), that every PR changing the method templates raises the plugin's version by a patch step. The owner decided the version isn't raised for each change. It went from `CLAUDE.md` "Checks", the Phase 4 lessons in `docs/AUTOMATION.md`, the Phase 4B design and the plan (#138).
+
+## 2026-12-05: Commands from the config are read from the default branch
+
+`gc-factory lead start` and `finish` ran `[lead] setup_command` from the main checkout's working copy of the config, which can hold uncommitted edits, unpushed commits or another branch, and they ran it even when the checkout wasn't brought up to date. The command runs without a permission prompt, so anyone who could change that copy could choose a command to run past the settings snippet's deny rules (#113). They now read it from the default branch, as the merge gate reads its rules, and run nothing when that read fails or the default branch has no config yet. They warn when the working copy names a different command. One rule now covers every command the scripts run from the config, so `gc-factory checks` (#99) and `gc-factory watch` (#109) follow it too.

@@ -6,6 +6,8 @@ Each project's factory settings live in one file, `.factory/config.toml`, which 
 
 **Who owns it.** The file is Tier C: agents propose changes in a PR, and the human merges them. The merge gate reads it from the default branch on the remote, not from the branch it is judging, so a branch can't carry a looser copy. The gate takes that branch's name from GitHub (`gh api repos/<repo>`, for the `origin` remote's repository) and fetches it from `origin`. It reads that branch with the checkout's replace refs (`git replace`) ignored, whatever the checkout's `core.useReplaceRefs` says, so a local replacement can't change what the branch's config reads as. Until the default branch has a config file (a new repo), the gate uses the working tree's and says so. If it can't read the branch at all (GitHub unreachable, the fetch failing or timing out, no such branch on `origin`, an invalid file there, or a `[project] repo` that differs from the `origin` remote's), `gc-factory tier`, `board show`, `status`, `config show --gate` and `config get --gate` stop with a one-line error rather than judge by the working tree's copy, so they don't work offline.
 
+**Commands from the config.** A command the scripts run from the config, such as `[lead] setup_command`, runs without a permission prompt, so the scripts read it from the default branch in the same way, and never from the working tree. The new-repo fallback doesn't apply: until the default branch has a config file, or when it can't be read, the command doesn't run, and the script says why.
+
 **Patterns.** One rule throughout: a pattern without a `/` matches a file's name in any folder (`CLAUDE.md`, `*.lock`); a pattern with a `/` matches the whole path from the repo root (`src/*`). `*` matches across folders, so `src/*` covers everything under `src/`.
 
 ## `[project]`
@@ -133,7 +135,7 @@ For projects that score output quality with a command (an extraction benchmark, 
 
 | Key | Default | Meaning |
 |---|---|---|
-| `setup_command` | `""` | Run in the main checkout by `gc-factory lead start` and `finish`, for example `uv sync` |
+| `setup_command` | `""` | Run in the main checkout by `gc-factory lead start` and `finish`, for example `uv sync`. Read from the default branch as the merge gate reads it, never from the working copy, so an uncommitted edit, an unpushed commit or another branch checked out doesn't change what runs; `lead start` warns when the working copy names a different command. If the default branch can't be read, or has no config file yet, nothing runs and `lead start` says why. Owner-set: the file is Tier C |
 
 ## The settings snippet
 
