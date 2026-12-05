@@ -52,7 +52,6 @@ Before opening a PR:
 - `uv run pytest -q`, `uv run ruff check scripts tests` and `uv run ruff format --check scripts tests` pass (CI runs all three);
 - `claude plugin validate .` passes, once the manifest exists;
 - `grep -rnE 'news-bot|4OH4|newsfeed' --exclude-dir=.git .` finds only the places rule 7 allows (and `factory-extraction-brief.md`, which is not committed);
-- a PR that changes `templates/docs/AUTOMATION.md`, or the marked sections of `templates/CLAUDE.md` that `gc-factory upgrade` copies into a project, raises the plugin's version by one patch step (0.2.0 to 0.2.1) in the places `tests/test_version.py` checks, so that `doctor` tells each project to upgrade. A PR that rebases onto another's raise takes the next step.
 
 ## Workflow (this repo)
 
