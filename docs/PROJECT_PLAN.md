@@ -57,16 +57,16 @@ Phases 0 to 3 follow the owner's extraction brief: extract faithfully first, the
 - **Epics and order:**
   1. Tasks as GitHub issues, with status worked out from GitHub and no Project board (PR #17). Then the owner refreshes the pinned plugin, so the factory here can run without a board, and this repo moves to issues (#23), before the `backlog` mode it uses is removed (#27).
   2. The merge gate: every infrastructure file is Tier C, and one list of CI checks (PR #15).
-  3. The lead: no context counter (#28, on hold at the owner's request). Fewer labels, and a shorter method document (#29). Up to two delivery managers, overlapping at Closing, stay as they are; Phase 4B makes that a setup choice (#107).
+  3. The lead and delivery manager: no context counter (#28, on hold at the owner's request). Fewer labels, and a shorter method document (#29). Up to two delivery managers, overlapping at Closing, stay as they are; Phase 4B makes that a setup choice (#107).
   4. uv, Ruff and pytest as the plugin's defaults, with a CI workflow template (#30), after this repo adopts Ruff's current defaults (#26).
   5. Tighter permission rules, after the tracking change, because the lead's GitHub reads change shape with it (#31).
-  6. GitHub settings (#70) moved to Phase 4B, by the owner's decision; its design stays in `docs/phases/phase-4.md`.
-  7. Autonomy settings for low-risk projects, at the owner's request for an alpha test on a new project with no oversight (tasks 83, 84 and 85): owner-set switches in the Tier C config, off by default, starting with resuming after the weekly usage reset. Built before tasks 70 and 78 and before the Phase 4 report merges.
+  6. Two hotfixes at the owner's request: the merge gate reads its rules only from the branch GitHub reports as the default, and stops when it can't read them (#79); agents push task branches without the owner, through plain push forms in the briefs and an auto-mode exception `factory-init` offers (#77).
+  7. Autonomy settings for low-risk projects, at the owner's request for an alpha test on a new project with no oversight: owner-set switches in the Tier C config, off by default. The lead resumes after the weekly usage reset (`[limits] weekly_resume`, task 83, PR #86); agents merge the milestone report (`[milestones] sign_off`, task 84); and agents merge changes to check configuration, `.gitignore` and `Dockerfile`, with every CI workflow kept Tier C by the owner's decision (`[tiers] early_project`, task 85; tasks 84 and 85 in PR #87). Records 0040 to 0042. Built before Phase 4B's tasks and before the Phase 4 report merged.
 - **Design for the remaining work:** `docs/phases/phase-4.md`.
 - **Kept on purpose:** usage pacing (`gc-factory usage`), the merge gate's core, the Tier C rules, the test-change report, the PR queue, the size limit, the optional evaluation step, the five roles, and the overlap between batches (up to two delivery managers, overlapping at Closing).
 - **Exit:** one tracking mode; `factory-init` takes a fresh repository to a green `factory-doctor` with the uv defaults and the CI template; the settings snippet has no broad `gh api` allow rule and denies the merge endpoint; the tests and CI pass.
 - **Milestone demo:** in an empty repo, run `claude --plugin-dir <this repo>`, then `/gc-factory:factory-init` and `/gc-factory:factory-doctor`; in this repo, run `gc-factory board show` to see task status read from issues and PRs; in an agent session with the snippet applied, see `gh api` refused on a PR's merge endpoint.
-- **Status:** planned.
+- **Status:** done (2026-12-01; [milestone report](milestones/phase-4.md)). The hotfixes #77 (PR #81) and #79 (PR #82) and the autonomy settings (PRs #86 and #87) merged before the report. Carried forward: #28, on hold; GitHub settings (#70), moved to Phase 4B by the owner; its design stays in `docs/phases/phase-4.md`.
 
 ### Phase 4B: Lessons from the first project
 
@@ -93,7 +93,9 @@ Phases 0 to 3 follow the owner's extraction brief: extract faithfully first, the
 ### Phase 5: Automate the loop
 
 - **Why:** the delivery manager's batch loop is a brief the model follows, and the lead polls GitHub every 15 minutes from a long-running session. A workflow script would make every task follow the same steps in order, and sessions started by GitHub events would react at once and keep each lead session short.
-- **Epics:** first, an investigation of what Claude Code's dynamic workflows and routines support today (PR #13). Then the delivery manager's loop as a workflow script, and lead sessions started by GitHub events. Those tasks are planned from the investigation's findings.
+- **Epics:**
+  1. GitHub settings, at the owner's request: `factory-init` offers branch protection on the default branch, with the admin bypass as a per-project choice, and automatic deletion of merged branches, through a `gc-factory protect` command that can only add or tighten them; `factory-doctor` checks them (#70, after #79 and #77; record 0039). This repo turns them on after the following pin refresh. It comes first in Phase 5 rather than last in Phase 4, by the owner's decision, because a new control on what agents can merge shouldn't be rushed to close a phase. Its design is in `docs/phases/phase-4.md`. Then `factory-init` on an existing Python project keeps the project's own CI (#78).
+  2. An investigation of what Claude Code's dynamic workflows and routines support today (PR #13, done). Then the delivery manager's loop as a workflow script, and lead sessions started by GitHub events. Those tasks are planned from the investigation's findings.
 - **Exit and milestone demo:** set when the tasks are planned.
 - **Findings so far:** `docs/PHASE_5_FINDINGS.md` (PR #13) answers what could be checked offline and proposes the tasks.
 - **Status:** the investigation (PR #13) is done; the other tasks are not yet written; the build follows Phase 4B.
