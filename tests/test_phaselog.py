@@ -80,6 +80,19 @@ def test_current_phase(plan: str, expected: str | None) -> None:
     assert phaselog.current_phase(plan) == expected
 
 
+PLAN_8_TO_10 = """### Phase 8: A
+- **Status:** done
+### Phase 9: B
+- **Status:** done
+### Phase 10: C
+"""
+
+
+def test_phase_10_follows_phase_9_because_names_order_by_number_not_text() -> None:
+    assert phaselog.current_phase(PLAN_8_TO_10) == "10"
+    assert phaselog.current_phase(PLAN_8_TO_10 + "- **Status:** done\n") is None
+
+
 def test_phase_or_current_prefers_the_phase_given(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
