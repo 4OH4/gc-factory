@@ -50,6 +50,7 @@
       "Bash(gh pr merge:*)",
       "Bash(gh api *merge*)",
       "Bash(gh api *Merge*)",
+      "Bash(gh api *statuses*)",
       "Bash(gh pr review --approve:*)",
       "Bash(git push origin {{DEFAULT_BRANCH}}:*)",
       "Bash(git push -u origin {{DEFAULT_BRANCH}}:*)",

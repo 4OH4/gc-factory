@@ -69,6 +69,7 @@ def test_the_fixture_is_a_valid_config() -> None:
         ("[project]\nrepo = 'app'\n", "project.repo must look like owner/name"),
         ("[project]\nrepo = 'a/b/c'\n", "project.repo must look like owner/name"),
         ("[project\n", "not valid TOML"),
+        ("[checks]\nwhere = 'github'\n", 'checks.where must be "actions" or "local"'),
     ],
 )
 def test_an_invalid_config_is_refused_with_the_reason(text: str, message: str) -> None:
@@ -214,6 +215,21 @@ def test_default_size_limits_count_docs_as_neither_source_nor_tests() -> None:
 
 def test_default_checks_need_every_reported_check() -> None:
     assert defaults().get("checks", "required") == []
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("[checks]\nwhere = 'local'\n", "local"),
+        ("[checks]\nrequired = []\n", "actions"),
+    ],
+)
+def test_where_checks_run_defaults_to_actions(text: str, expected: str) -> None:
+    assert parse(text, "test.toml").get("checks", "where") == expected
+
+
+def test_the_local_check_status_has_a_fixed_name() -> None:
+    assert config_mod.CHECK_STATUS_CONTEXT == "gc-factory/checks"
 
 
 # --- document paths -------------------------------------------------------------------

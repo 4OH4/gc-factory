@@ -467,6 +467,30 @@ def test_snippet_denies_the_rest_merge_endpoint(command: str) -> None:
     assert denies(deny, command)
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        "gh api repos/{owner}/{repo}/statuses/0123abc -f state=success -f context=gc-factory/checks",
+        "gh api -X POST repos/example/app/statuses/0123abc -f state=success",
+        'gh api --method POST "repos/{owner}/{repo}/statuses/0123abc" -f state=failure',
+        "gh api repos/{owner}/{repo}/commits/0123abc/statuses",
+    ],
+)
+def test_snippet_denies_posting_or_listing_commit_statuses(command: str) -> None:
+    deny = json.loads(setup.snippet(fixture_config()))["permissions"]["deny"]
+    assert "Bash(gh api *statuses*)" in deny
+    assert denies(deny, command)
+
+
+@pytest.mark.parametrize(
+    "command",
+    ["gh api user --jq .login", "gh pr checks 5", "gh run list", "gh run view 12"],
+)
+def test_snippet_does_not_deny_the_status_free_gh_commands(command: str) -> None:
+    deny = json.loads(setup.snippet(fixture_config()))["permissions"]["deny"]
+    assert not denies(deny, command)
+
+
 def test_snippet_allows_no_gh_api_or_gh_project_command() -> None:
     allow = json.loads(setup.snippet(fixture_config()))["permissions"]["allow"]
     assert [r for r in allow if r.startswith(("Bash(gh api", "Bash(gh project"))] == []
@@ -588,6 +612,18 @@ def test_doctor_fails_settings_that_hold_only_the_pre_widening_deny_rules(
     assert f"{missing}" in check.detail
     first_missing = next(r for r in snippet_deny(root) if r not in old)
     assert first_missing in check.detail
+    assert "gc-factory settings" in check.detail
+
+
+def test_doctor_fails_settings_without_the_commit_status_deny_rule(
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = settings_repo(tmp_path, git_env, monkeypatch)
+    rule = "Bash(gh api *statuses*)"
+    write_settings(root, [r for r in snippet_deny(root) if r != rule])
+    check = settings_check(root)
+    assert check.status == doctor.FAIL
+    assert rule in check.detail
     assert "gc-factory settings" in check.detail
 
 
