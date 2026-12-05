@@ -2,8 +2,8 @@
 
 <!-- The functional blocks that make up the software, or will, and how they fit. Written from
 docs/PROJECT_CONCEPT.md; the plan and the tasks are written from it. It describes the design
-as it is now: when the design changes, update this file and add an entry to
-docs/PROJECT_NARRATIVE.md. Tier B: agents change it with a `Confirm later` entry. The hard
+as it is now: when the design changes, update this file and add a narrative
+entry. Tier B: agents change it with a `Confirm later` entry. The hard
 architecture rules live in CLAUDE.md, which every agent has in context; link to them here
 rather than repeating them. -->
 

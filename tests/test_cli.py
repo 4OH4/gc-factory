@@ -37,6 +37,7 @@ def test_help_lists_the_commands(
         "log",
         "phase",
         "lead",
+        "narrative",
         "usage",
         "config",
     )

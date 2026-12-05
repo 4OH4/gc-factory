@@ -31,7 +31,7 @@ Closes <!-- the task: #N in github mode, T<n> in backlog mode; one line per task
 <details><summary>Contracts, documents, design notes and follow-ups</summary>
 
 <!-- project: the contract checks this project wants on every PR, for example "No change to the interface files (or: this is the contract change's own PR)". -->
-- [ ] Documents this change affects describe the project as it now is; a design change has a `docs/PROJECT_NARRATIVE.md` entry
+- [ ] Documents this change affects describe the project as it now is; a design change has a narrative entry file in `docs/narrative/`
 
 **Design notes:** <!-- Notable choices worth capturing as a decision record, or "None". -->
 
