@@ -10,7 +10,7 @@ plugin (this repo)                         target project
 agents/      role briefs ─────────────┐    CLAUDE.md            rules every agent reads (Tier C)
 skills/      lead sessions, init,     │    .factory/config.toml project values (Tier C)
              doctor                   ├──▶ docs/                the documentation convention
-hooks/       compaction recovery      │    .github/             issue and PR templates
+hooks/       compaction, clean tree    │    .github/             issue and PR templates
 bin/         gc-factory launcher ─────┤    .claude/settings.json  permissions (the human applies)
 scripts/     the rules, in Python ────┘
 templates/   what factory-init installs ─▶ (copied once, then the project's own)
@@ -26,6 +26,7 @@ Claude Code loads the agents, skills and hook while the plugin is enabled, and p
 | Lead skills | The lead's session start, finish and milestone, with the status check, usage pauses and recovery after compaction | `skills/lead-start`, `lead-finish`, `lead-milestone` | Built |
 | Setup skills | `factory-init` installs the convention and config in a project, and offers the owner the auto-mode exception for task-branch pushes; `factory-doctor` checks it | `skills/factory-init`, `factory-doctor`, backed by `gc-factory init`, `settings`, `automode` (read-only), `upgrade` and `doctor` | Built |
 | Compaction hook | After compaction, tells the lead to follow its "After compaction" steps | `hooks/hooks.json` | Built |
+| Clean-tree hook | When a factory agent is about to report or stop, sends it back once if its worktree has uncommitted or untracked files, or a rebase, merge or cherry-pick in progress; fails open | `hooks/hooks.json`, `scripts/gc_factory/hook.py` | Built |
 | Launcher | `gc-factory <command>`: one entry point, so one permission rule covers every script | `bin/gc-factory` | Built |
 | Scripts | The rules, in standard-library Python (3.11+) | `scripts/gc_factory/` | Built |
 | Templates | The documentation convention, the `CLAUDE.md` sections, the full method, issue and PR templates, the settings snippet (with the uv, Ruff and pytest allow rules), the CI workflow `factory-init` installs for a Python or empty repository, and the config | `templates/` | Built |
@@ -50,7 +51,8 @@ Claude Code loads the agents, skills and hook while the plugin is enabled, and p
 | Trust only the owner's text (§4) | `gc-factory task show`, `gc-factory task triage`, `gc-factory pr comments`, `gc-factory status`, `gc-factory board show`, `gc-factory tier queue` and `gc-factory lead start` (`tier.is_owner`, `tier.not_owners_line`) |
 | Parallelism follows usage (§11), and what to do on a weekly pause (wait, or resume after the reset) | `gc-factory usage` |
 | Checkpoint the lead's context (§11) | `gc-factory lead context` |
-| Never delete unmerged work when tidying (§11) | `gc-factory lead start` / `finish` |
+| Never delete unmerged work when tidying (§11); `lead start` prints the owner a command for leftovers whose work is merged and never forces | `gc-factory lead start` / `finish` |
+| Agents leave their worktree clean (§11) | `gc-factory hook clean-tree` |
 
 ## How the blocks connect
 
