@@ -1,5 +1,15 @@
 {
   "hooks": {
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo 'Compaction instructions. If this conversation ran /gc-factory:lead-start, the summary must keep: the phase and the batch in progress; each running delivery manager and the batch it runs; questions from agents not yet answered; scheduled checks, and any usage pause with its reset time; PRs waiting on the lead; and decisions made since the handoff note was last written. If it did not, summarise as usual.'"
+          }
+        ]
+      }
+    ],
     "SessionStart": [
       {
         "matcher": "compact",

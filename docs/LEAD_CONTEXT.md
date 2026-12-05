@@ -25,15 +25,25 @@ Still unknown:
 
 If compaction proves costly, the next step is a spike on restarting from outside the session.
 
-## The compaction hook
+## The compaction hooks
 
-§11 of the method document explains why this exists. The plugin ships it in `hooks/hooks.json`, so a project needs to add nothing.
+§11 of the method document explains why these exist. The plugin ships them in `hooks/hooks.json`, so a project needs to add nothing.
 
-**1. The hook.** Its output is added to the context after compaction.
+**1. The hooks.** The `PreCompact` hook's output goes to the model that writes the summary, as instructions. The `SessionStart` hook's output is added to the context after compaction. The file also holds the clean-tree hooks.
 
 ```json
 {
   "hooks": {
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo 'Compaction instructions. If this conversation ran /gc-factory:lead-start, the summary must keep: the phase and the batch in progress; each running delivery manager and the batch it runs; questions from agents not yet answered; scheduled checks, and any usage pause with its reset time; PRs waiting on the lead; and decisions made since the handoff note was last written. If it did not, summarise as usual.'"
+          }
+        ]
+      }
+    ],
     "SessionStart": [
       {
         "matcher": "compact",
@@ -44,6 +54,28 @@ If compaction proves costly, the next step is a spike on restarting from outside
           }
         ]
       }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "SubagentHandback",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/gc-factory\" hook clean-tree"
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "matcher": "^gc-factory:",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/gc-factory\" hook clean-tree"
+          }
+        ]
+      }
     ]
   }
 }
@@ -51,6 +83,6 @@ If compaction proves costly, the next step is a spike on restarting from outside
 
 **2. The recovery steps.** The "After compaction" section of `/gc-factory:lead-start` has them: read the handoff note and the Phase Log; check the running delivery managers (`ListAgents`) against the batches in the handoff note, and start no second one for a batch; re-create the status check and any usage-pause check if they are gone (`CronList`); and check the open PRs for anything waiting on the lead. If the handoff is out of date, the board and GitHub win. Another orchestrating session that keeps its state outside the conversation can reuse the pattern with its own start skill and steps.
 
-**To test it,** start a new session, because hooks load at session start, run `/gc-factory:lead-start`, then run `/compact`. The session should follow the steps. Other sessions should ignore the message.
+**To test it,** start a new session, because hooks load at session start, run `/gc-factory:lead-start`, then run `/compact`. The session should follow the steps. Other sessions should ignore the message. After a `/compact` in the middle of a batch, compare the summary with the handoff note: it should list the running delivery manager, open questions and waiting PRs.
 
-**Limits.** The hook needs `SessionStart` with the `compact` matcher, because `PostCompact` can't add to the context. It fires only when compaction happens, and neither the model nor a timer can trigger that. It tells the session where to look, so it helps only if the state there is current.
+**Limits.** The `PreCompact` hook can only guide the summary: a model still writes it, so it may leave things out. The hook must not block compaction, because Claude Code doesn't retry a blocked one, and work would stop. The `SessionStart` hook needs `SessionStart` with the `compact` matcher, because `PostCompact` can't add to the context. It fires only when compaction happens, and neither the model nor a timer can trigger that. It tells the session where to look, so it helps only if the state there is current.
