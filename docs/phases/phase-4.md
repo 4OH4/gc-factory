@@ -46,7 +46,7 @@ Task 70's text is amended to match these points before it starts.
   - Given `gc-factory init` with neither `--admin-bypass` nor `--no-admin-bypass`, then the written config has no `[branch_protection]` section.
 - **Scope.** `skills/lead-milestone/SKILL.md` joins task 70's scope, for its one line on the demo; the briefs still need no change, because the script refuses an apply the owner hasn't recorded. This repo's `.factory/config.toml` leaves task 70's scope (it goes in the follow-on PR). That file was what made task 70 Tier C, so task 70 gains the `needs-human` label instead: its PR is a draft that the owner merges, as before, because it changes a control on what agents can merge.
 
-On hold, outside this design: #28 (one delivery manager at a time; `blocked`), #24 (a marketplace listing; needs the owner), and Phase 3's #22 and #25.
+On hold, outside this design: #28 (no context counter; overlap between batches now stays, and Phase 4B's #107 makes it a setup choice), #24 (a marketplace listing; needs the owner), and Phase 3's #22 and #25.
 
 ## Demo
 

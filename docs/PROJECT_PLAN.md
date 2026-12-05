@@ -1,6 +1,6 @@
 # gc-factory: plan
 
-Phases 0 to 3 follow the owner's extraction brief: extract faithfully first, then package, then evaluate. Phases 4 and 5 make the plugin simpler and more automatic: the owner wants it simple and opinionated, covering what most projects need rather than every case. Each phase ends in a milestone the owner reviews. Tasks are GitHub issues in this repo, with a milestone for each phase.
+Phases 0 to 3 follow the owner's extraction brief: extract faithfully first, then package, then evaluate. Phases 4 and 5 make the plugin simpler and more automatic: the owner wants it simple and opinionated, covering what most projects need rather than every case. Phase 4B, between them, applies what the first project built with the factory taught. Each phase ends in a milestone the owner reviews. Tasks are GitHub issues in this repo, with a milestone for each phase.
 
 ## Requirements
 
@@ -57,7 +57,7 @@ Phases 0 to 3 follow the owner's extraction brief: extract faithfully first, the
 - **Epics and order:**
   1. Tasks as GitHub issues, with status worked out from GitHub and no Project board (PR #17). Then the owner refreshes the pinned plugin, so the factory here can run without a board, and this repo moves to issues (#23), before the `backlog` mode it uses is removed (#27).
   2. The merge gate: every infrastructure file is Tier C, and one list of CI checks (PR #15).
-  3. The lead and delivery manager: one delivery manager at a time, and no context counter (#28). Fewer labels, and a shorter method document (#29).
+  3. The lead: no context counter (#28). Fewer labels, and a shorter method document (#29). Up to two delivery managers, overlapping at Closing, stay as they are; Phase 4B makes that a setup choice (#107).
   4. uv, Ruff and pytest as the plugin's defaults, with a CI workflow template (#30), after this repo adopts Ruff's current defaults (#26).
   5. Tighter permission rules, after the tracking change, because the lead's GitHub reads change shape with it (#31).
   6. GitHub settings, at the owner's request: `factory-init` offers branch protection on the default branch, with the admin bypass as a per-project choice, and automatic deletion of merged branches, through a `gc-factory protect` command that can only add or tighten them; `factory-doctor` checks them (#70, after #30; record 0039). This repo turns them on after the next pin refresh.
@@ -67,6 +67,25 @@ Phases 0 to 3 follow the owner's extraction brief: extract faithfully first, the
 - **Exit:** one tracking mode; `factory-init` takes a fresh repository to a green `factory-doctor` with the uv defaults, the CI template, branch protection and automatic deletion of merged branches; the settings snippet has no broad `gh api` allow rule and denies the merge endpoint; the tests and CI pass.
 - **Milestone demo:** in an empty public repo, run `claude --plugin-dir <this repo>`, then `/gc-factory:factory-init` and `/gc-factory:factory-doctor`, and see the `gc-factory` ruleset on the repo's Rules page; in this repo, run `gc-factory board show` to see task status read from issues and PRs, and `gc-factory doctor` to see the protection in place; in an agent session with the snippet applied, see `gh api` refused on a PR's merge endpoint.
 - **Status:** planned.
+
+### Phase 4B: Lessons from the first project
+
+- **Why:** the first alpha-test project ran the factory for several days with every autonomy setting on, and an analysis of that run (with `docs/FACTORY_ANALYSIS.md`) found frictions rooted in the plugin's own defaults. CI on GitHub Actions for every push used up a private account's included minutes and stopped every merge; agents' worktrees were left behind for the owner to clear; agents a delivery manager starts run in the foreground, so one long task stalls a batch; and parallel PRs collided on the narrative file. The owner decided each change on 2026-12-05. It comes before Phase 5, because Phase 5 would capture the delivery manager's loop as a script, and this phase changes that loop.
+- **Design constraint:** no instruction bloat. A new option goes to a setup question stored in config, then a `gc-factory` command that reads it, and only as a last resort into a brief or `CLAUDE.md`. Each role's word count is committed and tested (#95, first).
+- **Epics and order:**
+  1. The constraint itself (#95), and the merge gate's text parsing (#96), which goes before the gate's other changes.
+  2. Where checks run, as a setup choice with local checks and a nightly GitHub run as the recommended default: the decision and the settings rule (#97), the gate (#98), `gc-factory checks` (#99), the CI templates (#100), the setup question (#101) and the nightly result (#102). Local mode is offered only once the gate can trust a local result.
+  3. Agents leave their worktrees clean, and the owner gets one command for leftovers (#103).
+  4. Nested agents that block: an investigation (#104), then long work kept out of a delivery manager's rounds and a time limit on every test (#105).
+  5. Narrative entries as one file per PR, folded at each milestone (#106).
+  6. The degree of parallel work as a setup choice, with today's behaviour as the default (#107, after #28).
+  7. Watching long-running jobs with a script: an investigation (#108), then `gc-factory watch` (#109).
+  8. A change to a setting the owner chose is a question in its own PR (#110).
+  9. The analysis guide's sources (#111).
+- **Shared files:** #100 and #101 follow Phase 5's #70 and #78, which change `factory-init`, `setup.py` and the CI template first; #88's review of setup covers the new setup questions too.
+- **Exit:** the tasks above are merged or closed by an investigation's result; `factory-init` on a fresh private repository offers local checks by default and reaches a green `factory-doctor`; the tests and CI pass.
+- **Milestone demo:** in this repo, `gc-factory checks <PR>` posts a status the gate accepts, and a merge to `main` makes the gate ask for a fresh run; `gc-factory tier queue` marks a settings-only PR as a question; the word-count test fails when a brief grows without its count.
+- **Status:** planned; tasks written.
 
 ### Phase 5: Automate the loop
 
