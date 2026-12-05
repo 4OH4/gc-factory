@@ -1,6 +1,6 @@
 ---
 name: factory-doctor
-description: Check that this repository's gc-factory setup is complete and current - config, documents, method version, CLAUDE.md sections, the settings snippet, the owner's auto-mode exception, and labels - and say exactly how to fix anything that fails. Use when the user runs /gc-factory:factory-doctor, after factory-init, after a plugin upgrade, or when the factory's commands behave unexpectedly.
+description: Check that this repository's gc-factory setup is complete and current - config, documents, method version, CLAUDE.md sections, the settings snippet, the owner's auto-mode exception, labels and issue forms - and say exactly how to fix anything that fails. Use when the user runs /gc-factory:factory-doctor, after factory-init, after a plugin upgrade, or when the factory's commands behave unexpectedly.
 ---
 
 # Check the factory's setup
