@@ -151,9 +151,72 @@ def is_merged(
     return branch in merged_heads or branch.startswith("worktree-agent-")
 
 
+def rebase_branch(path: Path) -> tuple[bool, str]:
+    """Whether a rebase is in progress in the worktree, and the branch it is rebasing."""
+    for name in ("rebase-merge", "rebase-apply"):
+        probe = run(
+            "git",
+            "rev-parse",
+            "--path-format=absolute",
+            "--git-path",
+            name,
+            cwd=path,
+            check=False,
+        )
+        state = Path(probe.stdout.strip())
+        if probe.returncode == 0 and state.is_dir():
+            try:
+                head = (state / "head-name").read_text(encoding="utf-8").strip()
+            except OSError:
+                return True, ""
+            return True, head.removeprefix("refs/heads/")
+    return False, ""
+
+
+def head_is_on_default(path: Path, root: Path, default: str) -> bool:
+    probe = run(
+        "git",
+        "merge-base",
+        "--is-ancestor",
+        "HEAD",
+        f"origin/{default}",
+        cwd=path,
+        check=False,
+    )
+    return probe.returncode == 0
+
+
+def owner_command(root: Path, safe: list[Path]) -> str:
+    """One command the owner can paste to remove these worktrees; "" for none.
+
+    One `--force` per worktree (never two, which would also remove a locked one).
+    The script only builds it; the settings refuse `--force` to agents.
+    """
+    if not safe:
+        return ""
+    names = " ".join(shlex.quote(p.name) for p in safe)
+    main = shlex.quote(str(root))
+    folder = shlex.quote(str(root / ".claude" / "worktrees")) + "/"
+    count = len(safe)
+    plural = "worktree" if count == 1 else "worktrees"
+    return (
+        f"Owner: to remove {count} leftover {plural} whose work is merged "
+        "(uncommitted scratch only), run:\n"
+        f'  for w in {names}; do git -C {main} worktree remove --force "{folder}$w"; done'
+    )
+
+
 def tidy_worktrees(
-    root: Path, merged_heads: set[str], default: str = "main"
+    root: Path,
+    merged_heads: set[str],
+    default: str = "main",
+    safe: list[Path] | None = None,
 ) -> list[str]:
+    """Remove clean, merged, unlocked worktrees (never with --force); report the rest.
+
+    Kept worktrees whose committed work is already on the remote default branch are
+    appended to `safe`, for `owner_command`.
+    """
     kept: list[str] = []
     blocks = out("git", "worktree", "list", "--porcelain", cwd=root).split("\n\n")
     for block in blocks:
@@ -168,18 +231,32 @@ def tidy_worktrees(
         status = run("git", "status", "--porcelain", cwd=path, check=False)
         # A worktree that can't be inspected is never removed.
         problems: list[str] = []
-        if status.returncode != 0:
+        inspected = status.returncode == 0
+        if not inspected:
             problems.append(f"git status failed: {status.stderr.strip()}")
         elif status.stdout.strip():
             problems.append("uncommitted changes")
-        if branch and not is_merged(branch, root, merged_heads, default):
+        rebasing, rebased = rebase_branch(path) if inspected else (False, "")
+        if rebasing:
+            problems.append("a rebase in progress")
+        work = branch or rebased
+        if work:
+            merged = is_merged(work, root, merged_heads, default)
+        else:
+            merged = (
+                inspected and not rebasing and head_is_on_default(path, root, default)
+            )
+        if not merged and inspected:
             problems.append("not merged yet")
-        if "locked" in fields or "locked" in block.split():
+        locked = "locked" in fields or "locked" in block.split()
+        if locked:
             reason = fields.get("locked", "").strip()
             lock = "locked" + (f" ({reason})" if reason else "")
             kept.append(f"{label}: {', '.join([lock, *problems])}")
         elif problems:
             kept.append(f"{label}: {', '.join(problems)}")
+            if inspected and merged and safe is not None:
+                safe.append(path)
         else:
             # Never force: a refusal (e.g. a lock taken since listing) is reported.
             result = run("git", "worktree", "remove", str(path), cwd=root, check=False)
@@ -281,7 +358,8 @@ def cmd(kind: str) -> None:
 
     step("Tidy worktrees and branches")
     merged_heads = merged_pr_heads(config.repo)
-    warnings += tidy_worktrees(root, merged_heads, default)
+    safe: list[Path] = []
+    warnings += tidy_worktrees(root, merged_heads, default, safe)
     warnings += tidy_branches(root, merged_heads, default)
 
     step("Read board")
@@ -295,6 +373,8 @@ def cmd(kind: str) -> None:
         step("Kept back / needs attention")
         for w in warnings:
             print(f"  - {w}")
+        if safe:
+            print(f"\n{owner_command(root, safe)}")
     if kind == "finish":
         print(
             "\nSession tidy-up complete."

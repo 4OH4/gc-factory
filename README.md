@@ -12,7 +12,7 @@ A developer or small team who owns a GitHub repository, uses Claude Code, and wa
 
 - **Agents:** `gc-factory:architect`, `delivery-manager`, `test-author`, `worker`, `reviewer`.
 - **Skills:** `/gc-factory:lead-start`, `lead-finish`, `lead-milestone`, and (Phase 2) `factory-init`, `factory-doctor`.
-- **A hook** that brings the lead back to its open work after context compaction.
+- **Hooks:** one brings the lead back to its open work after context compaction; the other sends a factory agent back once if its worktree is dirty when it reports.
 - **`gc-factory`**, a command on the agents' `PATH`: the merge gate (`tier`), task status (`board`), tasks (`task`), the owner's PR comments (`pr`), the Phase Log (`log`), session start and finish (`lead`), usage pacing (`usage`), the GitHub bootstrap (`bootstrap`), and the auto-mode exception for task-branch pushes that the owner adds to their own settings (`automode`, read-only). Standard-library Python 3.11+, no install step.
 - **Templates** for the documentation convention every project gets, the issue and PR templates, and a settings snippet the human applies.
 

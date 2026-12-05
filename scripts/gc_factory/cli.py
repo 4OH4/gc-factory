@@ -8,6 +8,7 @@ gc-factory status    --since TIME                    (what changed: the lead's s
 gc-factory log       show, note, write, where        (the Phase Log)
 gc-factory phase                                     (the current phase, such as 4 or 4B)
 gc-factory lead      start, finish, context          (session start and tidy-up)
+gc-factory hook      clean-tree                      (the clean-worktree hook)
 gc-factory usage                                     (usage limits and parallelism)
 gc-factory bootstrap                                 (labels, milestones)
 gc-factory config    show, get, check                (the merged project config)
@@ -115,6 +116,12 @@ def main(argv: list[str] | None = None) -> None:
             from . import lead
 
             lead.main(rest)
+        elif command == "hook":
+            from . import hook
+
+            if rest != ["clean-tree"]:
+                sys.exit("usage: gc-factory hook clean-tree")
+            hook.main([])
         elif command == "usage":
             from . import usage
 

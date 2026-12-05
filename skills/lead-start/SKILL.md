@@ -23,7 +23,7 @@ Run `gc-factory lead start` from the repo root. It:
 - removes merged worktrees and branches;
 - reads the board.
 
-Read its "Kept back" list. A worktree that is unmerged or has uncommitted changes means an earlier agent's work was left behind, which is normal after a usage cut-off. Check its PR (`gh pr list --head <branch>`). A new delivery manager doesn't look on the board for leftovers, so list each left-behind PR and branch as a `Carried:` line in its task message.
+Read its "Kept back" list. A worktree that is unmerged or has uncommitted changes means an earlier agent's work was left behind, which is normal after a usage cut-off. Check its PR (`gh pr list --head <branch>`). A new delivery manager doesn't look on the board for leftovers, so list each left-behind PR and branch as a `Carried:` line in its task message. When `lead start` prints an `Owner:` command for leftover worktrees, pass it to the owner unchanged under "Only you can do"; never build or run a removal yourself.
 
 Run any project-specific start checks listed in `CLAUDE.md` ("Lead checks"), such as an open deploy alert, and treat what they find as work to handle before the next batch.
 

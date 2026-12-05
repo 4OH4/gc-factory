@@ -334,3 +334,136 @@ def test_context_uses_the_configured_checkpoint(
     )
     lead.main(["context"])
     assert seen == [(repo, 90_000)]
+
+
+# --- the owner command for leftover worktrees ------------------------------------------
+
+
+def add_worktree(root: Path, name: str, *extra: str) -> Path:
+    path = root / ".claude" / "worktrees" / name
+    git("worktree", "add", "--quiet", *extra, str(path), "origin/main", cwd=root)
+    return path
+
+
+@pytest.fixture
+def leftovers(tmp_path: Path, git_env: None) -> Path:
+    """A main checkout with five kept worktrees: three safe to remove, two not."""
+    root = make_repo(tmp_path)
+    dirty = add_worktree(root, "agent-dirty", "-b", "worktree-agent-dirty")
+    (dirty / "notes.md").write_text("draft\n", encoding="utf-8")
+    detached = add_worktree(root, "agent-detached", "--detach")
+    (detached / "pr-body.md").write_text("draft\n", encoding="utf-8")
+    unmerged = add_worktree(root, "agent-unmerged", "-b", "worktree-agent-unmerged")
+    (unmerged / "work.txt").write_text("work\n", encoding="utf-8")
+    git("add", "work.txt", cwd=unmerged)
+    git("commit", "--quiet", "-m", "wip", cwd=unmerged)
+    rebasing = add_worktree(root, "agent-rebasing", "-b", "worktree-agent-rebasing")
+    state = Path(
+        git(
+            "rev-parse",
+            "--path-format=absolute",
+            "--git-path",
+            "rebase-merge",
+            cwd=rebasing,
+        )
+    )
+    state.mkdir()
+    (state / "head-name").write_text(
+        "refs/heads/worktree-agent-rebasing\n", encoding="utf-8"
+    )
+    (rebasing / "conflicted.txt").write_text("<<<<<<<\n", encoding="utf-8")
+    locked = add_worktree(root, "agent-locked", "-b", "worktree-agent-locked")
+    (locked / "notes.md").write_text("draft\n", encoding="utf-8")
+    git("worktree", "lock", "--reason", LOCK_REASON, str(locked), cwd=root)
+    return root
+
+
+def owner_line(printed: str) -> str:
+    return next(
+        line for line in printed.splitlines() if line.lstrip().startswith("for w in")
+    )
+
+
+def test_start_removes_none_of_the_leftovers_and_names_only_the_safe_ones(
+    leftovers: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_session(leftovers, monkeypatch)
+
+    lead.cmd("start")
+
+    printed = capsys.readouterr().out
+    kept_section = printed.split("Kept back", 1)[1]
+    for name in ("dirty", "detached", "unmerged", "rebasing", "locked"):
+        assert (leftovers / ".claude" / "worktrees" / f"agent-{name}").exists()
+        assert f"agent-{name}" in kept_section
+    assert "not merged yet" in kept_section
+    line = owner_line(printed)
+    for name in ("dirty", "detached", "rebasing"):
+        assert f"agent-{name}" in line
+    for name in ("unmerged", "locked"):
+        assert f"agent-{name}" not in line
+
+
+def test_the_printed_owner_command_removes_exactly_the_safe_worktrees(
+    leftovers: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    fake_session(leftovers, monkeypatch)
+    lead.cmd("start")
+    line = owner_line(capsys.readouterr().out)
+
+    subprocess.run(["bash", "-c", line], cwd=tmp_path, check=True)
+
+    left = {p.name for p in (leftovers / ".claude" / "worktrees").iterdir()}
+    assert left == {"agent-unmerged", "agent-locked"}
+
+
+@pytest.mark.parametrize("kind", ["start", "finish"])
+def test_no_worktree_remove_the_session_makes_uses_force(
+    leftovers: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    fake_session(leftovers, monkeypatch)
+    removals: list[tuple[str, ...]] = []
+    real = lead.run
+
+    def spy(
+        *args: str, cwd: Path | None = None, check: bool = True
+    ) -> subprocess.CompletedProcess[str]:
+        if args[1:3] == ("worktree", "remove"):
+            removals.append(args)
+        return real(*args, cwd=cwd, check=check)
+
+    monkeypatch.setattr(lead, "run", spy)
+
+    lead.cmd(kind)
+
+    assert all("--force" not in args and "-f" not in args for args in removals)
+
+
+def test_no_owner_command_when_nothing_kept_is_safe_to_remove(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_session(repo, monkeypatch)
+
+    lead.cmd("finish")
+
+    printed = capsys.readouterr().out
+    assert "agent-locked" in printed
+    assert "for w in" not in printed
+    assert "Owner:" not in printed
+
+
+def test_owner_command_forces_each_worktree_once_and_is_empty_for_none(
+    tmp_path: Path,
+) -> None:
+    safe = [tmp_path / ".claude" / "worktrees" / n for n in ("agent-a1", "agent-b2")]
+
+    command = lead.owner_command(tmp_path, safe)
+
+    assert lead.owner_command(tmp_path, []) == ""
+    assert "agent-a1" in command and "agent-b2" in command
+    assert command.count("--force") == 1
+    assert "--force --force" not in command
+    assert str(tmp_path) in command
