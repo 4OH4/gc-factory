@@ -46,13 +46,13 @@ def test_the_detail_gives_total_words_project_words_and_the_template() -> None:
     # 1,000 marked words plus 8 for the four-word marker lines, and 1,500 of the project's own.
     detail = doctor.claude_size(marked(1000) + text_of(1500), 2156).detail
     assert detail.startswith(
-        "2,508 words, 1,500 in project sections (the plugin's template: 2,156)"
+        "2,508 words in all, 1,500 of them in project sections (the plugin's template: 2,156)"
     )
 
 
-def test_factory_sections_do_not_count_towards_the_limit_or_project_words() -> None:
+def test_factory_sections_do_not_count_as_project_words() -> None:
     detail = doctor.claude_size(marked(5000) + text_of(10), 2156).detail
-    assert "10 in project sections" in detail
+    assert "10 of them in project sections" in detail
 
 
 def test_check_claude_adds_the_line_for_a_project_claude_md(tmp_path: Path) -> None:
@@ -76,8 +76,8 @@ def test_no_claude_md_means_no_size_line(tmp_path: Path) -> None:
     assert size_line(tmp_path) == []
 
 
-def test_the_status_compares_project_sections_not_the_whole_file() -> None:
-    # Whole file 5,008+ words (over 3,234), project sections 10: ok.
-    assert doctor.claude_size(marked(5000) + text_of(10), 2156).status == doctor.OK
-    # Project sections 3,300 (over 3,234) inside a larger file: warn.
-    assert doctor.claude_size(marked(100) + text_of(3300), 2156).status == doctor.WARN
+def test_the_status_compares_the_whole_file_not_only_project_sections() -> None:
+    # Whole file 5,008+ words (over 3,234), project sections only 10: warn.
+    assert doctor.claude_size(marked(5000) + text_of(10), 2156).status == doctor.WARN
+    # Whole file 2,500, with 2,000 of it in project sections: ok.
+    assert doctor.claude_size(marked(500) + text_of(2000), 2156).status == doctor.OK

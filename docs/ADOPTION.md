@@ -44,7 +44,7 @@ Claude Code ignores a project's `allow` rules until the folder is trusted: open 
 
 ## 4. Check it
 
-Run `/gc-factory:factory-doctor`. It checks that the config is valid, the convention's documents are present, the method's version matches the plugin's, every deny rule in the settings snippet is applied, whether your `~/.claude/settings.json` has the auto-mode exception (a warning at most), and that the labels the merge gate puts on PRs exist (the three tier labels, `agent-merged`, `hold` and `needs-human`), and the task labels, and that the four issue forms are installed and have no unfilled placeholder. It also reports the size of your `CLAUDE.md` (every agent reads it on every dispatch), with a warning when your own sections run past one and a half times the plugin's template.
+Run `/gc-factory:factory-doctor`. It checks that the config is valid, the convention's documents are present, the method's version matches the plugin's, every deny rule in the settings snippet is applied, whether your `~/.claude/settings.json` has the auto-mode exception (a warning at most), and that the labels the merge gate puts on PRs exist (the three tier labels, `agent-merged`, `hold` and `needs-human`), and the task labels, and that the four issue forms are installed and have no unfilled placeholder. It also reports the size of your `CLAUDE.md` (every agent reads it on every dispatch), with a warning when the whole file runs past one and a half times the plugin's template.
 
 ## 5. Start
 

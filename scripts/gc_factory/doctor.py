@@ -150,11 +150,11 @@ def claude_size(text: str, template_words: int) -> Check:
     own = len(setup.BLOCK_RE.sub("", text).split())
     total = len(text.split())
     detail = (
-        f"{total:,} words, {own:,} in project sections (the plugin's template: "
-        f"{template_words:,}); every agent reads it on every dispatch"
+        f"{total:,} words in all, {own:,} of them in project sections (the plugin's "
+        f"template: {template_words:,}); every agent reads the whole file on every dispatch"
     )
     limit = template_words * CLAUDE_SIZE_WARN_FACTOR
-    return Check("CLAUDE.md size", WARN if own > limit else OK, detail)
+    return Check("CLAUDE.md size", WARN if total > limit else OK, detail)
 
 
 def check_claude(root: Path, config: Config) -> list[Check]:
