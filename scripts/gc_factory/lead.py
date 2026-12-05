@@ -86,27 +86,28 @@ def update_main(root: Path, default: str) -> list[str]:
     return warnings
 
 
-def default_branch_setup_command(
-    root: Path, working: config_mod.Config
-) -> tuple[str, list[str]]:
+def default_branch_setup_command(root: Path) -> tuple[str, list[str]]:
     """[lead] setup_command as the default branch's config sets it ("" for none), and
     warnings.
 
     The command runs without a permission prompt, so it is read as the merge gate reads
     its rules (`config.load_for_gate`), never from the main checkout's working copy, which
     can hold uncommitted edits, unpushed commits or another branch. If the default branch
-    can't be read, or has no config yet, nothing runs.
+    can't be read, or has no config yet, nothing runs. The working copy is read here, after
+    `update_main`, so a checkout that has just been fast-forwarded isn't reported as
+    differing.
     """
-    local = working.get("lead", "setup_command")
     try:
         gate = config_mod.load_for_gate(root)
+        local = config_mod.load(root).get("lead", "setup_command")
     except (config_mod.ConfigError, SystemExit) as err:  # gh.run exits on a timeout
         reason = " ".join(str(err).split())
         return "", [
             f"setup command skipped: the default branch's config can't be read: {reason}"
         ]
-    if gate.source == working.source:
-        # load_for_gate fell back to the working copy: the default branch has no config.
+    if not gate.source.startswith("origin/"):
+        # Established positively, so any other source fails closed: load_for_gate fell
+        # back to the working copy because the default branch has no config yet.
         skipped = (
             f"setup command skipped: the default branch has no {config_mod.CONFIG_PATH} "
             f"yet, and the working copy's ({local}) never runs"
@@ -407,7 +408,7 @@ def cmd(kind: str) -> None:
     warnings += update_main(root, default)
 
     step("Setup and pre-commit hook")
-    setup_command, setup_warnings = default_branch_setup_command(root, config)
+    setup_command, setup_warnings = default_branch_setup_command(root)
     warnings += setup_warnings
     warnings += ensure_env_and_hook(root, setup_command)
 
