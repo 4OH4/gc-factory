@@ -983,6 +983,12 @@ def test_skipped_that_is_not_next_to_a_check_name_is_not_a_skipped_check(
             "REVIEW.md",
             "REVIEW.md skipped",
         ),
+        # Two checks skipped: the message names the first on the line.
+        (
+            "Checks done: red, mutation skipped, test change report skipped, REVIEW.md",
+            "mutation",
+            "mutation skipped",
+        ),
     ],
 )
 def test_skipped_next_to_a_check_name_is_refused_naming_the_check(
@@ -1074,6 +1080,26 @@ def test_not_done_anywhere_is_refused_quoting_the_text_around_it() -> None:
         ("mutation checks: skipped", True),
         ("Mutation Is Skipped", True),
         ("skipped `mutation`", True),
+        # Refused before #96 and still refused: the words and marks a reviewer may put
+        # between the check's name and "skipped".
+        ("mutation spot-check skipped", True),
+        ("mutation spot check skipped", True),
+        ("mutation testing skipped", True),
+        ("mutation tests skipped", True),
+        ("mutation step skipped", True),
+        ("mutation run skipped", True),
+        ("mutation pass skipped", True),
+        ("mutation has been skipped", True),
+        ("mutation had been skipped", True),
+        ("mutation — skipped", True),
+        ("mutation – skipped", True),
+        ("mutation **skipped**", True),
+        ("mutation *skipped*", True),
+        ("mutation = skipped", True),
+        ("mutation/skipped", True),
+        ("skipped: mutation", True),
+        ("skipped — the mutation", True),
+        ("mutation: 2 mutations skipped", True),
         # No side reaches across a comma, a semicolon or a parenthesis.
         ("mutation, skipped twice before", False),
         ("mutation; skipped twice before", False),
@@ -1166,6 +1192,9 @@ def tier_b_failures(header: str) -> list[str]:
         ),
         # Refused until #96: an empty marker's entry is now the lines below it.
         "Closes #70 · Tier B\n**Confirm later:**   \nThe next line is not an entry",
+        "Closes #70 · Tier B\n- **Confirm later:**\n  - Chose A. Reason: b. To undo: c.",
+        # The parenthesis holds up to 30 characters.
+        "Closes #70 · Tier B\n**Confirm later (1 decision, see the list below):**\n- Chose A.",
     ],
 )
 def test_a_confirm_later_entry_may_start_on_the_next_line_or_carry_a_count(
@@ -1200,6 +1229,19 @@ def test_a_confirm_later_entry_may_start_on_the_next_line_or_carry_a_count(
         # The entry ends at the first blank line, even inside the header.
         (
             "Closes #70 · Tier B\n**Confirm later:**\n\nA paragraph after the blank line",
+            PLACEHOLDER_CONFIRM,
+        ),
+        (
+            "Closes #70 · Tier B\n**Confirm later (1 decision, see the lists below):**\n- A.",
+            NO_CONFIRM,
+        ),
+        # Text on the marker's line keeps the next header line from being read as the entry.
+        (
+            "**Confirm later:** · Closes #70 · Tier B\n**Merge after:** any order",
+            PLACEHOLDER_CONFIRM,
+        ),
+        (
+            "Closes #70 · Tier B · **Confirm later:**\n**Merge after:** any order",
             PLACEHOLDER_CONFIRM,
         ),
     ],

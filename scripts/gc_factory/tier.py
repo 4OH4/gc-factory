@@ -166,20 +166,24 @@ REQUIRED_CHECK_WORDS = {
 }
 # "not done" refuses anywhere on the line. "skipped" also describes test output and project
 # data ("8 tests skipped", a `skipped` status), so it refuses only next to a check's name:
-# after it, across spaces, `:`, `-`, a backtick and a few words ("mutation was skipped"), or
-# before it, across spaces, a backtick and "the" ("skipped the mutation"). Neither side
-# crosses a comma, a semicolon or a parenthesis. A fully backticked `skipped` is removed
-# first. (Two lookarounds can't express "both sides", so the exemption is a removal.)
+# after it, across spaces, joining marks (`:`, dashes, `*`, `=`, `/`, a backtick) and a few
+# words ("mutation spot-check has been skipped"), or before it, across the same marks and
+# "the" ("skipped: the mutation"). Neither side crosses a comma, a semicolon, a parenthesis
+# or a number. A fully backticked `skipped` is removed first. (Two lookarounds can't express
+# "both sides", so the exemption is a removal.)
 CHECK_NOT_DONE_RE = re.compile(r"\bnot done\b", re.IGNORECASE)
 STATUS_SKIPPED_RE = re.compile(r"`skipped`", re.IGNORECASE)
-_AFTER_NAME = r"(?:[^\S\n]|[:`-]|\b(?:checks?|was|were|is|been)\b)*"
-_BEFORE_NAME = r"(?:[^\S\n]|`)*(?:\bthe\b(?:[^\S\n]|`)*)?"
+_JOINER = r"[^\S\n]|[:`*=/\-–—]"
+_AFTER_WORDS = r"checks?|spot|testing|tests?|steps?|runs?|pass|was|were|is|has|had|been"
+_AFTER_NAME = rf"(?:{_JOINER}|\b(?:{_AFTER_WORDS})\b)*"
+_BEFORE_NAME = rf"(?:{_JOINER})*(?:\bthe\b(?:{_JOINER})*)?"
+SKIP_NAMES = {**CHECK_NAMES, "mutation": r"\bmutations?\b"}
 CHECK_SKIPPED_RES = {
     name: re.compile(
         rf"{word}{_AFTER_NAME}\bskipped\b|\bskipped\b{_BEFORE_NAME}{word}",
         re.IGNORECASE,
     )
-    for name, word in CHECK_NAMES.items()
+    for name, word in SKIP_NAMES.items()
 }
 QUOTE_LEN = 40  # the most of a refused line a message quotes
 
@@ -412,8 +416,8 @@ def confirm_later_failure(body: str) -> str | None:
     """Why a Tier B PR's header has no usable `**Confirm later:**` entry, or None if it has.
 
     The header is the body above the first `## ` heading, without HTML comments. The entry is
-    the rest of the marker's line, up to a `·`; when that is empty, it is the lines below the
-    marker, up to the first blank line. It counts unless every line is a placeholder.
+    the rest of the marker's line, up to a `·`. Only when the marker is alone on its line (a
+    list bullet aside) is it the lines below the marker, up to the first blank line. It counts unless every line is a placeholder.
     """
     text = HTML_COMMENT_RE.sub("", body)
     first = FIRST_SECTION_RE.search(text)
@@ -431,9 +435,10 @@ def confirm_later_failure(body: str) -> str | None:
             "Tier B, but the header has no **Confirm later:** entry: add one directly below "
             "the header line, with what was decided, the reason and how to undo it"
         )
+    before = header[header.rfind("\n", 0, marker.start()) + 1 : marker.start()]
     first_line, _, rest = header[marker.end() :].partition("\n")
     lines = [first_line.split("·", 1)[0].strip()]
-    if not lines[0]:
+    if not first_line.strip() and not LIST_BULLET_RE.sub("", before.strip()):
         lines = list(takewhile(str.strip, rest.splitlines()))
     if not all(is_placeholder(line) for line in lines):
         return None

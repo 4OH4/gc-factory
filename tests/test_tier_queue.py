@@ -732,6 +732,9 @@ def test_merge_after_reads_the_header_forms_agents_really_write(
         ("No dependencies", ([], None)),
         ("n/a", ([], None)),
         ("#351 (task)", ([351], None)),
+        # A word that only starts like "none" or "nothing" is not one of them.
+        ("nonexistent task", ([], "nonexistent task")),
+        ("nothingness", ([], "nothingness")),
     ],
 )
 def test_merge_after_reports_a_field_that_names_no_pr(
