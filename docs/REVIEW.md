@@ -33,7 +33,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A regex that reads one line must not use `\W` or `\s`, which match a newline: an empty field takes its text from the next line, and an empty `Reason:` passes. Use `[^\w\n]` and `[^\S\n]`.
 - Placeholders (`n/a`, `none`, `tbd`) must not satisfy a required field.
 - A parser for a free-text field that agents write (a PR header's "Merge after") is tested against the field's real forms in past PRs, not only the template's: `merge_after` misread 6 of 32 real headers (PR #63).
-- A rule that refuses a PR over a word refuses only where the word means what the rule is about, and the refusal quotes the text it refused: a bare "skipped" anywhere on the `Checks done:` line, and "Merge after" task numbers read as PRs, held PRs without saying why (task #96).
+- A rule that refuses a PR over a word refuses only where the word means what the rule is about, and the refusal quotes the text it refused: a bare "skipped" anywhere on the `Checks done:` line, and "Merge after" task numbers read as PRs, held PRs without saying why (PR #125).
 - A trailer that a gate reads must sit in the last paragraph of the commit message.
 - A new CI check counts only if the merge gate reads it.
 - An exemption that needs both sides of a word (a backtick on each side) can't be written as two negative lookarounds. Remove the whole exempt form first, then search what is left.
