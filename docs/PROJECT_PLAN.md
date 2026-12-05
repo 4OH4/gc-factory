@@ -57,7 +57,7 @@ Phases 0 to 3 follow the owner's extraction brief: extract faithfully first, the
 - **Epics and order:**
   1. Tasks as GitHub issues, with status worked out from GitHub and no Project board (PR #17). Then the owner refreshes the pinned plugin, so the factory here can run without a board, and this repo moves to issues (#23), before the `backlog` mode it uses is removed (#27).
   2. The merge gate: every infrastructure file is Tier C, and one list of CI checks (PR #15).
-  3. The lead and delivery manager: no context counter (#28, on hold at the owner's request). Fewer labels, and a shorter method document (#29). Up to two delivery managers, overlapping at Closing, stay as they are; Phase 4B makes that a setup choice (#107).
+  3. The lead: no context counter (#28, on hold at the owner's request). Fewer labels, and a shorter method document (#29). Up to two delivery managers, overlapping at Closing, stay as they are; Phase 4B makes that a setup choice (#107).
   4. uv, Ruff and pytest as the plugin's defaults, with a CI workflow template (#30), after this repo adopts Ruff's current defaults (#26).
   5. Tighter permission rules, after the tracking change, because the lead's GitHub reads change shape with it (#31).
   6. Two hotfixes at the owner's request: the merge gate reads its rules only from the branch GitHub reports as the default, and stops when it can't read them (#79); agents push task branches without the owner, through plain push forms in the briefs and an auto-mode exception `factory-init` offers (#77).
@@ -93,9 +93,7 @@ Phases 0 to 3 follow the owner's extraction brief: extract faithfully first, the
 ### Phase 5: Automate the loop
 
 - **Why:** the delivery manager's batch loop is a brief the model follows, and the lead polls GitHub every 15 minutes from a long-running session. A workflow script would make every task follow the same steps in order, and sessions started by GitHub events would react at once and keep each lead session short.
-- **Epics:**
-  1. GitHub settings, at the owner's request: `factory-init` offers branch protection on the default branch, with the admin bypass as a per-project choice, and automatic deletion of merged branches, through a `gc-factory protect` command that can only add or tighten them; `factory-doctor` checks them (#70, after #79 and #77; record 0039). This repo turns them on after the following pin refresh. It comes first in Phase 5 rather than last in Phase 4, by the owner's decision, because a new control on what agents can merge shouldn't be rushed to close a phase. Its design is in `docs/phases/phase-4.md`. Then `factory-init` on an existing Python project keeps the project's own CI (#78).
-  2. An investigation of what Claude Code's dynamic workflows and routines support today (PR #13, done). Then the delivery manager's loop as a workflow script, and lead sessions started by GitHub events. Those tasks are planned from the investigation's findings.
+- **Epics:** first, an investigation of what Claude Code's dynamic workflows and routines support today (PR #13). Then the delivery manager's loop as a workflow script, and lead sessions started by GitHub events. Those tasks are planned from the investigation's findings.
 - **Exit and milestone demo:** set when the tasks are planned.
 - **Findings so far:** `docs/PHASE_5_FINDINGS.md` (PR #13) answers what could be checked offline and proposes the tasks.
 - **Status:** the investigation (PR #13) is done; the other tasks are not yet written; the build follows Phase 4B.

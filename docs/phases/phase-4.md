@@ -90,7 +90,7 @@ Phase 4B: #70 GitHub settings ── owner: merge, refresh pin ── this repo'
 - Before #70: #79 (PR #82), #30 (PR #74) and #77 (PR #81) have merged.
 - Agents need nothing new: `gc-factory protect --dry-run` runs under the existing `Bash(gc-factory:*)` rule, with the owner's `gh` login, which is an admin of this repo.
 - After #70: the owner's steps in "Why this repo's line is a separate PR".
-- Task 70's demo, and the deferred entry's test of protection with no bypass, each need an empty public repository. Creating a public repository is the owner's step (`CLAUDE.md`: ask the owner before publishing anything elsewhere), so the owner creates it before the Phase 4B milestone and gives the lead its name; until then the milestone report lists that part of the demo as untested. A private repository on a paid plan also works.
+- Task 70's demo runs in this repo (`docs/phases/phase-4B.md`, demo step 4) and needs no scratch repository. The test of protection with no bypass in `docs/DEFERRED_WORK.md` needs an empty public repository, or a private one on a paid plan, only when that work is taken up. Creating a public repository is the owner's step (`CLAUDE.md`: ask the owner before publishing anything elsewhere).
 
 ## First point the human can use something
 
