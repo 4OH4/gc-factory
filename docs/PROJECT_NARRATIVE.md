@@ -288,3 +288,7 @@ A local check moves trust from GitHub to a script on the agents' machine, so the
 ## 2026-12-05: The per-PR version step is removed
 
 Removed the rule, added with the 0.2.0 release (#127), that every PR changing the method templates raises the plugin's version by a patch step. The owner decided the version isn't raised for each change. It went from `CLAUDE.md` "Checks", the Phase 4 lessons in `docs/AUTOMATION.md`, the Phase 4B design and the plan (#138).
+
+## 2026-12-05: A wording-only rework needs no second review
+
+After a review, a rework that only pasted in the reviewer's own suggested sentence still went to a second reviewer, or was skipped on judgement and accepted as cheap afterwards (two cases in Phase 4). The method now names the case: a rework that only applies the reviewer's wording, word for word, to documents that state no rule (a README, the narrative, a guide) needs no second review. The delivery manager checks the diff and says so, as for a test-only rework. Documents that agents follow or that record a rule (briefs, skills, templates, `CLAUDE.md`, `AUTOMATION.md`, `REVIEW.md`, the architecture, the plan, decision records) are excluded, and the fix for a defect that matters is still always reviewed. See #131.
