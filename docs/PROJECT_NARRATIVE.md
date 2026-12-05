@@ -288,3 +288,7 @@ A local check moves trust from GitHub to a script on the agents' machine, so the
 ## 2026-12-05: The per-PR version step is removed
 
 Removed the rule, added with the 0.2.0 release (#127), that every PR changing the method templates raises the plugin's version by a patch step. The owner decided the version isn't raised for each change. It went from `CLAUDE.md` "Checks", the Phase 4 lessons in `docs/AUTOMATION.md`, the Phase 4B design and the plan (#138).
+
+## 2026-12-05: A PreCompact hook guides the compaction summary
+
+The plugin already sent the lead back to its handoff note after compaction, but a compaction in the middle of a batch could lose what the lead had learned since it last wrote the note, because the summary was written without guidance. A second hook, `PreCompact`, now tells the summariser what the lead's open work is (running delivery managers, unanswered questions, scheduled checks and usage pauses, waiting PRs, recent decisions), and does nothing for other sessions. It never blocks compaction, because Claude Code doesn't retry a blocked one and unattended work would stop. The handoff note, the board and GitHub still decide after compaction. See [0046](decisions/0046-guide-the-compaction-summary.md).

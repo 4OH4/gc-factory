@@ -145,7 +145,7 @@ If usage can't be read, work continues as normal, and the delivery manager tells
 
 ## After compaction
 
-A hook tells you when your context has just been compacted. Agents keep running through it, so carry on without restarting anything:
+A hook tells you when your context has just been compacted, and an earlier one asked the summary to keep your open work. Agents keep running through it, so carry on without restarting anything. The summary may still have left something out, so the handoff note, the board and GitHub decide:
 
 1. Read the handoff note and the Phase Log (`gc-factory log show`).
 2. Run `ListAgents`, and check the running delivery managers against the batches and stages in the handoff note. Don't start another for a batch that has one.
