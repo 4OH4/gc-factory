@@ -209,7 +209,7 @@ def test_default_size_limits_count_docs_as_neither_source_nor_tests() -> None:
     tier.use_config(defaults())
     files = [tier.ChangedFile("docs/guide.md", 900), tier.ChangedFile("src/a.py", 401)]
     assert tier.classify(files, False).blocks == [
-        "401 source lines changed (limit 400): split it"
+        "401 source lines added (limit 400): split it"
     ]
 
 
@@ -438,7 +438,7 @@ def test_the_gate_takes_the_branch_name_from_github_not_the_working_tree(
     monkeypatch.chdir(gate_repo)
     monkeypatch.setattr(tier, "_CONFIG", None)
     assert tier.classify([tier.ChangedFile("src/a.py", 401)], False).blocks == [
-        "401 source lines changed (limit 400): split it"
+        "401 source lines added (limit 400): split it"
     ]
 
 
