@@ -24,8 +24,8 @@ required = ["lint", "test"]
 # .gitignore, docs/AUTOMATION.md, docs/PROJECT_CONCEPT.md, docs/milestones/, the files that
 # define the checks). For example "src/security/*".
 # None here. This repo's product is the plugin, and its code is protected by where it runs,
-# not by a tier (decision record 0034): the factory runs this repo from a pinned copy of the
-# plugin, so a merged change reaches no agent until the owner reviews it and refreshes the pin.
+# not by a tier (decision record 0034): the factory runs this repo from the installed plugin,
+# so a merged change reaches no agent until the owner reviews it and updates the plugin.
 tier_c = []
 # Added to the decide-and-record documents (plan, architecture, REVIEW.md, decision records).
 # Dependencies and contracts belong here. No key here: the plugin's default list applies

@@ -66,8 +66,8 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A script that tidies must never delete uncommitted or unmerged work; it lists it instead.
 - A file shared by parallel agents is written atomically.
 - A config key refused once it is removed also stops the upgrade command that would fix the config, so the error names the key as removed and says how to fix it (PR #15).
-- Before an upgrade PR for this repo's own config, check the open PRs that remove or refuse a config key: if one merges first, the refreshed plugin refuses the config the upgrade PR leaves (PRs #59 and #61).
-- A key added to this repo's own config breaks the pinned copy of the plugin, which refuses keys it doesn't know, in every worktree on that branch (the reviewer's included) and on `main` until the pin is refreshed. The key goes in its own PR, after the refresh (PR #72).
+- Before an upgrade PR for this repo's own config, check the open PRs that remove or refuse a config key: if one merges first, the updated plugin refuses the config the upgrade PR leaves (PRs #59 and #61).
+- A key added to this repo's own config breaks the installed plugin, which refuses keys it doesn't know, in every worktree on that branch (the reviewer's included) and on `main` until the owner updates it. The key goes in its own PR, after the update (PR #72).
 - A fail-open read that catches `Exception` misses `sys.exit`, which `gh.run` raises on a timeout or a missing gh: catch `SystemExit` as well (PR #86).
 - A fallback for "the default branch has no such file" must not also catch "the default branch couldn't be read" (a failed fetch, a single-branch clone with no remote ref), or the working tree's copy decides. Establish "no file" positively, and stop otherwise (PR #72).
 - A formatter can change text a module prints: `ruff format` strips an indent shared by every line of a docstring after the first, so a `--help` built from `__doc__` loses its layout (PR #67).

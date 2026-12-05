@@ -35,8 +35,8 @@ These are hard rules. If a task seems to require breaking one, stop and say so.
 
 Use this to judge how much a problem matters. The owner confirms it at each milestone.
 
-- **Stage:** development, before any release. The owner is the only user. Two projects run the plugin: this repo, from a pinned copy, and the owner's alpha-test project, from the installed plugin, which has run for several days with every autonomy setting on.
-- **Cheap:** unclear wording in a brief or document that a review catches; a script that refuses something it should allow (the fix is a follow-up); a test that is slow or noisy; a bug in the plugin's code merged to `main`, because each project's copy changes only when the owner updates it, so the bug reaches a project only then. The plugin is not listed in a marketplace (#24), but this repository is public and has its own marketplace manifest, so anyone could install `main`. This holds while nobody else does.
+- **Stage:** development, before any release. The owner is the only user. Two projects run the plugin, both from the one copy installed in the owner's user scope: this repo, and the owner's alpha-test project, which has run for several days with every autonomy setting on.
+- **Cheap:** unclear wording in a brief or document that a review catches; a script that refuses something it should allow (the fix is a follow-up); a test that is slow or noisy; a bug in the plugin's code merged to `main`, because it reaches no project until the owner updates the installed plugin, and an update then reaches both projects at once. The plugin is not listed in a marketplace (#24), but this repository is public and has its own marketplace manifest, so anyone could install `main`. This holds while nobody else does.
 - **Matters:** anything that would let agents in a project loosen their own limits or merge what the human should (a gate or tier rule that lets a Tier C change through, a missing key that loosens a default); the login token in `usage` being printed, logged or saved; third-party content, or the source project's live data, reaching this public repo; a change that silently alters a project's documents or config on upgrade; a session started by a GitHub event, a schedule or a workflow script that acts on another account's text, or that holds a token able to push to the default branch or merge other than through `gc-factory tier merge`.
 
 Put effort where it matters. Report cheap problems in a line, with the fix, and don't rework a PR for a rare case. This never relaxes any rule in this file.
@@ -51,11 +51,12 @@ Before opening a PR:
 
 - `uv run pytest -q`, `uv run ruff check scripts tests` and `uv run ruff format --check scripts tests` pass (CI runs all three);
 - `claude plugin validate .` passes, once the manifest exists;
-- `grep -rnE 'news-bot|4OH4|newsfeed' --exclude-dir=.git .` finds only the places rule 7 allows (and `factory-extraction-brief.md`, which is not committed).
+- `grep -rnE 'news-bot|4OH4|newsfeed' --exclude-dir=.git .` finds only the places rule 7 allows (and `factory-extraction-brief.md`, which is not committed);
+- a PR that changes `templates/docs/AUTOMATION.md`, or the marked sections of `templates/CLAUDE.md` that `gc-factory upgrade` copies into a project, raises the plugin's version by one patch step (0.2.0 to 0.2.1) in the places `tests/test_version.py` checks, so that `doctor` tells each project to upgrade. A PR that rebases onto another's raise takes the next step.
 
 ## Workflow (this repo)
 
-- The factory builds this repo, running from a pinned copy of the plugin (`docs/AUTOMATION.md`, "Project-specific"). The delivery manager merges Tier A and B through `gc-factory tier merge`; the owner merges Tier C. Never push to `main`.
+- The factory builds this repo from the plugin installed in the owner's user scope (marketplace `gc-factory`), the same copy the alpha-test project uses (`docs/AUTOMATION.md`, "Project-specific"). The delivery manager merges Tier A and B through `gc-factory tier merge`; the owner merges Tier C. Never push to `main`.
 - Ask the owner before changing the repository's settings or visibility, or publishing anything elsewhere, such as a plugin marketplace. Labels, milestones and issues the factory needs are agent work.
 
 <!-- gc-factory:begin testing -->
