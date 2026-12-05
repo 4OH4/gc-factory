@@ -74,21 +74,23 @@ def test_the_current_phase_is_the_first_after_the_last_done() -> None:
         ),
         ("# A plan with no phases\n", None),
         ("## Phase 2 - Late start\n", "2"),
-        # Phase 10 follows Phase 9: names are ordered by number, not as text ("10" < "9").
-        (
-            "### Phase 8: A\n- **Status:** done\n### Phase 9: B\n- **Status:** done\n"
-            "### Phase 10: C\n",
-            "10",
-        ),
-        (
-            "### Phase 8: A\n- **Status:** done\n### Phase 9: B\n- **Status:** done\n"
-            "### Phase 10: C\n- **Status:** done\n",
-            None,
-        ),
     ],
 )
 def test_current_phase(plan: str, expected: str | None) -> None:
     assert phaselog.current_phase(plan) == expected
+
+
+PLAN_8_TO_10 = """### Phase 8: A
+- **Status:** done
+### Phase 9: B
+- **Status:** done
+### Phase 10: C
+"""
+
+
+def test_phase_10_follows_phase_9_because_names_order_by_number_not_text() -> None:
+    assert phaselog.current_phase(PLAN_8_TO_10) == "10"
+    assert phaselog.current_phase(PLAN_8_TO_10 + "- **Status:** done\n") is None
 
 
 def test_phase_or_current_prefers_the_phase_given(
