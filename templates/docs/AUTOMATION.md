@@ -1,6 +1,6 @@
 # Automation: how this project is built
 
-Method version: 0.1.0 (gc-factory plugin). Replace everything above "Project-specific" when upgrading; keep that section.
+Method version: 0.2.0 (gc-factory plugin). Replace everything above "Project-specific" when upgrading; keep that section.
 
 This document explains the workflow, the agents, the method and the reasons behind them. `docs/PROJECT_PLAN.md` says what is being built. `CLAUDE.md` holds the day-to-day rules and commands. The working briefs are the agents and skills that ship with the gc-factory plugin, and the project's settings live in `.factory/config.toml`.
 

@@ -184,9 +184,11 @@ def test_upgrade_keeps_the_project_sections(
     run_init(root, monkeypatch)
     automation = root / "docs/AUTOMATION.md"
     text = automation.read_text(encoding="utf-8")
-    old = text.replace("Method version: 0.1.0", "Method version: 0.0.9").replace(
-        "## 3. Principles", "## 3. Principles (old wording)"
-    )
+    plugin_version = setup.plugin_method_version()
+    old = text.replace(
+        f"Method version: {plugin_version}", "Method version: 0.0.9"
+    ).replace("## 3. Principles", "## 3. Principles (old wording)")
+    assert setup.method_version(old) != plugin_version
     old = old.rstrip("\n") + "\n\nWe run the delivery manager on Opus here.\n"
     automation.write_text(old, encoding="utf-8")
     claude = root / "CLAUDE.md"
