@@ -520,6 +520,7 @@ def classify_output(
 ) -> list[str]:
     monkeypatch.setattr(tier, "fetch_pr", lambda number: pr(number=number))
     monkeypatch.setattr(tier, "fetch_files", lambda number: list(files))
+    monkeypatch.setattr(tier, "linked_task_labels", lambda body: [])
     tier.cmd_classify(70, label=False)
     return capsys.readouterr().out.splitlines()
 
