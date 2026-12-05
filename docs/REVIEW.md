@@ -50,7 +50,8 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A brief must call scripts by command name (`gc-factory tier`), not path: plugin variables are not set in the agents' shell.
 - A step that reads something later must name where it is stored, because agent reports and lead sessions don't persist.
 - A promise to record something is not a record: the step that promises it writes it.
-- A brief must stay complete by itself. If a rule moves, every brief that needs it carries it.
+- A brief must stay complete by itself. If a rule moves, every brief that needs it carries it. The one exception is text a `gc-factory` command prints at the moment it applies, when the brief names the command at that step (decision record 0043).
+- A PR that raises a count in `tests/word_counts.toml` says why, and why the text couldn't go in config, a command or a rarely run skill.
 - A change split across PRs must leave the default branch coherent after each merge: cut it by rule, not by file type, and check the route to Ready and Done (PR #14).
 - Text that orders one PR against another ("Merge after", "run after") is checked against that PR's state when the PR is opened, because the other PR may have merged or closed since the text was drafted (PR #16).
 - When a rework changes a task's fields (its dependencies, risk or size), check the task's free text for sentences that now contradict them (PR #16).
