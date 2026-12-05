@@ -53,6 +53,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - Moving a step earlier in a brief, such as pushing the branch before the work, changes what every stop or abandon path leaves behind: check each exit path (PR #19).
 - A rule that forbids some text must be checked against every step that copies text in word for word from elsewhere, because the source may hold that text (PR #21).
 - When a step changes in a brief, search the method template for every paragraph that describes that agent's step, not only the sections the task names (PR #37).
+- When an edit removes a step or a reference from a document meant to stand alone, search the rest of it for passages that depend on what went: a guide kept "the comparison" and "the first project's case study" after the only link to them was cut (PR #93).
 
 ## Scripts
 
