@@ -1,6 +1,6 @@
 # gc-factory: plan
 
-Phases 0 to 3 follow the owner's extraction brief: extract faithfully first, then package, then evaluate. Phases 4 and 5 make the plugin simpler and more automatic: the owner wants it simple and opinionated, covering what most projects need rather than every case. Each phase ends in a milestone the owner reviews. Tasks are GitHub issues in this repo, with a milestone for each phase.
+Phases 0 to 3 follow the owner's extraction brief: extract faithfully first, then package, then evaluate. Phases 4 and 5 make the plugin simpler and more automatic: the owner wants it simple and opinionated, covering what most projects need rather than every case. Phase 4B, between them, applies what the first project built with the factory taught. Each phase ends in a milestone the owner reviews. Tasks are GitHub issues in this repo, with a milestone for each phase.
 
 ## Requirements
 
@@ -19,7 +19,7 @@ Phases 0 to 3 follow the owner's extraction brief: extract faithfully first, the
 - NFR-2: nothing from the source project's live data, eval snapshots or article text enters this repo.
 - NFR-3: `usage` never prints or saves the login token, and fails open.
 - NFR-4: anything agents must not change themselves stays owned by the human: Tier C project files and a settings snippet the human applies. The snippet denies the direct routes past `gc-factory tier merge` (`gh pr merge`, a `gh api` call that names a merge, a push to the default branch); an allowed command that runs another command can still reach the default branch. Only branch protection that holds agents would close that, and an admin bypass doesn't, because agents act as the owner's account ([0039](decisions/0039-branch-protection-with-an-admin-bypass.md), `docs/DEFERRED_WORK.md`).
-- NFR-5: one way to do each thing. A feature earns its place by what most projects need; rare cases go to `docs/DEFERRED_WORK.md`, not into options.
+- NFR-5: one way to do each thing. A feature earns its place by what most projects need; rare cases go to `docs/DEFERRED_WORK.md`, not into options. A setup choice is kept only where common projects differ in what a fixed way would cost them or risk, such as where checks run (a private repository pays for GitHub's minutes) or how much work runs in parallel; each has one recommended default, which `factory-init` proposes and the owner can accept without reading further.
 
 ## Phases
 
@@ -57,16 +57,38 @@ Phases 0 to 3 follow the owner's extraction brief: extract faithfully first, the
 - **Epics and order:**
   1. Tasks as GitHub issues, with status worked out from GitHub and no Project board (PR #17). Then the owner refreshes the pinned plugin, so the factory here can run without a board, and this repo moves to issues (#23), before the `backlog` mode it uses is removed (#27).
   2. The merge gate: every infrastructure file is Tier C, and one list of CI checks (PR #15).
-  3. The lead and delivery manager: one delivery manager at a time, and no context counter (#28). Fewer labels, and a shorter method document (#29).
+  3. The lead: no context counter (#28, on hold at the owner's request). Fewer labels, and a shorter method document (#29). Up to two delivery managers, overlapping at Closing, stay as they are; Phase 4B makes that a setup choice (#107).
   4. uv, Ruff and pytest as the plugin's defaults, with a CI workflow template (#30), after this repo adopts Ruff's current defaults (#26).
   5. Tighter permission rules, after the tracking change, because the lead's GitHub reads change shape with it (#31).
-  6. GitHub settings, at the owner's request: `factory-init` offers branch protection on the default branch, with the admin bypass as a per-project choice, and automatic deletion of merged branches, through a `gc-factory protect` command that can only add or tighten them; `factory-doctor` checks them (#70, after #30; record 0039). This repo turns them on after the next pin refresh.
-  7. Autonomy settings for low-risk projects, at the owner's request for an alpha test on a new project with no oversight (tasks 83, 84 and 85): owner-set switches in the Tier C config, off by default, starting with resuming after the weekly usage reset. Built before Phase 5's tasks 70 and 78 and before the Phase 4 report merges.
+  6. GitHub settings (#70) moved to Phase 4B, by the owner's decision; its design stays in `docs/phases/phase-4.md`.
+  7. Autonomy settings for low-risk projects, at the owner's request for an alpha test on a new project with no oversight (tasks 83, 84 and 85): owner-set switches in the Tier C config, off by default, starting with resuming after the weekly usage reset. Built before tasks 70 and 78 and before the Phase 4 report merges.
 - **Design for the remaining work:** `docs/phases/phase-4.md`.
-- **Kept on purpose:** usage pacing (`gc-factory usage`), the merge gate's core, the Tier C rules, the test-change report, the PR queue, the size limit, the optional evaluation step, and the five roles.
-- **Exit:** one tracking mode; `factory-init` takes a fresh repository to a green `factory-doctor` with the uv defaults, the CI template, branch protection and automatic deletion of merged branches; the settings snippet has no broad `gh api` allow rule and denies the merge endpoint; the tests and CI pass.
-- **Milestone demo:** in an empty public repo, run `claude --plugin-dir <this repo>`, then `/gc-factory:factory-init` and `/gc-factory:factory-doctor`, and see the `gc-factory` ruleset on the repo's Rules page; in this repo, run `gc-factory board show` to see task status read from issues and PRs, and `gc-factory doctor` to see the protection in place; in an agent session with the snippet applied, see `gh api` refused on a PR's merge endpoint.
+- **Kept on purpose:** usage pacing (`gc-factory usage`), the merge gate's core, the Tier C rules, the test-change report, the PR queue, the size limit, the optional evaluation step, the five roles, and the overlap between batches (up to two delivery managers, overlapping at Closing).
+- **Exit:** one tracking mode; `factory-init` takes a fresh repository to a green `factory-doctor` with the uv defaults and the CI template; the settings snippet has no broad `gh api` allow rule and denies the merge endpoint; the tests and CI pass.
+- **Milestone demo:** in an empty repo, run `claude --plugin-dir <this repo>`, then `/gc-factory:factory-init` and `/gc-factory:factory-doctor`; in this repo, run `gc-factory board show` to see task status read from issues and PRs; in an agent session with the snippet applied, see `gh api` refused on a PR's merge endpoint.
 - **Status:** planned.
+
+### Phase 4B: Lessons from the first project
+
+- **Why:** the first alpha-test project ran the factory for several days with every autonomy setting on, and an analysis of that run (with `docs/FACTORY_ANALYSIS.md`) found frictions rooted in the plugin's own defaults. CI on GitHub Actions for every push used up a private account's included minutes and stopped every merge; agents' worktrees were left behind for the owner to clear; agents a delivery manager starts run in the foreground, so one long task stalls a batch; and parallel PRs collided on the narrative file. The owner decided each change on 2026-12-05. It comes before Phase 5, because Phase 5 would capture the delivery manager's loop as a script, and this phase changes that loop.
+- **Design constraint:** no instruction bloat. A new option goes to a setup question stored in config, then a `gc-factory` command that reads it, and only as a last resort into a brief or `CLAUDE.md`. Each role's word count is committed and tested (#95). The setup choices it adds (where checks run, how much work runs in parallel) follow NFR-5's rule for them.
+- **Epics and order:**
+  1. Phase names the scripts can read: `gc-factory phase`, the Phase Log, milestones and the design file accept a name such as `4B` (#114). First, and merged before the Phase 4 report (PR #80), so that the current phase is 4B once Phase 4 is done. Every other task waits for it.
+  2. The design constraint (#95), then narrative entries as one file per PR, folded at each milestone (#106), straight after it, because most of this phase's PRs add a narrative entry.
+  3. The merge gate's text parsing (#96), before the gate's other changes.
+  4. GitHub settings: `factory-init` offers branch protection and automatic deletion of merged branches through `gc-factory protect` (#70; record 0039; design in `docs/phases/phase-4.md`), then `factory-init` on an existing Python project keeps its own CI workflow (#78). This repo turns protection on through a one-line Tier C config PR after #70 merges and the owner refreshes the pin.
+  5. Where checks run, as a setup choice with local checks and a nightly GitHub run as the recommended default: the decision and the settings rule (#97), the gate (#98), `gc-factory checks` (#99), the CI templates (#100, after #78), the setup question (#101, after #70 and #78) and the nightly result (#102). Local mode is offered only once the gate can trust a local result.
+  6. Agents leave their worktrees clean, and the owner gets one command for leftovers (#103).
+  7. Nested agents that block: an investigation (#104), then long work kept out of a delivery manager's rounds and a time limit on every test (#105).
+  8. The degree of parallel work as a setup choice, with today's behaviour as the default (#107, after #28, which the owner holds).
+  9. Watching long-running jobs with a script: an investigation (#108), then `gc-factory watch` (#109).
+  10. A change to a setting the owner chose is a question in its own PR (#110).
+  11. The analysis guide's sources (#111), then a register of the plugin's assumptions about Claude Code, GitHub and the Anthropic account, and how each is checked (#94).
+  12. Commands run from config are read from the default branch: an investigation of how `lead start` runs `setup_command` from the main checkout's working copy, and its fix (#113).
+- **Design:** `docs/phases/phase-4B.md`.
+- **Exit:** the tasks above are merged or closed by an investigation's result, except #107 while the owner holds #28; `factory-init` on a fresh private repository offers local checks by default and reaches a green `factory-doctor`; this repo's default branch is protected; the tests and CI pass.
+- **Milestone demo:** in this repo: `gc-factory phase` prints `4B`; `gc-factory init` in an empty scratch directory writes local checks by default, with the nightly CI template; `gc-factory checks <an open PR>` waits for its GitHub checks and reports them; `gc-factory doctor` shows the merge check and branch protection `ok`; `gc-factory tier classify` on this repo's branch-protection config PR marks it a settings question; the word-count test fails when a brief grows without its count; the milestone PR folds the phase's narrative entry files with `gc-factory narrative fold`. The steps and what each shows are in the design.
+- **Status:** planned; tasks written.
 
 ### Phase 5: Automate the loop
 
@@ -74,7 +96,7 @@ Phases 0 to 3 follow the owner's extraction brief: extract faithfully first, the
 - **Epics:** first, an investigation of what Claude Code's dynamic workflows and routines support today (PR #13). Then the delivery manager's loop as a workflow script, and lead sessions started by GitHub events. Those tasks are planned from the investigation's findings.
 - **Exit and milestone demo:** set when the tasks are planned.
 - **Findings so far:** `docs/PHASE_5_FINDINGS.md` (PR #13) answers what could be checked offline and proposes the tasks.
-- **Status:** the investigation (PR #13) is done; the other tasks are not yet written; the build follows Phase 4.
+- **Status:** the investigation (PR #13) is done; the other tasks are not yet written; the build follows Phase 4B.
 
 ## Risks and open questions
 
