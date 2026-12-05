@@ -10,8 +10,8 @@ total = 3760
 
 [roles.delivery-manager]
 file = "agents/delivery-manager.md"
-words = 2615
-total = 4793
+words = 2703
+total = 4881
 
 [roles.reviewer]
 file = "agents/reviewer.md"
