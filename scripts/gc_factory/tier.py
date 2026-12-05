@@ -165,22 +165,21 @@ REQUIRED_CHECK_WORDS = {
     name: re.compile(word, re.IGNORECASE) for name, word in CHECK_NAMES.items()
 }
 # "not done" refuses anywhere on the line. "skipped" also describes test output and project
-# data ("8 tests skipped", a `skipped` status), so it refuses only next to a check's name:
-# after it, across spaces, joining marks (`:`, dashes, `*`, `=`, `/`, a backtick) and a few
-# words ("mutation spot-check has been skipped"), or before it, across the same marks and
-# "the" ("skipped: the mutation"). Neither side crosses a comma, a semicolon, a parenthesis
-# or a number. A fully backticked `skipped` is removed first. (Two lookarounds can't express
-# "both sides", so the exemption is a removal.)
+# data ("8 tests skipped", a `skipped` status), so it refuses only in the same clause as a
+# check's name, before or after it: nothing between them is a comma, a semicolon, a
+# parenthesis, a digit or "n/a". So "mutation was deliberately skipped" and "skipped a
+# mutation spot-check" refuse, and "mutation, skipped", "mutation (skipped)", "red 8 tests
+# skipped" and "red n/a due to skipped run" don't. The rule says what ends a clause rather
+# than which words may join the two, because that list never ends. A fully backticked
+# `skipped` is removed first. (Two lookarounds can't express "both sides", so the
+# exemption is a removal.)
 CHECK_NOT_DONE_RE = re.compile(r"\bnot done\b", re.IGNORECASE)
 STATUS_SKIPPED_RE = re.compile(r"`skipped`", re.IGNORECASE)
-_JOINER = r"[^\S\n]|[:`*=/\-–—]"
-_AFTER_WORDS = r"checks?|spot|testing|tests?|steps?|runs?|pass|was|were|is|has|had|been"
-_AFTER_NAME = rf"(?:{_JOINER}|\b(?:{_AFTER_WORDS})\b)*"
-_BEFORE_NAME = rf"(?:{_JOINER})*(?:\bthe\b(?:{_JOINER})*)?"
+_CLAUSE = r"(?:(?!n/a)[^,;()\d\n])*?"
 SKIP_NAMES = {**CHECK_NAMES, "mutation": r"\bmutations?\b"}
 CHECK_SKIPPED_RES = {
     name: re.compile(
-        rf"{word}{_AFTER_NAME}\bskipped\b|\bskipped\b{_BEFORE_NAME}{word}",
+        rf"{word}{_CLAUSE}\bskipped\b|\bskipped\b{_CLAUSE}{word}",
         re.IGNORECASE,
     )
     for name, word in SKIP_NAMES.items()
@@ -472,6 +471,9 @@ def checks_statement_failure(review: str) -> str | None:
     ]
     if found_skips:
         _, name, quote = min(found_skips)
+        if len(quote) > QUOTE_LEN:  # keep both ends: the check's name and "skipped"
+            tail = (QUOTE_LEN - 5) // 2
+            quote = f"{quote[: QUOTE_LEN - 5 - tail]} ... {quote[-tail:]}"
         return (
             f"'Checks done:' says the {name} check was skipped ('{quote}'): do it, or write "
             f"'{name} n/a' with the reason if it doesn't apply"

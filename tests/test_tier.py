@@ -1100,11 +1100,38 @@ def test_not_done_anywhere_is_refused_quoting_the_text_around_it() -> None:
         ("skipped: mutation", True),
         ("skipped — the mutation", True),
         ("mutation: 2 mutations skipped", True),
-        # No side reaches across a comma, a semicolon or a parenthesis.
+        # Refused before #96 and still refused: any other words or marks in the same clause
+        # as the check's name, before or after "skipped".
+        ("mutation also skipped", True),
+        ("mutation deliberately skipped", True),
+        ("mutation was deliberately skipped", True),
+        ("mutation got skipped", True),
+        ("mutation are skipped", True),
+        ("mutation analysis skipped", True),
+        ("mutation phase skipped", True),
+        ("mutation -> skipped", True),
+        ("mutation [skipped]", True),
+        ('mutation "skipped"', True),
+        ("mutation. skipped", True),
+        ("skipped all mutation", True),
+        ("skipped a mutation spot-check", True),
+        ("mutation I skipped", True),
+        ("mutation 'skipped'", True),
+        ("mutation | skipped", True),
+        ("mutation ~~skipped~~", True),
+        ("skipped any mutation", True),
+        # A clause ends at a comma, a semicolon, a parenthesis, a digit or "n/a".
         ("mutation, skipped twice before", False),
         ("mutation; skipped twice before", False),
         ("mutation (skipped twice before)", False),
         ("mutation `skipped`", False),
+        ("mutation (skipped)", False),
+        ("mutation, skipped", False),
+        ("mutation 0 (skipped)", False),
+        ("(tests skipped) mutation", False),
+        ("mutation 3 tests skipped", False),
+        ("mutation n/a so skipped", False),
+        ("mutation N/A, skipped", False),
     ],
 )
 def test_skipped_counts_only_when_joined_to_a_check_name(
@@ -1114,6 +1141,67 @@ def test_skipped_counts_only_when_joined_to_a_check_name(
     failures = checks_failures(line)
     assert bool(failures) is refused, failures
     assert all(f.startswith(MUTATION_SKIPPED) for f in failures), failures
+
+
+@pytest.mark.parametrize(
+    ("line", "name"),
+    [
+        # The task's three accepted lines, each without what ends its clause: the
+        # parenthesis, the commas, or the "n/a".
+        (
+            (
+                "Checks done: red, mutation flipped the status from skipped to failed, "
+                "test change report, REVIEW.md"
+            ),
+            "mutation",
+        ),
+        (
+            (
+                "Checks done: red, mutation also-replace ok partial paywalled skipped "
+                "pending all caught, test change report, REVIEW.md"
+            ),
+            "mutation",
+        ),
+        (
+            "Checks done: red due to skipped run, mutation, test change report, REVIEW.md",
+            "red",
+        ),
+        # The task's test-output lines, without the number or the parenthesis.
+        (
+            (
+                "Checks done: red GPU tests skipped without the extra; mutation 3 of 3 "
+                "caught, test change report none, REVIEW.md"
+            ),
+            "red",
+        ),
+        (
+            (
+                "Checks done: red, mutation, test change report no skips added but tests "
+                "skipped as before, REVIEW.md"
+            ),
+            "test change report",
+        ),
+    ],
+)
+def test_the_tasks_accepted_lines_refuse_without_their_separator(
+    line: str, name: str
+) -> None:
+    failures = checks_failures(line)
+    assert len(failures) == 1, failures
+    assert failures[0].startswith(f"'Checks done:' says the {name} check was skipped")
+
+
+def test_a_long_skipped_quote_is_cut_to_quote_len_keeping_both_ends() -> None:
+    line = (
+        "Checks done: red, mutation was deliberately and with some regret skipped, "
+        "test change report, REVIEW.md"
+    )
+    failures = checks_failures(line)
+    assert len(failures) == 1 and failures[0].startswith(MUTATION_SKIPPED), failures
+    quote = failures[0][len(MUTATION_SKIPPED) :].split("')")[0]
+    assert len(quote) == tier.QUOTE_LEN, quote
+    assert quote.startswith("mutation was") and quote.endswith("regret skipped"), quote
+    assert " ... " in quote
 
 
 # --- gate_failures: named checks, and every other check that ran ----------------------
