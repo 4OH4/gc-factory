@@ -60,13 +60,13 @@ Phases 0 to 3 follow the owner's extraction brief: extract faithfully first, the
   3. The lead: no context counter (#28, on hold at the owner's request). Fewer labels, and a shorter method document (#29). Up to two delivery managers, overlapping at Closing, stay as they are; Phase 4B makes that a setup choice (#107).
   4. uv, Ruff and pytest as the plugin's defaults, with a CI workflow template (#30), after this repo adopts Ruff's current defaults (#26).
   5. Tighter permission rules, after the tracking change, because the lead's GitHub reads change shape with it (#31).
-  6. GitHub settings (#70) moved to Phase 4B, by the owner's decision; its design stays in `docs/phases/phase-4.md`.
-  7. Autonomy settings for low-risk projects, at the owner's request for an alpha test on a new project with no oversight (tasks 83, 84 and 85): owner-set switches in the Tier C config, off by default, starting with resuming after the weekly usage reset. Built before tasks 70 and 78 and before the Phase 4 report merges.
+  6. Two hotfixes at the owner's request: the merge gate reads its rules only from the branch GitHub reports as the default, and stops when it can't read them (#79); agents push task branches without the owner, through plain push forms in the briefs and an auto-mode exception `factory-init` offers (#77).
+  7. Autonomy settings for low-risk projects, at the owner's request for an alpha test on a new project with no oversight: owner-set switches in the Tier C config, off by default. The lead resumes after the weekly usage reset (`[limits] weekly_resume`, task 83, PR #86); agents merge the milestone report (`[milestones] sign_off`, task 84); and agents merge changes to check configuration, `.gitignore` and `Dockerfile`, with every CI workflow kept Tier C by the owner's decision (`[tiers] early_project`, task 85; tasks 84 and 85 in PR #87). Records 0040 to 0042. Built before Phase 4B's tasks and before the Phase 4 report merged.
 - **Design for the remaining work:** `docs/phases/phase-4.md`.
 - **Kept on purpose:** usage pacing (`gc-factory usage`), the merge gate's core, the Tier C rules, the test-change report, the PR queue, the size limit, the optional evaluation step, the five roles, and the overlap between batches (up to two delivery managers, overlapping at Closing).
 - **Exit:** one tracking mode; `factory-init` takes a fresh repository to a green `factory-doctor` with the uv defaults and the CI template; the settings snippet has no broad `gh api` allow rule and denies the merge endpoint; the tests and CI pass.
 - **Milestone demo:** in an empty repo, run `claude --plugin-dir <this repo>`, then `/gc-factory:factory-init` and `/gc-factory:factory-doctor`; in this repo, run `gc-factory board show` to see task status read from issues and PRs; in an agent session with the snippet applied, see `gh api` refused on a PR's merge endpoint.
-- **Status:** planned.
+- **Status:** done (2026-12-01; [milestone report](milestones/phase-4.md)). The hotfixes #77 (PR #81) and #79 (PR #82) and the autonomy settings (PRs #86 and #87) merged before the report. Carried forward: #28, on hold; GitHub settings (#70), moved to Phase 4B by the owner; its design stays in `docs/phases/phase-4.md`.
 
 ### Phase 4B: Lessons from the first project
 
