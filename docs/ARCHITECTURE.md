@@ -42,11 +42,11 @@ Claude Code loads the agents, skills and hook while the plugin is enabled, and p
 | Agents can't loosen their own limits (principle 6) | The fixed Tier C list in `config.py`; the autonomy settings (`[limits] weekly_resume`, `[milestones] sign_off`, `[tiers] early_project`) are keys in that fixed Tier C config, read from the default branch (`config get --gate`); the gate reads config from the branch GitHub reports as the default, after a fetch that must succeed, and stops when it can't (`config.load_for_gate`); the scripts live outside the project |
 | Merge only through the gate, and only when every condition holds (§9) | `gc-factory tier merge` (`gate_failures`), plus the settings snippet, which allows no `gh api` command and denies `gh pr merge`, `gh api` calls that name a merge, and pushes to the default branch; commands that run other commands get past it (`docs/DEFERRED_WORK.md`) |
 | Review states its checks; Defect and Needs human items block (§7.3) | `gate_failures`, `checks_statement_failure`, `unresolved` |
-| Tier B needs a `Confirm later` entry (§6) | `has_confirm_later` |
+| Tier B needs a `Confirm later` entry (§6) | `confirm_later_failure`, which says what to write |
 | One size limit for every PR (§7.2) | `size_blocks` |
 | Evaluation expectations and the code they score never share a PR (§6) | `classify` blocks; `evaluation_failure` needs the scores |
 | Test changes are visible to the reviewer (§7.3) | `gc-factory tier tests` |
-| Finished PRs don't wait unnoticed (§11) | `gc-factory tier queue --label`, which keeps the `merge-now` label on the PRs the owner can merge now |
+| Finished PRs don't wait unnoticed (§11) | `gc-factory tier queue --label`, which keeps the `merge-now` label on the PRs the owner can merge now, and prints why a PR is held when the reason is a field's wording or a "Merge after" number that isn't a PR it can wait for |
 | A task is Ready only when it is `agent-ready`, not `blocked`, and its dependencies are done (the owner's closed issues or merged PRs), and its status is worked out, never stored (§1, §8) | `gc-factory board show` (`board.status_of`, with each PR's stage from `tier.queue_records`) |
 | Trust only the owner's text (§4) | `gc-factory task show`, `gc-factory task triage`, `gc-factory pr comments`, `gc-factory status`, `gc-factory board show`, `gc-factory tier queue` and `gc-factory lead start` (`tier.is_owner`, `tier.not_owners_line`) |
 | Parallelism follows usage (§11), and what to do on a weekly pause (wait, or resume after the reset) | `gc-factory usage` |

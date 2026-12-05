@@ -183,7 +183,10 @@ def test_a_released_file_with_code_is_tier_b_and_needs_confirm_later() -> None:
     result = classify("Makefile", "src/app.py")
     assert result.tier == "B"
     assert gate_failures_with(result, "Closes #70 · Tier B") == [
-        "Tier B, but the header has no **Confirm later:** entry"
+        (
+            "Tier B, but the header has no **Confirm later:** entry: add one directly below "
+            "the header line, with what was decided, the reason and how to undo it"
+        )
     ]
 
 

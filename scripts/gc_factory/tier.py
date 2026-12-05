@@ -134,7 +134,15 @@ def _marker(word: str) -> re.Pattern[str]:
 
 DEFECT_RE = _marker("defect")
 NEEDS_HUMAN_RE = _marker("needs\\s+human")
-CONFIRM_LATER_RE = _marker("confirm\\s+later")
+# `**Confirm later:**` or `**Confirm later**:`, any case, also with a short count or note in
+# parentheses before the colon (`**Confirm later (2):**`).
+CONFIRM_LATER_RE = re.compile(
+    r"\*\*[^\S\n]*confirm[^\S\n]+later[^\S\n]*(?:\([^()\n]{0,30}\)[^\S\n]*)?"
+    r"(?::[^\S\n]*\*\*|\*\*[^\S\n]*:)",
+    re.IGNORECASE,
+)
+SECTION_TITLE_RE = re.compile(r"^##[^\S\n]+(.*\S)", re.MULTILINE)
+LIST_BULLET_RE = re.compile(r"^(?:[-*+]|\d+[.)])(?:[^\S\n]+|$)")
 RESOLVED_RE = re.compile(
     r"\*\*\s*Resolved\s*\*\*\s+in\s+[0-9a-f]{7,40}\b", re.IGNORECASE
 )
@@ -147,18 +155,36 @@ VERDICT_RE = re.compile(
 # The review's statement of the §7.3 checks: one line, naming each one. A check that doesn't
 # apply says so ("red n/a, docs only"); one left undone must not pass.
 CHECKS_LINE_RE = re.compile(r"^[^\w\n]*checks done\b.*$", re.IGNORECASE | re.MULTILINE)
-REQUIRED_CHECK_WORDS = {
-    "red": re.compile(r"\bred\b", re.IGNORECASE),
-    "mutation": re.compile(r"\bmutation\b", re.IGNORECASE),
-    "test change report": re.compile(r"\btest change report\b", re.IGNORECASE),
-    "REVIEW.md": re.compile(r"\bREVIEW\.md\b", re.IGNORECASE),
+CHECK_NAMES = {
+    "red": r"\bred\b",
+    "mutation": r"\bmutation\b",
+    "test change report": r"\btest change report\b",
+    "REVIEW.md": r"\bREVIEW\.md\b",
 }
-# "skipped" can also be a status in a project's data, so the reviewer brief asks for status
-# names in backticks. Only a fully backticked `skipped` is exempt. It is removed before the
-# search, so a backtick on one side only leaves a bare "skipped" that counts as a check left
-# undone. (Two lookarounds can't express "both sides", so the exemption is a removal.)
+REQUIRED_CHECK_WORDS = {
+    name: re.compile(word, re.IGNORECASE) for name, word in CHECK_NAMES.items()
+}
+# "not done" refuses anywhere on the line. "skipped" also describes test output and project
+# data ("8 tests skipped", a `skipped` status), so it refuses only in the same clause as a
+# check's name, before or after it: nothing between them is a comma, a semicolon, a
+# parenthesis, a digit or "n/a". So "mutation was deliberately skipped" and "skipped a
+# mutation spot-check" refuse, and "mutation, skipped", "mutation (skipped)", "red 8 tests
+# skipped" and "red n/a due to skipped run" don't. The rule says what ends a clause rather
+# than which words may join the two, because that list never ends. A fully backticked
+# `skipped` is removed first. (Two lookarounds can't express "both sides", so the
+# exemption is a removal.)
+CHECK_NOT_DONE_RE = re.compile(r"\bnot done\b", re.IGNORECASE)
 STATUS_SKIPPED_RE = re.compile(r"`skipped`", re.IGNORECASE)
-CHECK_NOT_DONE_RE = re.compile(r"\bnot done\b|\bskipped\b", re.IGNORECASE)
+_CLAUSE = r"(?:(?!n/a)[^,;()\d\n])*?"
+SKIP_NAMES = {**CHECK_NAMES, "mutation": r"\bmutations?\b"}
+CHECK_SKIPPED_RES = {
+    name: re.compile(
+        rf"{word}{_CLAUSE}\bskipped\b|\bskipped\b{_CLAUSE}{word}",
+        re.IGNORECASE,
+    )
+    for name, word in SKIP_NAMES.items()
+}
+QUOTE_LEN = 40  # the most of a refused line a message quotes
 
 EVAL_BEFORE_RE = re.compile(
     r"^[^\w\n]*before[^\w\n]+(\d+(?:\.\d+)?)", re.IGNORECASE | re.MULTILINE
@@ -381,14 +407,45 @@ def is_placeholder(value: str) -> bool:
 
 
 def has_confirm_later(body: str) -> bool:
-    """True if the header, above the first section, records a decision on the entry's line."""
-    found = FIRST_SECTION_RE.search(body)
-    header = HTML_COMMENT_RE.sub("", body[: found.start()] if found else body)
-    entry = CONFIRM_LATER_RE.search(header)
-    if not entry:
-        return False
-    value = header[entry.end() :].split("\n", 1)[0].split("·", 1)[0]
-    return not is_placeholder(value)
+    """True if the header, above the first section, records a decision."""
+    return confirm_later_failure(body) is None
+
+
+def confirm_later_failure(body: str) -> str | None:
+    """Why a Tier B PR's header has no usable `**Confirm later:**` entry, or None if it has.
+
+    The header is the body above the first `## ` heading, without HTML comments. The entry is
+    the rest of the marker's line, up to a `·`. Only when the marker is alone on its line (a
+    list bullet aside) is it the lines below the marker, up to the first blank line. It counts unless every line is a placeholder.
+    """
+    text = HTML_COMMENT_RE.sub("", body)
+    first = FIRST_SECTION_RE.search(text)
+    header = text[: first.start()] if first else text
+    marker = CONFIRM_LATER_RE.search(header)
+    if not marker:
+        below = CONFIRM_LATER_RE.search(text)
+        if below:
+            titles = SECTION_TITLE_RE.findall(text[: below.start()]) or [""]
+            return (
+                f"Tier B, but the **Confirm later:** entry is below the '## {titles[-1]}' "
+                "heading: move it into the header, above the first section"
+            )
+        return (
+            "Tier B, but the header has no **Confirm later:** entry: add one directly below "
+            "the header line, with what was decided, the reason and how to undo it"
+        )
+    before = header[header.rfind("\n", 0, marker.start()) + 1 : marker.start()]
+    first_line, _, rest = header[marker.end() :].partition("\n")
+    lines = [first_line.split("·", 1)[0].strip()]
+    if not first_line.strip() and not LIST_BULLET_RE.sub("", before.strip()):
+        lines = list(takewhile(str.strip, rest.splitlines()))
+    if not all(is_placeholder(line) for line in lines):
+        return None
+    quoted = " ".join(LIST_BULLET_RE.sub("", ln.strip()).strip() for ln in lines)
+    return (
+        f"Tier B, but the **Confirm later:** entry is empty or a placeholder ('{quoted}'): "
+        "record each decision, with the reason and how to undo it"
+    )
 
 
 def checks_statement_failure(review: str) -> str | None:
@@ -402,8 +459,25 @@ def checks_statement_failure(review: str) -> str | None:
     ]
     if missing:
         return f"'Checks done:' doesn't mention {', '.join(missing)}"
-    if CHECK_NOT_DONE_RE.search(STATUS_SKIPPED_RE.sub("", line)):
-        return "'Checks done:' says a check was not done"
+    if not_done := CHECK_NOT_DONE_RE.search(line):
+        pad = (QUOTE_LEN - len(not_done.group(0))) // 2
+        start, end = max(0, not_done.start() - pad), not_done.end() + pad
+        return f"'Checks done:' says a check was not done ('{line[start:end].strip()}')"
+    unquoted = STATUS_SKIPPED_RE.sub("", line)
+    found_skips = [
+        (found.start(), name, found.group(0))
+        for name, pattern in CHECK_SKIPPED_RES.items()
+        if (found := pattern.search(unquoted))
+    ]
+    if found_skips:
+        _, name, quote = min(found_skips)
+        if len(quote) > QUOTE_LEN:  # keep both ends: the check's name and "skipped"
+            tail = (QUOTE_LEN - 5) // 2
+            quote = f"{quote[: QUOTE_LEN - 5 - tail]} ... {quote[-tail:]}"
+        return (
+            f"'Checks done:' says the {name} check was skipped ('{quote}'): do it, or write "
+            f"'{name} n/a' with the reason if it doesn't apply"
+        )
     return None
 
 
@@ -514,8 +588,8 @@ def gate_failures(
         open_defects = unresolved(section, DEFECT_RE)
         if open_defects:
             failures.append(f"{len(open_defects)} unresolved **Defect:** item(s)")
-    if classification.tier == "B" and not has_confirm_later(body):
-        failures.append("Tier B, but the header has no **Confirm later:** entry")
+    if classification.tier == "B" and (problem := confirm_later_failure(body)):
+        failures.append(problem)
 
     owned = [c.get("body") or "" for c in comments if is_owner(c)]
     reviews = [c for c in owned if heading(c).lower().startswith("independent review")]
@@ -743,41 +817,95 @@ MERGE_NOW_LABEL = "merge-now"
 
 
 MERGE_AFTER_FIELD = re.compile(r"merge[^\w\n]+after[^\w\n]*:[ \t*_]*", re.IGNORECASE)
-NAMES_NO_PR = re.compile(r"(any[^\w\n]+order|nothing|none)\b", re.IGNORECASE)
+NAMES_NO_PR = re.compile(
+    r"(any[^\w\n]+order|nothing|none|no[^\w\n]+dependenc(?:y|ies)|n/a)(?![\w/])",
+    re.IGNORECASE,
+)
 
 
-def merge_after(body: str) -> list[int]:
-    """The PR numbers a "Merge after" field names, in order. The field is read from the header
-    (the lines before the first blank line), bold or not, in any case. A field that starts
-    "any order", "nothing" or "none" names none, whatever its explanation mentions; so does
-    a missing field."""
-    header: list[str] = []
-    for line in body.splitlines():
-        if not line.strip():
-            break
-        header.append(line)
-    for line in header:
+@dataclass
+class MergeAfter:
+    """What a "Merge after" field names: its PR numbers, in order, and its text when that
+    names no `#N` and no "nothing to wait for" word (None otherwise)."""
+
+    prs: list[int]
+    unreadable: str | None = None
+
+
+def merge_after(body: str) -> MergeAfter:
+    """The PR numbers a "Merge after" field names. The field is read from the header (the
+    lines before the first blank line), bold or not, in any case. A field that starts "any
+    order", "nothing", "none", "no dependency" or "n/a" names none, whatever its explanation
+    mentions; so does a missing field. Any other field without a `#N` is `unreadable`."""
+    for line in takewhile(str.strip, body.splitlines()):
         found = MERGE_AFTER_FIELD.search(line)
         if found:
             rest = line[found.end() :]
             if NAMES_NO_PR.match(rest):
-                return []
-            return [int(n) for n in re.findall(r"#(\d+)", rest)]
-    return []
+                return MergeAfter([])
+            prs = [int(n) for n in re.findall(r"#(\d+)", rest)]
+            return MergeAfter(prs, None if prs else rest.strip(" \t*_"))
+    return MergeAfter([])
+
+
+def merge_after_state(number: int) -> str:
+    """`merged`, `open`, `closed` (without merging), `not-a-pr` (GitHub answers 404: an
+    issue, or no such number) or `unknown` (any other error). `gh.run`, not `gh_api`, which
+    exits on every error, so that a 404 can be told from the rest."""
+    try:
+        result = gh.run("api", f"repos/{cfg().repo}/pulls/{number}")
+        if result.returncode != 0:
+            return "not-a-pr" if "(HTTP 404)" in result.stderr else "unknown"
+        pr = json.loads(result.stdout)
+    except (SystemExit, ValueError):
+        return "unknown"
+    if not isinstance(pr, dict):
+        return "unknown"
+    if pr.get("merged"):
+        return "merged"
+    return "closed" if pr.get("state") == "closed" else "open"
 
 
 def pr_merged(number: int) -> bool:
     """True only when REST says the PR is merged. A 404 (an issue, or nothing), another
     error or an unmerged PR is False, so the rule fails closed."""
-    try:
-        return bool(gh_api(f"pulls/{number}").get("merged"))
-    except SystemExit:
-        return False
+    return merge_after_state(number) == "merged"
 
 
 def merge_now(stage: str, after: list[int], is_merged: Callable[[int], bool]) -> bool:
     """Whether the owner can merge the PR right now."""
     return stage == "awaiting-owner" and all(is_merged(n) for n in after)
+
+
+def merge_after_notes(after: MergeAfter, state: Callable[[int], str]) -> list[str]:
+    """Why a "Merge after" field keeps `merge-now` off, where the reason is its wording or
+    the numbers it names. Waiting for an open PR is normal and needs no note."""
+    if after.unreadable is not None:
+        return [
+            (
+                f"Merge after says '{after.unreadable}', which names no PR number, so "
+                'merge-now stays off: name the PR as #<n>, or write "any order"'
+            )
+        ]
+    notes: list[str] = []
+    for n in after.prs:
+        found = state(n)
+        if found == "not-a-pr":
+            notes.append(
+                f"Merge after names #{n}, which is not a PR (an issue, or no such number), "
+                "so merge-now stays off: edit the header to name the PR that must merge "
+                'first, or write "any order"'
+            )
+        elif found == "closed":
+            notes.append(
+                f"Merge after names PR #{n}, which was closed without merging, so merge-now "
+                "stays off: edit the header"
+            )
+        elif found == "unknown":
+            notes.append(
+                f"couldn't read #{n} from GitHub, so merge-now stays off until the next run"
+            )
+    return notes
 
 
 def sync_merge_now(
@@ -937,12 +1065,16 @@ def queue_stage(
     comments: list[dict[str, Any]],
     commits: list[dict[str, Any]],
     merge_view: Callable[[], dict[str, Any]],
+    notes: list[str] | None = None,
 ) -> tuple[str, datetime]:
     """A PR's stage and when it entered it, using the merge gate's own functions.
 
     The list endpoint omits `mergeable_state`, so `merge_view` fetches the full PR (once
-    per PR, for the conflict check and the gate).
+    per PR, for the conflict check and the gate). Into `notes` go the gate's reasons when
+    they hold the PR: a covering review's `Checks done:` problem at `needs-review`, and every
+    gate failure of a Tier A or B PR whose Delivery review names the head.
     """
+    notes = [] if notes is None else notes
     head = pr["head"]["sha"]
     since = [parse_time(commits[-1]["commit"]["committer"]["date"])] if commits else []
     owned = [c for c in comments if is_owner(c)]
@@ -973,12 +1105,15 @@ def queue_stage(
         return entered(f"ci-{ci}")
     latest = reviews[-1] if reviews else None
     covered = latest is not None and review_covers(latest, head, commits, section)
+    checks_problem = checks_statement_failure(latest["body"]) if latest else None
     if latest is not None and covered:
         since.append(parse_time(latest["created_at"]))
+        if checks_problem:
+            notes.append(checks_problem)
     if (
         latest is None
         or not covered
-        or checks_statement_failure(latest["body"]) is not None
+        or checks_problem is not None
         or section is None
         or "pending independent review" in section.lower()
     ):
@@ -992,8 +1127,10 @@ def queue_stage(
         return entered(
             "ready-for-delivery-review" if pr.get("draft") else "awaiting-owner"
         )
-    if not gate_failures(merge_view(), classification, checks, comments):
+    failures = gate_failures(merge_view(), classification, checks, comments)
+    if not failures:
         return entered("ready-to-merge")
+    notes += failures
     return entered("ready-for-delivery-review")
 
 
@@ -1031,12 +1168,12 @@ def queue_records() -> list[dict[str, Any]]:
 def records_for(prs: list[dict[str, Any]]) -> list[dict[str, Any]]:
     now = datetime.now(UTC)
     records: list[dict[str, Any]] = []
-    merged: dict[int, bool] = {}
+    states: dict[int, str] = {}
 
-    def is_merged(n: int) -> bool:
-        if n not in merged:
-            merged[n] = pr_merged(n)
-        return merged[n]
+    def state(n: int) -> str:
+        if n not in states:
+            states[n] = merge_after_state(n)
+        return states[n]
 
     def cached(n: int) -> Callable[[], dict[str, Any]]:
         """Fetch the full PR (with `mergeable_state`) at most once."""
@@ -1055,10 +1192,17 @@ def records_for(prs: list[dict[str, Any]]) -> list[dict[str, Any]]:
         checks = fetch_checks(pr["head"]["sha"])
         comments = gh_api(f"issues/{number}/comments?per_page=100", paginate=True)
         commits = gh_api(f"pulls/{number}/commits?per_page=100", paginate=True)
+        notes: list[str] = []
         stage, since = queue_stage(
-            pr, classification, checks, comments, commits, cached(number)
+            pr, classification, checks, comments, commits, cached(number), notes
         )
         after = merge_after(pr.get("body") or "")
+        # merge-now waits for every named PR to merge, and for a field it can read.
+        ready = after.unreadable is None and merge_now(
+            stage, after.prs, lambda n: state(n) == "merged"
+        )
+        if stage == "awaiting-owner":
+            notes += merge_after_notes(after, state)
         records.append(
             {
                 "pr": number,
@@ -1066,8 +1210,9 @@ def records_for(prs: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "tier": classification.tier,
                 "stage": stage,
                 "age_minutes": max(0, int((now - since).total_seconds() // 60)),
-                "merge_after": after,
-                "merge_now": merge_now(stage, after, is_merged),
+                "merge_after": after.prs,
+                "merge_now": ready,
+                "notes": notes,
             }
         )
     records.sort(key=lambda r: r["age_minutes"], reverse=True)
@@ -1087,6 +1232,8 @@ def cmd_queue(as_json: bool, label: bool = False) -> None:
         age = format_age(r["age_minutes"])
         mark = f"  {MERGE_NOW_LABEL}" if r["merge_now"] else ""
         print(f"#{r['pr']}  closes {closes}  {r['tier']}  {r['stage']}  {age}{mark}")
+        for note in r["notes"]:
+            print(f"    ! {note}")
     if not records:
         print("no open PRs from the owner" if others else "no open PRs")
     if others:

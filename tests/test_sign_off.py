@@ -62,7 +62,10 @@ def test_with_sign_off_none_the_gate_still_needs_a_confirm_later_entry() -> None
     result = classify(REPORT)
     assert result.tier == "B"
     assert gate_failures_with(result, "Closes #70 · Tier B") == [
-        "Tier B, but the header has no **Confirm later:** entry"
+        (
+            "Tier B, but the header has no **Confirm later:** entry: add one directly below "
+            "the header line, with what was decided, the reason and how to undo it"
+        )
     ]
     entry = "Closes #70 · Tier B\n**Confirm later:** sign-off is off; revert to undo."
     assert gate_failures_with(result, entry) == []

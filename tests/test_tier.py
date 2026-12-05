@@ -864,14 +864,6 @@ def test_a_second_human_review_section_is_refused() -> None:
             "Checks done: red, mutation, test change report",
             "'Checks done:' doesn't mention REVIEW.md",
         ),
-        (
-            "Checks done: red, mutation not done, test change report, REVIEW.md",
-            "'Checks done:' says a check was not done",
-        ),
-        (
-            "Checks done: red, mutation skipped, test change report, REVIEW.md",
-            "'Checks done:' says a check was not done",
-        ),
     ],
 )
 def test_review_must_state_the_checks(line: str, expected: str) -> None:
@@ -892,6 +884,23 @@ def test_checks_must_be_on_the_latest_review() -> None:
     ]
 
 
+def checks_failures(line: str) -> list[str]:
+    """The gate's failures for a PR that is otherwise ready, whose latest review ends `line`."""
+    comments = owned(f"## Independent review\nFine.\n{line}", REVIEWED[1]["body"])
+    return tier.gate_failures(pr(), TIER_A, GREEN, comments)
+
+
+def skipped_check(name: str, quote: str) -> str:
+    return (
+        f"'Checks done:' says the {name} check was skipped ('{quote}'): do it, or write "
+        f"'{name} n/a' with the reason if it doesn't apply"
+    )
+
+
+NOT_DONE = "'Checks done:' says a check was not done ('"
+MUTATION_SKIPPED = "'Checks done:' says the mutation check was skipped ('"
+
+
 @pytest.mark.parametrize(
     "line",
     [
@@ -907,43 +916,292 @@ def test_checks_must_be_on_the_latest_review() -> None:
             "Checks done: red, mutation (made `skipped` articles count as failed), "
             "test change report, REVIEW.md"
         ),
-    ],
-)
-def test_naming_the_skipped_article_status_is_not_a_skipped_check(line: str) -> None:
-    comments = owned(f"## Independent review\nFine.\n{line}", REVIEWED[1]["body"])
-    assert tier.gate_failures(pr(), TIER_A, GREEN, comments) == []
-
-
-@pytest.mark.parametrize(
-    "line",
-    [
-        "Checks done: red, mutation skipped, test change report, REVIEW.md",
-        "Checks done: red, skipped mutation, test change report, REVIEW.md",
-        "Checks done: red, mutation was skipped, test change report, REVIEW.md",
-        "Checks done: red, test change report, REVIEW.md, mutation not done",
+        # "skipped" describing the tests' own output, not a check left undone.
+        (
+            "Checks done: red 8 GPU tests skipped without the extra, 20 fail on base; "
+            "mutation 3 of 3 caught, test change report none, REVIEW.md"
+        ),
+        (
+            "Checks done: red, mutation, test change report (no skips added; 2 tests skipped "
+            "as before), REVIEW.md"
+        ),
+        # Refused until #96, now accepted: "skipped" sits next to no check's name. The next two
+        # name a status inside the mutation check's parenthesis, and the third explains an
+        # n/a, whose reason the gate can't judge either way.
         (
             "Checks done: red, mutation (also-replace ok, partial, paywalled, skipped, pending "
             "all caught), test change report, REVIEW.md"
         ),
-        "Checks done: red, mutation skipped to save time, test change report, REVIEW.md",
-        "Checks done: red, mutation Skipped to stay in budget, test change report, REVIEW.md",
-        "Checks done: red n/a due to skipped run, mutation, test change report, REVIEW.md",
-        "Checks done: red, mutation skipped items, test change report, REVIEW.md",
-        "Checks done: red, mutation `skipped, test change report, REVIEW.md",
-        "Checks done: red, mutation skipped`, test change report, REVIEW.md",
-        "Checks done: red, `mutation skipped`, test change report, REVIEW.md",
         (
             "Checks done: red, mutation (flipped the status from skipped to failed), "
             "test change report, REVIEW.md"
         ),
-        "Checks done: red, mutation skipped status mutation, test change report, REVIEW.md",
+        "Checks done: red n/a due to skipped run, mutation, test change report, REVIEW.md",
     ],
 )
-def test_a_check_that_was_skipped_or_not_done_is_still_refused(line: str) -> None:
-    comments = owned(f"## Independent review\nFine.\n{line}", REVIEWED[1]["body"])
-    assert tier.gate_failures(pr(), TIER_A, GREEN, comments) == [
-        "'Checks done:' says a check was not done"
-    ]
+def test_skipped_that_is_not_next_to_a_check_name_is_not_a_skipped_check(
+    line: str,
+) -> None:
+    assert checks_failures(line) == []
+
+
+@pytest.mark.parametrize(
+    ("line", "name", "quote"),
+    [
+        (
+            "Checks done: red, mutation skipped to save time, test change report, REVIEW.md",
+            "mutation",
+            "mutation skipped",
+        ),
+        (
+            "Checks done: red, skipped the mutation, test change report, REVIEW.md",
+            "mutation",
+            "skipped the mutation",
+        ),
+        (
+            "Checks done: red, mutation, test change report skipped, REVIEW.md",
+            "test change report",
+            "test change report skipped",
+        ),
+        (
+            "Checks done: red, mutation: skipped, test change report, REVIEW.md",
+            "mutation",
+            "mutation: skipped",
+        ),
+        (
+            "Checks done: red, mutation check skipped, test change report, REVIEW.md",
+            "mutation",
+            "mutation check skipped",
+        ),
+        (
+            "Checks done: red skipped, mutation, test change report, REVIEW.md",
+            "red",
+            "red skipped",
+        ),
+        (
+            "Checks done: red, mutation, test change report, REVIEW.md skipped",
+            "REVIEW.md",
+            "REVIEW.md skipped",
+        ),
+        # Two checks skipped: the message names the first on the line.
+        (
+            "Checks done: red, mutation skipped, test change report skipped, REVIEW.md",
+            "mutation",
+            "mutation skipped",
+        ),
+    ],
+)
+def test_skipped_next_to_a_check_name_is_refused_naming_the_check(
+    line: str, name: str, quote: str
+) -> None:
+    assert checks_failures(line) == [skipped_check(name, quote)]
+
+
+@pytest.mark.parametrize(
+    ("line", "message"),
+    [
+        (
+            "Checks done: red, mutation skipped, test change report, REVIEW.md",
+            MUTATION_SKIPPED,
+        ),
+        (
+            "Checks done: red, skipped mutation, test change report, REVIEW.md",
+            MUTATION_SKIPPED,
+        ),
+        (
+            "Checks done: red, mutation was skipped, test change report, REVIEW.md",
+            MUTATION_SKIPPED,
+        ),
+        (
+            "Checks done: red, test change report, REVIEW.md, mutation not done",
+            NOT_DONE,
+        ),
+        (
+            "Checks done: red, mutation skipped to save time, test change report, REVIEW.md",
+            MUTATION_SKIPPED,
+        ),
+        (
+            (
+                "Checks done: red, mutation Skipped to stay in budget, test change report, "
+                "REVIEW.md"
+            ),
+            MUTATION_SKIPPED,
+        ),
+        (
+            "Checks done: red, mutation skipped items, test change report, REVIEW.md",
+            MUTATION_SKIPPED,
+        ),
+        (
+            "Checks done: red, mutation `skipped, test change report, REVIEW.md",
+            MUTATION_SKIPPED,
+        ),
+        (
+            "Checks done: red, mutation skipped`, test change report, REVIEW.md",
+            MUTATION_SKIPPED,
+        ),
+        (
+            "Checks done: red, `mutation skipped`, test change report, REVIEW.md",
+            MUTATION_SKIPPED,
+        ),
+        (
+            (
+                "Checks done: red, mutation skipped status mutation, test change report, "
+                "REVIEW.md"
+            ),
+            MUTATION_SKIPPED,
+        ),
+    ],
+)
+def test_a_check_that_was_skipped_or_not_done_is_still_refused(
+    line: str, message: str
+) -> None:
+    failures = checks_failures(line)
+    assert len(failures) == 1 and failures[0].startswith(message), failures
+
+
+def test_not_done_anywhere_is_refused_quoting_the_text_around_it() -> None:
+    line = (
+        "Checks done: red, mutation 3 of 4 caught, one part not done, "
+        "test change report, REVIEW.md"
+    )
+    failures = checks_failures(line)
+    assert len(failures) == 1 and failures[0].startswith(NOT_DONE), failures
+    assert failures[0].endswith("')")
+    quote = failures[0][len(NOT_DONE) : -2]
+    assert "not done" in quote and quote in line and len(quote) < len(line)
+
+
+@pytest.mark.parametrize(
+    ("mutation", "refused"),
+    [
+        # Each joiner the rule allows between a check's name and "skipped".
+        ("mutation were skipped", True),
+        ("mutation - skipped", True),
+        ("mutation checks: skipped", True),
+        ("Mutation Is Skipped", True),
+        ("skipped `mutation`", True),
+        # Refused before #96 and still refused: the words and marks a reviewer may put
+        # between the check's name and "skipped".
+        ("mutation spot-check skipped", True),
+        ("mutation spot check skipped", True),
+        ("mutation testing skipped", True),
+        ("mutation tests skipped", True),
+        ("mutation step skipped", True),
+        ("mutation run skipped", True),
+        ("mutation pass skipped", True),
+        ("mutation has been skipped", True),
+        ("mutation had been skipped", True),
+        ("mutation — skipped", True),
+        ("mutation – skipped", True),
+        ("mutation **skipped**", True),
+        ("mutation *skipped*", True),
+        ("mutation = skipped", True),
+        ("mutation/skipped", True),
+        ("skipped: mutation", True),
+        ("skipped — the mutation", True),
+        ("mutation: 2 mutations skipped", True),
+        # Refused before #96 and still refused: any other words or marks in the same clause
+        # as the check's name, before or after "skipped".
+        ("mutation also skipped", True),
+        ("mutation deliberately skipped", True),
+        ("mutation was deliberately skipped", True),
+        ("mutation got skipped", True),
+        ("mutation are skipped", True),
+        ("mutation analysis skipped", True),
+        ("mutation phase skipped", True),
+        ("mutation -> skipped", True),
+        ("mutation [skipped]", True),
+        ('mutation "skipped"', True),
+        ("mutation. skipped", True),
+        ("skipped all mutation", True),
+        ("skipped a mutation spot-check", True),
+        ("mutation I skipped", True),
+        ("mutation 'skipped'", True),
+        ("mutation | skipped", True),
+        ("mutation ~~skipped~~", True),
+        ("skipped any mutation", True),
+        # A clause ends at a comma, a semicolon, a parenthesis, a digit or "n/a".
+        ("mutation, skipped twice before", False),
+        ("mutation; skipped twice before", False),
+        ("mutation (skipped twice before)", False),
+        ("mutation `skipped`", False),
+        ("mutation (skipped)", False),
+        ("mutation, skipped", False),
+        ("mutation 0 (skipped)", False),
+        ("(tests skipped) mutation", False),
+        ("mutation 3 tests skipped", False),
+        ("mutation n/a so skipped", False),
+        ("mutation N/A, skipped", False),
+    ],
+)
+def test_skipped_counts_only_when_joined_to_a_check_name(
+    mutation: str, refused: bool
+) -> None:
+    line = f"Checks done: red, {mutation}, test change report, REVIEW.md"
+    failures = checks_failures(line)
+    assert bool(failures) is refused, failures
+    assert all(f.startswith(MUTATION_SKIPPED) for f in failures), failures
+
+
+@pytest.mark.parametrize(
+    ("line", "name"),
+    [
+        # The task's three accepted lines, each without what ends its clause: the
+        # parenthesis, the commas, or the "n/a".
+        (
+            (
+                "Checks done: red, mutation flipped the status from skipped to failed, "
+                "test change report, REVIEW.md"
+            ),
+            "mutation",
+        ),
+        (
+            (
+                "Checks done: red, mutation also-replace ok partial paywalled skipped "
+                "pending all caught, test change report, REVIEW.md"
+            ),
+            "mutation",
+        ),
+        (
+            "Checks done: red due to skipped run, mutation, test change report, REVIEW.md",
+            "red",
+        ),
+        # The task's test-output lines, without the number or the parenthesis.
+        (
+            (
+                "Checks done: red GPU tests skipped without the extra; mutation 3 of 3 "
+                "caught, test change report none, REVIEW.md"
+            ),
+            "red",
+        ),
+        (
+            (
+                "Checks done: red, mutation, test change report no skips added but tests "
+                "skipped as before, REVIEW.md"
+            ),
+            "test change report",
+        ),
+    ],
+)
+def test_the_tasks_accepted_lines_refuse_without_their_separator(
+    line: str, name: str
+) -> None:
+    failures = checks_failures(line)
+    assert len(failures) == 1, failures
+    assert failures[0].startswith(f"'Checks done:' says the {name} check was skipped")
+
+
+def test_a_long_skipped_quote_is_cut_to_quote_len_keeping_both_ends() -> None:
+    line = (
+        "Checks done: red, mutation was deliberately and with some regret skipped, "
+        "test change report, REVIEW.md"
+    )
+    failures = checks_failures(line)
+    assert len(failures) == 1 and failures[0].startswith(MUTATION_SKIPPED), failures
+    quote = failures[0][len(MUTATION_SKIPPED) :].split("')")[0]
+    assert len(quote) == tier.QUOTE_LEN, quote
+    assert quote.startswith("mutation was") and quote.endswith("regret skipped"), quote
+    assert " ... " in quote
 
 
 # --- gate_failures: named checks, and every other check that ran ----------------------
@@ -995,34 +1253,124 @@ def test_with_no_checks_named_at_least_one_must_be_reported() -> None:
 
 # --- gate_failures: Confirm later ---------------------------------------------------
 
-NO_CONFIRM = "Tier B, but the header has no **Confirm later:** entry"
+NO_CONFIRM = (
+    "Tier B, but the header has no **Confirm later:** entry: add one directly below the "
+    "header line, with what was decided, the reason and how to undo it"
+)
+PLACEHOLDER_CONFIRM = (
+    "Tier B, but the **Confirm later:** entry is empty or a placeholder ("
+)
+
+
+def tier_b_failures(header: str) -> list[str]:
+    body = CLEAN_BODY.replace("Closes #70 · Tier A", header)
+    return tier.gate_failures(pr(body=body), TIER_B, GREEN, REVIEWED)
 
 
 @pytest.mark.parametrize(
     "header",
     [
-        "Closes #70 · Tier B",
-        "Closes #70 · Tier B\n**Confirm later:** none",
-        "Closes #70 · Tier B\n**Confirm later:** None.",
-        "Closes #70 · Tier B\n**Confirm later:** n/a",
-        "Closes #70 · Tier B\n**Confirm later:** N/A.",
-        "Closes #70 · Tier B\n**Confirm later:** _(none)_",
-        "Closes #70 · Tier B\n**Confirm later:** TBD",
-        "Closes #70 · Tier B\n**Confirm later:** -",
-        "Closes #70 · Tier B\n**Confirm later:**",
+        (
+            "Closes #70 · Tier B\n**Confirm later:**\n- Retry uploads three times. Reason: "
+            "brief network drops. To undo: change upload_retries."
+        ),
+        (
+            "Closes #70 · Tier B\n**Confirm later (2):** Kept the old parser. Reason: fewer "
+            "changes. To undo: switch to the new one."
+        ),
+        # Refused until #96: an empty marker's entry is now the lines below it.
         "Closes #70 · Tier B\n**Confirm later:**   \nThe next line is not an entry",
-        "**Confirm later:** n/a · Closes #70 · Tier B",
-        "Closes #70 · Tier B\n**Confirm later:** <!-- each decision: what, reason, how to undo -->",
+        "Closes #70 · Tier B\n- **Confirm later:**\n  - Chose A. Reason: b. To undo: c.",
+        # The parenthesis holds up to 30 characters.
+        "Closes #70 · Tier B\n**Confirm later (1 decision, see the list below):**\n- Chose A.",
     ],
 )
-def test_tier_b_needs_a_real_confirm_later_entry(header: str) -> None:
+def test_a_confirm_later_entry_may_start_on_the_next_line_or_carry_a_count(
+    header: str,
+) -> None:
     body = CLEAN_BODY.replace("Closes #70 · Tier A", header)
-    assert tier.gate_failures(pr(body=body), TIER_B, GREEN, REVIEWED) == [NO_CONFIRM]
+    assert tier_b_failures(header) == []
+    assert tier.has_confirm_later(body)
+    assert tier.confirm_later_failure(body) is None
 
 
-def test_confirm_later_below_the_header_does_not_count() -> None:
-    body = CLEAN_BODY + "\n## Notes\n**Confirm later:** an example in prose\n"
-    assert tier.gate_failures(pr(body=body), TIER_B, GREEN, REVIEWED) == [NO_CONFIRM]
+@pytest.mark.parametrize(
+    ("header", "expected"),
+    [
+        ("Closes #70 · Tier B", NO_CONFIRM),
+        ("Closes #70 · Tier B\n**Confirm later:** none", PLACEHOLDER_CONFIRM),
+        ("Closes #70 · Tier B\n**Confirm later:** None.", PLACEHOLDER_CONFIRM),
+        ("Closes #70 · Tier B\n**Confirm later:** n/a", PLACEHOLDER_CONFIRM),
+        ("Closes #70 · Tier B\n**Confirm later:** N/A.", PLACEHOLDER_CONFIRM),
+        ("Closes #70 · Tier B\n**Confirm later:** _(none)_", PLACEHOLDER_CONFIRM),
+        ("Closes #70 · Tier B\n**Confirm later:** TBD", PLACEHOLDER_CONFIRM),
+        ("Closes #70 · Tier B\n**Confirm later:** -", PLACEHOLDER_CONFIRM),
+        # Alone on its line, then a blank line and the first section.
+        ("Closes #70 · Tier B\n**Confirm later:**", PLACEHOLDER_CONFIRM),
+        ("**Confirm later:** n/a · Closes #70 · Tier B", PLACEHOLDER_CONFIRM),
+        (
+            "Closes #70 · Tier B\n**Confirm later:** <!-- each decision: what, reason, how to undo -->",
+            PLACEHOLDER_CONFIRM,
+        ),
+        # Every line below the marker is a placeholder.
+        ("Closes #70 · Tier B\n**Confirm later:**\n- none\n- n/a", PLACEHOLDER_CONFIRM),
+        # The entry ends at the first blank line, even inside the header.
+        (
+            "Closes #70 · Tier B\n**Confirm later:**\n\nA paragraph after the blank line",
+            PLACEHOLDER_CONFIRM,
+        ),
+        (
+            "Closes #70 · Tier B\n**Confirm later (1 decision, see the lists below):**\n- A.",
+            NO_CONFIRM,
+        ),
+        # Text on the marker's line keeps the next header line from being read as the entry.
+        (
+            "**Confirm later:** · Closes #70 · Tier B\n**Merge after:** any order",
+            PLACEHOLDER_CONFIRM,
+        ),
+        (
+            "Closes #70 · Tier B · **Confirm later:**\n**Merge after:** any order",
+            PLACEHOLDER_CONFIRM,
+        ),
+    ],
+)
+def test_tier_b_needs_a_real_confirm_later_entry(header: str, expected: str) -> None:
+    failures = tier_b_failures(header)
+    assert len(failures) == 1 and failures[0].startswith(expected), failures
+
+
+def test_a_placeholder_entry_on_the_next_line_is_quoted() -> None:
+    header = "Closes #70 · Tier B\n**Confirm later:**\n- none"
+    expected = (
+        "Tier B, but the **Confirm later:** entry is empty or a placeholder ('none'): "
+        "record each decision, with the reason and how to undo it"
+    )
+    assert tier_b_failures(header) == [expected]
+    body = CLEAN_BODY.replace("Closes #70 · Tier A", header)
+    assert tier.confirm_later_failure(body) == expected
+    assert not tier.has_confirm_later(body)
+
+
+def test_confirm_later_below_the_header_must_move_into_it() -> None:
+    body = CLEAN_BODY + "\n## Notes\n**Confirm later:** a decision\n"
+    assert tier.gate_failures(pr(body=body), TIER_B, GREEN, REVIEWED) == [
+        (
+            "Tier B, but the **Confirm later:** entry is below the '## Notes' heading: move it "
+            "into the header, above the first section"
+        )
+    ]
+
+
+def test_a_numbered_entry_below_the_other_marker_form_counts() -> None:
+    header = (
+        "Closes #70 · Tier B\n**Confirm later**:\n1. Chose A. Reason: b. To undo: c."
+    )
+    assert tier_b_failures(header) == []
+
+
+def test_a_marker_in_an_html_comment_below_the_header_is_not_an_entry() -> None:
+    body = CLEAN_BODY + "\n## Notes\n<!-- **Confirm later:** an example -->\n"
+    assert tier.confirm_later_failure(body) == NO_CONFIRM
 
 
 def test_tier_a_needs_no_confirm_later_entry() -> None:
