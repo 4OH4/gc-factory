@@ -32,13 +32,18 @@ def plugin_versions(root: Path) -> dict[str, str]:
     }
 
 
+def disagreement(versions: dict[str, str]) -> str:
+    """The failure message: every place and its version, one per line."""
+    listing = "\n".join(f"  {place}: {value}" for place, value in versions.items())
+    return f"Versions disagree:\n{listing}"
+
+
 def test_the_four_versions_agree() -> None:
     versions = plugin_versions(ROOT)
-    listing = "\n".join(f"  {place}: {value}" for place, value in versions.items())
-    assert len(set(versions.values())) == 1, f"Versions disagree:\n{listing}"
+    assert len(set(versions.values())) == 1, disagreement(versions)
 
 
-def test_a_disagreement_is_seen_in_every_place(tmp_path: Path) -> None:
+def test_a_disagreement_is_reported_with_every_place(tmp_path: Path) -> None:
     for place in (MANIFEST, PACKAGE, PYPROJECT, TEMPLATE):
         target = tmp_path / place
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -53,3 +58,6 @@ def test_a_disagreement_is_seen_in_every_place(tmp_path: Path) -> None:
     assert versions[MANIFEST] == "9.9.9"
     assert len(set(versions.values())) == 2
     assert set(versions) == {MANIFEST, PACKAGE, PYPROJECT, TEMPLATE}
+    message = disagreement(versions)
+    for place, value in versions.items():
+        assert f"  {place}: {value}" in message
