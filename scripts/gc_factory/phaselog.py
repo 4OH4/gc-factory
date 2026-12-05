@@ -11,8 +11,8 @@ The log has a curated summary (What's new, Decisions to confirm, Friction, Propo
 changes, Follow-ups), which only the lead rewrites, and raw notes, which anyone may add,
 including the human. The milestone report is written from it.
 
-The log is one issue titled "Phase N log" (N is a phase name such as 4 or 4B). The body is the summary, the comments are the
-notes. Updates need no PR and can't conflict with other work.
+The log is one issue titled "Phase N log" (N is a phase name such as 4 or 4B). The body is the
+summary, the comments are the notes. Updates need no PR and can't conflict with other work.
 """
 
 from __future__ import annotations

@@ -74,6 +74,17 @@ def test_the_current_phase_is_the_first_after_the_last_done() -> None:
         ),
         ("# A plan with no phases\n", None),
         ("## Phase 2 - Late start\n", "2"),
+        # Phase 10 follows Phase 9: names are ordered by number, not as text ("10" < "9").
+        (
+            "### Phase 8: A\n- **Status:** done\n### Phase 9: B\n- **Status:** done\n"
+            "### Phase 10: C\n",
+            "10",
+        ),
+        (
+            "### Phase 8: A\n- **Status:** done\n### Phase 9: B\n- **Status:** done\n"
+            "### Phase 10: C\n- **Status:** done\n",
+            None,
+        ),
     ],
 )
 def test_current_phase(plan: str, expected: str | None) -> None:

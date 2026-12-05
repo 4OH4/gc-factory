@@ -95,3 +95,10 @@ def test_one_milestone_per_numbered_phase_heading() -> None:
 @pytest.mark.parametrize("plan", ["", "# Plan\n\nNo phases yet.\n"])
 def test_a_plan_without_phases_gives_no_milestones(plan: str) -> None:
     assert bootstrap.milestones_from_plan(plan) == []
+
+
+@pytest.mark.parametrize("heading", ["### Phase 4b: Lessons", "## Phase 04B - Lessons"])
+def test_a_phase_heading_is_normalised_to_its_phase_name(heading: str) -> None:
+    assert bootstrap.milestones_from_plan(f"# Plan\n\n{heading}\n") == [
+        ("Phase 4B", "Lessons")
+    ]
