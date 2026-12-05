@@ -276,6 +276,12 @@ def test_doc_pattern_adds_a_wildcard_only_to_folders() -> None:
     assert config.doc_pattern("plan") == "docs/PROJECT_PLAN.md"
 
 
+def test_narrative_entries_default_to_docs_narrative() -> None:
+    config = defaults()
+    assert config.doc("narrative_entries") == "docs/narrative"
+    assert config.doc_pattern("narrative_entries") == "docs/narrative/*"
+
+
 # --- matches ----------------------------------------------------------------------------
 
 
