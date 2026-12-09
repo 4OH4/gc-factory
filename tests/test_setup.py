@@ -113,6 +113,26 @@ def test_the_installed_forms_have_no_area_dropdown_or_placeholder(
         assert "id: area" not in text, form.name
 
 
+@pytest.mark.parametrize(
+    ("flags", "recorded"),
+    [(["--admin-bypass"], True), (["--no-admin-bypass"], False), ([], None)],
+)
+def test_init_records_the_branch_protection_choice_or_leaves_it_unset(
+    tmp_path: Path,
+    git_env: None,
+    monkeypatch: pytest.MonkeyPatch,
+    flags: list[str],
+    recorded: bool | None,
+) -> None:
+    root = fresh_repo(tmp_path, git_env)
+    run_init(root, monkeypatch, *flags)
+    written = tomllib.loads((root / ".factory/config.toml").read_text(encoding="utf-8"))
+    if recorded is None:
+        assert "branch_protection" not in written
+    else:
+        assert written["branch_protection"] == {"admin_bypass": recorded}
+
+
 def test_init_never_overwrites(
     tmp_path: Path,
     git_env: None,

@@ -77,6 +77,16 @@ def test_an_invalid_config_is_refused_with_the_reason(text: str, message: str) -
         parse(text, "test.toml")
 
 
+@pytest.mark.parametrize("value", ["true", "false"])
+def test_admin_bypass_loads_as_a_boolean_and_anything_else_is_refused(
+    value: str,
+) -> None:
+    config = parse(f"[branch_protection]\nadmin_bypass = {value}\n", "test.toml")
+    assert config.get("branch_protection", "admin_bypass") is (value == "true")
+    with pytest.raises(ConfigError, match="true or false"):
+        parse("[branch_protection]\nadmin_bypass = 'yes'\n", "test.toml")
+
+
 def test_every_problem_is_reported_at_once() -> None:
     with pytest.raises(ConfigError) as err:
         parse(

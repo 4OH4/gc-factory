@@ -45,6 +45,15 @@ def test_help_lists_the_commands(
         assert f"gc-factory {command}" in out
 
 
+def test_help_lists_protect_and_indents_every_command_line(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    cli.main(["help"])
+    lines = [x for x in capsys.readouterr().out.splitlines() if "gc-factory " in x]
+    assert any(x.strip().startswith("gc-factory protect") for x in lines[1:])
+    assert all(x.startswith("  gc-factory ") for x in lines[1:])
+
+
 def test_an_unknown_command_exits_with_a_pointer_to_help() -> None:
     with pytest.raises(
         SystemExit, match="unknown command 'nope'; run `gc-factory help`"
