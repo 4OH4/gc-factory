@@ -36,6 +36,7 @@ The documentation convention's paths. Change them only to map an existing repo's
 | `automation` | `docs/AUTOMATION.md` | C |
 | `review` | `docs/REVIEW.md` | B |
 | `deferred` | `docs/DEFERRED_WORK.md` | A |
+| `risks` | `docs/RISKS.md` | B: the risks the owner has accepted, so an entry added or removed outside the milestone report needs a `Confirm later` entry. `gc-factory upgrade` adds it to a project set up before it existed |
 | `narrative` | `docs/PROJECT_NARRATIVE.md` | A |
 | `decisions` (folder) | `docs/decisions` | B |
 | `phases` (folder) | `docs/phases` | A |
@@ -51,7 +52,7 @@ The documentation convention's paths. Change them only to map an existing repo's
 | Key | Default | Meaning |
 |---|---|---|
 | `tier_c` | `["Dockerfile", ".dockerignore"]` | Added to the fixed Tier C list. For example a security-sensitive module, or the code that talks to third parties |
-| `tier_b` | `pyproject.toml`, `requirements*.txt`, `*.lock`, `package.json`, `package-lock.json`, `Cargo.toml`, `go.mod`, `go.sum`, `.terraform.lock.hcl`, `Gemfile` | Added to the decide-and-record documents (`architecture`, `plan`, `review`, `decisions`). Dependencies and contracts belong here |
+| `tier_b` | `pyproject.toml`, `requirements*.txt`, `*.lock`, `package.json`, `package-lock.json`, `Cargo.toml`, `go.mod`, `go.sum`, `.terraform.lock.hcl`, `Gemfile` | Added to the decide-and-record documents (`architecture`, `plan`, `review`, `risks`, `decisions`). Dependencies and contracts belong here |
 | `test_infrastructure` | `conftest.py` under `tests/` folders | Tier B, because it keeps every other test honest. Also exempt from `check_config_names` |
 | `check_config_names` | `Makefile`, `.pre-commit-config.yaml`, `conftest.py`, `pyproject.toml`, `pytest.ini`, `tox.ini`, `setup.cfg`, `ruff.toml`, `mypy.ini`, `pyrightconfig.json`, `.coveragerc`, `tsconfig*.json`, ESLint, Prettier, Jest, Vitest and Playwright configuration, and their dotted forms | The files that define the checks, Tier C by name in any folder, because each tool takes the nearest one it finds: a two-line `pytest.ini` can replace the test settings |
 | `early_project` | `false` | `true`, for a new project with no settled checks: the paths in "Tier C unless `early_project` is on" above are Tier B, so agents merge them after the independent review with a `Confirm later` entry, and each reason names the setting. Other `tier_c` entries and everything always Tier C stay Tier C, the CI workflows included: a workflow can read every repository secret and ask for write access, so one an agent merged could push or merge a Tier C PR without going through the merge gate. An agent could weaken a check's configuration with only the reviewer to catch it. Turn it off once the checks have settled. Owner-set: the file is Tier C (decision record [0042](decisions/0042-early-project-tiers.md)) |

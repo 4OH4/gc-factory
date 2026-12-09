@@ -24,7 +24,7 @@ Claude Code loads the agents, skills and hook while the plugin is enabled, and p
 |---|---|---|---|
 | Role briefs | One brief per Gear 2 or Gear 1 subagent: architect, delivery manager, test author, worker, reviewer. Each is complete by itself, so no agent needs `AUTOMATION.md` in context. A command may print the instruction that applies in a case, if the brief names it. `tests/word_counts.toml` records each brief's words | `agents/*.md` | Built |
 | Lead skills | The lead's session start, finish and milestone, with the status check, usage pauses and recovery after compaction | `skills/lead-start`, `lead-finish`, `lead-milestone` | Built |
-| Setup skills | `factory-init` installs the convention and config in a project, offers the owner branch protection on the default branch and deleting merged branches, and offers the auto-mode exception for task-branch pushes; `factory-doctor` checks it, the GitHub settings included | `skills/factory-init`, `factory-doctor`, backed by `gc-factory init`, `settings`, `protect`, `automode` (read-only), `upgrade` and `doctor` | Built |
+| Setup skills | `factory-init` installs the convention and config in a project, offers the owner branch protection on the default branch and deleting merged branches, and offers the auto-mode exception for task-branch pushes; `factory-doctor` checks it, the GitHub settings included | `skills/factory-init`, `factory-doctor`, backed by `gc-factory init`, `settings`, `protect`, `automode` (read-only), `upgrade` and `doctor`. `upgrade` also adds each document the convention gained since a project was set up (`setup.ADDED_DOCS`) and never changes one that exists; doctor warns while one is missing | Built |
 | Compaction hooks | Before compaction, guide the summary to keep the lead's open work; after it, tell the lead to follow its "After compaction" steps | `hooks/hooks.json` | Built |
 | Clean-tree hook | When a factory agent is about to report or stop, sends it back once if its worktree has uncommitted or untracked files, or a rebase, merge or cherry-pick in progress; fails open | `hooks/hooks.json`, `scripts/gc_factory/hook.py` | Built |
 | Launcher | `gc-factory <command>`: one entry point, so one permission rule covers every script | `bin/gc-factory` | Built |
@@ -45,6 +45,7 @@ Claude Code loads the agents, skills and hook while the plugin is enabled, and p
 | Only `gc-factory checks` posts the merge check's status (decision record 0044) | The settings snippet's deny rule `Bash(gh api *statuses*)`, which `gc-factory doctor` requires |
 | Review states its checks; Defect and Needs human items block (§7.3) | `gate_failures`, `checks_statement_failure`, `unresolved` |
 | Tier B needs a `Confirm later` entry (§6) | `confirm_later_failure`, which says what to write |
+| An accepted risk is noted in the Phase Log with its six parts, and the milestone copies it into `docs/RISKS.md` (§4, §8) | `gc-factory log note --risk` (`phaselog.missing_risk_parts`), which refuses a note that lacks a part before any GitHub call |
 | One size limit for every PR (§7.2) | `size_blocks` |
 | Evaluation expectations and the code they score never share a PR (§6) | `classify` blocks; `evaluation_failure` needs the scores |
 | Test changes are visible to the reviewer (§7.3) | `gc-factory tier tests` |
