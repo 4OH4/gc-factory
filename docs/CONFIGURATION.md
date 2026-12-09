@@ -112,7 +112,7 @@ For projects that score output quality with a command (an extraction benchmark, 
 
 ## `[limits]`
 
-`gc-factory config get --gate <key>` prints a value as the merge gate reads it, from the default branch on GitHub, as `config show --gate` does. The milestone report reads the autonomy settings this way, and `gc-factory usage` reads `weekly_resume` the same way, so neither a branch's copy of the config nor an uncommitted edit can turn one on.
+`gc-factory config get --gate <key>` prints a value as the merge gate reads it, from the default branch on GitHub, as `config show --gate` does. The milestone report reads the autonomy settings this way, and `gc-factory usage` reads every key below the same way, once per run, so neither a branch's copy of the config nor an uncommitted edit can loosen one. If that read fails, `usage` uses, for each threshold, the lowest of the plugin's default, the working tree's value and the last fetched copy of the default branch, treats `weekly_resume` as off, and says so on its first line.
 
 | Key | Default | Meaning |
 |---|---|---|
