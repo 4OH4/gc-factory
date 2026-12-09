@@ -77,6 +77,23 @@ def test_branch_of_locked_worktree_is_kept_and_tidy_does_not_fail(repo: Path) ->
     assert "worktree-agent-free" not in branches(repo)
 
 
+def test_a_merged_branch_whose_remote_github_deleted_is_tidied_without_a_trace(
+    repo: Path,
+) -> None:
+    git("checkout", "--quiet", "-b", "task-5-x", cwd=repo)
+    (repo / "work.txt").write_text("work\n", encoding="utf-8")
+    git("add", "work.txt", cwd=repo)
+    git("commit", "--quiet", "-m", "work", cwd=repo)
+    git("push", "--quiet", "origin", "task-5-x", cwd=repo)
+    git("push", "--quiet", "origin", "HEAD:main", cwd=repo)  # the merge
+    git("checkout", "--quiet", "main", cwd=repo)
+    git("push", "--quiet", "origin", "--delete", "task-5-x", cwd=repo)  # auto-delete
+    git("fetch", "--quiet", "--prune", "origin", cwd=repo)
+    kept = lead.tidy_branches(repo, {"task-5-x"})
+    assert "task-5-x" not in branches(repo)
+    assert not [k for k in kept if "task-5-x" in k]
+
+
 def fake_session(
     repo: Path, monkeypatch: pytest.MonkeyPatch, gate: str | Exception = ""
 ) -> tuple[list[str], dict[str, Any]]:

@@ -15,7 +15,8 @@ It checks:
     agents must never do;
   * the owner's ~/.claude/settings.json has the auto-mode exception for task-branch pushes
     (read only; it never fails a project, and only the owner changes that file);
-  * the labels the factory uses exist on GitHub, the task labels too.
+  * the labels the factory uses exist on GitHub, the task labels too;
+  * the settings `gc-factory protect` applies, against the default branch's config.
 """
 
 from __future__ import annotations
@@ -28,11 +29,12 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-from . import automode, gh, setup
+from . import automode, gh, protect, setup
 from . import config as config_mod
 from .config import Config
 
 OK, WARN, FAIL = "ok", "warn", "FAIL"
+PROTECTION, AUTO_DELETE = protect.PROTECTION, protect.AUTO_DELETE
 REQUIRED_ALLOW = ("Bash(gc-factory:*)",)
 ISSUE_FORMS = ("agent-task.yml", "needs-human.yml", "idea-or-bug.yml", "config.yml")
 FACTORY_SECTIONS = ("testing", "workflow", "tracking", "must-not", "decisions")
@@ -289,6 +291,63 @@ def check_github(config: Config) -> list[Check]:
             if missing
             else Check("labels", OK, f"{len(labels_for(config))} present")
         )
+    return checks + check_protection(config)
+
+
+OWNER_RUNS = "the owner runs `gc-factory protect`"
+RECORD_CHOICE = (
+    "the owner chooses; an agent opens a Tier C PR adding [branch_protection] "
+    "admin_bypass = true (admins may bypass) or false (nobody may), with the choice under "
+    f'"Decisions you approve by merging"; once the owner merges it, {OWNER_RUNS}'
+)
+
+
+def _protection_line(gate: Config, state: protect.State) -> Check:
+    """The `branch protection` line, judged against the default branch's choice."""
+    if state.problem or not state.available:
+        why = state.problem and f"can't read GitHub: {state.problem}"
+        return Check(PROTECTION, WARN, why or protect.not_available(state))
+    choice, ruleset = protect.recorded_choice(gate), state.ruleset
+    gaps = "; ".join(protect.shortfalls(ruleset, choice is True))
+    status, fix = FAIL, RECORD_CHOICE if choice is None else OWNER_RUNS
+    if choice is None and ruleset is None:
+        status, detail = WARN, "not chosen yet"
+    elif choice is None and gaps:
+        detail = f"falls short of no bypass, as admin_bypass is unset: {gaps}; fix"
+    elif ruleset is None:
+        detail = "no ruleset gc-factory, though the config records protection"
+    elif gaps:
+        detail = f"ruleset gc-factory falls short: {gaps}"
+    else:
+        bypass = "with" if ruleset.get("bypass_actors") else "without"
+        status, detail, fix = OK, f"in place, {bypass} the admin bypass", ""
+    fix = f": {fix}" if fix else ""
+    return Check(PROTECTION, status, f"{detail}{fix}; {protect.judged_against(gate)}")
+
+
+def check_protection(config: Config) -> list[Check]:
+    """`branch protection` and `delete head branches`, judged against the config on the
+    default branch (`config.load_for_gate`, as `gc-factory protect` reads it)."""
+    gate: Config | None = None
+    unread: Check | None = None
+    try:
+        gate = config_mod.load_for_gate()
+    except config_mod.ConfigError as err:  # no fallback to the working tree
+        unread = Check(PROTECTION, FAIL, " ".join(str(err).split()))
+    except SystemExit as err:  # gh missing or timed out
+        unread = Check(PROTECTION, WARN, f"can't read GitHub: {err.code}")
+    repo = gate.repo if gate is not None else config.repo
+    try:
+        state = protect.read_state(repo)
+    except SystemExit as err:
+        state = protect.State(repo, "", False, False, True, None, False, str(err.code))
+    checks = [unread or _protection_line(gate or config, state)]
+    if not state.default_branch:
+        checks.append(Check(AUTO_DELETE, WARN, f"can't read GitHub: {state.problem}"))
+    elif state.delete_branch_on_merge:
+        checks.append(Check(AUTO_DELETE, OK, "on"))
+    else:
+        checks.append(Check(AUTO_DELETE, WARN, f"off: {OWNER_RUNS}"))
     return checks
 
 

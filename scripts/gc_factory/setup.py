@@ -2,6 +2,7 @@
 
   gc-factory init --owner LOGIN [--name NAME]
                   [--source src/*] [--setup-command CMD] [--with-action] [--dry-run]
+                  [--admin-bypass | --no-admin-bypass]
   gc-factory settings                 # the settings snippet for the human, filled in
   gc-factory upgrade [--dry-run]      # replace the method and CLAUDE.md's factory sections
 
@@ -66,6 +67,9 @@ EMPTY_REPO_NAMES = {".git", ".gitignore", ".gitattributes", ".claude"}
 EMPTY_REPO_PREFIXES = ("README", "LICENSE", "LICENCE", "COPYING")
 CI_TARGET = ".github/workflows/ci.yml"
 GITIGNORE_LINES = (".claude/worktrees/", ".claude/settings.local.json", ".env")
+# The config template's commented [branch_protection] section, which init can turn on.
+PROTECTION_HEADER = "# [branch_protection]\n"
+PROTECTION_KEY = "# admin_bypass = true\n"
 
 
 @dataclass
@@ -233,6 +237,8 @@ def cmd_init(args: argparse.Namespace) -> None:
         if writes_ci and target == config_mod.CONFIG_PATH:
             names = ", ".join(f'"{n}"' for n in UV_CHECKS)
             text = text.replace("required = []", f"required = [{names}]", 1)
+        if args.admin_bypass is not None and target == config_mod.CONFIG_PATH:
+            text = record_protection(text, args.admin_bypass)
         left = remaining(text)
         if left:
             todo[target] = left
@@ -257,6 +263,15 @@ def cmd_init(args: argparse.Namespace) -> None:
     print(
         "next: fill the placeholders, commit to a branch, open a PR; then `gc-factory settings` for the human"
     )
+
+
+def record_protection(text: str, admin_bypass: bool) -> str:
+    """The config template with [branch_protection] admin_bypass set."""
+    if PROTECTION_HEADER not in text or PROTECTION_KEY not in text:
+        sys.exit("the config template has no [branch_protection] section to fill in")
+    value = "true" if admin_bypass else "false"
+    text = text.replace(PROTECTION_HEADER, PROTECTION_HEADER[2:], 1)
+    return text.replace(PROTECTION_KEY, f"admin_bypass = {value}\n", 1)
 
 
 def ensure_gitignore(root: Path, dry_run: bool) -> list[str]:
@@ -367,6 +382,11 @@ def main(command: str, argv: list[str]) -> None:
             help="also install the @claude workflow",
         )
         parser.add_argument("--dry-run", action="store_true")
+        parser.add_argument(
+            "--admin-bypass",
+            action=argparse.BooleanOptionalAction,
+            help="record branch protection that admins may (or, with --no-, nobody may) bypass",
+        )
         cmd_init(parser.parse_args(argv))
     elif command == "settings":
         cmd_settings(parser.parse_args(argv))

@@ -13,6 +13,17 @@ repo = "{{REPO}}"                     # owner/name
 owner = "{{OWNER}}"                   # the only login whose issues and comments agents trust
 default_branch = "{{DEFAULT_BRANCH}}"
 
+# [branch_protection]
+# Branch protection on the default branch: a GitHub ruleset named gc-factory that requires
+# a pull request (0 approvals) and refuses force pushes and deletion, with "automatically
+# delete head branches" on. The owner applies it with `gc-factory protect`, which reads
+# this from the default branch. true: protection, and repository admins may bypass it,
+# agents included, as they act as the owner's account. false: protection, and nobody may
+# bypass it. Unset (the section commented out): not chosen yet, which counts as no bypass;
+# `gc-factory protect` refuses to apply and `gc-factory doctor` warns. factory-init turns
+# the section on when the owner chooses protection.
+# admin_bypass = true
+
 [checks]
 # The CI check names that must have run and passed before an agent merges. Every other check
 # reported on the head commit must have passed too. Empty: there must also be at least one
