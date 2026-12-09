@@ -514,10 +514,14 @@ def limits_text(**values: object) -> str:
     return "[limits]\n" + "".join(f"{k} = {v}\n" for k, v in values.items())
 
 
+# `fetched=REAL` keeps the real last_fetched_limits, reading the clone the test sets up.
+REAL = object()
+
+
 class Run:
     """`main` with the working tree, the default branch and the last fetched copy faked.
     `gate` and `work` are config text, or an exception to raise; `fetched` is the last
-    fetched copy's config text, or None for no copy."""
+    fetched copy's config text, None for no copy, or REAL to read it from the clone."""
 
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
         self.mp = monkeypatch
@@ -530,7 +534,7 @@ class Run:
         *,
         gate: str | BaseException = "",
         work: str | BaseException = "",
-        fetched: str | None = None,
+        fetched: str | object | None = None,
     ) -> list[str]:
         def load(text: str | BaseException) -> Any:
             def fake(cwd: Any = None) -> Any:
@@ -546,14 +550,14 @@ class Run:
 
         self.mp.setattr(config_mod, "load", load(work))
         self.mp.setattr(config_mod, "load_for_gate", counting)
-        self.mp.setattr(
-            usage,
-            "last_fetched_limits",
-            lambda: (
-                None if fetched is None else config_mod.parse(fetched).data["limits"]
-            ),
-            raising=False,
-        )
+        if fetched is not REAL:
+            text = fetched if isinstance(fetched, str) else None
+            self.mp.setattr(
+                usage,
+                "last_fetched_limits",
+                lambda: None if text is None else config_mod.parse(text).data["limits"],
+                raising=False,
+            )
         reader = partial(usage.read_limits, lambda: TOKEN, lambda t: payload)
         self.mp.setattr(usage, "read_limits", reader)
         with pytest.raises(SystemExit) as exit_info:
@@ -756,15 +760,42 @@ def test_a_failed_read_never_turns_resuming_on(
 
 
 def test_the_fallback_makes_no_network_call_and_reads_the_gate_once(
-    run: Run, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    run: Run,
+    clone: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
+    # The real last_fetched_limits runs against a clone. Its git calls are recorded, not
+    # refused: a fake that raises would be swallowed by the fallback's fail-open except.
+    commit_config(clone, "main", limits_text(pause_at=70))
+    real_git = config_mod.git
+    git_calls: list[tuple[str, ...]] = []
+    gh_calls: list[tuple[str, ...]] = []
+
+    def record_git(
+        *args: str, cwd: Path | None = None
+    ) -> subprocess.CompletedProcess[str]:
+        git_calls.append(args)
+        return real_git(*args, cwd=cwd)
+
+    def record_gh(*args: str, **kwargs: Any) -> Any:
+        gh_calls.append(args)
+        raise AssertionError("no gh call in the fallback")
+
     def forbidden(*args: Any, **kwargs: Any) -> Any:
         raise AssertionError("no network call in the fallback")
 
     monkeypatch.setattr(config_mod, "load_default_branch", forbidden)
-    monkeypatch.setattr(config_mod, "git", forbidden)
-    run(capsys, payload_at(10.0, 10.0), gate=unreadable())
+    monkeypatch.setattr(config_mod, "git", record_git)
+    monkeypatch.setattr(config_mod.gh, "run", record_gh)
+    out = run(capsys, payload_at(75.0, 10.0), gate=unreadable(), fetched=REAL)
     assert run.gate_calls == 1
+    # The clone's copy was read, so the recorded calls are the real function's.
+    assert out[-2:] == ["pause: 5-hour at or above 70%", "parallel: 0"]
+    assert any("show" in args for args in git_calls), git_calls
+    network = {"fetch", "pull", "ls-remote", "remote", "push", "clone"}
+    assert not [args for args in git_calls if network & set(args)], git_calls
+    assert gh_calls == []
 
 
 # --- the last fetched copy, from a real repository -------------------------------------------
@@ -854,3 +885,50 @@ def test_a_git_timeout_in_the_last_fetched_read_is_skipped_not_fatal(
         "pause: 5-hour at or above 80%",
         "parallel: 0",
     ]
+
+
+# The last fetched copy, like the gate's read, ignores the checkout's replace refs
+# (`git replace`), which would otherwise change what the copy's config reads as.
+
+
+def rev(name: str) -> str:
+    """The object `name` names in the current folder's repository."""
+    return subprocess.run(
+        ["git", "rev-parse", name], check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+@pytest.mark.parametrize("target", ["commit", "blob"])
+def test_a_replace_ref_cannot_loosen_the_last_fetched_copy(
+    clone: Path, target: str
+) -> None:
+    path = "" if target == "commit" else ":.factory/config.toml"
+    commit_config(clone, "main", limits_text(pause_at=70))
+    commit_config(clone, "loose", limits_text(pause_at=100))
+    strict, loose = rev(f"refs/remotes/origin/main{path}"), rev(f"origin/loose{path}")
+    git(clone, "replace", "-f", strict, loose)
+    git(clone, "update-ref", "-d", "refs/remotes/origin/loose")
+    git(clone, "config", "core.useReplaceRefs", "true")
+    limits = usage.last_fetched_limits()
+    assert limits is not None
+    assert limits["pause_at"] == 70
+
+
+def test_every_git_call_in_the_last_fetched_read_ignores_replace_refs(
+    clone: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    commit_config(clone, "main", limits_text(pause_at=70))
+    real_git = config_mod.git
+    calls: list[tuple[str, ...]] = []
+
+    def record(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
+        calls.append(args)
+        return real_git(*args, cwd=cwd)
+
+    monkeypatch.setattr(config_mod, "git", record)
+    limits = usage.last_fetched_limits()
+    assert limits is not None
+    assert limits["pause_at"] == 70
+    assert any("show" in args for args in calls), calls
+    for args in calls:
+        assert args[:3] == ("--no-replace-objects", "-c", "core.useReplaceRefs=false")
