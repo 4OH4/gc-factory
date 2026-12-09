@@ -894,3 +894,56 @@ def test_factory_doctor_description_names_the_issue_forms() -> None:
     text = (ROOT / "skills/factory-doctor/SKILL.md").read_text()
     description = next(ln for ln in text.splitlines() if ln.startswith("description:"))
     assert "labels and issue forms" in description
+
+
+def python_repo_with_workflow(tmp_path: Path, git_env: None, name: str | None) -> Path:
+    root = fresh_repo(tmp_path, git_env)
+    (root / "pyproject.toml").write_text("[project]\nname = 'p'\n", encoding="utf-8")
+    if name:
+        workflow = root / ".github/workflows" / name
+        workflow.parent.mkdir(parents=True)
+        workflow.write_text("name: T\njobs:\n  build:\n    runs-on: x\n", "utf-8")
+    return root
+
+
+def required_checks(root: Path) -> list[str]:
+    text = (root / ".factory/config.toml").read_text(encoding="utf-8")
+    return config_mod.parse(text).data["checks"]["required"]
+
+
+@pytest.mark.parametrize("name", ["tests.yml", "build.yaml"])
+def test_init_keeps_the_projects_own_ci_workflow_whatever_its_name(
+    tmp_path: Path,
+    git_env: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    name: str,
+) -> None:
+    root = python_repo_with_workflow(tmp_path, git_env, name)
+    run_init(root, monkeypatch)
+    assert not (root / ".github/workflows/ci.yml").exists()
+    assert f"existing CI: {name}" in capsys.readouterr().out
+    assert required_checks(root) == []
+
+
+@pytest.mark.parametrize("name", ["claude.yml", None])
+def test_init_writes_ci_when_the_only_workflow_is_the_plugins_or_none(
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch, name: str | None
+) -> None:
+    root = python_repo_with_workflow(tmp_path, git_env, name)
+    run_init(root, monkeypatch)
+    assert (root / ".github/workflows/ci.yml").exists()
+    assert required_checks(root) == ["lint", "test"]
+
+
+def test_dry_run_reports_the_kept_workflow_and_writes_nothing(
+    tmp_path: Path,
+    git_env: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = python_repo_with_workflow(tmp_path, git_env, "tests.yml")
+    run_init(root, monkeypatch, "--dry-run")
+    assert "existing CI: tests.yml" in capsys.readouterr().out
+    assert not (root / ".factory").exists()
+    assert not (root / ".github/workflows/ci.yml").exists()
