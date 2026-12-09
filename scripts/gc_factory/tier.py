@@ -57,7 +57,7 @@ from typing import Any
 
 from . import config as config_mod
 from . import gh
-from .config import Config, matches
+from .config import CONFIG_PATH, Config, matches
 
 # relies on CC-09 (deny rules match command text, so `merge` is the one route the rules leave)
 TIER_LABELS = ("tier:A", "tier:B", "tier:C")
@@ -229,6 +229,7 @@ class ChangedFile:
     patch: str | None = None  # GitHub omits it for binary, renamed-only and huge files
     text: str | None = None  # the file at the head, fetched only for split_toml files
     removed: bool = False  # the PR deletes the file
+    added: bool = False  # the PR adds the file (GitHub status "added")
 
 
 @dataclass(frozen=True)
@@ -246,6 +247,31 @@ class Classification:
     )  # the gate refuses these at any tier
     touches_evaluation: bool = False
     size: SizeCount | None = None
+    settings_change: bool = False  # changes the config, and isn't the setup PR
+    settings_mix: list[str] = field(default_factory=list)  # unrelated paths beside it
+
+
+def settings_related(path: str) -> bool:
+    """True for the config file and the documents a settings question may carry."""
+    config = cfg()
+    return path == CONFIG_PATH or matches(
+        path,
+        (
+            config.doc("narrative"),
+            config.doc_pattern("narrative_entries"),
+            config.doc_pattern("decisions"),
+        ),
+    )
+
+
+def settings_mix(files: list[ChangedFile]) -> tuple[bool, list[str]]:
+    """Whether the PR changes the config (it is not the PR that adds it), and the unrelated
+    paths it carries alongside."""
+    config_files = [f for f in files if CONFIG_PATH in (f.path, f.previous_path)]
+    if not config_files or any(f.added for f in config_files):
+        return False, []
+    paths = {p for f in files for p in (f.path, f.previous_path) if p}
+    return True, sorted(p for p in paths if not settings_related(p))
 
 
 def split_toml_paths() -> tuple[str, ...]:
@@ -341,8 +367,26 @@ def size_blocks(files: list[ChangedFile]) -> list[str]:
     return blocks
 
 
+def settings_block(mix: list[str]) -> str:
+    """The merge block for a PR that changes the config alongside unrelated files."""
+    return (
+        f"changes {CONFIG_PATH} alongside other work "
+        f"({', '.join(mix)}): a setting change is a question for the "
+        "owner, in a PR of its own with only its narrative entry or decision record. "
+        "Take the setting change out of this PR; the lead opens a task for it"
+    )
+
+
 def classify(files: list[ChangedFile], needs_human: bool) -> Classification:
     """Work out a PR's tier from its changed files and linked tasks."""
+    result = _classify(files, needs_human)
+    result.settings_change, result.settings_mix = settings_mix(files)
+    if result.settings_mix:
+        result.blocks.append(settings_block(result.settings_mix))
+    return result
+
+
+def _classify(files: list[ChangedFile], needs_human: bool) -> Classification:
     config = cfg()
     evaluation = config.data["evaluation"]
     # A rename touches both paths, so check the old one too.
@@ -754,6 +798,7 @@ def fetch_files(number: int) -> list[ChangedFile]:
             f.get("previous_filename"),
             f.get("patch"),
             removed=f.get("status") == "removed",
+            added=f.get("status") == "added",
         )
         for f in gh_api(f"pulls/{number}/files?per_page=100", paginate=True)
     ]
@@ -984,6 +1029,12 @@ def cmd_classify(number: int, label: bool) -> None:
         print(
             "  - touches the evaluation's trigger paths: the lead runs the evaluation"
         )
+    if result.settings_change and not result.settings_mix:
+        print(
+            "  - settings change: a question for the owner. Title the PR as the question "
+            '("Turn off early-project tiers?"), give the reason and the effect in its '
+            "header, and file its task in the next phase's milestone. Nothing waits on it."
+        )
     for block in result.blocks:
         print(f"  ! merge blocked: {block}")
     if label:
@@ -1100,7 +1151,8 @@ def queue_stage(
     The list endpoint omits `mergeable_state`, so `merge_view` fetches the full PR (once
     per PR, for the conflict check and the gate). Into `notes` go the gate's reasons when
     they hold the PR: a covering review's `Checks done:` problem at `needs-review`, and every
-    gate failure of a Tier A or B PR whose Delivery review names the head.
+    gate failure of a Tier A or B PR whose Delivery review names the head, and the merge
+    block that sends a mixed settings PR to `rework`.
     """
     notes = [] if notes is None else notes
     head = pr["head"]["sha"]
@@ -1125,6 +1177,9 @@ def queue_stage(
 
     if HOLD_LABEL in {label["name"] for label in pr["labels"]}:
         return entered("held")
+    if classification.settings_mix:
+        notes.append(settings_block(classification.settings_mix))
+        return entered("rework")
     # A conflicting head gets no CI run, so it would otherwise read as `ci-running` for ever.
     if merge_view().get("mergeable_state") == "dirty":
         return entered("rework")
@@ -1240,6 +1295,8 @@ def records_for(prs: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "age_minutes": max(0, int((now - since).total_seconds() // 60)),
                 "merge_after": after.prs,
                 "merge_now": ready,
+                "question": classification.settings_change
+                and not classification.settings_mix,
                 "notes": notes,
             }
         )
@@ -1259,6 +1316,7 @@ def cmd_queue(as_json: bool, label: bool = False) -> None:
         closes = ",".join(f"#{n}" for n in r["tasks"]) or "-"
         age = format_age(r["age_minutes"])
         mark = f"  {MERGE_NOW_LABEL}" if r["merge_now"] else ""
+        mark = ("  question" if r["question"] else "") + mark
         print(f"#{r['pr']}  closes {closes}  {r['tier']}  {r['stage']}  {age}{mark}")
         for note in r["notes"]:
             print(f"    ! {note}")
