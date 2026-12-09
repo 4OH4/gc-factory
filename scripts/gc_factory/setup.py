@@ -1,8 +1,8 @@
 """Install, upgrade and print the factory's project files. Used by the factory-init skill.
 
   gc-factory init --owner LOGIN [--name NAME]
-                  [--source src/*] [--setup-command CMD] [--with-action] [--dry-run]
-                  [--admin-bypass | --no-admin-bypass]
+                  [--source src/*] [--setup-command CMD] [--with-action] [--with-ci]
+                  [--dry-run] [--admin-bypass | --no-admin-bypass]
   gc-factory settings                 # the settings snippet for the human, filled in
   gc-factory upgrade [--dry-run]      # replace the method and CLAUDE.md's factory sections
 
@@ -203,8 +203,58 @@ def default_branch(root: Path) -> str:
     return current.stdout.strip() or "main"
 
 
+ON_KEY_RE = re.compile(r"""^(?:on|"on"|'on')\s*:(.*)$""")
+TRIGGER_SPLIT_RE = re.compile(r"[\s\[\]{},:]+")
+
+
+def yaml_lines(text: str) -> list[str]:
+    """The text's lines without comments or blank lines, indentation kept."""
+    lines = []
+    for line in text.splitlines():
+        if line.lstrip().startswith("#"):
+            continue
+        line = re.sub(r"\s+#.*$", "", line).rstrip()
+        if line.strip():
+            lines.append(line)
+    return lines
+
+
+def runs_on_pull_requests(text: str) -> bool:
+    """Whether the workflow's top-level `on:` triggers include pull_request.
+
+    Reads the three forms GitHub accepts (a single event, a list, a mapping) without a
+    YAML parser. A mention elsewhere, such as `github.event.pull_request` in a step,
+    doesn't count, and nor does pull_request_target.
+    """
+    lines = yaml_lines(text)
+    for index, line in enumerate(lines):
+        found = ON_KEY_RE.match(line)
+        if not found:
+            continue
+        inline = found.group(1).strip()
+        if inline:
+            events = TRIGGER_SPLIT_RE.split(inline)
+        else:
+            events = []
+            block = lines[index + 1 :]
+            # A block list may sit at the key's own indent; anything else must be deeper.
+            child = None
+            for item in block:
+                indent = len(item) - len(item.lstrip())
+                if indent == 0 and not item.startswith("-"):
+                    break
+                child = indent if child is None else child
+                if indent != child:
+                    continue
+                entry = item.strip()
+                entry = entry[1:].strip() if entry.startswith("-") else entry
+                events.append(entry.split(":", 1)[0].strip())
+        return "pull_request" in (e.strip("\"'") for e in events)
+    return False
+
+
 def own_workflows(root: Path) -> list[str]:
-    """The project's own CI: workflow files other than the plugin's claude.yml."""
+    """The project's own workflows: workflow files other than the plugin's claude.yml."""
     folder = root / ".github" / "workflows"
     if not folder.is_dir():
         return []
@@ -237,9 +287,31 @@ def cmd_init(args: argparse.Namespace) -> None:
         if args.setup_command:
             filled["{{COMMAND_SETUP}}"] = filled["{{COMMAND_WORKTREE_SETUP}}"] = setup
 
+    if args.with_ci and not python:
+        sys.exit(
+            "--with-ci needs the uv defaults: a Python project or an empty repository"
+        )
+    if args.with_ci and (root / CI_TARGET).exists():
+        sys.exit(
+            f"--with-ci: {CI_TARGET} already exists; rename the project's workflow"
+            " or name its jobs in [checks] required"
+        )
+    # Only a workflow that runs on pull requests reports checks the gate can require.
+    own = own_workflows(root)
+    folder = root / ".github" / "workflows"
+    pr_workflows = [
+        n
+        for n in own
+        if runs_on_pull_requests(
+            (folder / n).read_text(encoding="utf-8", errors="replace")
+        )
+    ]
     # Name the required checks only when init installs the workflow that reports them.
-    own_ci = own_workflows(root)
-    writes_ci = python and not own_ci
+    writes_ci = (
+        python
+        and not (root / CI_TARGET).exists()
+        and (args.with_ci or not pr_workflows)
+    )
     written, kept, todo = [], [], {}
     for template, target in file_map(config, args.with_action, writes_ci):
         path = root / target
@@ -261,7 +333,12 @@ def cmd_init(args: argparse.Namespace) -> None:
         written.append(target)
     ignore_added = ensure_gitignore(root, args.dry_run)
     if python:
-        kept += [f"existing CI: {name}" for name in own_ci]
+        kept += [
+            f"existing CI: {n}"
+            if n in pr_workflows
+            else f"existing workflow, not run on pull requests: {n}"
+            for n in own
+        ]
 
     verb = "would write" if args.dry_run else "wrote"
     print(f"{verb} (owner {config.owner}, repo {config.repo}):")
@@ -395,6 +472,11 @@ def main(command: str, argv: list[str]) -> None:
             "--with-action",
             action="store_true",
             help="also install the @claude workflow",
+        )
+        parser.add_argument(
+            "--with-ci",
+            action="store_true",
+            help="also install the uv CI workflow beside the project's own",
         )
         parser.add_argument("--dry-run", action="store_true")
         parser.add_argument(

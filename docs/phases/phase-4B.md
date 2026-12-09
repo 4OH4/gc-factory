@@ -12,8 +12,8 @@ Phase 4B applies what the first alpha-test project taught (`docs/PROJECT_PLAN.md
 
 **Then the tracks, in parallel where their code files differ:**
 
-- *GitHub settings:* #70, after #106 (they share four code files), then #78. #70 is high risk and `needs-human`, so the owner merges it; this repo's one-line config PR follows the owner's update of the installed plugin, as `docs/phases/phase-4.md` describes.
-- *Where checks run:* #97 and #96, then #98, #99, #100 (after #78), #101 (after #70 and #78) and #102. Local mode is offered by `factory-init` (#101) only once the gate can trust a local result (#98). This repo stays in Actions mode.
+- *GitHub settings:* #70, after #106 (they share four code files), then #78, then #165. #70 is high risk and `needs-human`, so the owner merges it; this repo's one-line config PR follows the owner's update of the installed plugin, as `docs/phases/phase-4.md` describes.
+- *Where checks run:* #97 and #96, then #98, #99, #100 (after #165), #101 (after #70 and #165) and #102. Local mode is offered by `factory-init` (#101) only once the gate can trust a local result (#98). This repo stays in Actions mode.
 - *Agents that don't block or leave mess:* #103; #104, then #105; #108, then #109; #107, which waits for #28 while the owner holds it.
 - *The owner's settings and the factory's assumptions:* #110 (after #96 and #106); #111, then #94; #113.
 - *Phase names:* #117, the two tests #116's review found missing. Tests only, with no dependency.
@@ -21,8 +21,8 @@ Phase 4B applies what the first alpha-test project taught (`docs/PROJECT_PLAN.md
 
 **Shared files.** Code files decide what runs together: no two tasks in progress change the same script, skill or brief, except as noted below. Taken from each task's "Files / modules in scope":
 
-- *Scripts:* `scripts/gc_factory/config.py` (#70, #97, #98, #99, #102, #106, #107, #109), `setup.py` (#70, #78, #99, #100, #101, #105), `cli.py` (#70, #99, #103, #106, #107, #109), `tier.py` (#96, #97's docstring, #98, #110, #128, #129), `lead.py` (#102, #103, #109, #113), `doctor.py` (#70, #95, #101), `board.py` (#105, #107), `phaselog.py` (#107, #117's docstring).
-- *Skills:* `skills/factory-init/SKILL.md` (#70, #78, #99, #100, #101, #105, #106, #107), `skills/lead-start/SKILL.md` (#102, #103, #105, #106, #107, #109, #110), `skills/lead-milestone/SKILL.md` (#70, #95, #106, #110), `skills/factory-doctor/SKILL.md` (#70, #95, #101, and #128's description line).
+- *Scripts:* `scripts/gc_factory/config.py` (#70, #97, #98, #99, #102, #106, #107, #109), `setup.py` (#70, #78, #99, #100, #101, #105, #165), `cli.py` (#70, #99, #103, #106, #107, #109), `tier.py` (#96, #97's docstring, #98, #110, #128, #129), `lead.py` (#102, #103, #109, #113), `doctor.py` (#70, #95, #101), `board.py` (#105, #107), `phaselog.py` (#107, #117's docstring).
+- *Skills:* `skills/factory-init/SKILL.md` (#70, #78, #99, #100, #101, #105, #106, #107, #165), `skills/lead-start/SKILL.md` (#102, #103, #105, #106, #107, #109, #110), `skills/lead-milestone/SKILL.md` (#70, #95, #106, #110), `skills/factory-doctor/SKILL.md` (#70, #95, #101, and #128's description line).
 - *Briefs:* `agents/worker.md` (#96, #103, #106, #128, #129, #130), `agents/delivery-manager.md` (#99, #105, #107, #130, #131), `agents/reviewer.md` (#96, #106, #129, #130), `agents/test-author.md` (#103, #130), `agents/architect.md` (#105, #106).
 - *Templates:* `templates/CLAUDE.md` (#99, #106), `templates/github/workflows/ci.yml` (#100, #105).
 
@@ -62,14 +62,14 @@ The plan lists the epics in build order. There are no epic issues: the milestone
 #114 phase names (merged, PR #116)
  ├─ #95 word counts ─┬─ #106 narrative files ─┬─ #110 settings questions (also #96)
  │                   │                        ├─ #94 assumptions register (also #111)
- │                   │                        └─ #70 GitHub settings ── #78 existing projects' CI ── #100, #101
+ │                   │                        └─ #70 GitHub settings ── #78 existing projects' CI ── #165 CI on pull requests ── #100, #101
  │                   │                             └─ owner: merge, update the plugin ── this repo's config line (Tier C) ── owner: gc-factory protect
  │                   ├─ #99 (below)
  │                   ├─ #107 parallel work (also #28, on hold)
  │                   └─ #109 (below)
  ├─ #96 gate parsing ──┬─ #98 gate trusts local status (also #97)
  │                     └─ #110
- ├─ #97 checks decision ── #98 ── #99 gc-factory checks ── #100 CI templates (also #78) ── #101 setup question (also #70, #78)
+ ├─ #97 checks decision ── #98 ── #99 gc-factory checks ── #100 CI templates (also #165) ── #101 setup question (also #70, #165)
  │                                                     └── #102 nightly result (also #97, #100)
  ├─ #103 clean worktrees
  ├─ #104 investigation ── #105 long work

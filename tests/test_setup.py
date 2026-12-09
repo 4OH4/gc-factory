@@ -896,13 +896,19 @@ def test_factory_doctor_description_names_the_issue_forms() -> None:
     assert "labels and issue forms" in description
 
 
-def python_repo_with_workflow(tmp_path: Path, git_env: None, name: str | None) -> Path:
+def python_repo_with_workflow(
+    tmp_path: Path,
+    git_env: None,
+    name: str | None,
+    on: str = "pull_request",
+) -> Path:
     root = fresh_repo(tmp_path, git_env)
     (root / "pyproject.toml").write_text("[project]\nname = 'p'\n", encoding="utf-8")
     if name:
         workflow = root / ".github/workflows" / name
         workflow.parent.mkdir(parents=True)
-        workflow.write_text("name: T\njobs:\n  build:\n    runs-on: x\n", "utf-8")
+        text = f"name: T\non: {on}\njobs:\n  build:\n    runs-on: x\n"
+        workflow.write_text(text, "utf-8")
     return root
 
 
@@ -934,6 +940,167 @@ def test_init_writes_ci_when_the_only_workflow_is_the_plugins_or_none(
     run_init(root, monkeypatch)
     assert (root / ".github/workflows/ci.yml").exists()
     assert required_checks(root) == ["lint", "test"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "on: pull_request\n",
+        "on: [push, pull_request]\n",
+        '"on":\n  pull_request:\n    branches: [main]\n',
+        "'on':\n  pull_request:\n",
+        "on:\n  - push\n  - pull_request\n",
+    ],
+)
+def test_a_workflow_triggered_by_pull_request_runs_on_pull_requests(
+    text: str,
+) -> None:
+    assert setup.runs_on_pull_requests(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "on: push\n",
+        "on: release\n",
+        "on:\n  pull_request_target:\n",
+        (
+            "on: push\njobs:\n  a:\n    steps:\n"
+            "      - run: echo ${{ github.event.pull_request.number }}\n"
+        ),
+        "on: push\n# pull_request: disabled\n",
+        "on:\n  push:\n  # pull_request:\n",
+        "name: T\njobs:\n  a:\n    runs-on: x\n",
+    ],
+)
+def test_a_workflow_not_triggered_by_pull_request_does_not_run_on_pull_requests(
+    text: str,
+) -> None:
+    assert not setup.runs_on_pull_requests(text)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("on: {pull_request: {branches: [main]}}\n", True),
+        ("on:\n- push\n- pull_request\njobs:\n  a: {}\n", True),
+        ("on:\n  push:\n    branches: [main]\n  pull_request:\n", True),
+        ("on: push  # pull_request\n", False),
+        ("on:\n  workflow_call:\n    inputs:\n      pull_request:\n", False),
+        ("on:\n  push:\njobs:\n  pull_request:\n    runs-on: x\n", False),
+    ],
+)
+def test_only_an_event_directly_under_on_counts_as_a_pull_request_trigger(
+    text: str, expected: bool
+) -> None:
+    assert setup.runs_on_pull_requests(text) is expected
+
+
+def test_init_keeps_a_codeql_workflow_as_ci_and_writes_no_ci_yml(
+    tmp_path: Path,
+    git_env: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = python_repo_with_workflow(
+        tmp_path, git_env, "codeql.yml", on="[push, pull_request]"
+    )
+    run_init(root, monkeypatch)
+    assert not (root / ".github/workflows/ci.yml").exists()
+    assert "existing CI: codeql.yml" in capsys.readouterr().out
+    assert required_checks(root) == []
+
+
+def test_with_ci_installs_ci_yml_beside_the_projects_own_workflow(
+    tmp_path: Path,
+    git_env: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = python_repo_with_workflow(tmp_path, git_env, "codeql.yml")
+    own = (root / ".github/workflows/codeql.yml").read_text(encoding="utf-8")
+    run_init(root, monkeypatch, "--with-ci")
+    assert (root / ".github/workflows/ci.yml").exists()
+    assert required_checks(root) == setup.UV_CHECKS
+    assert (root / ".github/workflows/codeql.yml").read_text("utf-8") == own
+    assert "existing CI: codeql.yml" in capsys.readouterr().out
+
+
+def test_init_writes_ci_when_the_only_workflow_does_not_run_on_pull_requests(
+    tmp_path: Path,
+    git_env: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = python_repo_with_workflow(tmp_path, git_env, "publish.yml", on="release")
+    run_init(root, monkeypatch)
+    assert (root / ".github/workflows/ci.yml").exists()
+    assert required_checks(root) == setup.UV_CHECKS
+    out = capsys.readouterr().out
+    assert "existing workflow, not run on pull requests: publish.yml" in out
+
+
+def test_init_lists_each_kept_workflow_by_whether_it_runs_on_pull_requests(
+    tmp_path: Path,
+    git_env: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = python_repo_with_workflow(tmp_path, git_env, "tests.yml")
+    publish = root / ".github/workflows/publish.yml"
+    publish.write_text("name: P\non: release\njobs: {}\n", encoding="utf-8")
+    run_init(root, monkeypatch)
+    out = capsys.readouterr().out
+    assert not (root / ".github/workflows/ci.yml").exists()
+    assert required_checks(root) == []
+    assert "existing CI: tests.yml" in out
+    assert "existing workflow, not run on pull requests: publish.yml" in out
+
+
+def test_a_push_only_ci_yml_is_kept_and_with_ci_refuses_to_replace_it(
+    tmp_path: Path,
+    git_env: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = python_repo_with_workflow(tmp_path, git_env, "ci.yml", on="push")
+    ci = root / ".github/workflows/ci.yml"
+    own = ci.read_text(encoding="utf-8")
+    run_init(root, monkeypatch)
+    assert ci.read_text(encoding="utf-8") == own
+    assert required_checks(root) == []
+    assert "not run on pull requests: ci.yml" in capsys.readouterr().out
+    (root / ".factory/config.toml").unlink()
+    with pytest.raises(SystemExit, match="already exists"):
+        run_init(root, monkeypatch, "--with-ci")
+    assert ci.read_text(encoding="utf-8") == own
+    assert not (root / ".factory/config.toml").exists()
+
+
+def test_with_ci_refuses_a_project_without_the_uv_defaults_and_writes_nothing(
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = fresh_repo(tmp_path, git_env)
+    (root / "package.json").write_text("{}\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match="needs the uv defaults"):
+        run_init(root, monkeypatch, "--with-ci")
+    assert not (root / ".factory").exists()
+    assert not (root / ".github").exists()
+
+
+def test_dry_run_lists_ci_yml_and_the_not_on_pull_requests_workflow(
+    tmp_path: Path,
+    git_env: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = python_repo_with_workflow(tmp_path, git_env, "publish.yml", on="release")
+    run_init(root, monkeypatch, "--dry-run")
+    out = capsys.readouterr().out
+    assert ".github/workflows/ci.yml" in out
+    assert "existing workflow, not run on pull requests: publish.yml" in out
+    assert not (root / ".factory").exists()
+    assert not (root / ".github/workflows/ci.yml").exists()
 
 
 def test_dry_run_reports_the_kept_workflow_and_writes_nothing(

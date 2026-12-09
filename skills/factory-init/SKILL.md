@@ -30,9 +30,9 @@ Rules for the whole skill:
 Read, without changing anything:
 - the default branch, the last few commits, and whether the default branch exists on the remote (`git ls-remote --heads origin`);
 - `README.md`, any `CLAUDE.md`, and existing documents that look like a concept, plan, architecture, decision records (`docs/adr/`, `docs/decisions/`), review notes or a deferred list;
-- the languages, package manager and build files, to propose the setup, worktree setup, lint and test commands and the source paths. For a Python project (`pyproject.toml`, `requirements.txt` or `setup.py`) or an empty repository (nothing but a README, a licence and `.gitignore`), the default is uv, Ruff and pytest: `uv sync` for setup and worktree setup, `uv run ruff check .` with `uv run ruff format --check .` for lint, and `uv run pytest -q --timeout=300` for test. `gc-factory init` fills these in itself, installs `.github/workflows/ci.yml` with `lint` and `test` jobs and, only when it writes that workflow itself, sets `[checks] required` to those names. For any other language, propose that project's own commands; no workflow is installed;
+- the languages, package manager and build files, to propose the setup, worktree setup, lint and test commands and the source paths. For a Python project (`pyproject.toml`, `requirements.txt` or `setup.py`) or an empty repository (nothing but a README, a licence and `.gitignore`), the default is uv, Ruff and pytest: `uv sync` for setup and worktree setup, `uv run ruff check .` with `uv run ruff format --check .` for lint, and `uv run pytest -q --timeout=300` for test. `gc-factory init` fills these in itself and, unless the project already has a workflow that runs on pull requests, installs `.github/workflows/ci.yml` with `lint` and `test` jobs and sets `[checks] required` to those names. For any other language, propose that project's own commands; no workflow is installed;
 - infrastructure files other than Terraform's and `infra/` (for example `Pulumi.yaml`, `*.bicep`, `template.yaml`, `cdk.json`, `terragrunt.hcl`), noted for step 3;
-- CI workflows in `.github/workflows/`, for the check names (job names) the merge gate should require;
+- the workflows in `.github/workflows/`: for each, whether its `on:` triggers include `pull_request` and, if they do, whether its steps run the project's lint and tests, and its job names (the check names the merge gate can require);
 - the owner's login: `gh api user --jq .login`.
 
 ## 3. Ask the owner
@@ -42,7 +42,7 @@ Use AskUserQuestion for the choices, and ask in the chat for the free text. Prop
 1. **The owner's login**: the only account whose issues and comments agents will trust. Propose the one from `gh api user`.
 2. **What the project is for**: its purpose, its motivations, who it is for, what's in and out of scope, and what success looks like. For an existing repo, draft these from the README and ask the owner to correct them.
 3. **The cost of failure**: the project's stage (for example "development; the owner is the only user"), what failures are cheap, and what failures matter (third parties harmed, a bill, a leaked secret, data that can't be recreated, anything public that shouldn't be). Agents use this to judge how much a problem matters, and the owner confirms it at each milestone.
-4. **The commands**: confirm your proposed setup, worktree setup, lint and test commands, and the source paths. For the uv defaults, ask only whether to keep them; if the owner has other commands, pass `--setup-command` (it fills both the config and the setup lines in `CLAUDE.md`), replace the lint and test commands in `CLAUDE.md` and the names in `[checks] required` (and remove the workflow if the project has its own CI).
+4. **The commands**: confirm your proposed setup, worktree setup, lint and test commands, and the source paths. For the uv defaults, ask only whether to keep them; if the owner has other commands, pass `--setup-command` (it fills both the config and the setup lines in `CLAUDE.md`), replace the lint and test commands in `CLAUDE.md` and the names in `[checks] required`. When a kept workflow runs the lint and tests on pull requests, propose its job names for `[checks] required`. When none does (for example only CodeQL, a docs build or a release workflow), propose `--with-ci` (uv defaults only), which installs `ci.yml` beside it: without it, the merge gate passes any PR whose reported checks pass, with no lint or tests run.
 5. **Infrastructure tool**: does the project use an infrastructure tool other than Terraform (for example OpenTofu, Terragrunt, Pulumi, CloudFormation, Bicep or CDK)? Propose what step 2 found. If yes, propose the tool's file patterns for the owner to confirm; step 4 uses them. For a tool whose program is ordinary code (Pulumi, CDK), settings files alone are not enough: also propose the folder holding the program (for example `deploy/*`), or moving it under `infra/`. If no, leave `paths` unset, so the project follows the plugin's default.
 6. **For an existing repo only**: how to map each document you found (step 5): keep it where it is and point the config at it (recommended), or move it into the convention.
 7. **Branch protection on the default branch**: an `AskUserQuestion` with three answers. Protection is a GitHub ruleset that requires a pull request for every change to the default branch and refuses force pushes and its deletion; `gc-factory protect` sets it up, and also turns on GitHub's "automatically delete head branches".
@@ -58,10 +58,10 @@ Run, with the answers:
 ```bash
 gc-factory init --owner <login> --name "<project name>" \
   --source "<src/*,lib/*>" --setup-command "<setup command>" [--repo owner/name] \
-  [--admin-bypass | --no-admin-bypass] [--dry-run]
+  [--admin-bypass | --no-admin-bypass] [--with-ci] [--dry-run]
 ```
 
-Add `--admin-bypass` for protection with the bypass, `--no-admin-bypass` for protection without it, and neither for "not now" (no `[branch_protection]` section is written). Run it with `--dry-run` first if the repo already has documents, to see what it would write and what it would keep. Add `--with-action` only if the owner wants the `@claude` GitHub Action. It never overwrites a file; it lists what it kept and the placeholders left to fill.
+Add `--admin-bypass` for protection with the bypass, `--no-admin-bypass` for protection without it, and neither for "not now" (no `[branch_protection]` section is written). Run it with `--dry-run` first if the repo already has documents, to see what it would write and what it would keep. Add `--with-action` only if the owner wants the `@claude` GitHub Action, and `--with-ci` only if the owner accepted it in step 3, because no kept workflow runs the lint and tests on pull requests. It never overwrites a file; it lists what it kept and the placeholders left to fill.
 
 If the owner confirmed another infrastructure tool, then edit the `[tiers.infra]` section of the written `.factory/config.toml`. Run `gc-factory config get tiers.infra.paths` first, and set `paths` to those default entries plus the confirmed patterns (setting `paths` replaces the default list). For Pulumi: `paths = [<the default entries>, "Pulumi.yaml", "Pulumi.*.yaml", "<the program folder>/*"]`, with the entries written out. If the owner said no other tool, leave `paths` unset.
 
@@ -84,13 +84,20 @@ Replace every `{{...}}` placeholder `init` listed, from the repo and the owner's
 - `docs/PROJECT_PLAN.md`: a first phase from the owner's goal, with an exit criterion and a milestone demo the owner can run. Mark it `**Status:** not started.` Leave later phases for the owner and the architect.
 - `docs/ARCHITECTURE.md`: for an existing repo, the blocks you can see in the code; for a new one, leave the skeleton.
 - `docs/PROJECT_NARRATIVE.md`: the first entry, "the factory adopted", saying in two or three sentences what the project was before (for a new repo: that it starts with the factory), and which existing documents were mapped where.
-- `.factory/config.toml`: if `init` wrote `.github/workflows/ci.yml`, `[checks] required` is already `["lint", "test"]`; if it kept the project's own workflow (any `.yml` or `.yaml` file in `.github/workflows/` other than `claude.yml`; it lists it as "existing CI: <name>" and writes no `ci.yml`), `required` is empty, so set it to the CI job names you found, if the owner agrees; otherwise leave it empty (every reported check must pass).
+- `.factory/config.toml`: if `init` wrote `.github/workflows/ci.yml`, `[checks] required` is already `["lint", "test"]`. A workflow of the project's own counts as its CI only if it runs on pull requests: `init` lists it as "existing CI: <name>" and, without `--with-ci`, writes no `ci.yml` and leaves `required` empty. Then set `required` to the job names the owner confirmed in step 3. A workflow listed as "not run on pull requests" reports no checks on PRs and changes nothing.
 
 Then run `grep -rn "{{" CLAUDE.md docs .factory` and fill anything left.
 
 ## 7. Offer the GitHub settings, then commit
 
-For an existing Python project with the uv defaults, tell the owner that `lint` fails on every PR until the code is formatted with Ruff, and that agents can merge nothing while it does. Offer one formatting-only commit in the setup PR: after `uv add --dev ruff pytest`, run `uv run ruff format .`, then `uv run ruff check --fix .`, and commit the result apart from the setup commit. Name that commit in a new `.git-blame-ignore-revs`, so blame skips it. If the owner declines, the handover says `lint` stays red until that is done.
+If `init` wrote `.github/workflows/ci.yml`:
+1. Add the development dependencies to the setup PR yourself: `uv init --bare` if there is no `pyproject.toml`, then `uv add --dev ruff pytest pytest-timeout`. `pyproject.toml` is a file agents can't change through the gate later, so it goes in now.
+2. For an existing project, tell the owner that `lint` fails on every PR until the code is formatted with Ruff, and that agents can merge nothing while it does. Offer two commits in the setup PR, each apart from the setup commit:
+   - a formatting-only commit, `uv run ruff format .`, named in a new `.git-blame-ignore-revs` so blame skips it;
+   - Ruff's automatic lint fixes, `uv run ruff check --fix .`, as a separate commit that is *not* named in `.git-blame-ignore-revs`, because those fixes can change behaviour. Run the test command before and after it, and drop the commit if a test fails after it that passed before.
+3. Then run `uv run ruff check .` and tell the owner how many lint errors are left: `lint` stays red until they are fixed. Also say that `.git-blame-ignore-revs` names the formatting commit by its hash, so it works only if the PR is merged with a merge commit (a squash merge gives the commit a new hash).
+
+If the owner declines the commits, the handover says `lint` stays red until that is done.
 
 Offer the GitHub bootstrap, saying exactly what it creates (`gc-factory bootstrap --dry-run` prints it): the labels and one milestone per phase in the plan. It changes the repository's settings, so run it only if the owner says yes.
 
@@ -107,7 +114,7 @@ Then commit:
 
 Run `gc-factory settings` and show its output. Tell the owner, in a few lines:
 - merge this into `.claude/settings.json` (create the file if it doesn't exist), adding the project's own build, lint and test commands to `allow` (the snippet already allows the uv defaults); agents can't make this change, by design;
-- for the uv defaults, the installed CI fails until the project has what it runs, and `pyproject.toml` is a file agents can't change through the gate. So the owner adds these to the init PR: `uv init --bare` if there is no `pyproject.toml`, then `uv add --dev ruff pytest pytest-timeout`. The `test` job stays red until the first test exists, and an existing project that isn't Ruff-formatted gets a red `lint` job until it is (`uv run ruff format .`);
+- if `init` wrote `ci.yml`, the `test` job stays red until the first test exists, and the `lint` job stays red if the owner declined the formatting in step 7;
 - then run `/gc-factory:factory-doctor` to check the setup;
 - then write or confirm the first phase in `docs/PROJECT_PLAN.md` and run `/gc-factory:lead-start`.
 
