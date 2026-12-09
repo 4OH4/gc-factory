@@ -3,6 +3,7 @@
   gc-factory log show [--phase N]            # the curated summary and the raw notes
   gc-factory log note "text" [--phase N]     # add a raw note, at the moment it happens
   gc-factory log note --file note.md
+  gc-factory log note --risk TITLE --file note.md   # an accepted risk, in its six parts
   gc-factory log write --file body.md        # replace the curated summary (the lead only)
   gc-factory log where [--phase N]           # where the log lives, for links
   gc-factory phase                           # the current phase, from docs/PROJECT_PLAN.md
@@ -10,6 +11,11 @@
 The log has a curated summary (What's new, Decisions to confirm, Friction, Proposed process
 changes, Follow-ups), which only the lead rewrites, and raw notes, which anyone may add,
 including the human. The milestone report is written from it.
+
+An accepted risk (`--risk`) is the owner's answer to a referral of a risk that rework can
+only reduce. Its note must give the six parts, each on a line of its own starting
+`**<part>:**`; the command refuses one that lacks any and prints the shape. The milestone
+copies these notes into the known-risks document.
 
 The log is one issue titled "Phase N log" (N is a phase name such as 4 or 4B). The body is the
 summary, the comments are the notes. Updates need no PR and can't conflict with other work.
@@ -39,6 +45,8 @@ DONE_RE = re.compile(
     r"^[^\S\n]*[-*]?[^\S\n]*\*\*Status\b[^:\n]*:(?:\*\*)?[^\S\n]*(?:\*\*)?done\b",
     re.IGNORECASE | re.MULTILINE,
 )
+# The six parts of an accepted risk, as the known-risks document's entries give them.
+RISK_PARTS = ("Risk", "How", "Limit", "Accepted because", "Decided", "Would close it")
 SKELETON = """# Phase {n} log
 
 ## What's new
@@ -190,6 +198,38 @@ def read_text_arg(args: argparse.Namespace) -> str:
     sys.exit("give the text, or --file")
 
 
+def missing_risk_parts(text: str) -> list[str]:
+    """The parts no line starts with (after spaces and an optional `- ` or `* `), in order."""
+    return [
+        part
+        for part in RISK_PARTS
+        if not re.search(
+            rf"^[^\S\n]*(?:[-*][^\S\n]+)?\*\*{re.escape(part)}:\*\*",
+            text,
+            re.MULTILINE,
+        )
+    ]
+
+
+def risk_note(title: str, text: str) -> str:
+    return f"**Accepted risk:** {title.strip()}\n\n{text}"
+
+
+def checked_risk_note(title: str, text: str) -> str:
+    """The note to post, or exit non-zero, printing what is missing and the shape."""
+    missing = missing_risk_parts(text)
+    if title.strip() and not missing:
+        return risk_note(title, text)
+    problem = ", ".join((["a title"] if not title.strip() else []) + missing)
+    shape = "\n".join(f"- **{part}:**" for part in RISK_PARTS)
+    print(
+        f"refused: the accepted risk lacks {problem}. "
+        f"Give a title and each part on a line of its own:\n{shape}",
+        file=sys.stderr,
+    )
+    sys.exit(2)
+
+
 def cmd_show(config: Config, phase: str) -> None:
     issue = find_issue(config, phase)
     if issue is None:
@@ -248,6 +288,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_note.add_argument("text", nargs="?")
     p_note.add_argument("--file")
     p_note.add_argument("--phase", type=parse_phase)
+    p_note.add_argument(
+        "--risk",
+        metavar="TITLE",
+        help="an accepted risk: refused without its six parts",
+    )
     p_write = sub.add_parser(
         "write", help="replace the curated summary (the lead only)"
     )
@@ -261,13 +306,18 @@ def main(argv: list[str] | None = None) -> None:
     config = config_mod.load()
     if not config.owner:
         sys.exit("no owner login: set [project] owner in .factory/config.toml")
+    note = None
+    if args.command == "note":
+        note = read_text_arg(args)
+        if args.risk is not None:
+            note = checked_risk_note(args.risk, note)
     phase = phase_or_current(config, args.phase)
     if args.command == "show":
         cmd_show(config, phase)
     elif args.command == "where":
         cmd_where(config, phase)
-    elif args.command == "note":
-        cmd_note(config, phase, read_text_arg(args))
+    elif note is not None:
+        cmd_note(config, phase, note)
     else:
         cmd_write(config, phase, read_text_arg(args))
 

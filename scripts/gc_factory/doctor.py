@@ -7,6 +7,8 @@
 It checks:
   * the config is valid, and names the owner;
   * the convention's documents are present, with no placeholders left unfilled;
+  * the documents the convention gained since the project was set up are present (missing
+    ones warn, and `gc-factory upgrade` adds them);
   * the method's version in docs/AUTOMATION.md matches the plugin's (an upgrade is offered
     with `gc-factory upgrade` if it is behind);
   * the four issue forms are installed and have no unfilled placeholder (GitHub rejects such a form);
@@ -115,6 +117,16 @@ def check_documents(root: Path, config: Config) -> list[Check]:
             Check("placeholders", WARN, "still to fill in: " + ", ".join(unfilled))
         )
     return checks
+
+
+def check_added_documents(root: Path, config: Config) -> list[Check]:
+    """Warn, never fail, when a document the convention gained later is missing."""
+    paths = [config.doc(k) for k in setup.ADDED_DOCS]
+    missing = [p for p in paths if not (root / p).exists()]
+    if missing:
+        detail = f"missing: {', '.join(missing)}; run `gc-factory upgrade` to add it"
+        return [Check("new documents", WARN, detail)]
+    return [Check("new documents", OK, f"{len(paths)} present")]
 
 
 def check_method_version(root: Path, config: Config) -> list[Check]:
@@ -424,6 +436,7 @@ def run_checks(root: Path, offline: bool) -> list[Check]:
     if config is None:
         return checks
     checks += check_documents(root, config)
+    checks += check_added_documents(root, config)
     checks += check_method_version(root, config)
     checks += check_issue_forms(root)
     checks += check_claude(root, config)
