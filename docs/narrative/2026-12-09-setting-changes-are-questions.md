@@ -1,0 +1,3 @@
+## 2026-12-09: A setting change is a question in a PR of its own
+
+On a project the factory built, a milestone recommended turning off an autonomy setting and put the change in a larger PR. The owner merged it, then asked for the setting back minutes later. Merging a mixed PR agrees to everything in it. `gc-factory tier classify` now blocks a PR that changes `.factory/config.toml` beside anything but the narrative and decision records, and `gc-factory tier queue` sends it to `rework`; a settings PR with only its history is marked `question`, and the lead doesn't count it as unfinished. See [0050](../decisions/0050-setting-changes-are-questions.md) and #110.
