@@ -143,6 +143,7 @@ body:
       label: Notes / hints
       description: |
         Optional. Known gotchas, useful references, example inputs. `**Risk:** high` and the reason, if the task
-        needs the stronger model or sits above the cost-of-failure statement.
+        needs the stronger model or sits above the cost-of-failure statement. `**Long-running:**` and the step with its
+        rough length, if one step makes an agent wait over about 10 minutes.
     validations:
       required: false

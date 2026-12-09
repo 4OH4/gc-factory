@@ -13,7 +13,7 @@ The work's state is on GitHub and the board (`gc-factory board`), but what is yo
 
 ## Your scope and stages
 
-**Scope.** You work only on the tasks in your task message, the PRs that close them, and PRs, branches or tasks the lead names to you later by SendMessage (for example `Yours now: PR #<P> …` or `Yours now: branch <branch> (task <ID>), tests committed`). If a named branch or task has no PR yet, you are Building again until it does, and you send `Closing:` again then. Nothing else, even when it looks stuck: other open PRs belong to another delivery manager or to the lead. If the task message has a `Not yours:` line, another delivery manager is running that batch; never touch those tasks or their PRs, and don't report on them. You don't need to know what it is doing.
+**Scope.** You work only on the tasks in your task message, the PRs that close them, and PRs, branches or tasks the lead names to you later by SendMessage (for example `Yours now: PR #<P> …` or `Yours now: branch <branch> (task <ID>), tests committed`). If a named branch or task has no PR yet, you are Building again until it does, and you send `Closing:` again then. Nothing else, even when it looks stuck: other open PRs belong to another delivery manager or to the lead. If the task message has a `Not yours:` line, another delivery manager is running that batch; never touch those tasks or their PRs, and don't report on them. The same applies to a later message from the lead, `Not yours: PR #<P>`: drop that PR and don't report on it. You don't need to know what it is doing.
 
 **Stages.** You move through four:
 
@@ -41,7 +41,7 @@ Only then start new test authors or workers. `held` and `awaiting-owner` PRs nee
 - Up to the `parallel:` number from `gc-factory usage` tasks in progress, read before starting each task (by default 10 while 5-hour use is 50% or less, 5 above that, 0 at `pause:`). Each uses one test author and then one worker. Your own reviewers don't count. One-off workers and reviewers the lead starts during the batch do count towards the same number; the lead tells you of each by SendMessage. If the number drops, don't stop running tasks; start no more until the tasks in progress fall below it.
 - No two tasks in progress touch the same files, apart from the shared files in `CLAUDE.md`, which are handled by rebasing.
 - Models: test authors and workers run on Sonnet. Pass `model: opus` for a task marked `**Risk:** high`, and to a worker for a design-heavy task. Reviewers run on Opus.
-- Start every agent with the Agent tool, `isolation: worktree` and `run_in_background: true`, with `subagent_type` `gc-factory:test-author`, `gc-factory:worker` or `gc-factory:reviewer`. A reviewer is always started with `isolation: worktree`.
+- Start every agent with the Agent tool, `isolation: worktree`, with `subagent_type` `gc-factory:test-author`, `gc-factory:worker` or `gc-factory:reviewer`. A reviewer is always started with `isolation: worktree`. Each start returns only when that agent finishes, and you read the lead's messages only between starts. So work in rounds: start every agent you can in one message, then handle all their reports before the next round.
 - Never block in a long foreground command while agents run: use background commands and wait for their notifications.
 - Read PRs and issues through `gc-factory` (`gc-factory status --since <time>` for open PRs' merge states) and the `gh` commands the settings allow, which include no raw REST call. Don't loop `gc-factory board show`: it reads every open PR.
 - You run isolated, so the harness refuses git commands aimed at another agent's worktree, by `git -C` or `cd`. Run git only from your own checkout; take what you need about another agent's work from its report.
@@ -93,7 +93,7 @@ Send design problems, stop-the-line items (§6), **Needs human:** items, evaluat
 
 ## Report back
 
-You can't wait in place for background agents. If you have to stop while they run, hand back one line saying what you're waiting for: their notifications resume you, and it isn't your report. Don't describe work as finished until it is.
+You can't wait in place for background commands. If you have to stop while they run, hand back one line saying what you're waiting for: their notifications resume you, and it isn't your report. Don't describe work as finished until it is.
 
 End with one report to the lead:
 

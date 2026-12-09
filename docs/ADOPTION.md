@@ -24,7 +24,7 @@ Each person who works in the repo installs the plugin once per clone. Committing
 In the repository, run `/gc-factory:factory-init`. It:
 
 1. reads the repo (remote, default branch, existing documents, languages, CI checks) and asks a few questions: the project's purpose and motivations, its stage and what failure costs, and the owner's login;
-2. for a Python project or an empty repository (one holding nothing but a README, a licence and `.gitignore`), proposes uv, Ruff and pytest as the commands (`uv sync`, `uv run ruff check .` with `uv run ruff format --check .`, `uv run pytest -q`), installs a CI workflow (`.github/workflows/ci.yml`) with `lint` and `test` jobs and, when it writes that workflow itself, sets `[checks] required` to those names (a project's own `ci.yml` is kept and `required` stays empty); a project in another language gets no workflow and is asked for its own commands, and a project can give its own commands in either case;
+2. for a Python project or an empty repository (one holding nothing but a README, a licence and `.gitignore`), proposes uv, Ruff and pytest as the commands (`uv sync`, `uv run ruff check .` with `uv run ruff format --check .`, `uv run pytest -q --timeout=300`, a time limit on every test), installs a CI workflow (`.github/workflows/ci.yml`) with `lint` and `test` jobs and, when it writes that workflow itself, sets `[checks] required` to those names (a project's own `ci.yml` is kept and `required` stays empty); a project in another language gets no workflow and is asked for its own commands, and a project can give its own commands in either case;
 3. writes `.factory/config.toml`, the `CLAUDE.md` sections and the `docs/` convention from `templates/`, filling in `docs/PROJECT_CONCEPT.md` from your answers;
 4. for an existing repo, maps the documents already there onto the convention instead of duplicating them (it sets `[docs]` paths, or moves files only if you agree), and records the adoption as the first entry in `docs/PROJECT_NARRATIVE.md`;
 5. offers to run the GitHub bootstrap (`gc-factory bootstrap`): labels and phase milestones. This changes the repository's settings, so it asks first;
@@ -32,7 +32,7 @@ In the repository, run `/gc-factory:factory-init`. It:
 
 It commits its changes to a branch and opens a PR for you to merge: the files it writes are Tier C.
 
-With the uv defaults, the installed CI cannot pass until the project has a `pyproject.toml` with Ruff and pytest as development dependencies. Agents can't add it later, because `pyproject.toml` is Tier C, so add it to the init PR yourself: `uv init --bare` (if there is no `pyproject.toml`), then `uv add --dev ruff pytest`. The `test` job stays red until the first test exists (pytest exits with an error when it finds none), and an existing project that isn't Ruff-formatted gets a red `lint` job until you run `uv run ruff format .`.
+With the uv defaults, the installed CI cannot pass until the project has a `pyproject.toml` with Ruff and pytest as development dependencies. Agents can't add it later, because `pyproject.toml` is Tier C, so add it to the init PR yourself: `uv init --bare` (if there is no `pyproject.toml`), then `uv add --dev ruff pytest pytest-timeout`. The `test` job stays red until the first test exists (pytest exits with an error when it finds none), and an existing project that isn't Ruff-formatted gets a red `lint` job until you run `uv run ruff format .`.
 
 ## 3. Apply the settings snippet
 

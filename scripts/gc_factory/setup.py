@@ -58,7 +58,7 @@ UV_COMMANDS = {
     "{{COMMAND_SETUP}}": "uv sync",
     "{{COMMAND_WORKTREE_SETUP}}": "uv sync",
     "{{COMMAND_LINT}}": "uv run ruff check . && uv run ruff format --check .",
-    "{{COMMAND_TEST}}": "uv run pytest -q",
+    "{{COMMAND_TEST}}": "uv run pytest -q --timeout=300",
 }
 UV_CHECKS = ["lint", "test"]
 # A repository holding only these counts as empty; anything else without a Python marker is not Python.

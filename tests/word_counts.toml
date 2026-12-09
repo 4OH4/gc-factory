@@ -5,13 +5,13 @@ template = { file = "templates/CLAUDE.md", words = 2178 }
 
 [roles.architect]
 file = "agents/architect.md"
-words = 1582
-total = 3760
+words = 1663
+total = 3841
 
 [roles.delivery-manager]
 file = "agents/delivery-manager.md"
-words = 2703
-total = 4881
+words = 2760
+total = 4938
 
 [roles.reviewer]
 file = "agents/reviewer.md"
@@ -30,5 +30,5 @@ total = 4531
 
 [roles.lead]
 file = "skills/lead-start/SKILL.md"
-words = 5367
-total = 7545
+words = 5481
+total = 7659
