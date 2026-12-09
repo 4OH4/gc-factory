@@ -40,7 +40,8 @@ required = []
 # [milestones] sign_off is "none", the files that define the checks). For example
 # "src/security/*".
 tier_c = ["Dockerfile", ".dockerignore"]
-# Added to the decide-and-record documents (plan, architecture, REVIEW.md, decision records).
+# Added to the decide-and-record documents (plan, architecture, REVIEW.md, RISKS.md, decision
+# records).
 # Dependencies and contracts belong here.
 tier_b = ["pyproject.toml", "requirements*.txt", "*.lock", "package.json", "package-lock.json", "Cargo.toml", "go.mod", "go.sum", ".terraform.lock.hcl", "Gemfile"]
 # For a new project with no settled checks: true makes the files that define the checks,

@@ -80,7 +80,7 @@ DEFAULTS: dict[str, Any] = {
     "tiers": {
         # Added to the fixed set and to the human-owned documents.
         "tier_c": ["Dockerfile", ".dockerignore"],
-        # Added to the decide-and-record documents (plan, architecture, review, decisions).
+        # Added to the decide-and-record documents (plan, architecture, review, risks, decisions).
         "tier_b": [
             "pyproject.toml",
             "requirements*.txt",
