@@ -8,9 +8,9 @@ Both commands are safe to re-run. They run from any worktree, but always act on
 the main checkout:
 
 * bring the main checkout up to date with the default branch (fast-forward only);
-* run [lead] setup_command from .factory/config.toml, if set, and warn if the shared
-  pre-commit hook points into an agent worktree (it then breaks every commit once
-  that worktree is removed);
+* run [lead] setup_command, if set, as the default branch's .factory/config.toml names
+  it (never the working copy's), and warn if the shared pre-commit hook points into an
+  agent worktree (it then breaks every commit once that worktree is removed);
 * remove agent worktrees under .claude/worktrees/ whose work is merged and
   clean, and delete local branches that are merged or whose PR was merged;
 * read the board, which works out each task's status from GitHub;
@@ -84,6 +84,43 @@ def update_main(root: Path, default: str) -> list[str]:
         run("git", "merge", "--ff-only", f"origin/{default}", cwd=root)
         print(f"{default} at {out('git', 'log', '--oneline', '-1', cwd=root)}")
     return warnings
+
+
+def default_branch_setup_command(root: Path) -> tuple[str, list[str]]:
+    """[lead] setup_command as the default branch's config sets it ("" for none), and
+    warnings.
+
+    The command runs without a permission prompt, so it is read as the merge gate reads
+    its rules (`config.load_for_gate`), never from the main checkout's working copy, which
+    can hold uncommitted edits, unpushed commits or another branch. If the default branch
+    can't be read, or has no config yet, nothing runs. The working copy is read here, after
+    `update_main`, so a checkout that has just been fast-forwarded isn't reported as
+    differing.
+    """
+    try:
+        gate = config_mod.load_for_gate(root)
+        local = config_mod.load(root).get("lead", "setup_command")
+    except (config_mod.ConfigError, SystemExit) as err:  # gh.run exits on a timeout
+        reason = " ".join(str(err).split())
+        return "", [
+            f"setup command skipped: the default branch's config can't be read: {reason}"
+        ]
+    if not gate.source.startswith("origin/"):
+        # Established positively, so any other source fails closed: load_for_gate fell
+        # back to the working copy because the default branch has no config yet.
+        skipped = (
+            f"setup command skipped: the default branch has no {config_mod.CONFIG_PATH} "
+            f"yet, and the working copy's ({local}) never runs"
+        )
+        return "", [skipped] if local else []
+    command = gate.get("lead", "setup_command")
+    if local == command:
+        return command, []
+    differs = (
+        f"the working copy's [lead] setup_command ({local or 'none'}) differs from the "
+        f"default branch's ({command or 'none'}): only the default branch's runs"
+    )
+    return command, [differs]
 
 
 def ensure_env_and_hook(root: Path, setup_command: str) -> list[str]:
@@ -371,7 +408,9 @@ def cmd(kind: str) -> None:
     warnings += update_main(root, default)
 
     step("Setup and pre-commit hook")
-    warnings += ensure_env_and_hook(root, config.get("lead", "setup_command"))
+    setup_command, setup_warnings = default_branch_setup_command(root)
+    warnings += setup_warnings
+    warnings += ensure_env_and_hook(root, setup_command)
 
     step("Tidy worktrees and branches")
     merged_heads = merged_pr_heads(config.repo)
