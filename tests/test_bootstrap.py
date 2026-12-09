@@ -41,6 +41,7 @@ def test_doctor_names_merge_now_when_it_is_missing(
     monkeypatch.setattr(
         gh, "run", lambda *a, **k: subprocess.CompletedProcess(["gh", *a], 0, page, "")
     )
+    monkeypatch.setattr(doctor, "check_protection", lambda config: [])  # no real remote
     labels = next(c for c in doctor.check_github(config) if c.name == "labels")
     assert "merge-now" in labels.detail and labels.status == doctor.FAIL
 

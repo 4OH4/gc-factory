@@ -498,6 +498,7 @@ def test_doctor_does_not_check_the_project_scope_or_a_board(
         return subprocess.CompletedProcess(["gh", *args], 0, out, "")
 
     monkeypatch.setattr(gh, "run", fake_run)
+    monkeypatch.setattr(doctor, "check_protection", lambda config: [])  # no real remote
     names = {c.name for c in doctor.check_github(project_config)}
     assert not names & {"gh scopes", "board"}
 
