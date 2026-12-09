@@ -367,17 +367,22 @@ def size_blocks(files: list[ChangedFile]) -> list[str]:
     return blocks
 
 
+def settings_block(mix: list[str]) -> str:
+    """The merge block for a PR that changes the config alongside unrelated files."""
+    return (
+        f"changes {CONFIG_PATH} alongside other work "
+        f"({', '.join(mix)}): a setting change is a question for the "
+        "owner, in a PR of its own with only its narrative entry or decision record. "
+        "Take the setting change out of this PR; the lead opens a task for it"
+    )
+
+
 def classify(files: list[ChangedFile], needs_human: bool) -> Classification:
     """Work out a PR's tier from its changed files and linked tasks."""
     result = _classify(files, needs_human)
     result.settings_change, result.settings_mix = settings_mix(files)
     if result.settings_mix:
-        result.blocks.append(
-            f"changes {CONFIG_PATH} alongside other work "
-            f"({', '.join(result.settings_mix)}): a setting change is a question for the "
-            "owner, in a PR of its own with only its narrative entry or decision record. "
-            "Take the setting change out of this PR; the lead opens a task for it"
-        )
+        result.blocks.append(settings_block(result.settings_mix))
     return result
 
 
@@ -1146,7 +1151,8 @@ def queue_stage(
     The list endpoint omits `mergeable_state`, so `merge_view` fetches the full PR (once
     per PR, for the conflict check and the gate). Into `notes` go the gate's reasons when
     they hold the PR: a covering review's `Checks done:` problem at `needs-review`, and every
-    gate failure of a Tier A or B PR whose Delivery review names the head.
+    gate failure of a Tier A or B PR whose Delivery review names the head, and the merge
+    block that sends a mixed settings PR to `rework`.
     """
     notes = [] if notes is None else notes
     head = pr["head"]["sha"]
@@ -1172,6 +1178,7 @@ def queue_stage(
     if HOLD_LABEL in {label["name"] for label in pr["labels"]}:
         return entered("held")
     if classification.settings_mix:
+        notes.append(settings_block(classification.settings_mix))
         return entered("rework")
     # A conflicting head gets no CI run, so it would otherwise read as `ci-running` for ever.
     if merge_view().get("mergeable_state") == "dirty":
