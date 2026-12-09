@@ -552,3 +552,25 @@ def test_decision_record_0035_says_status_is_worked_out_and_backlog_mode_goes() 
     assert len(records) == 1
     text = records[0].read_text(encoding="utf-8")
     assert "T29" in text and "backlog" in text and "Accepted" in text
+
+
+@pytest.mark.parametrize(
+    ("labels", "body", "bracket"),
+    [
+        ((), "Notes\n**Long-running:** trains, about 2 hours\n", "[agent, long]"),
+        (("needs-human",), "**Long-running:** a data build", "[human, long]"),
+        ((), "- **Long-running:** a list item\n", "[agent, long]"),
+        ((), "Notes\n  **Long-running:** indented\n", "[agent, long]"),
+        ((), "this is **Long-running:** only inside a sentence", "[agent]"),
+        ((), "Depends on #11", "[agent]"),
+    ],
+)
+def test_show_marks_a_task_long_only_when_a_line_starts_with_the_marker(
+    labels: tuple[str, ...], body: str, bracket: str
+) -> None:
+    listing = board.Listing(
+        owners=[issue(12, *labels, body=body)], others=set(), merged=set()
+    )
+    [item] = listing.items()
+    assert item.long == bracket.endswith("long]")
+    assert board.render_show([item]) == ["Backlog:", f"  #12 {bracket} Issue 12"]

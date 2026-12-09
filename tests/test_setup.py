@@ -696,7 +696,7 @@ UV_COMMANDS = (
     "uv sync",
     "uv run ruff check .",
     "uv run ruff format --check .",
-    "uv run pytest -q",
+    "uv run pytest -q --timeout=300",
 )
 
 
@@ -725,6 +725,7 @@ def test_init_defaults_to_uv_ruff_and_pytest_with_a_ci_workflow(
     assert not any(f"{{{{COMMAND_{n}}}}}" in claude for n in ("SETUP", "LINT", "TEST"))
     workflow = (root / ".github/workflows/ci.yml").read_text(encoding="utf-8")
     assert {"lint", "test"} <= set(job_names(workflow))
+    assert "run: uv run pytest -q --timeout=300" in workflow
     capsys.readouterr()
     cli.main(["config", "get", "checks"])
     assert json.loads(capsys.readouterr().out)["required"] == ["lint", "test"]

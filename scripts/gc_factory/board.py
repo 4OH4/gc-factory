@@ -41,6 +41,7 @@ from .config import Config
 STATUSES = ["Backlog", "Ready", "In progress", "Agent review", "Human review", "Done"]
 HUMAN_STAGES = frozenset({"awaiting-owner", "held"})
 DEPENDS_RE = re.compile(r"^Depends on #(\d+)", re.MULTILINE)
+LONG_RE = re.compile(r"^[^\S\n]*(?:[-*+][^\S\n]+)?\*\*Long-running:\*\*", re.MULTILINE)
 
 
 @dataclass
@@ -54,6 +55,7 @@ class Item:
     labels: set[str] = field(default_factory=set)
     depends_on: list[str] = field(default_factory=list)
     status: str = "Backlog"
+    long: bool = False  # the body has a line starting **Long-running:**
 
 
 # --- Reading the tasks -----------------------------------------------------------------
@@ -78,6 +80,7 @@ class Listing:
                 closed=i["state"] == "closed",
                 labels={label["name"] for label in i.get("labels") or []},
                 depends_on=DEPENDS_RE.findall(i.get("body") or ""),
+                long=bool(LONG_RE.search(i.get("body") or "")),
             )
             for i in self.owners
             if not phaselog.is_log_issue(i)
@@ -190,6 +193,8 @@ def render_show(items: list[Item]) -> list[str]:
         lines.append(f"{status}:")
         for item in rows:
             kind = "human" if "needs-human" in item.labels else "agent"
+            if item.long:
+                kind += ", long"
             lines.append(f"  {item.ref} [{kind}] {item.title}")
     return lines
 

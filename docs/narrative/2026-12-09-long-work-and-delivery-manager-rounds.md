@@ -1,0 +1,3 @@
+## 2026-12-09: Long work stays out of a delivery manager's rounds
+
+A delivery manager's agents run in the foreground, so one long agent or one hung test stalled a whole batch, up to about 3 hours on the first alpha-test project. The architect now marks a task whose agent would wait over about 10 minutes with a `**Long-running:**` line, `gc-factory board show` flags it `long`, and the lead starts that task's agents itself, outside any batch. The default Python test command carries `--timeout=300` (`pytest-timeout`). A delivery manager silent for 50 minutes on a finished PR is treated as stalled for it, and the lead takes the PR over. The delivery manager's brief plans in rounds. See [0048](../decisions/0048-long-work-and-delivery-manager-rounds.md) and #104, #105.

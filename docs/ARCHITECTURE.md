@@ -48,7 +48,7 @@ Claude Code loads the agents, skills and hook while the plugin is enabled, and p
 | Evaluation expectations and the code they score never share a PR (§6) | `classify` blocks; `evaluation_failure` needs the scores |
 | Test changes are visible to the reviewer (§7.3) | `gc-factory tier tests` |
 | Finished PRs don't wait unnoticed (§11) | `gc-factory tier queue --label`, which keeps the `merge-now` label on the PRs the owner can merge now, and prints why a PR is held when the reason is a field's wording or a "Merge after" number that isn't a PR it can wait for |
-| A task is Ready only when it is `agent-ready`, not `blocked`, and its dependencies are done (the owner's closed issues or merged PRs), and its status is worked out, never stored (§1, §8) | `gc-factory board show` (`board.status_of`, with each PR's stage from `tier.queue_records`) |
+| A task is Ready only when it is `agent-ready`, not `blocked`, and its dependencies are done (the owner's closed issues or merged PRs), and its status is worked out, never stored (§1, §8) | `gc-factory board show` (`board.status_of`, with each PR's stage from `tier.queue_records`; it marks a task `long` when its body has a `**Long-running:**` line, so the lead keeps it out of a batch) |
 | Trust only the owner's text (§4) | `gc-factory task show`, `gc-factory task triage`, `gc-factory pr comments`, `gc-factory status`, `gc-factory board show`, `gc-factory tier queue` and `gc-factory lead start` (`tier.is_owner`, `tier.not_owners_line`) |
 | Parallelism follows usage (§11), and what to do on a weekly pause (wait, or resume after the reset) | `gc-factory usage` |
 | Narrative entries are files, folded at each milestone (§13) | `gc-factory narrative fold` (`scripts/gc_factory/narrative.py`) |
@@ -65,13 +65,13 @@ Claude Code loads the agents, skills and hook while the plugin is enabled, and p
 
 ## What the design relies on in Claude Code
 
-The method assumes that a delivery manager (itself an agent the lead started) can start its test authors, workers and reviewers in the background and carry on while they run. That assumption does not hold on the version tested, so an agent started by a delivery manager runs in the foreground and the delivery manager waits until it finishes.
+The method works in rounds because a delivery manager (itself an agent the lead started) cannot start its test authors, workers and reviewers in the background: an agent it starts runs in the foreground and the delivery manager waits until it finishes. The lead starts long tasks itself, in the background, so a long job never holds up a round ([decision 0048](decisions/0048-long-work-and-delivery-manager-rounds.md)).
 
 - **Result (foreground).** Tested on Claude Code 2.1.334 on 5 December 2026, in a session in this repo started by the lead at the owner's request. The first-level agent's Agent tool accepted `description`, `prompt`, `subagent_type`, `model`, `effort` and `isolation`, and had no `run_in_background` parameter. The agent passed `run_in_background: true` anyway: the call was not rejected and had no effect. Its start call for a second-level agent took about 110 seconds, the length of the child's whole run. The child's metadata said `requestShape: "foreground"`, `spawnDepth: 2`. The first-level agent, started by the lead with `run_in_background`, said `"background"`, `spawnDepth: 1`. So only the lead can start agents in the background.
 - **Not tested.** Whether the plugin's own `gc-factory:delivery-manager` agent type behaves differently as the first-level agent. It has the same Agent tool, so no difference is expected.
 - **How to check it again.** In a Claude Code session, ask a first-level agent to start a second-level one with `run_in_background: true` and a command that sleeps for 60 seconds, and to note the time before and after the start call. The start call returns within a few seconds when background starts work, and after about 60 seconds when they don't. Then read the two newest subagent metadata files (`~/.claude/projects/<folder>/<session>/subagents/agent-<id>.meta.json`): `requestShape` is `"background"` or `"foreground"`, and `spawnDepth` is 2 for the second-level agent.
 
-The delivery manager's brief and `templates/docs/AUTOMATION.md` §5.3 still describe background starts. Task 105 (long work and blocking delivery managers) changes them to fit this result.
+The delivery manager's brief and `templates/docs/AUTOMATION.md` §5.3 describe this round-based working (decision 0048).
 
 ## Design principles
 

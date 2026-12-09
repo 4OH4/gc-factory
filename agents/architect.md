@@ -46,7 +46,8 @@ A change at a higher level flows down: when the concept, architecture or plan ch
    - a "How to verify" of offline commands only (the lint and test commands, a test against a fixture), never a live run or fetch. Name any live check as optional;
    - for any task that `CLAUDE.md` says the owner must see before it merges (for example a change to how the product looks), the `needs-human` label and the evidence `CLAUDE.md` asks for as an acceptance criterion. The owner merges it;
    - its scope and dependencies;
-   - a line `**Risk:** high` under Notes on any task that needs Opus or sits above the cost-of-failure statement, with the reason.
+   - a line `**Risk:** high` under Notes on any task that needs Opus or sits above the cost-of-failure statement, with the reason;
+   - a line `**Long-running:** <the step and its rough length>` under Notes on any task whose agent would wait over about 10 minutes on one step (a GPU job, a long experiment, a slow data build). Don't mark a job whose result nobody needs in order to carry on, such as a training run: that task says to launch the job detached and return, and names the status command that tells whether it is still healthy, for the lead to watch.
 3. **Decisions.** Anything you decide that the plan doesn't settle goes in the design file, and you list it in your report as a `Confirm later` item.
 
 Keep each task reviewable in one PR within the size limit (by default 400 source lines and 1,500 lines in total; `gc-factory config get size` prints the project's). Group work so tasks in progress at the same time don't touch the same files. Don't split work into a chain of small dependent tasks in one module just to keep each one small.
