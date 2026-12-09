@@ -1,0 +1,3 @@
+## 2026-12-09: a document lists the residual risks the owner has accepted
+
+When a review found a risk that rework could only reduce, the owner's decision to accept it was recorded in that PR's body and the Phase Log, and nowhere a later reader would look. After accepting the residuals on PR #145 and PR #147, the owner asked for one place to see which risks the plugin knowingly carries, why each was accepted and what would close it. `docs/RISKS.md` is that list, seeded from the accepted residuals on PRs #38, #49, #123, #136, #145 and #147. A risk that a later change closes leaves the list, and the narrative records it. Dependency assumptions (task #94) stay a separate document.
