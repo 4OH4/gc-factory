@@ -19,7 +19,7 @@ When a review finds a risk that rework can only reduce, the lead refers it to th
 
 The lead commits documents only in the milestone report PR (its write list in the method, §5). An edit to `docs/RISKS.md` in the same step as the owner's answer would need its own task and PR for every accepted risk, or a push to a PR under review. A Phase Log note is made in the same step and needs no PR, and the command holds the entry's shape, so the skill names only the command (decision record 0043) and the note can't reach the document incomplete. `docs/DEFERRED_WORK.md` already works this way.
 
-A warning rather than a failure keeps a project set up before this change healthy right after the plugin updates, while still saying what is missing and which command adds it. An upgrade that never overwrites keeps to the "Cost of failure" line that an upgrade must not silently alter a project's documents.
+A warning rather than a failure keeps a project set up before this change healthy right after the plugin updates, while still saying what is missing and which command adds it. Adding such a document only where its path is free, and listing it in the dry run and the output, keeps to the "Cost of failure" line that an upgrade must not silently alter a project's documents. The same upgrade still brings the method and `CLAUDE.md`'s factory sections up to date whenever the plugin's copy differs, so `factory-doctor` asks the owner first and the PR shows every change.
 
 ## Alternatives
 
