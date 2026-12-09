@@ -26,7 +26,9 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - Two PRs in one batch can take the same next-free decision-record number, because each looks only at `main`: check the number against open PRs as well (PRs #122 and #123 both took 0043).
 - A design's list of the PRs the owner must merge comes from the tier rules, task by task: every `needs-human` task, and every task whose scope touches a fixed Tier C name, which matches in any folder (`templates/CLAUDE.md` is Tier C), or a human-owned document such as `docs/PROJECT_CONCEPT.md`. A list written from memory missed four, which makes the owner a bottleneck nobody planned for (PR #112).
 - When a rework changes a figure in a report, search the report, its PR body and the documents it updates for every other place the figure appears: a worktree count was corrected under "Risks" and left stale in the process-review table (PR #80).
-- A count in a milestone report is checked against the tasks filed since it was written, and recounted after a late merge (PR #80).
+- Anything a current-state document says about another part of the repo (a count, a register entry, a status) is checked again after rebasing, because a PR that merged first may have changed it: a count in a milestone report went stale after a late merge (PR #80), and register entry CC-01 in PR #155 was stale once PR #156 merged (PRs #155 and #156).
+- A current-state document that records a decision about work not yet merged names the PR or task that brings it, so a reader can tell what is true now from what is planned (PR #153).
+- Relative links in a file that will be moved or folded into another file break at the new home: the narrative fold (`scripts/gc_factory/narrative.py`) copies entries from `docs/narrative/` into `docs/PROJECT_NARRATIVE.md`, one folder up, and rewrites no links. Write links that work where the text ends up (PR #155).
 
 ## Gates
 
@@ -38,6 +40,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A parser for a free-text field that agents write (a PR header's "Merge after") is tested against the field's real forms in past PRs, not only the template's: `merge_after` misread 6 of 32 real headers (PR #63).
 - A rule that refuses a PR over a word refuses only where the word means what the rule is about, and the refusal quotes the text it refused: a bare "skipped" anywhere on the `Checks done:` line, and "Merge after" task numbers read as PRs, held PRs without saying why (PR #125). Narrowing such a rule lists what the old rule refused, and keeps refusing each case the task doesn't name: narrowing "skipped" first let "mutation spot-check skipped" through (PR #125). Say what keeps the word apart from the name (a comma, a parenthesis, a number), not which words may join them, because that list never ends: a list of joining words let "mutation was deliberately skipped" through (PR #125).
 - A trailer that a gate reads must sit in the last paragraph of the commit message.
+- Every reason the merge gate holds a PR in the queue must show in `gc-factory tier queue` as a `!` note, or the agent sent to rework the PR has nothing to fix (PR #157).
 - A new CI check counts only if the merge gate reads it.
 - An exemption that needs both sides of a word (a backtick on each side) can't be written as two negative lookarounds. Remove the whole exempt form first, then search what is left.
 - Moving a section of a template changes where a parser finds its end: test with the real template's shape, not a shortened body.
@@ -54,6 +57,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A step that reads something later must name where it is stored, because agent reports and lead sessions don't persist.
 - A promise to record something is not a record: the step that promises it writes it.
 - A brief must stay complete by itself. If a rule moves, every brief that needs it carries it. The one exception is text a `gc-factory` command prints at the moment it applies, when the brief names the command at that step (decision record 0043).
+- A step meant to run at a set point (a milestone, the start of a session) goes in the skill or brief that runs at that point, because nothing reads a document about the step at that moment (PR #155).
 - A PR that raises a count in `tests/word_counts.toml` says why, and why the text couldn't go in config, a command or a rarely run skill.
 - A change split across PRs must leave the default branch coherent after each merge: cut it by rule, not by file type, and check the route to Ready and Done (PR #14).
 - Text that orders one PR against another ("Merge after", "run after") is checked against that PR's state when the PR is opened, because the other PR may have merged or closed since the text was drafted (PR #16).
@@ -69,6 +73,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - Network calls must have timeouts, so a session can't hang.
 - A script that tidies must never delete uncommitted or unmerged work; it lists it instead.
 - A file shared by parallel agents is written atomically.
+- A value read from the working tree before a step that updates it (a pull, a rebase, a checkout) is stale after that step: read it again afterwards, or read it from the default branch (PR #147).
 - A config key refused once it is removed also stops the upgrade command that would fix the config, so the error names the key as removed and says how to fix it (PR #15).
 - Before an upgrade PR for this repo's own config, check the open PRs that remove or refuse a config key: if one merges first, the updated plugin refuses the config the upgrade PR leaves (PRs #59 and #61).
 - A key added to this repo's own config breaks the installed plugin, which refuses keys it doesn't know, in every worktree on that branch (the reviewer's included) and on `main` until the owner updates it. The key goes in its own PR, after the update (PR #72).
@@ -89,6 +94,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A guard test's pattern needs tests of its own, with text it must catch and text it must leave alone, or a form it misses passes unnoticed: the old-mode guard missed "mode-specific" (PR #60).
 - Stubs must copy real side effects: a stub that skips a file the real command writes hides the defect that file would show.
 - A fake of a helper must keep the helper's failure behaviour (`run(check=True)` exits): fake the lowest layer, such as `subprocess.run`, so the code's own error path runs (PR #148).
+- A fake that raises to forbid a call proves nothing when the code under test catches `Exception` to fail open: the error is swallowed and the test passes whatever the code calls. Record the calls and assert on them instead (PR #154).
 - A mutation spot-check is cheap: break the key line and confirm a test fails.
 - A fixture that runs before every test and sets a module-level value hides that value's default from every test: a test of the default then can't fail. Restore the import-time value instead (PR #86).
 - A new check inside a command that tests run whole (`doctor.run_checks`) must isolate every file outside the repo it reads: adding a `~/.claude` read made nine existing tests read the developer's real settings (PR #81).
