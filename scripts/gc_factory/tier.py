@@ -61,7 +61,9 @@ from .config import Config, matches
 
 TIER_LABELS = ("tier:A", "tier:B", "tier:C")
 HOLD_LABEL = "hold"
-MERGED_LABEL = "agent-merged"
+MERGED_LABEL = (
+    "agent-merged"  # relies on GH-04 (the label is the only record of an agent merge)
+)
 NEEDS_HUMAN_LABEL = "needs-human"
 # The ending of a Tier B reason that an owner-set autonomy setting gives.
 EARLY_PROJECT = "(Tier B: [tiers] early_project)"
@@ -799,6 +801,7 @@ def fetch_checks(sha: str) -> dict[str, str]:
     """Every CI result on the commit, by name: each check run (by `name`) and each commit
     status (by `context`). A name reported both ways keeps the worse state, and the check
     run's if both fail."""
+    # relies on GH-01 (a commit status counts as a check whoever posted it) and GH-07
     pages = gh_api(f"commits/{sha}/check-runs?per_page=100", paginate=True)
     latest: dict[str, dict[str, Any]] = {}
     for run in (run for page in pages for run in page["check_runs"]):

@@ -41,6 +41,7 @@ STATUS_LINES = {
 }
 
 
+# relies on CC-05 (where auto mode reads autoMode.allow, and that $defaults comes first)
 def fragment() -> dict[str, Any]:
     """What to merge into the user's settings: the built-in rules, then the entry."""
     return {"autoMode": {"allow": ["$defaults", ENTRY]}}

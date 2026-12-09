@@ -18,8 +18,8 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-PREFIX = "gc-factory:"
-WORKTREES = ".claude/worktrees"
+PREFIX = "gc-factory:"  # relies on CC-08 (plugin agents are named gc-factory:<name>)
+WORKTREES = ".claude/worktrees"  # relies on CC-02 (where agent worktrees are created)
 TIMEOUT = 20  # seconds
 
 

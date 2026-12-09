@@ -248,6 +248,7 @@ def tidy_worktrees(
             )
         if not merged and inspected:
             problems.append("not merged yet")
+        # relies on CC-02 (Claude Code keeps an agent's worktree locked while its session lives)
         locked = "locked" in fields or "locked" in block.split()
         if locked:
             reason = fields.get("locked", "").strip()

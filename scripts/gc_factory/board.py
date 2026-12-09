@@ -96,6 +96,7 @@ class Listing:
 
 
 def read_listing(config: Config) -> Listing:
+    # relies on GH-05 (issues and PRs share one listing and one number sequence)
     issues = gh.api(config.repo, "issues?state=all&per_page=100", paginate=True)
     owners, others, merged = [], set(), set()
     for i in issues:
@@ -131,6 +132,7 @@ def warn_untrusted_dependencies(items: list[Item], others: set[str]) -> None:
 
 def task_branches(config: Config) -> list[str]:
     """The remote's branch names that start `task-`."""
+    # relies on GH-08 (merged head branches stay unless the repository deletes them)
     refs = gh.api(config.repo, "git/matching-refs/heads/task-") or []
     return [r["ref"].removeprefix("refs/heads/") for r in refs]
 

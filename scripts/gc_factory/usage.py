@@ -33,7 +33,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+# relies on AN-02 (the endpoint and its reply shape) and AN-01 (the two windows)
 USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
+# relies on CC-06 (the login token in this file)
 CREDENTIALS = Path.home() / ".claude" / ".credentials.json"
 TIMEOUT = 10
 # Tasks allowed in progress at once: many while the 5-hour window has room, fewer as it
