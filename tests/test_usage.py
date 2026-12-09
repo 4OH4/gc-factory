@@ -140,6 +140,9 @@ def test_a_failed_request_never_shows_the_token_and_exits_zero(
         raise OSError(f"could not send Authorization: Bearer {token}")
 
     monkeypatch.setattr(
+        config_mod, "load_for_gate", lambda cwd=None: config_mod.defaults()
+    )
+    monkeypatch.setattr(
         usage, "read_limits", partial(usage.read_limits, lambda: TOKEN, fail)
     )
     with pytest.raises(SystemExit) as exit_info:
@@ -276,6 +279,9 @@ def test_unreadable_usage_prints_parallel_3_and_exits_zero(
         raise OSError("down")
 
     monkeypatch.setattr(
+        config_mod, "load_for_gate", lambda cwd=None: config_mod.defaults()
+    )
+    monkeypatch.setattr(
         usage, "read_limits", partial(usage.read_limits, lambda: TOKEN, fail)
     )
     with pytest.raises(SystemExit) as exit_info:
@@ -299,6 +305,9 @@ def run_main(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], payload: Any
 ) -> list[str]:
     monkeypatch.setattr(config_mod, "load", lambda cwd=None: config_mod.parse(LIMITS))
+    monkeypatch.setattr(
+        config_mod, "load_for_gate", lambda cwd=None: config_mod.parse(LIMITS)
+    )
     reader = partial(usage.read_limits, lambda: TOKEN, lambda token: payload)
     monkeypatch.setattr(usage, "read_limits", reader)
     with pytest.raises(SystemExit) as exit_info:
