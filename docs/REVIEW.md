@@ -91,6 +91,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A test of a rule must use the real input that showed the defect, not a tidied-up copy.
 - A case-insensitive comparison needs a test where the configured value, not only the input, differs in case (PR #45).
 - When a value changes type, such as a phase number becoming a string, test every comparison it takes part in with values whose text order and number order differ (9 and 10), or a comparison left on the raw value passes every test (PR #116).
+- A test that forbids a value, such as a pinned `python-version` in a shipped workflow, must also assert that what it reads is there (the setup step), or it passes once the step is renamed or removed (PR #74).
 - When a feature is removed, a test that forbids its old text must cover every form the removal takes out, not only the feature's name, and tests in the feature's test file that cover code which stays move to another file rather than going with it (PR #51).
 - A guard test's pattern needs tests of its own, with text it must catch and text it must leave alone, or a form it misses passes unnoticed: the old-mode guard missed "mode-specific" (PR #60).
 - Stubs must copy real side effects: a stub that skips a file the real command writes hides the defect that file would show.
