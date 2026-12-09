@@ -37,6 +37,7 @@ ADMIN_RUNS = "an admin of the repository runs `gc-factory protect`"
 PROTECTION = "branch protection"
 CREATED = "pull request required, 0 approvals; no force pushes; no deletion"
 AUTO_DELETE = "delete head branches"
+RETARGET = "targets {}, not branch: the owner retargets or deletes it on GitHub"
 
 
 @dataclass
@@ -90,6 +91,8 @@ def shortfalls(ruleset: dict[str, Any] | None, allow_bypass: bool) -> list[str]:
     found: list[str] = []
     if ruleset.get("enforcement") != "active":
         found.append(f"enforcement {ruleset.get('enforcement')}")
+    if ruleset.get("target") != "branch":
+        found.append(RETARGET.format(ruleset.get("target")))
     ref_name = _ref_name(ruleset)
     if DEFAULT_REF not in (ref_name.get("include") or []):
         found.append(f"doesn't include {DEFAULT_REF}")
@@ -196,7 +199,7 @@ def _plan(state: State, allow_bypass: bool) -> list[tuple[str, str, str]]:
         bypass = "admin bypass" if allow_bypass else "no bypass"
         what = f"ruleset {RULESET_NAME} ({CREATED}; {bypass})"
         plan.append((PROTECTION, f"create {what}", f"created {what}"))
-    elif state.available and gaps:
+    elif state.available and gaps and state.ruleset.get("target") == "branch":
         what = f"ruleset {RULESET_NAME} (falls short: {gaps})"
         plan.append((PROTECTION, f"tighten {what}", f"tightened {what}"))
     if not state.delete_branch_on_merge:
@@ -213,6 +216,9 @@ def _report(state: State, done: dict[str, str]) -> list[str]:
     """One line per setting, branch protection first."""
     if not state.available:
         done.setdefault(PROTECTION, not_available(state))
+    target = (state.ruleset or {"target": "branch"}).get("target")
+    if target != "branch":  # a PUT keeps the target, so only the owner can fix it
+        done.setdefault(PROTECTION, f"ruleset {RULESET_NAME} {RETARGET.format(target)}")
     bypass = " (admin bypass)" if (state.ruleset or {}).get("bypass_actors") else ""
     done.setdefault(PROTECTION, f"in place{bypass}")
     done.setdefault(AUTO_DELETE, "on")
@@ -221,8 +227,8 @@ def _report(state: State, done: dict[str, str]) -> list[str]:
 
 def apply(state: State, allow_bypass: bool) -> list[str]:
     """Make the writes `changes` lists and return the output lines; exit 1 with them if
-    a write fails."""
-    done, failed = {}, False
+    a write fails or the target is one only the owner can fix."""
+    done, failed = {}, (state.ruleset or {"target": "branch"}).get("target") != "branch"
     for name, present, past in _plan(state, allow_bypass):
         repo, ruleset = f"repos/{state.repo}", state.ruleset
         if name == AUTO_DELETE:

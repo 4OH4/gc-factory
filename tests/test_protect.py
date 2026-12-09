@@ -548,3 +548,69 @@ def test_a_failed_write_exits_1_and_names_the_failure(
     monkeypatch.setattr(gh, "run", refuse_post)
     code, out = cli()
     assert code == 1 and "failed to create" in out and "http 422" in out
+
+
+# --- the target, and each shortfall from an otherwise compliant ruleset -------------------
+
+
+def test_a_non_branch_target_fails_doctor_and_is_left_to_the_owner(
+    github: FakeGitHub, monkeypatch: pytest.MonkeyPatch, cli: Any
+) -> None:
+    choose(monkeypatch, True)
+    github.ruleset = ruleset(target="tag")
+    github.delete_branch_on_merge = True
+    found = check("branch protection")
+    assert found.status == doctor.FAIL and "targets tag" in found.detail
+    code, out = cli("--dry-run")
+    assert code == 0 and "targets tag" in out and "the owner retargets" in out
+    assert github.writes == []
+    code, out = cli()
+    assert code == 1 and "targets tag" in out and github.writes == []
+    github.delete_branch_on_merge = False  # the other setting is still turned on
+    code, out = cli()
+    assert code == 1 and github.writes == [("PATCH", "", "delete_branch_on_merge=true")]
+
+
+def test_a_missing_rule_alone_fails_doctor_and_protect_adds_it(
+    github: FakeGitHub, monkeypatch: pytest.MonkeyPatch, cli: Any
+) -> None:
+    choose(monkeypatch, True)
+    github.ruleset = ruleset(rules=without("deletion"))
+    github.delete_branch_on_merge = True
+    found = check("branch protection")
+    assert found.status == doctor.FAIL and "no deletion rule" in found.detail
+    cli()
+    [(method, _, body)] = github.writes
+    assert method == "PUT" and "deletion" in {r["type"] for r in body["rules"]}
+
+
+def test_a_scope_without_the_default_branch_alone_fails_doctor_and_protect_adds_it(
+    github: FakeGitHub, monkeypatch: pytest.MonkeyPatch, cli: Any
+) -> None:
+    choose(monkeypatch, True)
+    scope = {"ref_name": {"include": ["refs/heads/main"], "exclude": []}}
+    github.ruleset = ruleset(conditions=scope)
+    github.delete_branch_on_merge = True
+    found = check("branch protection")
+    assert found.status == doctor.FAIL
+    assert "doesn't include ~DEFAULT_BRANCH" in found.detail
+    cli()
+    [(_, _, body)] = github.writes
+    assert body["conditions"]["ref_name"]["include"] == [
+        "refs/heads/main",
+        "~DEFAULT_BRANCH",
+    ]
+
+
+def test_an_unset_choice_plans_no_bypass_in_a_dry_run(
+    github: FakeGitHub, monkeypatch: pytest.MonkeyPatch, cli: Any
+) -> None:
+    choose(monkeypatch, None)
+    github.delete_branch_on_merge = True
+    code, out = cli("--dry-run")
+    assert code == 0 and "would create ruleset gc-factory" in out
+    assert "no bypass)" in out and "admin bypass" not in out
+    github.ruleset = ruleset()  # the admin bypass falls short of an unset choice
+    code, out = cli("--dry-run")
+    assert code == 0 and "would tighten" in out and "repositoryrole 5" in out
+    assert github.writes == []
