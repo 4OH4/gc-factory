@@ -153,3 +153,13 @@ def test_another_tier_c_pr_is_not_a_question(
     record, text = queue_record(monkeypatch, capsys, [F("scripts/x.py", 4)])
     assert record["stage"] == "awaiting-owner" and record["question"] is False
     assert "question" not in text
+
+
+def test_a_mixed_settings_pr_in_rework_carries_the_merge_block_as_a_note(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    record, text = queue_record(monkeypatch, capsys, MIXED)
+    [block] = classified(*MIXED).blocks
+    assert record["stage"] == "rework"
+    assert [n for n in record["notes"] if block in n] != []
+    assert any(ln.lstrip().startswith("! ") and block in ln for ln in text.splitlines())
