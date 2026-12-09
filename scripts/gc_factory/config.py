@@ -506,6 +506,7 @@ def github_default_branch(repo: str) -> str:
 
     Raises DefaultBranchUnreadable when `gh` fails or the answer has no such field.
     """
+    # relies on GH-07 (the REST API's default_branch field)
     call = f"gh api repos/{repo}"
     if not repo:
         raise DefaultBranchUnreadable(

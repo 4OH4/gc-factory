@@ -36,6 +36,7 @@ def git(*args: str, cwd: Path) -> str:
     return result.stdout
 
 
+# relies on CC-11 (the hook events, fields and output shapes) and CC-02 (the agent-<id> folder)
 def find_worktree(project_dir: Path, agent_id: str, cwd: Path) -> Path | None:
     """The agent's worktree: `agent-<id>` by name, else the one that holds `cwd`."""
     if agent_id and re.fullmatch(r"[\w.-]+", agent_id):

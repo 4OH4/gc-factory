@@ -18,6 +18,7 @@ import json
 import re
 from pathlib import Path
 
+# relies on CC-10 (the transcript folder layout, `isSidechain` and `message.usage` fields)
 PROJECTS = Path.home() / ".claude" / "projects"
 RESTART_AT = 150_000  # the default; main() takes [limits] checkpoint_tokens
 

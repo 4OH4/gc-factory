@@ -1,20 +1,21 @@
 # What the plugin assumes about Claude Code, GitHub and the Anthropic account
 
-The plugin relies on how three things behave: Claude Code, GitHub (including the `gh` command and GitHub Actions) and the Anthropic account (usage limits, the subscription, the usage endpoint). Much of that reliance used to be written down nowhere. A factory analysis of a project the factory had built found that three of its four costliest frictions came from one of these behaving differently from what the plugin assumed, and each failed without any message. This register lists the assumptions, so that the owner has one place to check after an upgrade or a surprise, and so that new reliance is visible when it is added. Local tools (uv, git, Python) are out of scope: the install requirements cover them.
+The plugin relies on how three things behave: Claude Code, GitHub (including the `gh` command and GitHub Actions) and the Anthropic account (usage limits, the subscription, the usage endpoint). Much of that reliance is written down nowhere else. A factory analysis of a project the factory had built found that three of its four costliest frictions came from one of these behaving differently from what the plugin assumed, and each failed without any message. This register lists the assumptions, so that the owner has one place to check after an upgrade or a surprise, and so that new reliance is visible when it is added. Local tools (uv, git, Python) are out of scope: the install requirements cover them.
 
 The reasoning for the rules below is in [decision record 0048](decisions/0048-dependency-assumptions-register.md).
 
 ## How to use it
 
 - **Each entry is one behaviour, stated so it can be tested.** "An agent started by a subagent with `run_in_background: true` runs in the background" is an entry; "background agents work" is not.
-- **Rank by how quietly it fails, not by how likely it is to change.** The "If wrong" field says which of three kinds an entry is:
+- **Rank by how quietly it fails, not by how likely it is to change.** The "If wrong" field says which kind an entry is:
   - `fails loud`: the factory refuses or errors, and stays safe. Cheap, because someone notices.
   - `hard stop`: work halts, obviously. Costly, so the remedy is a warning before it happens.
   - `silent`: wrong behaviour that nothing reports. These are the dangerous ones and are checked first.
+  - `harmless`: if the behaviour changed, nothing would break. The entry records the reliance so it can be retired, and is not part of the milestone check.
 - **When to review.** Not on a calendar: Claude Code releases too often to check every version. Review at each factory analysis (`docs/FACTORY_ANALYSIS.md`), at each milestone of this repo (`docs/AUTOMATION.md`, "Project-specific"), and before a plugin release or an update of the installed plugin that runs this repo. At each, check every `silent` entry, and any entry whose area the release notes of the new Claude Code or `gh` version touch. Record the versions in "Last confirmed".
 - **Where the code depends on an entry,** a script comment names it (`# relies on CC-06`), so searching for `relies on` shows what a change would hit. Briefs and skills carry no markers, because agents read them on every dispatch; the "Relied on by" field lists them instead.
 - **A change that adds reliance on a dependency's behaviour adds or updates an entry** in the same PR (`docs/REVIEW.md`).
-- **The register describes the current state.** When an entry breaks or is retired, update the entry and put the story in `docs/PROJECT_NARRATIVE.md`.
+- **The register describes the current state.** When an entry breaks or is retired, update the entry and put the story in a new entry file in `docs/narrative/` (decision record 0047).
 - **Where you can, design so that either behaviour works.** Then the entry can be retired instead of watched.
 - **Nothing here is installed in a project, and no automated check runs against it yet.** `factory-doctor` checks and a changelog-scanning task were considered and left until the register shows which entries matter and how often they change.
 
@@ -52,7 +53,7 @@ The reasoning for the rules below is in [decision record 0048](decisions/0048-de
 
 **CC-05. Auto mode reads `autoMode.allow` only from the user's own settings, managed settings or a `--settings` file, never from a project or a plugin, and `$defaults` must come first to keep Claude Code's built-in exceptions.**
 - How solid: documented (the auto mode page of the Claude Code documentation, as read in Phase 4; not re-read for this entry).
-- Relied on by: `scripts/gc_factory/automode.py`, `agents/worker.md` (what to do when a push is refused), `docs/AUTOMATION.md` ("Project-specific").
+- Relied on by: `scripts/gc_factory/automode.py`, `scripts/gc_factory/doctor.py` (reads `~/.claude/settings.json` for the exception), `agents/worker.md` (what to do when a push is refused), `docs/AUTOMATION.md` ("Project-specific").
 - If wrong: hard stop. Task-branch pushes are refused by the classifier and agents report and wait. Why the classifier refused some pushes that the allow rules matched is still unknown (`docs/AUTOMATION.md`).
 - How to check: with the exception in the user's settings, push a task branch in the exact allowed form from a worktree, and again with the entry moved into the project's `.claude/settings.json`; the second must be refused.
 - Last confirmed: not yet confirmed.
@@ -87,24 +88,38 @@ The reasoning for the rules below is in [decision record 0048](decisions/0048-de
 
 **CC-10. Session transcripts are `<session-id>.jsonl` files under `~/.claude/projects/<folder>/`; each subagent has an `agent-*.jsonl` and a `.meta.json` beside it, with `agentType`, a description, `requestShape`, `spawnDepth`, `model` and `worktreePath`.**
 - How solid: undocumented (Claude Code's internal format).
-- Relied on by: `docs/FACTORY_ANALYSIS.md`, and the checks in `docs/ARCHITECTURE.md` (CC-01).
-- If wrong: silent. An analysis could mislabel how agents ran or what they cost.
+- Relied on by: `docs/FACTORY_ANALYSIS.md`, the checks in `docs/ARCHITECTURE.md` (CC-01), and `scripts/gc_factory/context.py`, which reads the folder layout, `isSidechain` and the `message.usage` token counts.
+- If wrong: silent. An analysis could mislabel how agents ran or what they cost, and the context check could read a wrong size and restart the lead too early or too late.
 - How to check: list a recent session's `subagents/` folder and read a few `.meta.json` files and transcript lines before relying on the field names.
 - Last confirmed: `requestShape` and `spawnDepth` on 2.1.334 (2026-12-05); the other fields not yet confirmed.
+
+**CC-11. The `SubagentStop` and `PreToolUse` (matcher `SubagentHandback`) hooks fire for the plugin's agents, with the event fields `hook_event_name`, `agent_type`, `agent_id`, `stop_hook_active` and `cwd`; a hook may answer `{"decision": "block"}` (stop event) or `hookSpecificOutput.permissionDecision: "deny"` (tool event) to send the agent back; the agent's worktree is `.claude/worktrees/agent-<id>`; and `CLAUDE_PROJECT_DIR` and `CLAUDE_PLUGIN_DATA` are set.**
+- How solid: documented (the hooks page of the Claude Code documentation, not re-read for this entry); the `agent-<id>` folder name is undocumented.
+- Relied on by: `hooks/hooks.json`, `scripts/gc_factory/hook.py` (`find_worktree` and the decision functions), `agents/worker.md` and the other briefs that end with a clean tree.
+- If wrong: silent. The hook fails open and swallows every error, so agents would simply stop being sent back for uncommitted work, and leftover changes would go unnoticed.
+- How to check: end a worker agent in a worktree with an uncommitted file and see it sent back; end one with a clean tree and see it finish.
+- Last confirmed: not yet confirmed.
+
+**CC-12. The `PreCompact` hook's output is added to the instructions Claude Code uses when it compacts a conversation.**
+- How solid: documented (the hooks page of the Claude Code documentation, not re-read for this entry).
+- Relied on by: `hooks/hooks.json`, `docs/LEAD_CONTEXT.md`, decision record 0046.
+- If wrong: silent. The compaction summary drops the lead's state (running delivery managers, pauses, pending questions), and the "After compaction" steps have nothing to recover from.
+- How to check: run `/compact` in a lead session mid-batch and read the summary for the items the hook names.
+- Last confirmed: not yet confirmed.
 
 ## GitHub
 
 **GH-01. A required status check is satisfied by a commit status posted with any token that has write access. GitHub does not check what produced it.**
 - How solid: documented (the commit statuses API), but the consequence for this design is the plugin's own reading.
 - Relied on by: `scripts/gc_factory/tier.py` (`fetch_checks` reads check runs and commit statuses alike), `templates/settings/settings.json` (the deny rule on `gh api` calls that name commit statuses), `docs/decisions/0044-where-checks-run.md`.
-- If wrong: silent. A status posted by an agent could pass the gate, which matters if the merge check moves to a local script.
+- If wrong: harmless. If GitHub began to check who posted a status, the deny rule on `gh api` calls that name commit statuses would be redundant and nothing would break. The exposure while it holds (an agent could post a passing status) is why the rule exists; see decision record 0044.
 - How to check: with a test repository and a required check name, post a status with `gh api` from a write-access token and see the PR's mergeability change.
 - Last confirmed: not yet confirmed.
 
 **GH-02. Merge drivers in `.gitattributes`, such as `merge=union`, are ignored by GitHub's merges and by rebases on GitHub.**
 - How solid: undocumented; observed on the first project the factory built, where it was tried as a fix for conflicts in the narrative file.
 - Relied on by: `scripts/gc_factory/narrative.py` and decision record 0047, which chose one file per entry instead.
-- If wrong: silent, and harmless. If GitHub began honouring the driver, the per-entry files would be redundant, not broken.
+- If wrong: harmless. If GitHub began honouring the driver, the per-entry files would be redundant, not broken.
 - How to check: in a test repository, give a text file `merge=union` and make two PRs that append to it; merge both on GitHub and see whether the second conflicts.
 - Last confirmed: not yet confirmed.
 
@@ -118,7 +133,7 @@ The reasoning for the rules below is in [decision record 0048](decisions/0048-de
 **GH-04. Agents act through the owner's GitHub login, so GitHub cannot tell an agent's merge from the owner's. The `agent-merged` label that `gc-factory tier merge` adds is the only record.**
 - How solid: undocumented; it follows from how `gh` is logged in.
 - Relied on by: `scripts/gc_factory/tier.py` (`MERGED_LABEL`), `scripts/gc_factory/bootstrap.py` (creates the label), `docs/FACTORY_ANALYSIS.md`.
-- If wrong: silent. If the label is dropped or added by hand, the measures of agent merges are wrong.
+- If wrong: harmless. If GitHub began to tell agent merges from the owner's, the label would be redundant and nothing would break. While it holds, a label dropped or added by hand makes the measures of agent merges wrong.
 - How to check: compare `gh pr list --state merged --label agent-merged` with `mergedBy` for a few merges; every merge shows the owner.
 - Last confirmed: not yet confirmed.
 
@@ -146,7 +161,7 @@ The reasoning for the rules below is in [decision record 0048](decisions/0048-de
 **GH-08. Head branches are not deleted after a merge unless the repository setting "Automatically delete head branches" is on.**
 - How solid: documented (the repository settings page).
 - Relied on by: `scripts/gc_factory/board.py` (a pushed `task-<ID>-*` branch shows a task as In progress), `scripts/gc_factory/lead.py` (removes local branches whose PR was merged, which does not touch the remote).
-- If wrong: silent. A merged task's branch left behind could show a closed task as In progress.
+- If wrong: harmless. If GitHub began deleting head branches at merge, `lead start` would find fewer branches to tidy, and nothing would break: a closed task shows Done whatever branches remain (`board.status_of` checks closed first), and `lead.py` finds merged branches from the PR list, not the remote.
 - How to check: read the setting; merge a test PR and list the remote branches.
 - Last confirmed: not yet confirmed.
 

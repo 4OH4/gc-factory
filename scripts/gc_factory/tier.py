@@ -59,11 +59,11 @@ from . import config as config_mod
 from . import gh
 from .config import Config, matches
 
+# relies on CC-09 (deny rules match command text, so `merge` is the one route the rules leave)
 TIER_LABELS = ("tier:A", "tier:B", "tier:C")
 HOLD_LABEL = "hold"
-MERGED_LABEL = (
-    "agent-merged"  # relies on GH-04 (the label is the only record of an agent merge)
-)
+# relies on GH-04 (the label is the only record of an agent merge)
+MERGED_LABEL = "agent-merged"
 NEEDS_HUMAN_LABEL = "needs-human"
 # The ending of a Tier B reason that an owner-set autonomy setting gives.
 EARLY_PROJECT = "(Tier B: [tiers] early_project)"

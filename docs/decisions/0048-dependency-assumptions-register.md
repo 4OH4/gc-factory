@@ -1,6 +1,6 @@
 # 0048: A register of what the plugin assumes about its dependencies, ranked by how quietly each fails
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-09
 - **Related:** [0034](0034-this-repo-runs-from-a-pinned-plugin.md), [0045](0045-this-repo-runs-from-the-installed-plugin.md), [0047](0047-narrative-entries-are-files-folded-at-milestones.md); `docs/DEPENDENCY_ASSUMPTIONS.md`; `docs/FACTORY_ANALYSIS.md`; task #94
 

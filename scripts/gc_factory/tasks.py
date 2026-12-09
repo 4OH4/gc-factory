@@ -88,6 +88,7 @@ def cmd_show(config: Config, raw: str) -> None:
 
 def cmd_list(config: Config, status: str | None) -> None:
     owner = owner_login(config)
+    # relies on GH-05 (the issues listing includes PRs, marked by a pull_request key)
     query = "issues?state=open&per_page=100" + (f"&labels={status}" if status else "")
     for issue in gh.api(config.repo, query, paginate=True):
         if (

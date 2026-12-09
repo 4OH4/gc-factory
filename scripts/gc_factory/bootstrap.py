@@ -69,6 +69,7 @@ PHASE_RE = re.compile(
 )
 
 
+# relies on GH-04 (the agent-merged label is the only record of an agent merge)
 def labels_for(config: Config) -> list[tuple[str, str, str]]:
     seen: set[str] = set()
     result = []

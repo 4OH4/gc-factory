@@ -109,6 +109,7 @@ def ensure_env_and_hook(root: Path, setup_command: str) -> list[str]:
 
 
 def merged_pr_heads(repo: str) -> set[str]:
+    # relies on GH-07 (the gh pr list --json fields) and GH-08 (merged head branches stay)
     prs = json.loads(
         out(
             "gh",
