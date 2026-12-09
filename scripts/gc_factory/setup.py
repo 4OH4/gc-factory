@@ -203,6 +203,18 @@ def default_branch(root: Path) -> str:
     return current.stdout.strip() or "main"
 
 
+def own_workflows(root: Path) -> list[str]:
+    """The project's own CI: workflow files other than the plugin's claude.yml."""
+    folder = root / ".github" / "workflows"
+    if not folder.is_dir():
+        return []
+    return sorted(
+        f.name
+        for f in folder.iterdir()
+        if f.suffix in (".yml", ".yaml") and f.name != "claude.yml"
+    )
+
+
 def cmd_init(args: argparse.Namespace) -> None:
     root = config_mod.repo_root()
     if root is None:
@@ -226,9 +238,10 @@ def cmd_init(args: argparse.Namespace) -> None:
             filled["{{COMMAND_SETUP}}"] = filled["{{COMMAND_WORKTREE_SETUP}}"] = setup
 
     # Name the required checks only when init installs the workflow that reports them.
-    writes_ci = python and not (root / CI_TARGET).exists()
+    own_ci = own_workflows(root)
+    writes_ci = python and not own_ci
     written, kept, todo = [], [], {}
-    for template, target in file_map(config, args.with_action, python):
+    for template, target in file_map(config, args.with_action, writes_ci):
         path = root / target
         if path.exists():
             kept.append(target)
@@ -247,6 +260,8 @@ def cmd_init(args: argparse.Namespace) -> None:
             path.write_text(text, encoding="utf-8")
         written.append(target)
     ignore_added = ensure_gitignore(root, args.dry_run)
+    if python:
+        kept += [f"existing CI: {name}" for name in own_ci]
 
     verb = "would write" if args.dry_run else "wrote"
     print(f"{verb} (owner {config.owner}, repo {config.repo}):")

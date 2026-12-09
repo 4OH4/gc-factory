@@ -84,11 +84,13 @@ Replace every `{{...}}` placeholder `init` listed, from the repo and the owner's
 - `docs/PROJECT_PLAN.md`: a first phase from the owner's goal, with an exit criterion and a milestone demo the owner can run. Mark it `**Status:** not started.` Leave later phases for the owner and the architect.
 - `docs/ARCHITECTURE.md`: for an existing repo, the blocks you can see in the code; for a new one, leave the skeleton.
 - `docs/PROJECT_NARRATIVE.md`: the first entry, "the factory adopted", saying in two or three sentences what the project was before (for a new repo: that it starts with the factory), and which existing documents were mapped where.
-- `.factory/config.toml`: if `init` wrote `.github/workflows/ci.yml`, `[checks] required` is already `["lint", "test"]`; if it kept the project's own workflow, `required` is empty, so set it to the CI job names you found, if the owner agrees; otherwise leave it empty (every reported check must pass).
+- `.factory/config.toml`: if `init` wrote `.github/workflows/ci.yml`, `[checks] required` is already `["lint", "test"]`; if it kept the project's own workflow (any `.yml` or `.yaml` file in `.github/workflows/` other than `claude.yml`; it lists it as "existing CI: <name>" and writes no `ci.yml`), `required` is empty, so set it to the CI job names you found, if the owner agrees; otherwise leave it empty (every reported check must pass).
 
 Then run `grep -rn "{{" CLAUDE.md docs .factory` and fill anything left.
 
 ## 7. Offer the GitHub settings, then commit
+
+For an existing Python project with the uv defaults, tell the owner that `lint` fails on every PR until the code is formatted with Ruff, and that agents can merge nothing while it does. Offer one formatting-only commit in the setup PR: after `uv add --dev ruff pytest`, run `uv run ruff format .`, then `uv run ruff check --fix .`, and commit the result apart from the setup commit. Name that commit in a new `.git-blame-ignore-revs`, so blame skips it. If the owner declines, the handover says `lint` stays red until that is done.
 
 Offer the GitHub bootstrap, saying exactly what it creates (`gc-factory bootstrap --dry-run` prints it): the labels and one milestone per phase in the plan. It changes the repository's settings, so run it only if the owner says yes.
 
