@@ -6,7 +6,7 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 
 ## How to use it
 
-- **Each entry is one behaviour, stated so it can be tested.** "An agent started by a subagent with `run_in_background: true` runs in the background" is an entry; "background agents work" is not.
+- **Each entry is one behaviour, stated so it can be tested.** "An agent started by a subagent runs in the foreground" is an entry; "background agents work" is not.
 - **Rank by how quietly it fails, not by how likely it is to change.** The "If wrong" field says which kind an entry is:
   - `fails loud`: the factory refuses or errors, and stays safe. Cheap, because someone notices.
   - `hard stop`: work halts, obviously. Costly, so the remedy is a warning before it happens.
@@ -23,12 +23,12 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 
 ## Claude Code
 
-**CC-01. An agent started by a subagent honours `run_in_background: true`, so a delivery manager can carry on while its workers run.**
+**CC-01. An agent started by a subagent runs in the foreground: the start call returns only when that agent has finished.**
 - How solid: differs from documentation. The Agent tool's parameters as the first-level agent saw them (`description`, `prompt`, `subagent_type`, `model`, `effort`, `isolation`) had no `run_in_background`, and the call was not rejected when it was passed.
-- Relied on by: `agents/delivery-manager.md` (how a batch is started), `skills/lead-start/SKILL.md` (the concurrency model), `templates/docs/AUTOMATION.md` (§5.3), `docs/ARCHITECTURE.md` ("What the design relies on in Claude Code").
-- If wrong: silent. The delivery manager blocks until every agent it started finishes, and can't read the lead's messages meanwhile.
-- How to check: have a first-level agent start a second-level one with the flag and a command that sleeps for 60 seconds, noting the time before and after the start call; then read `requestShape` and `spawnDepth` in the second-level agent's `.meta.json` in the session transcript folder (`docs/ARCHITECTURE.md` gives the full steps).
-- Last confirmed: **broken on 2.1.334 (2026-12-05).** Whether the plugin's own `gc-factory:delivery-manager` agent type behaves differently as the first-level agent was not tested; no difference is expected.
+- Relied on by: `agents/delivery-manager.md` (the delivery manager works in rounds: it starts every agent it can in one message, then handles all the reports), `skills/lead-start/SKILL.md` (the lead starts long tasks itself, in the background, outside any batch), `templates/docs/AUTOMATION.md` (§5.1, §5.3), `docs/ARCHITECTURE.md` ("What the design relies on in Claude Code"). The design follows decision record 0048, and no brief relies on a subagent's background starts.
+- If wrong: harmless. If nested starts began to run in the background, the delivery manager's rounds would still work, because it would still start its agents in one message and handle their reports. Nothing breaks, and the rounds could be retired then.
+- How to check: have a first-level agent start a second-level one with `run_in_background: true` and a command that sleeps for 60 seconds, noting the time before and after the start call; then read `requestShape` and `spawnDepth` in the second-level agent's `.meta.json` in the session transcript folder (`docs/ARCHITECTURE.md` gives the full steps).
+- Last confirmed: foreground on 2.1.334 (2026-12-05). Whether the plugin's own `gc-factory:delivery-manager` agent type behaves differently as the first-level agent was not tested; no difference is expected.
 
 **CC-02. `isolation: worktree` creates the agent's worktree under `.claude/worktrees/`, removes it when the agent finishes with no changes, and keeps it locked while the session that started it is alive.**
 - How solid: the creation and removal are documented (the sub-agents page of the Claude Code documentation, not re-read for this entry); the lock is undocumented.
