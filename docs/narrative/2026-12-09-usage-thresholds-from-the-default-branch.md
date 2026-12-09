@@ -1,0 +1,3 @@
+## 2026-12-09: Usage thresholds are read from the default branch
+
+`gc-factory usage` took its thresholds from the working tree's config, so an uncommitted `pause_at = 100` turned pacing off, although the gate already protected the merged values. It now reads `[limits]` once per run as the gate does, from the default branch, together with `weekly_resume`. If that read fails, pacing still answers and is never looser than the project's merged limits: per threshold, the lowest of the plugin's default, the working tree's value and the last fetched copy of the default branch, with `weekly_resume` off and one line saying so. Pausing outright on a failed read was rejected because it would stop all work on a passing network fault. See #132.
