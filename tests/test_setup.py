@@ -1231,3 +1231,31 @@ def test_upgrade_and_doctor_follow_a_configured_risks_path(
     assert (root / "notes/risks.md").is_file()
     assert not (root / "docs/RISKS.md").exists()
     assert new_documents(root).status == doctor.OK
+
+
+def test_an_added_document_is_rendered_from_its_template(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    template = tmp_path / "RISKS.md"
+    template.write_text("# Known risks in {{PROJECT_NAME}}\n", encoding="utf-8")
+    monkeypatch.setattr(
+        setup, "file_map", lambda config, with_action: [(template, "docs/RISKS.md")]
+    )
+    root = tmp_path / "project"
+    filled = {"{{PROJECT_NAME}}": "Demo"}
+    lines = setup.add_documents(root, config_mod.defaults(), filled, dry_run=False)
+    assert lines == ["added docs/RISKS.md"]
+    text = (root / "docs/RISKS.md").read_text(encoding="utf-8")
+    assert text == "# Known risks in Demo\n"
+
+
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_a_dangling_symlink_at_an_added_document_is_left_alone(
+    tmp_path: Path, dry_run: bool
+) -> None:
+    link = tmp_path / "docs/RISKS.md"
+    link.parent.mkdir()
+    link.symlink_to(tmp_path / "elsewhere.md")
+    lines = setup.add_documents(tmp_path, config_mod.defaults(), {}, dry_run=dry_run)
+    assert lines == []
+    assert link.is_symlink() and not (tmp_path / "elsewhere.md").exists()
