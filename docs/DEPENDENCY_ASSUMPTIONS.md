@@ -2,7 +2,7 @@
 
 The plugin relies on how three things behave: Claude Code, GitHub (including the `gh` command and GitHub Actions) and the Anthropic account (usage limits, the subscription, the usage endpoint). Much of that reliance is written down nowhere else. A factory analysis of a project the factory had built found that three of its four costliest frictions came from one of these behaving differently from what the plugin assumed, and each failed without any message. This register lists the assumptions, so that the owner has one place to check after an upgrade or a surprise, and so that new reliance is visible when it is added. Local tools (uv, git, Python) are out of scope: the install requirements cover them.
 
-The reasoning for the rules below is in [decision record 0048](decisions/0048-dependency-assumptions-register.md).
+The reasoning for the rules below is in [decision record 0049](decisions/0049-dependency-assumptions-register.md).
 
 ## How to use it
 

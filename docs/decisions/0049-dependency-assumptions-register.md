@@ -1,4 +1,4 @@
-# 0048: A register of what the plugin assumes about its dependencies, ranked by how quietly each fails
+# 0049: A register of what the plugin assumes about its dependencies, ranked by how quietly each fails
 
 - **Status:** Accepted
 - **Date:** 2026-12-09
