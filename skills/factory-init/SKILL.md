@@ -1,6 +1,6 @@
 ---
 name: factory-init
-description: Set up the gc-factory delivery method in this repository. Reads the repo, asks the owner a few questions (purpose, cost of failure), writes .factory/config.toml, the CLAUDE.md sections and the docs/ convention from the plugin's templates, maps existing documents onto the convention, offers the GitHub bootstrap, and prints the permission settings for the human to apply. Use when the user runs /gc-factory:factory-init or asks to add the factory to a repo.
+description: Set up the gc-factory delivery method in this repository. Reads the repo, asks the owner a few questions (purpose, cost of failure), writes .factory/config.toml, the CLAUDE.md sections and the docs/ convention from the plugin's templates, maps existing documents onto the convention, offers the GitHub bootstrap and the GitHub settings (branch protection, deleting merged branches), and prints the permission settings for the human to apply. Use when the user runs /gc-factory:factory-init or asks to add the factory to a repo.
 disable-model-invocation: true
 ---
 
@@ -12,7 +12,7 @@ Rules for the whole skill:
 - Never edit `.claude/settings.json` or `.claude/settings.local.json`. Permission rules are the human's step (step 8).
 - The one file outside the repository you may edit is the owner's `~/.claude/settings.json`, and only its `autoMode.allow` list, only after the owner says yes in step 8.
 - Never overwrite an existing document. Map it onto the convention, or merge the factory's sections into it (step 5).
-- Ask before anything that changes the repository on GitHub (labels, milestones, a push to the default branch).
+- Ask before anything that changes the repository on GitHub (labels, milestones, branch protection, a push to the default branch).
 - Every document you write describes the project as it is now. History goes only in `docs/PROJECT_NARRATIVE.md` and the entry files in `docs/narrative/`.
 - Keep it short for the owner: a few questions, then a summary of what you did and the one step left to them.
 
@@ -45,7 +45,11 @@ Use AskUserQuestion for the choices, and ask in the chat for the free text. Prop
 4. **The commands**: confirm your proposed setup, worktree setup, lint and test commands, and the source paths. For the uv defaults, ask only whether to keep them; if the owner has other commands, pass `--setup-command` (it fills both the config and the setup lines in `CLAUDE.md`), replace the lint and test commands in `CLAUDE.md` and the names in `[checks] required` (and remove the workflow if the project has its own CI).
 5. **Infrastructure tool**: does the project use an infrastructure tool other than Terraform (for example OpenTofu, Terragrunt, Pulumi, CloudFormation, Bicep or CDK)? Propose what step 2 found. If yes, propose the tool's file patterns for the owner to confirm; step 4 uses them. For a tool whose program is ordinary code (Pulumi, CDK), settings files alone are not enough: also propose the folder holding the program (for example `deploy/*`), or moving it under `infra/`. If no, leave `paths` unset, so the project follows the plugin's default.
 6. **For an existing repo only**: how to map each document you found (step 5): keep it where it is and point the config at it (recommended), or move it into the convention.
-7. **Autonomy settings**, asked only after the others: for a low-risk project the owner wants to run with no oversight. An `AskUserQuestion` with `multiSelect`, one option per setting, recommending none. The options: "Resume after the weekly usage reset without waiting for you" (`[limits] weekly_resume = true`); "No milestone sign-off: agents merge each phase's report and carry on" (`[milestones] sign_off = "none"`); "Early-project tiers: agents merge changes to check configuration, `.gitignore` and `Dockerfile`" (`[tiers] early_project = true`), recommended only for a new project that has no settled checks. Tell the owner that CI workflow changes still come to them, because a workflow can read the repository's secrets and ask for write access, so one an agent merged could push or merge around the merge gate.
+7. **Branch protection on the default branch**: an `AskUserQuestion` with three answers. Protection is a GitHub ruleset that requires a pull request for every change to the default branch and refuses force pushes and its deletion; `gc-factory protect` sets it up, and also turns on GitHub's "automatically delete head branches".
+   - **Protection with the admin bypass** (proposed): the owner can still push to the default branch directly, and so can agents, because they act as the owner's account. It holds every other account.
+   - **Protection without the bypass**: nobody can push to the default branch directly; every change goes through a pull request.
+   - **Not now**: nothing is recorded, and `/gc-factory:factory-doctor` warns until the owner chooses.
+8. **Autonomy settings**, asked only after the others: for a low-risk project the owner wants to run with no oversight. An `AskUserQuestion` with `multiSelect`, one option per setting, recommending none. The options: "Resume after the weekly usage reset without waiting for you" (`[limits] weekly_resume = true`); "No milestone sign-off: agents merge each phase's report and carry on" (`[milestones] sign_off = "none"`); "Early-project tiers: agents merge changes to check configuration, `.gitignore` and `Dockerfile`" (`[tiers] early_project = true`), recommended only for a new project that has no settled checks. Tell the owner that CI workflow changes still come to them, because a workflow can read the repository's secrets and ask for write access, so one an agent merged could push or merge around the merge gate.
 
 ## 4. Install the templates
 
@@ -53,10 +57,11 @@ Run, with the answers:
 
 ```bash
 gc-factory init --owner <login> --name "<project name>" \
-  --source "<src/*,lib/*>" --setup-command "<setup command>" [--repo owner/name] [--dry-run]
+  --source "<src/*,lib/*>" --setup-command "<setup command>" [--repo owner/name] \
+  [--admin-bypass | --no-admin-bypass] [--dry-run]
 ```
 
-Run it with `--dry-run` first if the repo already has documents, to see what it would write and what it would keep. Add `--with-action` only if the owner wants the `@claude` GitHub Action. It never overwrites a file; it lists what it kept and the placeholders left to fill.
+Add `--admin-bypass` for protection with the bypass, `--no-admin-bypass` for protection without it, and neither for "not now" (no `[branch_protection]` section is written). Run it with `--dry-run` first if the repo already has documents, to see what it would write and what it would keep. Add `--with-action` only if the owner wants the `@claude` GitHub Action. It never overwrites a file; it lists what it kept and the placeholders left to fill.
 
 If the owner confirmed another infrastructure tool, then edit the `[tiers.infra]` section of the written `.factory/config.toml`. Run `gc-factory config get tiers.infra.paths` first, and set `paths` to those default entries plus the confirmed patterns (setting `paths` replaces the default list). For Pulumi: `paths = [<the default entries>, "Pulumi.yaml", "Pulumi.*.yaml", "<the program folder>/*"]`, with the entries written out. If the owner said no other tool, leave `paths` unset.
 
@@ -83,12 +88,18 @@ Replace every `{{...}}` placeholder `init` listed, from the repo and the owner's
 
 Then run `grep -rn "{{" CLAUDE.md docs .factory` and fill anything left.
 
-## 7. Commit, and offer the bootstrap
+## 7. Offer the GitHub settings, then commit
 
+Offer the GitHub bootstrap, saying exactly what it creates (`gc-factory bootstrap --dry-run` prints it): the labels and one milestone per phase in the plan. It changes the repository's settings, so run it only if the owner says yes.
+
+Then, if the owner chose protection in step 3:
+- **If the default branch exists on the remote:** run `gc-factory protect --dry-run` and show its output. Run `gc-factory protect` only if the owner says yes. If the owner declines, take the `[branch_protection]` section out of the new `.factory/config.toml` again (comment it out as the template has it), so the config never records protection the owner turned down.
+- **If the repository has no commits yet:** tell the owner to run `gc-factory protect` after their first push.
+- If it says the plan doesn't offer rulesets (a private repository on GitHub's free plan), say so in one line and carry on; it still turns on deleting merged branches.
+
+Then commit:
 - **If the default branch exists on the remote:** create the branch `task-factory-init`, commit (`chore: set up the gc-factory delivery method`), push it (`git push -u origin task-factory-init`), and open a PR. The files are Tier C, so the owner merges it. Don't merge it yourself.
 - **If the repository has no commits yet:** commit on the default branch locally, and tell the owner to push it (`git push -u origin <branch>`): pushing to the default branch is theirs.
-
-Then offer the GitHub bootstrap, saying exactly what it creates (`gc-factory bootstrap --dry-run` prints it): the labels and one milestone per phase in the plan. It changes the repository's settings, so run it only if the owner says yes.
 
 ## 8. Hand over the settings step
 
@@ -110,4 +121,4 @@ Show the fragment it printed and ask whether to add it to `~/.claude/settings.js
 
 Run `gc-factory automode` again: its last line should say the file has the entry.
 
-Finish with a short summary: the files written, the documents mapped, the PR link, whether the bootstrap ran, whether the auto-mode exception was added, and the settings step left to the owner.
+Finish with a short summary: the files written, the documents mapped, the PR link, whether the bootstrap ran, which GitHub settings are on (branch protection, with or without the bypass, and deleting merged branches), whether the auto-mode exception was added, and the settings step left to the owner.

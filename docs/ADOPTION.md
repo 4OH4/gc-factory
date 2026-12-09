@@ -28,7 +28,8 @@ In the repository, run `/gc-factory:factory-init`. It:
 3. writes `.factory/config.toml`, the `CLAUDE.md` sections and the `docs/` convention from `templates/`, filling in `docs/PROJECT_CONCEPT.md` from your answers;
 4. for an existing repo, maps the documents already there onto the convention instead of duplicating them (it sets `[docs]` paths, or moves files only if you agree), and records the adoption as the first entry in `docs/PROJECT_NARRATIVE.md`;
 5. offers to run the GitHub bootstrap (`gc-factory bootstrap`): labels and phase milestones. This changes the repository's settings, so it asks first;
-6. prints the settings snippet.
+6. asks whether to protect the default branch: with an admin bypass (proposed), without one, or not now. With the bypass you can still push to the default branch directly, and so can agents, because they act as your account; without it every change goes through a pull request. It records your choice as `[branch_protection] admin_bypass` in the config and, if the default branch exists on GitHub, shows `gc-factory protect --dry-run` and applies it only if you say yes: a ruleset named `gc-factory` that requires a pull request and refuses force pushes and deletion of the branch, and GitHub's "automatically delete head branches". A private repository on GitHub's free plan has no rulesets, so it says so and turns on only the second. `docs/CONFIGURATION.md` (`[branch_protection]`) has the details;
+7. prints the settings snippet.
 
 It commits its changes to a branch and opens a PR for you to merge: the files it writes are Tier C.
 
@@ -44,7 +45,11 @@ Claude Code ignores a project's `allow` rules until the folder is trusted: open 
 
 ## 4. Check it
 
-Run `/gc-factory:factory-doctor`. It checks that the config is valid, the convention's documents are present, the method's version matches the plugin's, every deny rule in the settings snippet is applied, whether your `~/.claude/settings.json` has the auto-mode exception (a warning at most), and that the labels the merge gate puts on PRs exist (the three tier labels, `agent-merged`, `hold` and `needs-human`), and the task labels, and that the four issue forms are installed and have no unfilled placeholder. It also reports the size of your `CLAUDE.md` (every agent reads it on every dispatch), with a warning when the whole file runs past one and a half times the plugin's template.
+Run `/gc-factory:factory-doctor`. It checks that the config is valid, the convention's documents are present, the method's version matches the plugin's, and the four issue forms are installed and have no unfilled placeholder. It checks that every deny rule in the settings snippet is applied, and whether your `~/.claude/settings.json` has the auto-mode exception (a warning at most).
+
+On GitHub, it checks that the labels the merge gate puts on PRs exist (the three tier labels, `agent-merged`, `hold`, `merge-now` and `needs-human`), and the task labels. It also checks the two GitHub settings `gc-factory protect` applies: the `gc-factory` ruleset, judged against your recorded `admin_bypass` choice (a warning while you haven't chosen), and deleting merged branches. `--offline` skips the GitHub checks.
+
+It also reports the size of your `CLAUDE.md` (every agent reads it on every dispatch), with a warning when the whole file runs past one and a half times the plugin's template.
 
 ## 5. Start
 
