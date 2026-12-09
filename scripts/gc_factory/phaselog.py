@@ -308,6 +308,8 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit("no owner login: set [project] owner in .factory/config.toml")
     note = None
     if args.command == "note":
+        if args.risk is not None and not (args.file or args.text):
+            checked_risk_note(args.risk, "")  # refuses, printing the six parts
         note = read_text_arg(args)
         if args.risk is not None:
             note = checked_risk_note(args.risk, note)

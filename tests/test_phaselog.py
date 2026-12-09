@@ -310,6 +310,19 @@ def test_an_incomplete_risk_note_posts_nothing_and_prints_the_shape(
         assert shape == [f"- **{p}:**" for p in PARTS]
 
 
+def test_a_risk_title_with_no_text_prints_the_shape(
+    posted: list[tuple[str, ...]], capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as exit_info:
+        phaselog.main(["note", "--risk", "Setup runs here", "--phase", "4B"])
+    assert exit_info.value.code == 2
+    assert posted == []
+    err = capsys.readouterr().err
+    assert "give the text" not in err
+    shape = [line for line in err.splitlines() if line.startswith("- **")]
+    assert shape == [f"- **{p}:**" for p in PARTS]
+
+
 def test_missing_risk_parts_come_back_in_order() -> None:
     assert phaselog.missing_risk_parts("**How:** x\n") == [
         p for p in PARTS if p != "How"
