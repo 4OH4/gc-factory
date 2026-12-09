@@ -41,7 +41,7 @@ from .config import Config
 STATUSES = ["Backlog", "Ready", "In progress", "Agent review", "Human review", "Done"]
 HUMAN_STAGES = frozenset({"awaiting-owner", "held"})
 DEPENDS_RE = re.compile(r"^Depends on #(\d+)", re.MULTILINE)
-LONG_RE = re.compile(r"^\*\*Long-running:\*\*", re.MULTILINE)
+LONG_RE = re.compile(r"^[^\S\n]*(?:[-*+][^\S\n]+)?\*\*Long-running:\*\*", re.MULTILINE)
 
 
 @dataclass

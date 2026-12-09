@@ -559,6 +559,8 @@ def test_decision_record_0035_says_status_is_worked_out_and_backlog_mode_goes() 
     [
         ((), "Notes\n**Long-running:** trains, about 2 hours\n", "[agent, long]"),
         (("needs-human",), "**Long-running:** a data build", "[human, long]"),
+        ((), "- **Long-running:** a list item\n", "[agent, long]"),
+        ((), "Notes\n  **Long-running:** indented\n", "[agent, long]"),
         ((), "this is **Long-running:** only inside a sentence", "[agent]"),
         ((), "Depends on #11", "[agent]"),
     ],
