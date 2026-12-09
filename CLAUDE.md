@@ -56,6 +56,7 @@ Before opening a PR:
 ## Workflow (this repo)
 
 - The factory builds this repo from the plugin installed in the owner's user scope (marketplace `gc-factory`), the same copy the alpha-test project uses (`docs/AUTOMATION.md`, "Project-specific"). The delivery manager merges Tier A and B through `gc-factory tier merge`; the owner merges Tier C. Never push to `main`.
+- When the owner accepts a residual risk a review found, the lead adds an entry to `docs/RISKS.md` in the same step as recording the answer.
 - Ask the owner before changing the repository's settings or visibility, or publishing anything elsewhere, such as a plugin marketplace. Labels, milestones and issues the factory needs are agent work.
 
 <!-- gc-factory:begin testing -->
@@ -156,6 +157,7 @@ Lasting decisions are recorded in `docs/decisions/`. Read the relevant records b
 - `docs/ADOPTION.md`: adding the factory to a repo
 - `docs/REVIEW.md`: failure patterns for the plugin's own code and briefs
 - `docs/decisions/`, `docs/PROJECT_NARRATIVE.md`: decisions and history (`docs/narrative/` holds entries not yet folded in)
+- `docs/RISKS.md`: the residual risks the owner has accepted, and what would close each
 - `docs/DEFERRED_WORK.md`: ideas not on the plan
 - `docs/case-studies/news-bot.md`: how it ran on its first project
 - `docs/FACTORY_ANALYSIS.md`: how to analyse a project the factory has built and draw learnings for the plugin
