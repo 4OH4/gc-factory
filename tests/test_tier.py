@@ -103,6 +103,7 @@ def test_tier_a_spans_packages_and_needs_no_title_type() -> None:
         "backend/tests/contract/test_repository_contract.py",
         "REVIEW.md",
         "PROJECT_PLAN.md",
+        "docs/RISKS.md",  # the known-risks document, at its default path
     ],
 )
 def test_decide_and_record_paths_are_tier_b(path: str) -> None:
