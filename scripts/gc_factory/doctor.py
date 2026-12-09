@@ -204,6 +204,7 @@ def load_settings(root: Path) -> dict[str, list[str]]:
     return rules
 
 
+# relies on CC-09 (a deny rule matches command text, so each form needs its own rule)
 def required_deny(config: Config) -> list[str]:
     """The deny rules of the settings snippet for this project, in order."""
     return list(json.loads(setup.snippet(config))["permissions"]["deny"])
@@ -251,6 +252,7 @@ AUTOMODE_DETAIL = {
 def check_automode(path: Path | None = None) -> list[Check]:
     """One line on the owner's auto-mode exception. Never a FAIL: it only saves the owner
     pushing task branches by hand. Prints nothing from the file beyond its status."""
+    # relies on CC-05 (auto mode reads autoMode.allow from the user's settings.json)
     found = automode.status(path)
     return [
         Check(

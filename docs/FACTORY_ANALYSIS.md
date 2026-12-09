@@ -56,6 +56,7 @@ Every report answers these.
 3. **What did it cost?** Tokens per merged PR, split by role (lead, architect, delivery manager, test author, worker, reviewer). For a private repository, add the CI minutes billed, by trigger. Show where the spend went and whether it bought anything: for example, whether the test author's and reviewer's tokens track the defects they caught.
 4. **Did the user customise the factory method?** What changes were made to the ways of working? Why? Are these general improvements or likely project-specific? Was it sufficiently easy to customise the process?
 5. **What happened that no goal or measure covers?** Behaviour the method doesn't anticipate, value it doesn't count, risks it doesn't name. This is where gaps in the goals themselves show up.
+6. **Did anything contradict the dependency register?** Check what the transcripts, the `.meta.json` files (`requestShape`, `spawnDepth`, `worktreePath`) and GitHub showed against `docs/DEPENDENCY_ASSUMPTIONS.md` in the plugin's repository. Say which entries they contradicted (and on which Claude Code and `gh` versions), which they confirmed, and which assumptions the analysis surfaced that have no entry. Put each under Findings; the owner decides whether it becomes an issue.
 
 ## Testing a learning
 

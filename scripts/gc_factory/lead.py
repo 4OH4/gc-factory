@@ -146,6 +146,7 @@ def ensure_env_and_hook(root: Path, setup_command: str) -> list[str]:
 
 
 def merged_pr_heads(repo: str) -> set[str]:
+    # relies on GH-07 (the gh pr list --json fields) and GH-08 (merged head branches stay)
     prs = json.loads(
         out(
             "gh",
@@ -285,6 +286,7 @@ def tidy_worktrees(
             )
         if not merged and inspected:
             problems.append("not merged yet")
+        # relies on CC-02 (Claude Code keeps an agent's worktree locked while its session lives)
         locked = "locked" in fields or "locked" in block.split()
         if locked:
             reason = fields.get("locked", "").strip()

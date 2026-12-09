@@ -18,6 +18,7 @@ from pathlib import Path
 from . import config as config_mod
 from .config import Config
 
+# relies on GH-02 (GitHub ignores merge=union, so entries are files, not lines in one file)
 ENTRY_NAME_RE = re.compile(r"^\d{4}-\d{2}-\d{2}-[a-z0-9][a-z0-9-]*\.md$")
 
 

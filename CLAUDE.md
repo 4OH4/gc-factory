@@ -158,4 +158,5 @@ Lasting decisions are recorded in `docs/decisions/`. Read the relevant records b
 - `docs/decisions/`, `docs/PROJECT_NARRATIVE.md`: decisions and history (`docs/narrative/` holds entries not yet folded in)
 - `docs/DEFERRED_WORK.md`: ideas not on the plan
 - `docs/case-studies/news-bot.md`: how it ran on its first project
+- `docs/DEPENDENCY_ASSUMPTIONS.md`: what the plugin assumes about Claude Code, GitHub and the Anthropic account, and how each is checked
 - `docs/FACTORY_ANALYSIS.md`: how to analyse a project the factory has built and draw learnings for the plugin
