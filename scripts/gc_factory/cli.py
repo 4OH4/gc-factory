@@ -8,10 +8,11 @@ gc-factory status    --since TIME                    (what changed: the lead's s
 gc-factory log       show, note, write, where        (the Phase Log)
 gc-factory phase                                     (the current phase, such as 4 or 4B)
 gc-factory lead      start, finish, context          (session start and tidy-up)
-gc-factory narrative  fold  (fold the narrative entries into the narrative; milestone)
+gc-factory narrative fold                            (fold the narrative entries; milestone)
 gc-factory hook      clean-tree                      (the clean-worktree hook)
 gc-factory usage                                     (usage limits and parallelism)
 gc-factory bootstrap                                 (labels, milestones)
+gc-factory protect   [--dry-run]                     (branch protection, delete merged branches)
 gc-factory config    show, get, check                (the merged project config)
 gc-factory doctor                                    (check the project's setup)
 gc-factory init      --owner LOGIN ...               (install the templates; factory-init)
@@ -73,7 +74,9 @@ def config_main(argv: list[str]) -> None:
 def main(argv: list[str] | None = None) -> None:
     args = list(sys.argv[1:] if argv is None else argv)
     if not args or args[0] in ("-h", "--help", "help"):
-        print(__doc__.strip())
+        # The command lines are indented here: `ruff format` strips a docstring's shared indent.
+        first, *rest = __doc__.strip().splitlines()
+        print("\n".join([first, *(f"  {line}" if line else line for line in rest)]))
         return
     command, rest = args[0], args[1:]
     if command == "version":
@@ -139,6 +142,10 @@ def main(argv: list[str] | None = None) -> None:
             from . import doctor
 
             doctor.main(rest)
+        elif command == "protect":
+            from . import protect
+
+            protect.main(rest)
         elif command == "automode":
             from . import automode
 

@@ -204,6 +204,12 @@ DEFAULTS: dict[str, Any] = {
         # "uv --directory backend sync". Empty skips the step.
         "setup_command": "",
     },
+    "branch_protection": {
+        # Owner-set: true, false or unset (None). Either value records that the owner chose
+        # protection; true lets repository admins bypass it. Unset means no bypass, and
+        # `gc-factory protect` refuses to apply until it is set (decision record 0039).
+        "admin_bypass": None,
+    },
 }
 
 # The [docs] keys whose files the human owns (Tier C) and those that are decide-and-record
@@ -388,7 +394,7 @@ def _merge(
                 errors.append(f"{where}{key} must be a table")
                 continue
             _merge(default, value, f"{where}{key}.", errors)
-        elif isinstance(default, bool):
+        elif default is None or isinstance(default, bool):  # None: unset true/false
             if not isinstance(value, bool):
                 errors.append(f"{where}{key} must be true or false")
             else:
