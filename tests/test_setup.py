@@ -979,6 +979,23 @@ def test_a_workflow_not_triggered_by_pull_request_does_not_run_on_pull_requests(
     assert not setup.runs_on_pull_requests(text)
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("on: {pull_request: {branches: [main]}}\n", True),
+        ("on:\n- push\n- pull_request\njobs:\n  a: {}\n", True),
+        ("on:\n  push:\n    branches: [main]\n  pull_request:\n", True),
+        ("on: push  # pull_request\n", False),
+        ("on:\n  workflow_call:\n    inputs:\n      pull_request:\n", False),
+        ("on:\n  push:\njobs:\n  pull_request:\n    runs-on: x\n", False),
+    ],
+)
+def test_only_an_event_directly_under_on_counts_as_a_pull_request_trigger(
+    text: str, expected: bool
+) -> None:
+    assert setup.runs_on_pull_requests(text) is expected
+
+
 def test_init_keeps_a_codeql_workflow_as_ci_and_writes_no_ci_yml(
     tmp_path: Path,
     git_env: None,
