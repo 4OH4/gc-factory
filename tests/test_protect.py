@@ -505,3 +505,46 @@ def test_doctor_reports_auto_delete_and_skips_both_lines_offline(
     names = [c.name for c in doctor.run_checks(ROOT, offline=True)]
     assert names and "branch protection" not in names
     assert "delete head branches" not in names
+
+
+# --- the worker's additions ----------------------------------------------------------------
+
+
+def test_a_403_on_a_public_repositorys_rulesets_stops_without_a_write(
+    github: FakeGitHub, monkeypatch: pytest.MonkeyPatch, cli: Any
+) -> None:
+    choose(monkeypatch, True)
+    github.rulesets_error = "gh: Resource not accessible by integration (HTTP 403)"
+    code, out = cli()
+    assert code == 1 and "admin" in out and "not available" not in out
+    assert github.writes == []
+    assert check("branch protection").status == doctor.WARN
+
+
+def test_an_exclusion_beside_the_default_branch_falls_short_and_is_emptied(
+    github: FakeGitHub, monkeypatch: pytest.MonkeyPatch, cli: Any
+) -> None:
+    choose(monkeypatch, True)
+    scope = {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": ["refs/heads/x"]}}
+    github.ruleset = ruleset(conditions=scope)
+    github.delete_branch_on_merge = True
+    found = check("branch protection")
+    assert found.status == doctor.FAIL and "refs/heads/x" in found.detail
+    cli()
+    [(_, _, body)] = github.writes
+    assert body["conditions"]["ref_name"]["exclude"] == []
+
+
+def test_a_failed_write_exits_1_and_names_the_failure(
+    github: FakeGitHub, monkeypatch: pytest.MonkeyPatch, cli: Any
+) -> None:
+    choose(monkeypatch, True)
+
+    def refuse_post(*args: str, input_text: str | None = None) -> Any:
+        if "POST" in args:
+            return result(1, "", "gh: Validation Failed (HTTP 422)")
+        return github(*args, input_text=input_text)
+
+    monkeypatch.setattr(gh, "run", refuse_post)
+    code, out = cli()
+    assert code == 1 and "failed to create" in out and "http 422" in out
