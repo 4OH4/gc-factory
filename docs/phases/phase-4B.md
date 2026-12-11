@@ -13,7 +13,7 @@ Phase 4B applies what the first alpha-test project taught (`docs/PROJECT_PLAN.md
 **Then the tracks, in parallel where their code files differ:**
 
 - *GitHub settings:* #70, after #106 (they share four code files), then #78, then #165. #70 is high risk and `needs-human`, so the owner merges it; this repo's one-line config PR follows the owner's update of the installed plugin, as `docs/phases/phase-4.md` describes.
-- *Where checks run:* #97 and #96, then #98, #99, #100 (after #165), #101 (after #70 and #165) and #102. Local mode is offered by `factory-init` (#101) only once the gate can trust a local result (#98). This repo stays in Actions mode.
+- *Where checks run:* #97 and #96, then #98, #99, #100 (after #165), #101 (after #70 and #165) and #102. Local mode is offered by `factory-init` (#101) only once the gate can trust a local result (#98). This repo stays in Actions mode. Two tasks follow up PR #170's reviews of #99: #171 makes the lead-milestone skill's Delivery review run `gc-factory checks` and sends a merge check that fails outside the PR's code to the lead; #172 fixes a shared `FETCH_HEAD` and the setup command's escaping, after #100 and #101 because all three change `setup.py`.
 - *Agents that don't block or leave mess:* #103; #104, then #105; #108, then #109; #107, which waits for #28 while the owner holds it.
 - *The owner's settings and the factory's assumptions:* #110 (after #96 and #106); #111, then #94; #113.
 - *Phase names:* #117, the two tests #116's review found missing. Tests only, with no dependency.
@@ -21,9 +21,9 @@ Phase 4B applies what the first alpha-test project taught (`docs/PROJECT_PLAN.md
 
 **Shared files.** Code files decide what runs together: no two tasks in progress change the same script, skill or brief, except as noted below. Taken from each task's "Files / modules in scope":
 
-- *Scripts:* `scripts/gc_factory/config.py` (#70, #97, #98, #99, #102, #106, #107, #109), `setup.py` (#70, #78, #99, #100, #101, #105, #165), `cli.py` (#70, #99, #103, #106, #107, #109), `tier.py` (#96, #97's docstring, #98, #110, #128, #129), `lead.py` (#102, #103, #109, #113), `doctor.py` (#70, #95, #101), `board.py` (#105, #107), `phaselog.py` (#107, #117's docstring).
-- *Skills:* `skills/factory-init/SKILL.md` (#70, #78, #99, #100, #101, #105, #106, #107, #165), `skills/lead-start/SKILL.md` (#102, #103, #105, #106, #107, #109, #110), `skills/lead-milestone/SKILL.md` (#70, #95, #106, #110), `skills/factory-doctor/SKILL.md` (#70, #95, #101, and #128's description line).
-- *Briefs:* `agents/worker.md` (#96, #103, #106, #128, #129, #130), `agents/delivery-manager.md` (#99, #105, #107, #130, #131), `agents/reviewer.md` (#96, #106, #129, #130), `agents/test-author.md` (#103, #130), `agents/architect.md` (#105, #106).
+- *Scripts:* `scripts/gc_factory/config.py` (#70, #97, #98, #99, #102, #106, #107, #109), `setup.py` (#70, #78, #99, #100, #101, #105, #165, #172), `checks.py` (#99, #172), `cli.py` (#70, #99, #103, #106, #107, #109), `tier.py` (#96, #97's docstring, #98, #110, #128, #129), `lead.py` (#102, #103, #109, #113), `doctor.py` (#70, #95, #101), `board.py` (#105, #107), `phaselog.py` (#107, #117's docstring).
+- *Skills:* `skills/factory-init/SKILL.md` (#70, #78, #99, #100, #101, #105, #106, #107, #165), `skills/lead-start/SKILL.md` (#102, #103, #105, #106, #107, #109, #110), `skills/lead-milestone/SKILL.md` (#70, #95, #106, #110, #171), `skills/factory-doctor/SKILL.md` (#70, #95, #101, and #128's description line).
+- *Briefs:* `agents/worker.md` (#96, #103, #106, #128, #129, #130), `agents/delivery-manager.md` (#99, #105, #107, #130, #131, #171), `agents/reviewer.md` (#96, #106, #129, #130), `agents/test-author.md` (#103, #130), `agents/architect.md` (#105, #106).
 - *Templates:* `templates/CLAUDE.md` (#99, #106), `templates/github/workflows/ci.yml` (#100, #105).
 
 Three kinds of overlap don't hold a task back, and whichever PR merges second rebases. First, the documents and templates where each task adds its own rows or section: `docs/ARCHITECTURE.md`, `docs/CONFIGURATION.md`, `docs/ADOPTION.md`, `README.md`, `templates/docs/AUTOMATION.md` and `templates/factory/config.toml` (#70, #97, #98, #99, #101, #102, #106, #107, #109, #132 each add a section). Second, a brief that two tasks change by a sentence each in different sections, as #96 and #103 do to `agents/worker.md`; so do #128 and #129 to the worker's size step, beside #130's block in "Environment", and #131 to the delivery manager's rework step, beside #130's block. #127 changes lines of `CLAUDE.md`, `docs/REVIEW.md` and `templates/docs/AUTOMATION.md` that no other task changes; it also rewrites `docs/AUTOMATION.md` "Project-specific", where #94 later adds a step. Third, `tests/word_counts.toml`: after #95, every PR that changes a brief, `skills/lead-start/SKILL.md` or the `CLAUDE.md` template updates it, and the PR that merges second regenerates it after rebasing.
@@ -70,7 +70,9 @@ The plan lists the epics in build order. There are no epic issues: the milestone
  ├─ #96 gate parsing ──┬─ #98 gate trusts local status (also #97)
  │                     └─ #110
  ├─ #97 checks decision ── #98 ── #99 gc-factory checks ── #100 CI templates (also #165) ── #101 setup question (also #70, #165)
- │                                                     └── #102 nightly result (also #97, #100)
+ │                                                     ├── #102 nightly result (also #97, #100)
+ │                                                     ├── #171 milestone Delivery review, failures to the lead
+ │                                                     └── #172 own ref for the PR's head, setup-command escaping (also #100, #101)
  ├─ #103 clean worktrees
  ├─ #104 investigation ── #105 long work
  ├─ #108 investigation ── #109 gc-factory watch (also #95)
@@ -121,7 +123,7 @@ After the owner's update when batch 2 finishes, the lead's own `gc-factory` take
 
 ## Cost of failure
 
-As in `CLAUDE.md`. Several tasks change what lets agents merge, which "Cost of failure" says matters: what the gate accepts in `Checks done:` and `Confirm later` (#96), the gate's trust of a local status (#98), the command that posts it (#99), the settings classification (#110), the config commands run from a working copy (#113), branch protection (#70), the gate's size count (#129) and the usage thresholds, read from the default branch so that agents can't loosen them (#132). Each is `**Risk:** high`, with Opus for the worker and the reviewer.
+As in `CLAUDE.md`. Several tasks change what lets agents merge, which "Cost of failure" says matters: what the gate accepts in `Checks done:` and `Confirm later` (#96), the gate's trust of a local status (#98), the command that posts it (#99, and #172's fix to how it fetches), the settings classification (#110), the config commands run from a working copy (#113), branch protection (#70), the gate's size count (#129) and the usage thresholds, read from the default branch so that agents can't loosen them (#132). Each is `**Risk:** high`, with Opus for the worker and the reviewer.
 
 #127 changes the cost-of-failure statement itself, on the owner's decision: a bug merged to `main` reaches no project until the owner updates the installed plugin, and an update then reaches both projects at once.
 
@@ -149,4 +151,7 @@ As in `CLAUDE.md`. Several tasks change what lets agents merge, which "Cost of f
 - **#132 reads `[limits]` once per run from the default branch, and a failed read uses the strictest values the clone holds without the network:** for each threshold, the lowest of the plugin's default, the working tree's value and the value in the copy of the default branch the clone last fetched (`refs/remotes/origin/`), with `weekly_resume` off. The defaults alone would give a project whose merged thresholds are stricter (say `pause_at = 70`) 90 while the read fails, and an agent can make it fail with one edit to its working tree; the copy last fetched holds the merged values, and no file edit changes it. Pausing outright on a failed read would be stricter still, but it would need changes to how the delivery manager and the lead read `pause:`, and would stop all work on a passing network fault. Undo: `fallback_limits` in `usage.py`.
 - **#132 joins batch 3,** or whichever batch has room first, because it has no dependency and shares no code file. Undo: the lead places it elsewhere.
 - **#133 is in Phase 5,** as the report proposed. Undo: change its milestone.
+- **PR #170's follow-ups are two tasks, not part of #102:** #171 for the wording (a `docs` task, no test author, no shared file with #102) and #172 for the three code faults (`fix`, test-first, high risk because it touches `checks.py`). #102 is already about 440 lines and changes neither file. Undo: fold #171 or #172 into another task and close it.
+- **#171 keeps the failure rule in the delivery manager's brief** (at most 15 added words) rather than in `gc-factory checks`'s output, because the command can't tell a lock wait that exits non-zero from a failing test. Undo: have the command's last line name who acts, and shorten step 7 to "do what it says".
+- **#172 waits for #100 and #101** through `Depends on` lines, since all three change `setup.py` and `tests/test_setup.py`. Undo: remove the two lines, and the lead keeps them in different batches.
 - **The follow-up for task 70 from PR #82's review** (catch a config error from the repository check) went into #70's text rather than #133. Undo: move the bullet.
