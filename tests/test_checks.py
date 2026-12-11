@@ -505,3 +505,53 @@ def test_actions_mode_waits_for_githubs_checks_and_posts_nothing(
     assert last_line(out) == ending.format(head7=head[:7])
     assert project.github.polls >= len(polls)
     assert project.github.posts == []
+
+
+# --- the worker's additions ----------------------------------------------------------------
+
+
+def test_local_mode_without_a_test_command_posts_error_and_runs_nothing(
+    project: Project, capfd: pytest.CaptureFixture[str]
+) -> None:
+    local(project, test="")
+    project.open_pr()
+
+    code, out = run(capfd, str(PR))
+
+    assert code == 1
+    assert project.github.states() == [("error", f"base={project.base()} test=error")]
+    assert "no [checks] test command" in out
+    assert project.ran() == []
+
+
+def test_an_empty_setup_is_skipped_and_left_out_of_the_run_record(
+    project: Project, capfd: pytest.CaptureFixture[str]
+) -> None:
+    local(project, setup="")
+    project.open_pr()
+
+    code, _ = run(capfd, str(PR))
+
+    assert code == 0
+    assert project.github.states()[-1] == (
+        "success",
+        f"base={project.base()} lint=pass test=pass",
+    )
+    assert project.ran() == ["lint", "test"]
+
+
+def test_a_step_interrupted_by_sigterm_posts_error_and_cleans_up(
+    project: Project, capfd: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    # The step's parent is the command itself: SIGTERM to it is an interrupt.
+    local(project, test="kill -TERM $PPID; sleep 5")
+    project.open_pr()
+
+    code, _ = run(capfd, str(PR))
+
+    assert code == 1
+    assert project.github.states()[-1] == (
+        "error",
+        f"base={project.base()} setup=pass lint=pass test=error",
+    )
+    assert list((tmp_path / "scratch").iterdir()) == []
