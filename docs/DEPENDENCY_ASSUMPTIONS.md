@@ -165,6 +165,13 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - How to check: read the setting; merge a test PR and list the remote branches.
 - Last confirmed: not yet confirmed.
 
+**GH-09. Only a GitHub App can post a check run. The owner's login, through `gh` or the REST API, cannot, so agents acting as the owner can't post one directly.**
+- How solid: documented (the check runs page of the REST API documentation says creating a check run needs a GitHub App; not re-read for this entry). A GitHub Actions workflow's job token belongs to the GitHub Actions app, so a workflow can post one: a workflow an agent pushes on a task branch runs on that branch and could post a passing run on any commit. Changes to `.github/` are Tier C, but the workflow runs before anyone merges it; this exposure is the same one GH-01 describes for commit statuses.
+- Relied on by: `scripts/gc_factory/tier.py` (`fetch_checks`, and `check_failures`, which meets a required check only from a check run unless `[checks] statuses` names it), `docs/CONFIGURATION.md` ("only a GitHub App can post one"), `docs/decisions/0044-where-checks-run.md` (safeguards 1 and 3).
+- If wrong: silent. If the owner's login could post a check run, an agent could post a passing run under a required name and the gate would accept it, with no message.
+- How to check: with the owner's `gh` login, try to create a check run on a commit of a test repository (`gh api repos/<owner>/<repo>/check-runs -f name=probe -f head_sha=<sha>`); it must be refused with a 403 saying a GitHub App is needed. The owner runs it, not an agent.
+- Last confirmed: not yet confirmed.
+
 ## Anthropic account
 
 **AN-01. Usage is limited by a five-hour window and a weekly window, which reset at the times the usage endpoint reports.**

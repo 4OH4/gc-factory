@@ -939,7 +939,7 @@ CI_PENDING = frozenset(
 def fetch_checks(sha: str) -> dict[str, str]:
     """The check runs on the commit, by name: the newest run of each, with its conclusion
     or, until it finishes, its status. Only a GitHub App can post a check run."""
-    # relies on GH-07
+    # relies on GH-07 and GH-09 (only a GitHub App can post a check run)
     pages = gh_api(f"commits/{sha}/check-runs?per_page=100", paginate=True)
     latest: dict[str, dict[str, Any]] = {}
     for run in (run for page in pages for run in page["check_runs"]):
