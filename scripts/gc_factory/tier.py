@@ -53,7 +53,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from itertools import takewhile
-from typing import Any
+from typing import Any, NoReturn
 
 from . import config as config_mod
 from . import gh
@@ -581,19 +581,114 @@ def is_owner(comment: dict[str, Any]) -> bool:
     return bool(owner) and login == owner
 
 
-def check_failures(checks: dict[str, str]) -> list[str]:
-    """Why the CI checks don't allow a merge. The named checks must have run and passed, and
-    every other reported check must have passed too. With none named, at least one must run."""
-    required = cfg().get("checks", "required")
+# The local status (`[checks] where = "local"`) and its run record, `base=<sha> <step>=...`,
+# whose `base=` SHA is the default branch's commit the head was tested with (decision
+# record 0044).
+LOCAL_STATUS = config_mod.CHECK_STATUS_CONTEXT
+SHA_RE = re.compile(r"[0-9a-f]{40}")
+RUN_RECORD_RE = re.compile(r"^base=([0-9a-f]{40})(?:\s|$)")
+
+
+def local_checks() -> bool:
+    return cfg().get("checks", "where") == "local"
+
+
+def run_record_base(status: CommitStatus | None) -> str | None:
+    """The `base=` SHA of a passing local status's run record, or None."""
+    if status is None or status.state != "success":
+        return None
+    found = RUN_RECORD_RE.match(status.description)
+    return found.group(1) if found else None
+
+
+def run_record_failure(
+    status: CommitStatus | None, tip: str | None, number: int
+) -> str | None:
+    """Why the local status doesn't meet the merge check, or None if it passed against the
+    default branch's current commit, `tip` (None: unknown, which never meets it)."""
+    branch = cfg().default_branch
+    if status is None:
+        return f"no {LOCAL_STATUS} status on the head commit: run gc-factory checks {number}"
+    if status.state == "pending":
+        return f"{LOCAL_STATUS} is still running"
+    if status.state != "success":
+        detail = f": {status.description}" if status.description else ""
+        return f"{LOCAL_STATUS} is {status.state}{detail}"
+    base = run_record_base(status)
+    if base is None:
+        return (
+            f"{LOCAL_STATUS} has no run record naming the default branch's commit "
+            f"(base=<40-character SHA>): run gc-factory checks {number}"
+        )
+    if tip is None:
+        return (
+            f"{LOCAL_STATUS} passed against {branch} at {base[:SHA_LEN]}, but "
+            f"{branch}'s current commit wasn't read"
+        )
+    if base != tip:
+        return (
+            f"{LOCAL_STATUS} passed against {branch} at {base[:SHA_LEN]}, but {branch} is "
+            f"now at {tip[:SHA_LEN]}: run gc-factory checks {number} again"
+        )
+    return None
+
+
+def only_a_status(name: str) -> str:
+    return (
+        f"check '{name}' is reported only as a commit status: the gate takes required "
+        "checks from check runs unless [checks] statuses names it"
+    )
+
+
+def check_failures(
+    checks: dict[str, str],
+    statuses: dict[str, CommitStatus] | None = None,
+    tip: str | None = None,
+    number: int = 0,
+) -> list[str]:
+    """Why the CI results don't allow a merge. `checks` are the check runs and `statuses`
+    the commit statuses on the head commit; `tip` is the default branch's current commit.
+
+    Each required check must have passed: as a check run, or as a commit status where
+    [checks] statuses names it. Every other check run and commit status must have passed
+    too. With none required, Actions mode needs at least one check run. Local mode needs
+    the `gc-factory/checks` status, passed against `tip` (`run_record_failure`). Unknown
+    statuses or tip fail closed in local mode.
+    """
+    config = cfg()
+    required = config.get("checks", "required")
+    named = config.get("checks", "statuses")
+    local = local_checks()
+    known = statuses or {}
     failures: list[str] = []
-    if not required and not checks:
-        failures.append("no CI checks reported on the head commit")
+    if not local and not required and not checks:
+        failures.append(
+            "no check runs reported on the head commit "
+            "(a commit status counts only when [checks] statuses names it)"
+        )
     for name in required:
-        if checks.get(name) != "success":
-            failures.append(f"check '{name}' is {checks.get(name, 'missing')}")
+        if name in named:
+            status = known.get(name)
+            if status is None or status.state != "success":
+                failures.append(
+                    f"check '{name}' is {status.state if status else 'missing'}"
+                )
+        elif checks.get(name) != "success":
+            if name not in checks and name in known:
+                failures.append(only_a_status(name))
+            else:
+                failures.append(f"check '{name}' is {checks.get(name, 'missing')}")
+    met_by_runs = set(required) - set(named)
     for name, state in sorted(checks.items()):
-        if name not in required and state != "success":
+        if name not in met_by_runs and state != "success":
             failures.append(f"check '{name}' is {state}")
+    for name, status in sorted(known.items()):
+        if name in named or (local and name == LOCAL_STATUS):
+            continue
+        if status.state != "success":
+            failures.append(f"commit status '{name}' is {status.state}")
+    if local and (problem := run_record_failure(known.get(LOCAL_STATUS), tip, number)):
+        failures.append(problem)
     return failures
 
 
@@ -602,9 +697,13 @@ def gate_failures(
     classification: Classification,
     checks: dict[str, str],
     comments: list[dict[str, Any]],
+    statuses: dict[str, CommitStatus] | None = None,
+    tip: str | None = None,
 ) -> list[str]:
     """Every reason an agent may not merge this PR. Empty means it may.
 
+    `checks` and `statuses` are the head commit's check runs and commit statuses, and `tip`
+    the default branch's current commit, read in local mode only (`check_failures`).
     `comments` are REST issue comments. Only the owner's count: agents post as the
     owner, and anyone can comment on a public repo.
     """
@@ -635,7 +734,7 @@ def gate_failures(
             f"mergeable_state is {pr.get('mergeable_state')!r}, not 'clean'"
         )
 
-    failures += check_failures(checks)
+    failures += check_failures(checks, statuses, tip, pr["number"])
 
     body = pr.get("body") or ""
     if not CLOSES_ISSUE_RE.search(body):
@@ -837,30 +936,51 @@ CI_PENDING = frozenset(
 )
 
 
-def ci_rank(state: str) -> int:
-    """0 for a passing state, 1 for a pending one, 2 for a failing one."""
-    return 0 if state == "success" else 1 if state in CI_PENDING else 2
-
-
 def fetch_checks(sha: str) -> dict[str, str]:
-    """Every CI result on the commit, by name: each check run (by `name`) and each commit
-    status (by `context`). A name reported both ways keeps the worse state, and the check
-    run's if both fail."""
-    # relies on GH-01 (a commit status counts as a check whoever posted it) and GH-07
+    """The check runs on the commit, by name: the newest run of each, with its conclusion
+    or, until it finishes, its status. Only a GitHub App can post a check run."""
+    # relies on GH-07 and GH-09 (only a GitHub App can post a check run)
     pages = gh_api(f"commits/{sha}/check-runs?per_page=100", paginate=True)
     latest: dict[str, dict[str, Any]] = {}
     for run in (run for page in pages for run in page["check_runs"]):
         name = run["name"]  # a re-run leaves the older run in the list; keep the newest
         if name not in latest or run["started_at"] > latest[name]["started_at"]:
             latest[name] = run
-    checks = {name: run["conclusion"] or run["status"] for name, run in latest.items()}
+    return {name: run["conclusion"] or run["status"] for name, run in latest.items()}
+
+
+@dataclass(frozen=True)
+class CommitStatus:
+    """A commit status: its state and its description (empty when none was set)."""
+
+    state: str
+    description: str
+
+
+def fetch_statuses(sha: str) -> dict[str, CommitStatus]:
+    """The commit statuses on the commit, by context. Anyone with write access can post
+    one, so a status meets a required check only where [checks] statuses names it."""
+    # relies on GH-01 (a commit status can be posted with any write-access token) and GH-07
     # GitHub's combined status already keeps only the latest status of each context.
     pages = gh_api(f"commits/{sha}/status?per_page=100", paginate=True)
-    for status in (status for page in pages for status in page["statuses"]):
-        name, state = status["context"], status["state"]
-        if name not in checks or ci_rank(state) > ci_rank(checks[name]):
-            checks[name] = state
-    return checks
+    return {
+        status["context"]: CommitStatus(
+            status["state"], status.get("description") or ""
+        )
+        for page in pages
+        for status in page["statuses"]
+    }
+
+
+def default_branch_tip() -> str:
+    """The SHA of the default branch's current commit, which a local run must name."""
+    # relies on GH-07
+    branch = cfg().default_branch
+    data = gh_api(f"git/ref/heads/{branch}")
+    sha = (data.get("object") or {}).get("sha") if isinstance(data, dict) else None
+    if not isinstance(sha, str) or not SHA_RE.fullmatch(sha):
+        sys.exit(f"can't read the current commit of {branch} from GitHub")
+    return sha
 
 
 def fetch_pr(number: int) -> dict[str, Any]:
@@ -1057,20 +1177,30 @@ def cmd_tests(number: int) -> None:
         print("\n".join(f"  - {ln}" for ln in notes))
 
 
+def refuse(number: int, failures: list[str]) -> NoReturn:
+    print(f"PR #{number}: not merging")
+    for reason in failures:
+        print(f"  - {reason}")
+    sys.exit(1)
+
+
 def cmd_merge(number: int, dry_run: bool) -> None:
     pr = fetch_pr(number)
     result = classify_pr(pr)
     comments = gh_api(f"issues/{number}/comments?per_page=100", paginate=True)
-    failures = gate_failures(pr, result, fetch_checks(pr["head"]["sha"]), comments)
-    if failures:
-        print(f"PR #{number}: not merging")
-        for reason in failures:
-            print(f"  - {reason}")
-        sys.exit(1)
     sha = pr["head"]["sha"]
+    checks, statuses = fetch_checks(sha), fetch_statuses(sha)
+    tip = default_branch_tip() if local_checks() else None
+    failures = gate_failures(pr, result, checks, comments, statuses, tip)
+    if failures:
+        refuse(number, failures)
     if dry_run:
         print(f"PR #{number}: gate passes at {sha[:7]} (dry run, not merged)")
         return
+    # A merge since the gate's read makes the local run stale: read the tip again.
+    if tip is not None and (now := default_branch_tip()) != tip:
+        problem = run_record_failure(statuses.get(LOCAL_STATUS), now, number)
+        refuse(number, [problem or f"{cfg().default_branch} moved during the check"])
     gh_api(
         f"pulls/{number}/merge",
         "-X",
@@ -1093,12 +1223,30 @@ def parse_time(stamp: str) -> datetime:
     return datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
 
 
-def ci_state(checks: dict[str, str]) -> str:
-    """`failing`, `running` or `green`, for the checks the gate reads (`check_failures`)."""
+def ci_state(
+    checks: dict[str, str], statuses: dict[str, CommitStatus] | None = None
+) -> str:
+    """`failing`, `running` or `green`, for the CI results the gate reads (`check_failures`),
+    with a missing check counted as running. In local mode the `gc-factory/checks` status
+    counts only once it has failed or while it runs: the local run is the last step before
+    merging, so a missing or stale one doesn't hold a PR here."""
     required = cfg().get("checks", "required")
-    values = [checks.get(n, "missing") for n in required]
-    values += [state for name, state in checks.items() if name not in required]
-    values = values or ["missing"]  # with none named, at least one check must run
+    named = cfg().get("checks", "statuses")
+    known = statuses or {}
+    values: list[str] = []
+    for name in required:
+        if name in named:
+            values.append(known[name].state if name in known else "missing")
+        elif name not in checks and name in known:
+            values.append("failure")  # reported only as a commit status
+        else:
+            values.append(checks.get(name, "missing"))
+    met_by_runs = set(required) - set(named)
+    values += [state for name, state in checks.items() if name not in met_by_runs]
+    # The local status among them holds CI only once it failed or while it runs.
+    values += [s.state for name, s in known.items() if name not in named]
+    if not local_checks() and not required and not checks:
+        values.append("missing")  # at least one check run must be reported
     if any(v != "success" and v not in CI_PENDING for v in values):
         return "failing"
     return "running" if any(v in CI_PENDING for v in values) else "green"
@@ -1145,14 +1293,18 @@ def queue_stage(
     commits: list[dict[str, Any]],
     merge_view: Callable[[], dict[str, Any]],
     notes: list[str] | None = None,
+    statuses: dict[str, CommitStatus] | None = None,
+    tip: str | None = None,
 ) -> tuple[str, datetime]:
     """A PR's stage and when it entered it, using the merge gate's own functions.
 
     The list endpoint omits `mergeable_state`, so `merge_view` fetches the full PR (once
-    per PR, for the conflict check and the gate). Into `notes` go the gate's reasons when
-    they hold the PR: a covering review's `Checks done:` problem at `needs-review`, and every
-    gate failure of a Tier A or B PR whose Delivery review names the head, and the merge
-    block that sends a mixed settings PR to `rework`.
+    per PR, for the conflict check and the gate). `statuses` and `tip` are as for
+    `gate_failures`. Into `notes` go the gate's reasons when they hold the PR: the CI
+    reasons at `ci-failing` and `ci-running`, a covering review's `Checks done:` problem at
+    `needs-review`, every gate failure of a Tier A or B PR whose Delivery review names the
+    head, the local run's state for a ready Tier C PR in local mode, and the merge block
+    that sends a mixed settings PR to `rework`.
     """
     notes = [] if notes is None else notes
     head = pr["head"]["sha"]
@@ -1183,8 +1335,9 @@ def queue_stage(
     # A conflicting head gets no CI run, so it would otherwise read as `ci-running` for ever.
     if merge_view().get("mergeable_state") == "dirty":
         return entered("rework")
-    ci = ci_state(checks)
+    ci = ci_state(checks, statuses)
     if ci != "green":
+        notes += check_failures(checks, statuses, tip, pr["number"])
         return entered(f"ci-{ci}")
     latest = reviews[-1] if reviews else None
     covered = latest is not None and review_covers(latest, head, commits, section)
@@ -1207,14 +1360,42 @@ def queue_stage(
         return entered("ready-for-delivery-review")
     since.append(parse_time(deliveries[-1]["created_at"]))
     if classification.tier == "C":
-        return entered(
-            "ready-for-delivery-review" if pr.get("draft") else "awaiting-owner"
-        )
-    failures = gate_failures(merge_view(), classification, checks, comments)
+        if pr.get("draft"):
+            return entered("ready-for-delivery-review")
+        return entered(owner_stage(statuses, tip, pr["number"], notes))
+    failures = gate_failures(
+        merge_view(), classification, checks, comments, statuses, tip
+    )
     if not failures:
         return entered("ready-to-merge")
     notes += failures
     return entered("ready-for-delivery-review")
+
+
+def owner_stage(
+    statuses: dict[str, CommitStatus] | None,
+    tip: str | None,
+    number: int,
+    notes: list[str],
+) -> str:
+    """The stage of a ready Tier C PR after its Delivery review. The owner merges it outside
+    the gate, so in local mode it waits for a passing local run but not for one at the
+    current tip: holding it whenever the default branch moved would hide it from the owner."""
+    if not local_checks():
+        return "awaiting-owner"
+    status = (statuses or {}).get(LOCAL_STATUS)
+    base = run_record_base(status)
+    if base is None:
+        notes.append(str(run_record_failure(status, tip, number)))
+        return "ready-for-delivery-review"
+    if base != tip:
+        branch = cfg().default_branch
+        now = tip[:SHA_LEN] if tip else "unknown"
+        notes.append(
+            f"{LOCAL_STATUS} passed against {branch} at {base[:SHA_LEN]}; "
+            f"{branch} is now at {now}"
+        )
+    return "awaiting-owner"
 
 
 def format_age(minutes: int) -> str:
@@ -1269,15 +1450,25 @@ def records_for(prs: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
         return get
 
+    tip = default_branch_tip() if prs and local_checks() else None
     for pr in prs:
         number = pr["number"]
         classification = classify_pr(pr)
         checks = fetch_checks(pr["head"]["sha"])
+        statuses = fetch_statuses(pr["head"]["sha"])
         comments = gh_api(f"issues/{number}/comments?per_page=100", paginate=True)
         commits = gh_api(f"pulls/{number}/commits?per_page=100", paginate=True)
         notes: list[str] = []
         stage, since = queue_stage(
-            pr, classification, checks, comments, commits, cached(number), notes
+            pr,
+            classification,
+            checks,
+            comments,
+            commits,
+            cached(number),
+            notes,
+            statuses=statuses,
+            tip=tip,
         )
         after = merge_after(pr.get("body") or "")
         # merge-now waits for every named PR to merge, and for a field it can read.

@@ -89,8 +89,25 @@ def check_run(
     }
 
 
-def commit_status(context: str, state: str) -> dict[str, Any]:
-    return {"context": context, "state": state}
+def commit_status(
+    context: str, state: str, description: str | None = ""
+) -> dict[str, Any]:
+    """A combined-status entry. GitHub sends `description: null` when none was set."""
+    return {"context": context, "state": state, "description": description}
+
+
+# Local checks (`[checks] where = "local"`): the status `gc-factory checks` posts, whose
+# description is the run record `base=<sha> <step>=<result> ...`, and the default branch's
+# tip, which GitHub answers at TIP_PATH as {"object": {"sha": ...}}.
+LOCAL_STATUS = "gc-factory/checks"
+TIP = "c0ffee1" + "2" * 33  # the default branch's current commit
+OLDER = "5eed5a1" + "3" * 33  # an earlier commit on it
+MOVED = "d1ff3e1" + "4" * 33  # the commit another merge moved it to
+TIP_PATH = "git/ref/heads/main"
+
+
+def run_record(base: str, steps: str = "lint=pass test=pass") -> str:
+    return f"base={base} {steps}"
 
 
 def check_pages(endpoint: str, items: list[dict[str, Any]], paginate: bool) -> Any:

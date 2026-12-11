@@ -153,8 +153,12 @@ DEFAULTS: dict[str, Any] = {
     },
     "checks": {
         # CI check names that must have run and passed. Every other check reported on the head
-        # commit must have passed too. Empty means there must also be at least one check.
+        # commit must have passed too. Empty means there must also be at least one check run,
+        # unless where is "local".
         "required": [],
+        # Required checks that a CI service reports as commit statuses rather than check
+        # runs, such as "ci/jenkins". Every other required check needs a check run.
+        "statuses": [],
         # Where the merge check runs: "actions" (GitHub Actions) or "local" (`gc-factory
         # checks` on the agents' machine). No key means "actions" (decision record 0044).
         "where": "actions",
@@ -418,6 +422,22 @@ def _merge(
             base[key] = value
 
 
+def _checks_errors(checks: dict[str, Any]) -> list[str]:
+    """[checks] statuses must name required checks, and neither list may name the local
+    status, which counts only with its run record, read in local mode alone."""
+    errors = [
+        f"checks.statuses names '{name}', which is not in checks.required"
+        for name in checks["statuses"]
+        if name not in checks["required"]
+    ]
+    if CHECK_STATUS_CONTEXT in (*checks["required"], *checks["statuses"]):
+        errors.append(
+            f"checks.required can't name {CHECK_STATUS_CONTEXT}: "
+            'set [checks] where = "local" instead'
+        )
+    return errors
+
+
 def parse(text: str, source: str = CONFIG_PATH) -> Config:
     """Build a Config from the file's text. Raises ConfigError with every problem found."""
     try:
@@ -441,6 +461,7 @@ def parse(text: str, source: str = CONFIG_PATH) -> Config:
     project = data["project"]
     if project["repo"] and project["repo"].count("/") != 1:
         errors.append("project.repo must look like owner/name")
+    errors += _checks_errors(data["checks"])
     if errors:
         raise ConfigError(f"{source}: " + "; ".join(errors))
     config = Config(data, source)

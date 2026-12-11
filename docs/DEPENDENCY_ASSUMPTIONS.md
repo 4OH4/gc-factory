@@ -111,7 +111,7 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 
 **GH-01. A required status check is satisfied by a commit status posted with any token that has write access. GitHub does not check what produced it.**
 - How solid: documented (the commit statuses API), but the consequence for this design is the plugin's own reading.
-- Relied on by: `scripts/gc_factory/tier.py` (`fetch_checks` reads check runs and commit statuses alike), `templates/settings/settings.json` (the deny rule on `gh api` calls that name commit statuses), `docs/decisions/0044-where-checks-run.md`.
+- Relied on by: `scripts/gc_factory/tier.py` (`fetch_statuses` reads commit statuses apart from check runs, and a status meets a required check only where `[checks] statuses` names it), `templates/settings/settings.json` (the deny rule on `gh api` calls that name commit statuses), `docs/decisions/0044-where-checks-run.md`.
 - If wrong: harmless. If GitHub began to check who posted a status, the deny rule on `gh api` calls that name commit statuses would be redundant and nothing would break. The exposure while it holds (an agent could post a passing status) is why the rule exists; see decision record 0044.
 - How to check: with a test repository and a required check name, post a status with `gh api` from a write-access token and see the PR's mergeability change.
 - Last confirmed: not yet confirmed.
@@ -163,6 +163,13 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - Relied on by: `scripts/gc_factory/board.py` (a pushed `task-<ID>-*` branch shows a task as In progress), `scripts/gc_factory/lead.py` (removes local branches whose PR was merged, which does not touch the remote).
 - If wrong: harmless. If GitHub began deleting head branches at merge, `lead start` would find fewer branches to tidy, and nothing would break: a closed task shows Done whatever branches remain (`board.status_of` checks closed first), and `lead.py` finds merged branches from the PR list, not the remote.
 - How to check: read the setting; merge a test PR and list the remote branches.
+- Last confirmed: not yet confirmed.
+
+**GH-09. Only a GitHub App can post a check run. The owner's login, through `gh` or the REST API, cannot, so agents acting as the owner can't post one directly.**
+- How solid: documented (the check runs page of the REST API documentation says creating a check run needs a GitHub App; not re-read for this entry). A GitHub Actions workflow's job token belongs to the GitHub Actions app, so a workflow can post one: a workflow an agent pushes on a task branch runs on that branch and could post a passing run on any commit. Changes to `.github/` are Tier C, but the workflow runs before anyone merges it; this exposure is the same one GH-01 describes for commit statuses.
+- Relied on by: `scripts/gc_factory/tier.py` (`fetch_checks`, and `check_failures`, which meets a required check only from a check run unless `[checks] statuses` names it), `docs/CONFIGURATION.md` ("only a GitHub App can post one"), `docs/decisions/0044-where-checks-run.md` (safeguards 1 and 3).
+- If wrong: silent. If the owner's login could post a check run, an agent could post a passing run under a required name and the gate would accept it, with no message.
+- How to check: with the owner's `gh` login, try to create a check run on a commit of a test repository (`gh api repos/<owner>/<repo>/check-runs -f name=probe -f head_sha=<sha>`); it must be refused with a 403 saying a GitHub App is needed. The owner runs it, not an agent.
 - Last confirmed: not yet confirmed.
 
 ## Anthropic account

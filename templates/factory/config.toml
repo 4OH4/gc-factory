@@ -27,8 +27,11 @@ default_branch = "{{DEFAULT_BRANCH}}"
 [checks]
 # The CI check names that must have run and passed before an agent merges. Every other check
 # reported on the head commit must have passed too. Empty: there must also be at least one
-# check. Name them once CI is settled.
+# check run, unless where is "local". Name them once CI is settled.
 required = []
+# Required checks that a CI service reports as commit statuses rather than check runs, such as
+# "ci/jenkins". Each must also be in required. Any other required check needs a check run.
+# statuses = []
 # Where the merge check runs. "actions": GitHub Actions runs the checks on each PR.
 # "local": `gc-factory checks` runs them on the agents' machine and posts a commit status,
 # and GitHub runs them nightly as an independent check. Without this key: "actions".
