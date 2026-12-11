@@ -60,7 +60,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A promise to record something is not a record: the step that promises it writes it.
 - A brief must stay complete by itself. If a rule moves, every brief that needs it carries it. The one exception is text a `gc-factory` command prints at the moment it applies, when the brief names the command at that step (decision record 0043).
 - A step meant to run at a set point (a milestone, the start of a session) goes in the skill or brief that runs at that point, because nothing reads a document about the step at that moment (PR #155).
-- A PR that raises a count in `tests/word_counts.toml` says why, and why the text couldn't go in config, a command or a rarely run skill.
+- A PR that raises a count from `uv run python tests/word_counts.py` (also in the CI `lint` log) says why in its description, and why the text couldn't go in config, a command or a rarely run skill. The reviewer runs the script and asks when it doesn't.
 - A change split across PRs must leave the default branch coherent after each merge: cut it by rule, not by file type, and check the route to Ready and Done (PR #14).
 - Text that orders one PR against another ("Merge after", "run after") is checked against that PR's state when the PR is opened, because the other PR may have merged or closed since the text was drafted (PR #16).
 - When a rework changes a task's fields (its dependencies, risk or size), check the task's free text for sentences that now contradict them (PR #16).
