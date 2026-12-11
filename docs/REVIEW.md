@@ -102,3 +102,4 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A fixture that runs before every test and sets a module-level value hides that value's default from every test: a test of the default then can't fail. Restore the import-time value instead (PR #86).
 - A new check inside a command that tests run whole (`doctor.run_checks`) must isolate every file outside the repo it reads: adding a `~/.claude` read made nine existing tests read the developer's real settings (PR #81).
 - A marker that agents write in a task is parsed in every form past tasks use, including list items and indented lines, not only at the start of a line (PR #156).
+- A git command that takes paths (`ls-tree`, `diff`, `log --`) reads them relative to the current folder: a script meant to run from anywhere in a checkout passes `--full-tree` or runs from the top folder, and a test runs it from a subfolder (PR #168).

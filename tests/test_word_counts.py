@@ -200,3 +200,14 @@ def test_a_large_rise_still_exits_0(repo, capsys):
     code, out = run(capsys)
     assert code == 0
     assert all(re.search(r"\+\d+ \(", line) for line in out[1:])
+
+
+def test_run_from_a_subfolder_gives_the_same_lines(repo, capsys, monkeypatch):
+    write(repo, "agents/worker.md", 16)
+    commit(repo)
+    _, from_top = run(capsys)
+    (repo / "tests").mkdir()
+    monkeypatch.chdir(repo / "tests")
+    _, from_sub = run(capsys)
+    assert from_sub == from_top
+    assert "worker +2 (14 -> 16)" in from_sub

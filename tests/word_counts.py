@@ -69,7 +69,9 @@ def main(argv: list[str] | None = None) -> int:
         return _fail(f"cannot read base {args.base!r}; try `git fetch origin main`")
 
     before: dict[str, str] = {}
-    listed = _git("ls-tree", "-r", "--name-only", sha, "--", "agents").splitlines()
+    listed = _git(
+        "ls-tree", "--full-tree", "-r", "--name-only", sha, "--", "agents"
+    ).splitlines()
     for path in counted_paths(listed):
         try:
             before[path] = _git("show", f"{sha}:{path}")
