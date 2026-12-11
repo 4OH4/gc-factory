@@ -74,7 +74,7 @@ Run `gc-factory usage`.
    ```
    ## Delivery review
    Verdict: merge
-   Merge check: <the command's last line>.
+   <the command's last line>
    Checked at <first 7 characters of the head SHA>
    ```
 
