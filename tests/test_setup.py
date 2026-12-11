@@ -712,12 +712,9 @@ def test_doctor_says_rule_not_rules_when_one_deny_rule_is_missing(
     assert "deny lacks 2 rules: " in settings_check(root).detail
 
 
-UV_COMMANDS = (
-    "uv sync",
-    "uv run ruff check .",
-    "uv run ruff format --check .",
-    "uv run pytest -q --timeout=300",
-)
+# The uv lint and test commands, which init writes to [checks] in the config, not CLAUDE.md.
+UV_LINT = ("uv run ruff check .", "uv run ruff format --check .")
+UV_TEST = "uv run pytest -q --timeout=300"
 
 
 def job_names(workflow: str) -> list[str]:
@@ -740,9 +737,15 @@ def test_init_defaults_to_uv_ruff_and_pytest_with_a_ci_workflow(
         (root / marker).write_text("[project]\nname = 'fresh'\n", encoding="utf-8")
     run_init(root, monkeypatch)
     claude = (root / "CLAUDE.md").read_text(encoding="utf-8")
-    for command in UV_COMMANDS:
-        assert command in claude
-    assert not any(f"{{{{COMMAND_{n}}}}}" in claude for n in ("SETUP", "LINT", "TEST"))
+    assert "uv sync" in claude and "gc-factory checks" in claude
+    assert "uv run" not in claude  # the lint and test commands are in the config
+    assert "{{COMMAND_" not in claude
+    written = config_mod.parse(
+        (root / ".factory/config.toml").read_text(encoding="utf-8")
+    )
+    assert written.get("checks", "setup") == "uv sync"
+    assert all(command in written.get("checks", "lint") for command in UV_LINT)
+    assert written.get("checks", "test") == UV_TEST
     workflow = (root / ".github/workflows/ci.yml").read_text(encoding="utf-8")
     assert {"lint", "test"} <= set(job_names(workflow))
     assert "run: uv run pytest -q --timeout=300" in workflow
