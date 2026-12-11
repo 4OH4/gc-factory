@@ -61,6 +61,8 @@ OTHER_MARKERS = (
     "mix.exs",
     "CMakeLists.txt",
 )
+# The uv defaults: the main checkout's setup command in CLAUDE.md, and the [checks] setup,
+# lint and test commands in the config, which `gc-factory checks` runs.
 UV_COMMANDS = {
     "{{COMMAND_SETUP}}": "uv sync",
     "{{COMMAND_WORKTREE_SETUP}}": "uv sync",
@@ -292,7 +294,10 @@ def cmd_init(args: argparse.Namespace) -> None:
         filled.update(UV_COMMANDS)
         # the owner's own setup command replaces uv sync in CLAUDE.md and the config
         if args.setup_command:
-            filled["{{COMMAND_SETUP}}"] = filled["{{COMMAND_WORKTREE_SETUP}}"] = setup
+            filled["{{COMMAND_SETUP}}"] = setup
+            # a TOML string in the config
+            toml = setup.replace("\\", "\\\\").replace('"', '\\"')
+            filled["{{COMMAND_WORKTREE_SETUP}}"] = toml
 
     if args.with_ci and not python:
         sys.exit(

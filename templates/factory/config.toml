@@ -36,6 +36,17 @@ required = []
 # "local": `gc-factory checks` runs them on the agents' machine and posts a commit status,
 # and GitHub runs them nightly as an independent check. Without this key: "actions".
 # where = "local"
+# The commands `gc-factory checks` runs, each through `sh -c`, so `&&` may chain steps. Every
+# mode reads them from the default branch, never from a working tree. setup: the worktree
+# setup command (must not install git hooks or other shared state). lint: format check, lint
+# and type check. test: the offline test suite.
+setup = "{{COMMAND_WORKTREE_SETUP}}"
+lint = "{{COMMAND_LINT}}"
+test = "{{COMMAND_TEST}}"
+# A prefix for the lint and test commands, such as a lock on a shared GPU:
+# wrapper = "flock -w 3600 /tmp/gpu.lock"
+# The limit for each step, and for the wait for GitHub's checks:
+# timeout_minutes = 60
 
 [tiers]
 # Added to the factory's fixed Tier C list (.factory/, .claude/, .github/, CLAUDE.md,

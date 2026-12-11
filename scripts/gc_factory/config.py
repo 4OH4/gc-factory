@@ -162,6 +162,15 @@ DEFAULTS: dict[str, Any] = {
         # Where the merge check runs: "actions" (GitHub Actions) or "local" (`gc-factory
         # checks` on the agents' machine). No key means "actions" (decision record 0044).
         "where": "actions",
+        # The commands `gc-factory checks` runs, through `sh -c`, read from the default
+        # branch: the worktree setup, lint and test commands. Empty: none set.
+        "setup": "",
+        "lint": "",
+        "test": "",
+        # A prefix for the lint and test commands, such as a lock on a shared GPU.
+        "wrapper": "",
+        # The limit for each step, and for the wait in Actions mode.
+        "timeout_minutes": 60,
     },
     "size": {
         "max_source_lines": 400,
