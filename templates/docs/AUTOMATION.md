@@ -362,7 +362,7 @@ Everything else stays Tier C: `.factory/`, `.claude/`, everything under `.github
 
 `gc-factory tier merge` refuses unless all of these hold:
 
-- the owner's login is set in config, the PR is open, not a draft, from a branch in this repo, based on the default branch, mergeable, and CI is green;
+- the owner's login is set in config, the PR is open, not a draft, from a branch in this repo, based on the default branch, mergeable, and CI is green: each required check passed as a check run (or as a commit status the config names), every other reported check passed, and, where checks run locally, the `gc-factory/checks` status passed against the default branch's current tip;
 - it is Tier A or B and within the size limit (§7.2);
 - the body has a `Closes` line for its task, and one "For human review" section, filled in, with no **Needs human:** item and no unresolved **Defect:** item;
 - it has no `hold` label;

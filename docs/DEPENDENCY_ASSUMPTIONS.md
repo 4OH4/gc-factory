@@ -111,7 +111,7 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 
 **GH-01. A required status check is satisfied by a commit status posted with any token that has write access. GitHub does not check what produced it.**
 - How solid: documented (the commit statuses API), but the consequence for this design is the plugin's own reading.
-- Relied on by: `scripts/gc_factory/tier.py` (`fetch_checks` reads check runs and commit statuses alike), `templates/settings/settings.json` (the deny rule on `gh api` calls that name commit statuses), `docs/decisions/0044-where-checks-run.md`.
+- Relied on by: `scripts/gc_factory/tier.py` (`fetch_statuses` reads commit statuses apart from check runs, and a status meets a required check only where `[checks] statuses` names it), `templates/settings/settings.json` (the deny rule on `gh api` calls that name commit statuses), `docs/decisions/0044-where-checks-run.md`.
 - If wrong: harmless. If GitHub began to check who posted a status, the deny rule on `gh api` calls that name commit statuses would be redundant and nothing would break. The exposure while it holds (an agent could post a passing status) is why the rule exists; see decision record 0044.
 - How to check: with a test repository and a required check name, post a status with `gh api` from a write-access token and see the PR's mergeability change.
 - Last confirmed: not yet confirmed.

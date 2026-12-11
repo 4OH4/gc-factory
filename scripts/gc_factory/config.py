@@ -152,7 +152,8 @@ DEFAULTS: dict[str, Any] = {
     },
     "checks": {
         # CI check names that must have run and passed. Every other check reported on the head
-        # commit must have passed too. Empty means there must also be at least one check.
+        # commit must have passed too. Empty means there must also be at least one check run,
+        # unless where is "local".
         "required": [],
         # Required checks that a CI service reports as commit statuses rather than check
         # runs, such as "ci/jenkins". Every other required check needs a check run.
