@@ -2313,6 +2313,18 @@ def test_in_local_mode_unknown_statuses_or_tip_fail_closed() -> None:
     assert tier.check_failures({}, None, TIP, 70) != []
 
 
+def test_a_failing_check_run_named_like_a_required_commit_status_still_blocks() -> None:
+    tier.use_config(
+        fixture_config(
+            checks__required=["lint", "ci/jenkins"], checks__statuses=["ci/jenkins"]
+        )
+    )
+    statuses = statuses_of(("ci/jenkins", "success", ""))
+    checks = {"lint": "success", "ci/jenkins": "failure"}
+    assert tier.check_failures(checks, statuses) == ["check 'ci/jenkins' is failure"]
+    assert tier.ci_state(checks, statuses) == "failing"
+
+
 def test_a_closed_needs_human_issue_makes_the_pr_tier_c(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

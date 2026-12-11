@@ -1179,8 +1179,20 @@ def test_a_tier_a_pr_in_local_mode_waits_for_the_local_status_at_the_end(
             ],
         ),
         (None, "ready-for-delivery-review", False, [no_local_status(301)]),
+        # a passing status with no run record isn't a local run: it doesn't reach the owner
+        (
+            ("success", "lint=pass test=pass"),
+            "ready-for-delivery-review",
+            False,
+            [
+                (
+                    "gc-factory/checks has no run record naming the default branch's "
+                    "commit (base=<40-character SHA>): run gc-factory checks 301"
+                )
+            ],
+        ),
     ],
-    ids=["record-at-the-tip", "record-at-an-older-commit", "no-status"],
+    ids=["record-at-the-tip", "record-at-an-older-commit", "no-status", "no-record"],
 )
 def test_a_ready_tier_c_pr_in_local_mode_reaches_the_owner_once_the_local_run_passed(
     monkeypatch: pytest.MonkeyPatch,
