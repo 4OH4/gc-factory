@@ -9,6 +9,8 @@ outside the repo, so a test can see which ran and where.
 from __future__ import annotations
 
 import json
+import os
+import signal
 import subprocess
 import tempfile
 import time
@@ -541,7 +543,10 @@ def test_an_empty_setup_is_skipped_and_left_out_of_the_run_record(
 
 
 def test_a_step_interrupted_by_sigterm_posts_error_and_cleans_up(
-    project: Project, capfd: pytest.CaptureFixture[str], tmp_path: Path
+    project: Project,
+    capfd: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    sigterm_guard: Any,
 ) -> None:
     # The step's parent is the command itself: SIGTERM to it is an interrupt.
     local(project, test="kill -TERM $PPID; sleep 5")
@@ -555,3 +560,161 @@ def test_a_step_interrupted_by_sigterm_posts_error_and_cleans_up(
         f"base={project.base()} setup=pass lint=pass test=error",
     )
     assert list((tmp_path / "scratch").iterdir()) == []
+
+
+# --- the rework's additions ----------------------------------------------------------------
+
+
+@pytest.fixture
+def sigterm_guard() -> Any:
+    """A SIGTERM handler for the test, so a command that installs none fails the test
+    instead of ending pytest; restored afterwards."""
+
+    def reached(signum: int, frame: Any) -> None:
+        raise AssertionError(
+            "SIGTERM reached the test: the command installed no handler"
+        )
+
+    previous = signal.signal(signal.SIGTERM, reached)
+    yield reached
+    signal.signal(signal.SIGTERM, previous)
+
+
+def gone(pid: int, within: float = 5.0) -> bool:
+    """Whether the process has ended (or is a zombie waiting to be reaped) in time."""
+    deadline = time.monotonic() + within
+    while True:
+        try:
+            os.kill(pid, 0)
+            stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
+            if stat.rsplit(")", 1)[1].split()[0] == "Z":
+                return True
+        except (ProcessLookupError, FileNotFoundError):
+            return True
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.05)
+
+
+def test_a_failing_setup_posts_failure_and_runs_no_lint_or_test(
+    project: Project, capfd: pytest.CaptureFixture[str]
+) -> None:
+    local(project, setup=step("setup", "false"), lint="echo lint >> {log}")
+    head = project.open_pr()
+    base = project.base()
+
+    code, out = run(capfd, str(PR))
+
+    assert code == 1
+    assert project.github.states() == [
+        ("pending", f"base={base}"),
+        ("failure", f"base={base} setup=fail"),
+    ]
+    assert project.ran() == []
+    assert (
+        last_line(out)
+        == f"merge check: setup failed at {head[:7]} with main at {base[:7]}"
+    )
+
+
+def test_a_sigterm_during_the_merge_posts_error_and_cleans_up(
+    project: Project,
+    capfd: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    sigterm_guard: Any,
+) -> None:
+    local(project)
+    project.open_pr()
+    base = project.base()
+    real_git = checks._git
+
+    def git_then_sigterm(*args: str, cwd: Path | None = None) -> Any:
+        result = real_git(*args, cwd=cwd)
+        if "merge" in args:
+            os.kill(os.getpid(), signal.SIGTERM)
+            time.sleep(5)  # the handler ends this sleep
+        return result
+
+    monkeypatch.setattr(checks, "_git", git_then_sigterm)
+
+    code, _ = run(capfd, str(PR))
+
+    assert code == 1
+    assert project.github.states() == [
+        ("pending", f"base={base}"),
+        ("error", f"base={base} merge=error"),
+    ]
+    assert project.ran() == []
+    assert list((tmp_path / "scratch").iterdir()) == []
+    assert signal.getsignal(signal.SIGTERM) is sigterm_guard
+
+
+def test_a_pr_that_moved_after_github_answered_is_refused_posting_nothing(
+    project: Project, capfd: pytest.CaptureFixture[str]
+) -> None:
+    local(project)
+    project.open_pr()
+    project.github.pr["head"]["sha"] = project.base()  # not what refs/pull/7/head holds
+
+    code, out = run(capfd, str(PR))
+
+    assert code == 1
+    assert "moved during the check" in out
+    assert project.github.posts == [] and project.ran() == []
+
+
+def test_a_step_ends_with_everything_it_left_running(tmp_path: Path) -> None:
+    pid_file = tmp_path / "pid"
+    command = f"sleep 30 & echo $! > {pid_file}"
+
+    ended = checks.run_steps([("lint", command)], tmp_path, "", 60)
+
+    pid = int(pid_file.read_text(encoding="utf-8"))
+    try:
+        assert ended == ("passed", "")
+        assert gone(pid)
+    finally:
+        if not gone(pid, 0):
+            os.kill(pid, signal.SIGKILL)
+
+
+def test_sigterm_to_checks_here_stops_the_step_and_what_it_started(
+    project: Project,
+    capfd: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    sigterm_guard: Any,
+) -> None:
+    pid_file = tmp_path / "pid"
+    lint = f"sleep 30 & echo $! > {pid_file}; kill -TERM $PPID; wait"
+    project.configure(lint=lint, test=f"echo test >> {project.log}")
+
+    code, out = run(capfd)
+
+    pid = int(pid_file.read_text(encoding="utf-8"))
+    try:
+        assert code == 1
+        assert "lint: interrupted" in out
+        assert last_line(out) == "checks: interrupted at lint"
+        assert project.ran() == []
+        assert gone(pid)
+        assert signal.getsignal(signal.SIGTERM) is sigterm_guard
+    finally:
+        if not gone(pid, 0):
+            os.kill(pid, signal.SIGKILL)
+
+
+def test_the_checkouts_git_hooks_dont_run_on_the_throwaway_merge(
+    project: Project, capfd: pytest.CaptureFixture[str]
+) -> None:
+    local(project)
+    project.open_pr()
+    for name in ("pre-merge-commit", "commit-msg"):
+        hook = project.root / ".git" / "hooks" / name
+        hook.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+        hook.chmod(0o755)
+
+    code, _ = run(capfd, str(PR))
+
+    assert code == 0
+    assert project.github.states()[-1][0] == "success"
