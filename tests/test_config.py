@@ -242,6 +242,42 @@ def test_the_local_check_status_has_a_fixed_name() -> None:
     assert config_mod.CHECK_STATUS_CONTEXT == "gc-factory/checks"
 
 
+def test_checks_named_as_commit_statuses_default_to_none_and_load() -> None:
+    assert defaults().get("checks", "statuses") == []
+    text = "[checks]\nrequired = ['lint', 'ci/jenkins']\nstatuses = ['ci/jenkins']\n"
+    assert parse(text, "test.toml").get("checks", "statuses") == ["ci/jenkins"]
+
+
+LOCAL_ONLY = 'checks.required can\'t name gc-factory/checks: set [checks] where = "local" instead'
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        (
+            "[checks]\nrequired = ['lint']\nstatuses = ['ci/jenkins']\n",
+            "checks.statuses names 'ci/jenkins', which is not in checks.required",
+        ),
+        (
+            "[checks]\nstatuses = 'ci/jenkins'\n",
+            "checks.statuses must be a list of strings",
+        ),
+        # The local status counts only with its run record, which only local mode reads.
+        ("[checks]\nrequired = ['gc-factory/checks']\n", LOCAL_ONLY),
+        (
+            "[checks]\nrequired = ['gc-factory/checks']\nstatuses = ['gc-factory/checks']\n",
+            LOCAL_ONLY,
+        ),
+        ("[checks]\nstatuses = ['gc-factory/checks']\n", LOCAL_ONLY),
+    ],
+)
+def test_checks_statuses_are_refused_unless_required_and_never_the_local_status(
+    text: str, message: str
+) -> None:
+    with pytest.raises(ConfigError, match=re.escape(message)):
+        parse(text, "test.toml")
+
+
 # --- document paths -------------------------------------------------------------------
 
 

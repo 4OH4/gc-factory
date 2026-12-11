@@ -18,13 +18,19 @@ from support import (
     CHECKS_PATH_RE,
     CLEAN_BODY,
     HEAD,
+    LOCAL_STATUS,
+    MOVED,
+    OLDER,
     OWNER,
     REPO,
+    TIP,
+    TIP_PATH,
     check_pages,
     check_run,
     commit_status,
     fixture_config,
     owned,
+    run_record,
 )
 
 F = tier.ChangedFile
@@ -1316,11 +1322,15 @@ def test_with_no_checks_named_every_reported_check_must_pass() -> None:
     assert tier.gate_failures(pr(), TIER_A, {"build": "success"}, REVIEWED) == []
 
 
+NO_CHECK_RUNS = (
+    "no check runs reported on the head commit "
+    "(a commit status counts only when [checks] statuses names it)"
+)
+
+
 def test_with_no_checks_named_at_least_one_must_be_reported() -> None:
     tier.use_config(fixture_config(checks__required=[]))
-    assert tier.gate_failures(pr(), TIER_A, {}, REVIEWED) == [
-        "no CI checks reported on the head commit"
-    ]
+    assert tier.gate_failures(pr(), TIER_A, {}, REVIEWED) == [NO_CHECK_RUNS]
 
 
 # --- gate_failures: Confirm later ---------------------------------------------------
@@ -1871,14 +1881,23 @@ def fake_github(
     filename: str = "docs/x.md",
     runs: list[dict[str, Any]] | None = None,
     statuses: list[dict[str, Any]] | None = None,
+    tips: list[str] | None = None,
 ) -> list[tuple[str, tuple[str, ...]]]:
-    """Answer `cmd_merge`'s REST calls; the check runs default to the named checks passing."""
+    """Answer `cmd_merge`'s REST calls; the check runs default to the named checks passing.
+    Each read of the default branch's tip takes the next of `tips` (the last one repeats)."""
     calls: list[tuple[str, tuple[str, ...]]] = []
     if runs is None:
         runs = [check_run(n) for n in tier.cfg().get("checks", "required")]
+    tip_reads = iter(tips or [TIP])
+    last_tip = (tips or [TIP])[-1]
 
     def gh_api(path: str, *extra: str, paginate: bool = False) -> Any:
         calls.append((path, extra))
+        if path == TIP_PATH:
+            return {
+                "ref": "refs/heads/main",
+                "object": {"sha": next(tip_reads, last_tip)},
+            }
         if path == "pulls/70":
             return pr_data
         if path.startswith("pulls/70/files"):
@@ -1958,8 +1977,51 @@ def test_merge_refuses_a_failing_commit_status_on_the_second_page(
     with pytest.raises(SystemExit) as exit_info:
         tier.cmd_merge(70, dry_run=False)
     assert exit_info.value.code == 1
-    assert "check 'ci-100' is failure" in capsys.readouterr().out
+    assert "commit status 'ci-100' is failure" in capsys.readouterr().out
     assert not [p for p, _ in calls if p.endswith("/merge")]
+
+
+def test_merge_in_actions_mode_never_reads_the_default_branch_tip(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = fake_github(monkeypatch, pr(title="docs: x"), REVIEWED)
+    tier.cmd_merge(70, dry_run=False)
+    assert [p for p, _ in calls if p == "pulls/70/merge"]
+    assert not [p for p, _ in calls if p.startswith("git/ref")]
+
+
+@pytest.mark.parametrize(
+    ("tips", "merged"),
+    [([TIP, TIP], True), ([TIP, MOVED], False)],
+    ids=["same", "moved"],
+)
+def test_merge_in_local_mode_reads_the_tip_again_just_before_merging(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tips: list[str],
+    merged: bool,
+) -> None:
+    tier.use_config(fixture_config(checks__required=[], checks__where="local"))
+    status = commit_status(LOCAL_STATUS, "success", run_record(TIP))
+    calls = fake_github(
+        monkeypatch, pr(title="docs: x"), REVIEWED, statuses=[status], tips=tips
+    )
+    if merged:
+        tier.cmd_merge(70, dry_run=False)
+    else:
+        with pytest.raises(SystemExit) as exit_info:
+            tier.cmd_merge(70, dry_run=False)
+        assert exit_info.value.code == 1
+        assert (
+            f"gc-factory/checks passed against main at {TIP[:7]}, but main is now at "
+            f"{MOVED[:7]}: run gc-factory checks 70 again"
+        ) in capsys.readouterr().out
+    paths = [p for p, _ in calls]
+    assert paths.count(TIP_PATH) == 2
+    assert ("pulls/70/merge" in paths) is merged
+    if merged:  # the second read comes before the merge call, not after it
+        last_read = max(i for i, p in enumerate(paths) if p == TIP_PATH)
+        assert last_read < paths.index("pulls/70/merge")
 
 
 def test_merge_stops_when_reading_the_commit_statuses_fails(
@@ -1995,15 +2057,25 @@ def serve_checks(
     monkeypatch.setattr(tier, "gh_api", gh_api)
 
 
-def test_a_failing_run_outranks_a_pending_status_of_the_same_name(
+def test_check_runs_and_commit_statuses_are_fetched_apart(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     serve_checks(
-        monkeypatch, [check_run("test", "failure")], [commit_status("test", "pending")]
+        monkeypatch,
+        [check_run("test", "failure")],
+        [
+            commit_status("test", "pending", "Waiting"),
+            commit_status("ci/jenkins", "success", None),
+        ],
     )
     checks = tier.fetch_checks(HEAD)
+    statuses = tier.fetch_statuses(HEAD)
     assert checks == {"test": "failure"}
-    assert tier.ci_state(checks) == "failing"
+    assert statuses == {
+        "test": tier.CommitStatus("pending", "Waiting"),
+        "ci/jenkins": tier.CommitStatus("success", ""),
+    }
+    assert tier.ci_state(checks, statuses) == "failing"
 
 
 def test_latest_check_run_wins(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -2017,70 +2089,228 @@ def test_latest_check_run_wins(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 PASSING_RUNS = ("lint", "test")
+ONLY_A_STATUS = (
+    "check 'test' is reported only as a commit status: the gate takes required checks "
+    "from check runs unless [checks] statuses names it"
+)
+JENKINS = ("lint", "ci/jenkins")
 
 
+# Actions mode: a required check is met by a check run unless [checks] statuses names it;
+# every other check run and commit status must pass, whatever its name.
 @pytest.mark.parametrize(
-    ("required", "runs", "statuses", "expected"),
+    ("required", "named", "runs", "statuses", "expected"),
     [
+        (PASSING_RUNS, (), PASSING_RUNS, [("test", "success")], []),
+        (PASSING_RUNS, (), ("lint",), [("test", "success")], [ONLY_A_STATUS]),
+        (JENKINS, ("ci/jenkins",), ("lint",), [("ci/jenkins", "success")], []),
         (
-            PASSING_RUNS,
-            PASSING_RUNS,
+            JENKINS,
+            ("ci/jenkins",),
+            ("lint",),
             [("ci/jenkins", "failure")],
-            ["'ci/jenkins' is failure"],
+            ["check 'ci/jenkins' is failure"],
+        ),
+        (
+            JENKINS,
+            ("ci/jenkins",),
+            JENKINS,  # a check run doesn't meet a check named as a commit status
+            [],
+            ["check 'ci/jenkins' is missing"],
         ),
         (
             PASSING_RUNS,
+            (),
+            PASSING_RUNS,
+            [("coverage", "failure")],
+            ["commit status 'coverage' is failure"],
+        ),
+        (
+            PASSING_RUNS,
+            (),
             PASSING_RUNS,
             [("ci/jenkins", "error")],
-            ["'ci/jenkins' is error"],
+            ["commit status 'ci/jenkins' is error"],
         ),
         (
             (),
+            (),
             PASSING_RUNS,
             [("deploy/preview", "pending")],
-            ["'deploy/preview' is pending"],
+            ["commit status 'deploy/preview' is pending"],
         ),
-        # a name reported both ways keeps the worse state; if both fail, the check run's
-        (PASSING_RUNS, PASSING_RUNS, [("test", "failure")], ["'test' is failure"]),
-        (PASSING_RUNS, PASSING_RUNS, [("test", "pending")], ["'test' is pending"]),
+        # a status that hasn't passed blocks even when a check run of its name passed
         (
             PASSING_RUNS,
+            (),
+            PASSING_RUNS,
+            [("test", "failure")],
+            ["commit status 'test' is failure"],
+        ),
+        (
+            PASSING_RUNS,
+            (),
+            PASSING_RUNS,
+            [("test", "pending")],
+            ["commit status 'test' is pending"],
+        ),
+        (
+            PASSING_RUNS,
+            (),
             ("lint", ("test", "failure")),
             [("test", "error")],
-            ["'test' is failure"],
+            ["check 'test' is failure", "commit status 'test' is error"],
         ),
-        (
-            PASSING_RUNS,
-            PASSING_RUNS,
-            [("ci/jenkins", "success"), ("test", "success")],
-            [],
-        ),
-        ((), (), [("ci/jenkins", "success")], []),
+        ((), (), (), [("ci/jenkins", "success")], [NO_CHECK_RUNS]),
+        ((), (), (), [(LOCAL_STATUS, "success")], [NO_CHECK_RUNS]),
+        ((), (), ("build",), [], []),
     ],
     ids=[
+        "required-run-and-a-passing-status-of-its-name",
+        "required-check-only-a-status",
+        "named-status-passing",
+        "named-status-failing",
+        "named-status-reported-only-as-a-run",
         "failing-status",
         "error-status",
         "pending-status",
-        "failing-status-beats-passing-run",
-        "pending-status-beats-passing-run",
-        "both-failing-keeps-the-run",
-        "all-passing",
-        "one-passing-status-and-no-runs",
+        "failing-status-beside-a-passing-run",
+        "pending-status-beside-a-passing-run",
+        "both-failing",
+        "no-runs-only-a-passing-status",
+        "no-runs-only-a-passing-local-status",
+        "one-passing-run",
     ],
 )
-def test_the_gate_judges_commit_statuses_like_check_runs(
+def test_the_gate_meets_required_checks_from_check_runs_and_every_status_must_pass(
     monkeypatch: pytest.MonkeyPatch,
     required: tuple[str, ...],
+    named: tuple[str, ...],
     runs: tuple[str | tuple[str, str], ...],
     statuses: list[tuple[str, str]],
     expected: list[str],
 ) -> None:
-    tier.use_config(fixture_config(checks__required=list(required)))
+    tier.use_config(
+        fixture_config(checks__required=list(required), checks__statuses=list(named))
+    )
     run_list = [check_run(r) if isinstance(r, str) else check_run(*r) for r in runs]
-    serve_checks(monkeypatch, run_list, [commit_status(c, s) for c, s in statuses])
-    assert tier.check_failures(tier.fetch_checks(HEAD)) == [
-        f"check {e}" for e in expected
-    ]
+    record = run_record(TIP)  # a valid run record, which counts only in local mode
+    serve_checks(
+        monkeypatch, run_list, [commit_status(c, s, record) for c, s in statuses]
+    )
+    failures = tier.gate_failures(
+        pr(),
+        TIER_A,
+        tier.fetch_checks(HEAD),
+        REVIEWED,
+        statuses=tier.fetch_statuses(HEAD),
+    )
+    assert sorted(failures) == sorted(expected)
+
+
+Status = tuple[str, str, str]  # context, state, description
+
+
+def local_status(state: str, description: str) -> Status:
+    return (LOCAL_STATUS, state, description)
+
+
+def statuses_of(*items: Status) -> dict[str, Any]:
+    """`fetch_statuses`' result for these commit statuses."""
+    return {c: tier.CommitStatus(s, d) for c, s, d in items}
+
+
+NO_LOCAL_STATUS = (
+    "no gc-factory/checks status on the head commit: run gc-factory checks 70"
+)
+NO_RUN_RECORD = (
+    "gc-factory/checks has no run record naming the default branch's commit "
+    "(base=<40-character SHA>): run gc-factory checks 70"
+)
+STALE = (
+    f"gc-factory/checks passed against main at {OLDER[:7]}, but main is now at "
+    f"{TIP[:7]}: run gc-factory checks 70 again"
+)
+FAILED_RECORD = run_record(TIP, "lint=pass test=fail")
+
+
+# Local mode, required = [], main at TIP: the local status is the check, and it counts only
+# with a run record naming TIP.
+@pytest.mark.parametrize(
+    ("statuses", "expected"),
+    [
+        ([local_status("success", run_record(TIP))], []),
+        ([local_status("success", run_record(OLDER))], [STALE]),
+        ([], [NO_LOCAL_STATUS]),
+        ([("ci/jenkins", "success", "")], [NO_LOCAL_STATUS]),
+        (
+            [local_status("failure", FAILED_RECORD)],
+            [f"gc-factory/checks is failure: {FAILED_RECORD}"],
+        ),
+        (
+            [local_status("error", "lint=error")],  # judged before the run record
+            ["gc-factory/checks is error: lint=error"],
+        ),
+        ([local_status("pending", "")], ["gc-factory/checks is still running"]),
+        ([local_status("success", "lint=pass test=pass")], [NO_RUN_RECORD]),
+        ([local_status("success", run_record(TIP[:7]))], [NO_RUN_RECORD]),
+        ([local_status("success", run_record(TIP.upper()))], [NO_RUN_RECORD]),
+        ([local_status("success", run_record(TIP + "0"))], [NO_RUN_RECORD]),
+        ([local_status("success", f"lint=pass base={TIP}")], [NO_RUN_RECORD]),
+        ([local_status("success", f"base={TIP}")], []),
+        (
+            [
+                local_status("success", run_record(TIP)),
+                ("coverage", "failure", ""),
+            ],
+            ["commit status 'coverage' is failure"],
+        ),
+    ],
+    ids=[
+        "record-at-the-tip",
+        "record-at-an-older-commit",
+        "no-status",
+        "only-another-status",
+        "failure",
+        "error-without-a-record",
+        "pending",
+        "no-base",
+        "short-base",
+        "uppercase-base",
+        "base-too-long",
+        "base-not-first",
+        "base-alone",
+        "another-status-failing",
+    ],
+)
+def test_in_local_mode_the_gate_needs_the_local_status_tested_at_the_tip(
+    statuses: list[Status], expected: list[str]
+) -> None:
+    tier.use_config(fixture_config(checks__required=[], checks__where="local"))
+    failures = tier.gate_failures(
+        pr(), TIER_A, {}, REVIEWED, statuses=statuses_of(*statuses), tip=TIP
+    )
+    assert failures == expected
+
+
+@pytest.mark.parametrize(
+    ("lint", "expected"),
+    [("success", []), ("failure", ["check 'lint' is failure"])],
+)
+def test_in_local_mode_required_checks_still_need_their_check_runs(
+    lint: str, expected: list[str]
+) -> None:
+    tier.use_config(fixture_config(checks__required=["lint"], checks__where="local"))
+    statuses = statuses_of(local_status("success", run_record(TIP)))
+    failures = tier.check_failures({"lint": lint}, statuses, TIP, 70)
+    assert failures == expected
+
+
+def test_in_local_mode_unknown_statuses_or_tip_fail_closed() -> None:
+    tier.use_config(fixture_config(checks__required=[], checks__where="local"))
+    statuses = statuses_of(local_status("success", run_record(TIP)))
+    assert tier.check_failures({}, statuses, None, 70) != []
+    assert tier.check_failures({}, None, TIP, 70) != []
 
 
 def test_a_closed_needs_human_issue_makes_the_pr_tier_c(

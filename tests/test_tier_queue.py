@@ -15,12 +15,17 @@ from support import (
     CHECKS_LINE,
     CHECKS_PATH_RE,
     CLEAN_BODY,
+    LOCAL_STATUS,
+    OLDER,
     OWNER,
     REPO,
+    TIP,
+    TIP_PATH,
     check_pages,
     check_run,
     commit_status,
     fixture_config,
+    run_record,
 )
 
 OLD = "1111111aaaa"  # an earlier head commit
@@ -80,6 +85,7 @@ class Recorded:
         draft: bool = False,
         checks: dict[str, tuple[str | None, str]] | None = None,
         statuses: dict[str, str] | None = None,
+        local: tuple[str, str] | None = None,
         comments: list[dict[str, Any]] | None = None,
         commits: list[dict[str, Any]] | None = None,
         user: str = OWNER,
@@ -89,6 +95,8 @@ class Recorded:
         required = tier.cfg().get("checks", "required")
         self.checks = checks or {n: ("success", "completed") for n in required}
         self.statuses = [commit_status(c, s) for c, s in (statuses or {}).items()]
+        if local:  # the gc-factory/checks status: its state and run record
+            self.statuses.append(commit_status(LOCAL_STATUS, *local))
         self.comments = [review(HEAD_SHA)] if comments is None else comments
         self.commits = commits or [commit(HEAD_SHA, 60)]
         self.pr: dict[str, Any] = {
@@ -120,8 +128,10 @@ def serve(
     *prs: Recorded,
     outside: dict[int, dict[str, Any]] | None = None,
     errors: dict[int, int] | None = None,
+    tip: str = TIP,
 ) -> list[str]:
     """Answer the REST calls `queue` makes from the recorded data; return the paths asked.
+    The default branch, main, is at `tip`.
 
     `outside` holds PRs that aren't in the open list, by number; any other number not in
     `prs` is a 404 (the real `gh_api` exits). `gh.run` answers `pulls/<n>` from the same
@@ -148,6 +158,8 @@ def serve(
 
     def gh_api(path: str, *extra: str, paginate: bool = False) -> Any:
         asked.append(path)
+        if path == TIP_PATH:
+            return {"ref": "refs/heads/main", "object": {"sha": tip}}
         if re.fullmatch(r"pulls(\?.*)?", path):
             return [p.pr for p in prs]
         if found := re.match(r"pulls/(\d+)(?:/(\w+))?", path):
@@ -263,16 +275,32 @@ def test_pending_required_checks_are_ci_running(
 @pytest.mark.parametrize(
     ("state", "stage"), [("pending", "ci-running"), ("failure", "ci-failing")]
 )
-def test_a_commit_status_counts_in_the_ci_stage(
+def test_a_commit_status_that_has_not_passed_holds_the_ci_stage_and_says_why(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     state: str,
     stage: str,
 ) -> None:
-    assert (
-        stage_of(monkeypatch, capsys, Recorded(statuses={"deploy/preview": state}))
-        == stage
+    rec = Recorded(statuses={"deploy/preview": state})
+    assert stage_of(monkeypatch, capsys, rec) == stage
+    notes = notes_under(run_queue(capsys), rec.number)
+    assert notes == [f"commit status 'deploy/preview' is {state}"]
+
+
+def test_a_required_check_reported_only_as_a_commit_status_is_ci_failing(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    tier.use_config(fixture_config(checks__required=["lint", "test"]))
+    rec = Recorded(
+        checks={"lint": ("success", "completed")}, statuses={"test": "success"}
     )
+    assert stage_of(monkeypatch, capsys, rec) == "ci-failing"
+    assert notes_under(run_queue(capsys), rec.number) == [
+        (
+            "check 'test' is reported only as a commit status: the gate takes required "
+            "checks from check runs unless [checks] statuses names it"
+        )
+    ]
 
 
 def test_no_review_is_needs_review(
@@ -1065,3 +1093,132 @@ def test_json_records_carry_merge_after_and_merge_now(
     records = {r["pr"]: r for r in json.loads(run_queue(capsys, "--json"))}
     assert (records[301]["merge_after"], records[301]["merge_now"]) == ([], True)
     assert (records[302]["merge_after"], records[302]["merge_now"]) == ([351], False)
+
+
+# --- local checks ([checks] where = "local"), main at TIP ------------------------------
+
+
+def no_local_status(number: int) -> str:
+    return (
+        "no gc-factory/checks status on the head commit: "
+        f"run gc-factory checks {number}"
+    )
+
+
+FAILED_RECORD = run_record(TIP, "lint=pass test=fail")
+DONE = [review(HEAD_SHA), delivery(HEAD_SHA)]
+
+
+def use_local_checks() -> None:
+    tier.use_config(fixture_config(checks__required=[], checks__where="local"))
+
+
+@pytest.mark.parametrize(
+    ("local", "comments", "stage", "notes"),
+    [
+        # the local run is the last step before merging, so no status doesn't hold CI
+        (None, [review(HEAD_SHA)], "ready-for-delivery-review", []),
+        (None, DONE, "ready-for-delivery-review", [no_local_status(301)]),
+        (
+            ("failure", FAILED_RECORD),
+            DONE,
+            "ci-failing",
+            [f"gc-factory/checks is failure: {FAILED_RECORD}"],
+        ),
+        (("pending", ""), DONE, "ci-running", ["gc-factory/checks is still running"]),
+        (("success", run_record(TIP)), DONE, "ready-to-merge", []),
+        (
+            ("success", run_record(OLDER)),
+            DONE,
+            "ready-for-delivery-review",
+            [
+                (
+                    f"gc-factory/checks passed against main at {OLDER[:7]}, but main is now "
+                    f"at {TIP[:7]}: run gc-factory checks 301 again"
+                )
+            ],
+        ),
+    ],
+    ids=[
+        "no-status-no-delivery-review",
+        "no-status",
+        "failure",
+        "pending",
+        "record-at-the-tip",
+        "record-at-an-older-commit",
+    ],
+)
+def test_a_tier_a_pr_in_local_mode_waits_for_the_local_status_at_the_end(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    local: tuple[str, str] | None,
+    comments: list[dict[str, Any]],
+    stage: str,
+    notes: list[str],
+) -> None:
+    use_local_checks()
+    serve(monkeypatch, Recorded(301, local=local, comments=comments))
+    [record] = json.loads(run_queue(capsys, "--json"))
+    assert (record["stage"], record["notes"]) == (stage, notes)
+
+
+@pytest.mark.parametrize(
+    ("local", "stage", "ready", "notes"),
+    [
+        (("success", run_record(TIP)), "awaiting-owner", True, []),
+        # a run against an older commit doesn't hide the PR from the owner: it says so
+        (
+            ("success", run_record(OLDER)),
+            "awaiting-owner",
+            True,
+            [
+                (
+                    f"gc-factory/checks passed against main at {OLDER[:7]}; "
+                    f"main is now at {TIP[:7]}"
+                )
+            ],
+        ),
+        (None, "ready-for-delivery-review", False, [no_local_status(301)]),
+    ],
+    ids=["record-at-the-tip", "record-at-an-older-commit", "no-status"],
+)
+def test_a_ready_tier_c_pr_in_local_mode_reaches_the_owner_once_the_local_run_passed(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    local: tuple[str, str] | None,
+    stage: str,
+    ready: bool,
+    notes: list[str],
+) -> None:
+    use_local_checks()
+    serve(monkeypatch, owner_ready(301, local=local))
+    [record] = json.loads(run_queue(capsys, "--json"))
+    assert (record["stage"], record["merge_now"], record["notes"]) == (
+        stage,
+        ready,
+        notes,
+    )
+
+
+@pytest.mark.parametrize(("where", "tip_reads"), [("local", 1), ("actions", 0)])
+def test_queue_reads_each_prs_statuses_once_and_the_tip_once_in_local_mode(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    where: str,
+    tip_reads: int,
+) -> None:
+    tier.use_config(fixture_config(checks__required=[], checks__where=where))
+    local = ("success", run_record(TIP))
+    asked = serve(
+        monkeypatch,
+        Recorded(
+            301, local=local, checks={"build": ("success", "completed")}, comments=DONE
+        ),
+        owner_ready(302, local=local, checks={"build": ("success", "completed")}),
+    )
+    run_queue(capsys)
+    assert asked.count(TIP_PATH) == tip_reads
+    status_reads = [
+        p for p in asked if (m := CHECKS_PATH_RE.match(p)) and m[2] == "status"
+    ]
+    assert len(status_reads) == 2
