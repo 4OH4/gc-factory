@@ -718,3 +718,39 @@ def test_the_checkouts_git_hooks_dont_run_on_the_throwaway_merge(
 
     assert code == 0
     assert project.github.states()[-1][0] == "success"
+
+
+# --- the second rework's additions ---------------------------------------------------------
+
+
+def test_local_mode_without_a_lint_command_posts_error_and_runs_nothing(
+    project: Project, capfd: pytest.CaptureFixture[str]
+) -> None:
+    local(project, lint="")
+    project.open_pr()
+
+    code, out = run(capfd, str(PR))
+
+    assert code == 1
+    assert project.github.states() == [("error", f"base={project.base()} lint=error")]
+    assert "no [checks] lint command" in out
+    assert project.ran() == []
+
+
+def test_a_wrapper_naming_a_missing_program_posts_error_never_success(
+    project: Project, capfd: pytest.CaptureFixture[str]
+) -> None:
+    # The wrapper goes before lint and test only; setup runs without it.
+    local(project, wrapper="no-such-wrapper-xyz -w 1")
+    project.open_pr()
+
+    code, out = run(capfd, str(PR))
+
+    assert code == 1
+    assert "success" not in [state for state, _ in project.github.states()]
+    assert project.github.states()[-1] == (
+        "error",
+        f"base={project.base()} setup=pass lint=error",
+    )
+    assert "lint: couldn't start" in out
+    assert project.ran() == ["setup"]
