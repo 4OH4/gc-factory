@@ -200,6 +200,7 @@ def test_default_tier_b_includes_the_decide_and_record_documents(pattern: str) -
         ("docs/PROJECT_PLAN.md", "B"),
         ("docs/ARCHITECTURE.md", "B"),
         ("docs/REVIEW.md", "B"),
+        ("docs/RISKS.md", "B"),
         ("docs/decisions/0001-x.md", "B"),
         ("uv.lock", "B"),
         ("web/package.json", "B"),
@@ -850,3 +851,13 @@ def test_weekly_resume_must_be_a_boolean(value: str) -> None:
         ConfigError, match=r"limits\.weekly_resume must be true or false"
     ):
         parse(f"[limits]\nweekly_resume = {value}\n")
+
+
+def test_the_risks_document_defaults_to_docs_risks_and_moves_with_its_path() -> None:
+    assert defaults().doc("risks") == "docs/RISKS.md"
+    assert "risks" in config_mod.TIER_B_DOCS
+    tier.use_config(defaults())
+    assert tier_of("docs/RISKS.md") == "B"
+    moved = parse('[docs]\nrisks = "notes/risks.md"\n', "moved.toml")
+    tier.use_config(moved)
+    assert (tier_of("notes/risks.md"), tier_of("docs/RISKS.md")) == ("B", "A")

@@ -4,7 +4,8 @@
                   [--source src/*] [--setup-command CMD] [--with-action] [--with-ci]
                   [--dry-run] [--admin-bypass | --no-admin-bypass]
   gc-factory settings                 # the settings snippet for the human, filled in
-  gc-factory upgrade [--dry-run]      # replace the method and CLAUDE.md's factory sections
+  gc-factory upgrade [--dry-run]      # replace the method and CLAUDE.md's factory sections,
+                                      # and add documents the convention gained
 
 `init` copies the plugin's templates into the repository: `.factory/config.toml`,
 `CLAUDE.md`, the `docs/` convention (at the `[docs]` paths) and the GitHub templates. It
@@ -15,7 +16,9 @@ map it onto the convention or merge the factory's sections into it.
 
 `upgrade` replaces everything above "## Project-specific" in `docs/AUTOMATION.md`, and each
 `gc-factory:begin` ... `gc-factory:end` section of `CLAUDE.md`, with the plugin's current
-versions. Project sections are kept.
+versions. Project sections are kept. It also adds each document the convention gained since
+the project was set up (`ADDED_DOCS`, such as `docs/RISKS.md`) that is missing, and never
+changes one that exists.
 
 The files these commands write are Tier C: the skill commits them to a branch and opens a
 PR for the human to merge. Agents never write `.claude/settings.json`; `settings` prints the
@@ -35,6 +38,9 @@ from . import config as config_mod
 from .config import Config
 
 TEMPLATES = Path(__file__).resolve().parent.parent.parent / "templates"
+# The [docs] keys of documents the convention gained after projects were set up: `upgrade`
+# writes each one that is missing, from its template, and never touches one that exists.
+ADDED_DOCS = ("risks",)
 PLACEHOLDER_RE = re.compile(r"\{\{[A-Z0-9_]+\}\}")
 BLOCK_RE = re.compile(
     r"<!-- gc-factory:begin (?P<name>[\w-]+) -->\n.*?<!-- gc-factory:end (?P=name) -->",
@@ -118,6 +124,7 @@ def file_map(
         (docs / "AUTOMATION.md", config.doc("automation")),
         (docs / "REVIEW.md", config.doc("review")),
         (docs / "DEFERRED_WORK.md", config.doc("deferred")),
+        (docs / "RISKS.md", config.doc("risks")),
         (docs / "PROJECT_NARRATIVE.md", config.doc("narrative")),
         (
             docs / "decisions" / "0000-template.md",
@@ -452,7 +459,30 @@ def cmd_upgrade(args: argparse.Namespace) -> None:
             if not args.dry_run:
                 claude.write_text(new, encoding="utf-8")
     verb = "would update" if args.dry_run else "updated"
-    print("\n".join(f"{verb} {line}" for line in report) or "already up to date")
+    lines = [f"{verb} {line}" for line in report]
+    lines += add_documents(root, config, filled, args.dry_run)
+    print("\n".join(lines) or "already up to date")
+
+
+def add_documents(
+    root: Path, config: Config, filled: dict[str, str], dry_run: bool
+) -> list[str]:
+    """Write each `ADDED_DOCS` document that is missing, from its template; one line each.
+    A path that exists, whatever it holds, is never written."""
+    templates = {target: template for template, target in file_map(config, False)}
+    lines = []
+    for key in ADDED_DOCS:
+        target = config.doc(key)
+        path = root / target
+        if path.exists() or path.is_symlink():
+            continue
+        if not dry_run:
+            text = render(templates[target].read_text(encoding="utf-8"), filled)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("x", encoding="utf-8") as out:
+                out.write(text)
+        lines.append(f"{'would add' if dry_run else 'added'} {target}")
+    return lines
 
 
 def main(command: str, argv: list[str]) -> None:

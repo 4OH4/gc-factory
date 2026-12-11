@@ -70,6 +70,7 @@ DEFAULTS: dict[str, Any] = {
         "automation": "docs/AUTOMATION.md",
         "review": "docs/REVIEW.md",
         "deferred": "docs/DEFERRED_WORK.md",
+        "risks": "docs/RISKS.md",
         "narrative": "docs/PROJECT_NARRATIVE.md",
         "decisions": "docs/decisions",
         "phases": "docs/phases",
@@ -79,7 +80,7 @@ DEFAULTS: dict[str, Any] = {
     "tiers": {
         # Added to the fixed set and to the human-owned documents.
         "tier_c": ["Dockerfile", ".dockerignore"],
-        # Added to the decide-and-record documents (plan, architecture, review, decisions).
+        # Added to the decide-and-record documents (plan, architecture, review, risks, decisions).
         "tier_b": [
             "pyproject.toml",
             "requirements*.txt",
@@ -215,7 +216,7 @@ DEFAULTS: dict[str, Any] = {
 # The [docs] keys whose files the human owns (Tier C) and those that are decide-and-record
 # (Tier B). Folders get a trailing /*.
 TIER_C_DOCS = ("automation", "concept", "milestones")
-TIER_B_DOCS = ("plan", "architecture", "review", "decisions")
+TIER_B_DOCS = ("plan", "architecture", "review", "risks", "decisions")
 FOLDER_DOCS = ("decisions", "phases", "milestones", "narrative_entries")
 
 # String keys that take one of a fixed set of values, matched exactly.

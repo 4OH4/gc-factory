@@ -2,7 +2,7 @@
 
 The residual risks the owner has knowingly accepted in this repo. A residual risk is one that a review found and that rework can reduce but not remove. Each entry says what can go wrong, who could cause it and how, how far it reaches, why it was accepted, where it was decided and what would close it.
 
-A risk that a later change closes is removed from this list, and the narrative records the change. When the owner accepts a new residual risk, the lead adds an entry here in the same step as recording the answer. Each "accepted because" line relies on a line of `CLAUDE.md`'s "Cost of failure".
+A risk that a later change closes is removed from this list, and the narrative records the change. When the owner accepts a new residual risk, the lead notes it in the Phase Log with `gc-factory log note --risk`, which refuses a note without the six parts below, and copies the phase's notes here at each milestone. Each "accepted because" line relies on a line of `CLAUDE.md`'s "Cost of failure".
 
 Task #94 will add a separate register of what the plugin assumes of Claude Code, GitHub and the Anthropic account. That register and this list are linked but not merged: this one is about risks in our own design, that one is about things we depend on.
 

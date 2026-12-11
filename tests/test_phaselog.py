@@ -3,6 +3,8 @@ Phase Log (no network)."""
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from gc_factory import phaselog
 from support import fixture_config
@@ -223,3 +225,113 @@ def test_gc_factory_phase_prints_the_lettered_name(
     monkeypatch.setattr(phaselog, "read_plan", lambda config: plan)
     phaselog.phase_main([])
     assert capsys.readouterr().out.strip() == "4B"
+
+
+# --- accepted risks: `log note --risk` --------------------------------------------------
+
+PARTS = ("Risk", "How", "Limit", "Accepted because", "Decided", "Would close it")
+
+
+def risk_text(skip: str = "", bullet: str = "") -> str:
+    return "\n".join(f"{bullet}**{p}:** x" for p in PARTS if p != skip) + "\n"
+
+
+@pytest.fixture
+def posted(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, ...]]:
+    """Every gh call `log note` makes, with a log issue already there."""
+    calls: list[tuple[str, ...]] = []
+    issue = {"number": 7, "html_url": "https://example/7", "title": "Phase 4B log"}
+
+    def fake_api(repo: str, endpoint: str, *args: str, **kwargs: object) -> object:
+        calls.append((endpoint, *args))
+        return issue
+
+    monkeypatch.setattr("gc_factory.config.load", lambda *a, **k: fixture_config())
+    monkeypatch.setattr(phaselog, "find_issue", lambda config, phase: issue)
+    monkeypatch.setattr(phaselog.gh, "api", fake_api)
+    return calls
+
+
+def test_the_risk_parts_are_the_six_the_register_uses() -> None:
+    assert phaselog.RISK_PARTS == PARTS
+
+
+def test_a_complete_risk_note_is_posted_with_its_title(
+    posted: list[tuple[str, ...]],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    note = tmp_path / "note.md"
+    note.write_text(risk_text(), encoding="utf-8")
+    argv = ["note", "--risk", "Setup runs here", "--file", str(note), "--phase", "4B"]
+    phaselog.main(argv)
+    body = f"**Accepted risk:** Setup runs here\n\n{risk_text()}"
+    assert posted == [("issues/7/comments", "-X", "POST", "-f", f"body={body}")]
+    assert phaselog.risk_note("  Setup runs here ", risk_text()) == body
+    assert "noted on https://example/7" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("bullet", ["", "- ", "* ", "  - "])
+def test_risk_parts_may_be_plain_lines_or_list_items(
+    posted: list[tuple[str, ...]], bullet: str
+) -> None:
+    phaselog.main(["note", "--risk", "T", risk_text(bullet=bullet), "--phase", "4B"])
+    assert len(posted) == 1
+
+
+@pytest.mark.parametrize(
+    ("text", "title", "missing"),
+    [
+        (risk_text(skip="Would close it"), "T", "Would close it"),
+        (
+            risk_text(skip="Limit") + "The **Limit:** is in the middle of a line.\n",
+            "T",
+            "Limit",
+        ),
+        (risk_text(), "  ", None),
+    ],
+)
+def test_an_incomplete_risk_note_posts_nothing_and_prints_the_shape(
+    posted: list[tuple[str, ...]],
+    capsys: pytest.CaptureFixture[str],
+    text: str,
+    title: str,
+    missing: str | None,
+) -> None:
+    with pytest.raises(SystemExit) as exit_info:
+        phaselog.main(["note", "--risk", title, text, "--phase", "4B"])
+    assert exit_info.value.code not in (0, None)
+    assert posted == []
+    err = capsys.readouterr().err
+    assert "unrecognized arguments" not in err
+    if missing:
+        assert missing in err
+        shape = [line for line in err.splitlines() if line.startswith("- **")]
+        assert shape == [f"- **{p}:**" for p in PARTS]
+
+
+def test_a_risk_title_with_no_text_prints_the_shape(
+    posted: list[tuple[str, ...]], capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as exit_info:
+        phaselog.main(["note", "--risk", "Setup runs here", "--phase", "4B"])
+    assert exit_info.value.code == 2
+    assert posted == []
+    err = capsys.readouterr().err
+    assert "give the text" not in err
+    shape = [line for line in err.splitlines() if line.startswith("- **")]
+    assert shape == [f"- **{p}:**" for p in PARTS]
+
+
+def test_missing_risk_parts_come_back_in_order() -> None:
+    assert phaselog.missing_risk_parts("**How:** x\n") == [
+        p for p in PARTS if p != "How"
+    ]
+    assert phaselog.missing_risk_parts(risk_text()) == []
+
+
+def test_a_note_without_risk_is_posted_unchanged(
+    posted: list[tuple[str, ...]],
+) -> None:
+    phaselog.main(["note", "plain text", "--phase", "4B"])
+    assert posted == [("issues/7/comments", "-X", "POST", "-f", "body=plain text")]

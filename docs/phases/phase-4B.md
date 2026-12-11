@@ -82,6 +82,7 @@ The plan lists the epics in build order. There are no epic issues: the milestone
 #95, #103 ── #130 harness block
 #131 wording-only rework (no dependency)
 #132 usage thresholds from the default branch (no dependency)
+#151 known-risks document (merged, PR #153) ── #161 ship it to projects
 ```
 
 ## Contract changes and decision records

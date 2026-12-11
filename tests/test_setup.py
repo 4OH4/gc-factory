@@ -1114,3 +1114,148 @@ def test_dry_run_reports_the_kept_workflow_and_writes_nothing(
     assert "existing CI: tests.yml" in capsys.readouterr().out
     assert not (root / ".factory").exists()
     assert not (root / ".github/workflows/ci.yml").exists()
+
+
+# --- the known-risks document: init, upgrade and doctor ----------------------------------
+
+RISK_PARTS = ("Risk", "How", "Limit", "Accepted because", "Decided", "Would close it")
+
+
+def new_documents(root: Path) -> doctor.Check:
+    return next(
+        c for c in doctor.run_checks(root, offline=True) if c.name == "new documents"
+    )
+
+
+def old_project(
+    tmp_path: Path,
+    git_env: None,
+    monkeypatch: pytest.MonkeyPatch,
+    risks: str = "docs/RISKS.md",
+) -> Path:
+    """A project set up before the risks document existed."""
+    root = fresh_repo(tmp_path, git_env)
+    run_init(root, monkeypatch)
+    if risks != "docs/RISKS.md":
+        cfg = root / ".factory/config.toml"
+        cfg.write_text(
+            cfg.read_text(encoding="utf-8").replace(
+                "[docs]\n", f'[docs]\nrisks = "{risks}"\n', 1
+            ),
+            encoding="utf-8",
+        )
+        (root / "docs/RISKS.md").unlink()
+    (root / risks).unlink(missing_ok=True)
+    return root
+
+
+def test_init_installs_the_risks_document_and_doctor_is_ok_with_it(
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = fresh_repo(tmp_path, git_env)
+    run_init(root, monkeypatch)
+    text = (root / "docs/RISKS.md").read_text(encoding="utf-8")
+    assert "{{" not in text
+    assert new_documents(root).status == doctor.OK
+
+
+def test_the_risks_template_names_the_six_parts_the_command_checks() -> None:
+    text = (setup.TEMPLATES / "docs" / "RISKS.md").read_text(encoding="utf-8")
+    for part in RISK_PARTS:
+        assert f"**{part}:**" in text
+
+
+def test_a_project_without_the_risks_document_gets_a_warning_not_a_failure(
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = old_project(tmp_path, git_env, monkeypatch)
+    check = new_documents(root)
+    assert check.status == doctor.WARN
+    assert "docs/RISKS.md" in check.detail and "gc-factory upgrade" in check.detail
+    checks = doctor.run_checks(root, offline=True)
+    assert next(c for c in checks if c.name == "documents").status == doctor.OK
+
+
+def test_upgrade_adds_a_missing_risks_document_and_dry_run_writes_nothing(
+    tmp_path: Path,
+    git_env: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = old_project(tmp_path, git_env, monkeypatch)
+    capsys.readouterr()
+    cli.main(["upgrade", "--dry-run"])
+    assert "would add docs/RISKS.md" in capsys.readouterr().out
+    assert not (root / "docs/RISKS.md").exists()
+    cli.main(["upgrade"])
+    assert "added docs/RISKS.md" in capsys.readouterr().out
+    template = (setup.TEMPLATES / "docs" / "RISKS.md").read_text(encoding="utf-8")
+    assert (root / "docs/RISKS.md").read_text(encoding="utf-8") == template
+    cli.main(["upgrade"])
+    assert "already up to date" in capsys.readouterr().out
+
+
+def test_upgrade_never_changes_an_existing_risks_document(
+    tmp_path: Path,
+    git_env: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = fresh_repo(tmp_path, git_env)
+    run_init(root, monkeypatch)
+    own = b"# Known risks\n\n## 1. Ours\n"
+    (root / "docs/RISKS.md").write_bytes(own)
+    capsys.readouterr()
+    cli.main(["upgrade"])
+    assert (root / "docs/RISKS.md").read_bytes() == own
+    out = capsys.readouterr().out
+    assert "RISKS" not in out and "already up to date" in out
+
+
+def test_upgrade_adds_only_the_documents_the_convention_gained(
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert setup.ADDED_DOCS == ("risks",)
+    root = old_project(tmp_path, git_env, monkeypatch)
+    (root / "docs/DEFERRED_WORK.md").unlink(missing_ok=True)
+    cli.main(["upgrade"])
+    assert not (root / "docs/DEFERRED_WORK.md").exists()
+
+
+def test_upgrade_and_doctor_follow_a_configured_risks_path(
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = old_project(tmp_path, git_env, monkeypatch, risks="notes/risks.md")
+    assert "notes/risks.md" in new_documents(root).detail
+    cli.main(["upgrade"])
+    assert (root / "notes/risks.md").is_file()
+    assert not (root / "docs/RISKS.md").exists()
+    assert new_documents(root).status == doctor.OK
+
+
+def test_an_added_document_is_rendered_from_its_template(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    template = tmp_path / "RISKS.md"
+    template.write_text("# Known risks in {{PROJECT_NAME}}\n", encoding="utf-8")
+    monkeypatch.setattr(
+        setup, "file_map", lambda config, with_action: [(template, "docs/RISKS.md")]
+    )
+    root = tmp_path / "project"
+    filled = {"{{PROJECT_NAME}}": "Demo"}
+    lines = setup.add_documents(root, config_mod.defaults(), filled, dry_run=False)
+    assert lines == ["added docs/RISKS.md"]
+    text = (root / "docs/RISKS.md").read_text(encoding="utf-8")
+    assert text == "# Known risks in Demo\n"
+
+
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_a_dangling_symlink_at_an_added_document_is_left_alone(
+    tmp_path: Path, dry_run: bool
+) -> None:
+    link = tmp_path / "docs/RISKS.md"
+    link.parent.mkdir()
+    link.symlink_to(tmp_path / "elsewhere.md")
+    lines = setup.add_documents(tmp_path, config_mod.defaults(), {}, dry_run=dry_run)
+    assert lines == []
+    assert link.is_symlink() and not (tmp_path / "elsewhere.md").exists()

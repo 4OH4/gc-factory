@@ -78,7 +78,7 @@ The report lives at `docs/milestones/phase-<n>.md`, following the skeleton `docs
 - **Decisions to confirm:** every `Confirm later` item, with its reason and how to undo it.
 - **What was built:** a short summary, with links to the PRs that agents merged.
 - **Deferred work:** each entry in `docs/DEFERRED_WORK.md` that is due for a look gets address, accept or stays deferred, and resolved entries are removed.
-- **Risks and parked work:** anything unresolved, any PR the review process could not clear, anything carried forward to the next phase, and any cloud resources still running.
+- **Risks and parked work:** anything unresolved, any PR the review process could not clear, anything carried forward to the next phase, and any cloud resources still running. The lead copies the phase's accepted-risk notes from the Phase Log into `docs/RISKS.md`, checks every entry there against the phase's merged PRs, removes one a merged change has closed (with a narrative entry), and lists the entries added and removed.
 - **Process measures:** the numbers in §10.
 - **Process review:** the §10 numbers against the previous milestone, a status table giving every friction item and proposal, and every follow-up with no task, a status with its evidence: address (the recommended change and the measure that shows it worked), accept (the reason; items sharing one are grouped) or defer (an entry in `docs/DEFERRED_WORK.md` saying why and when to look again). A follow-up with a task carries forward as that task, a dropped follow-up is accepted, and an undecided one needs a status. Addressed items past the three-task limit (§10) go to `docs/DEFERRED_WORK.md`. The review gives the `CLAUDE.md size` line from `gc-factory doctor` against the last milestone's, and a row for each project rule in `CLAUDE.md` that didn't come into play this phase (address means remove it). It also covers how the last milestone's changes turned out, the human's own friction notes, and any upgrade of the plugin during the phase.
 - **Next phase:** proposed goal, and anything found this phase that changes the plan.
@@ -130,7 +130,7 @@ The rules:
 
 | Role | Gear | Runs as | Model | Can change |
 |---|---|---|---|---|
-| Lead | 1 | Main session, through `/gc-factory:lead-start` | Opus | Only generated evaluation results, the Phase Log, the milestone report, the phase's status line in `docs/PROJECT_PLAN.md`, `docs/PROJECT_NARRATIVE.md` and its entry files in `docs/narrative/`, `docs/DEFERRED_WORK.md`, "Project-specific" in this document and the cost-of-failure statement in `CLAUDE.md` |
+| Lead | 1 | Main session, through `/gc-factory:lead-start` | Opus | Only generated evaluation results, the Phase Log, the milestone report, the phase's status line in `docs/PROJECT_PLAN.md`, `docs/PROJECT_NARRATIVE.md` and its entry files in `docs/narrative/`, `docs/DEFERRED_WORK.md`, `docs/RISKS.md` (in the milestone report PR), "Project-specific" in this document and the cost-of-failure statement in `CLAUDE.md` |
 | Architect | 1 | `gc-factory:architect`, fresh per phase or epic | Opus | The phase design and tasks, and the documents above them when a design change needs it |
 | Delivery manager | 2 | `gc-factory:delivery-manager`, in the background, fresh per batch | Sonnet, Opus if that falls short | No, except merging through `gc-factory tier merge` |
 | Test author | 2 | `gc-factory:test-author`, one per task | Sonnet, Opus for high-risk tasks | Tests only |
@@ -328,7 +328,7 @@ If the second review still finds defects, the delivery manager doesn't loop. It 
 
 A reviewer's **Needs human:** item also goes to the lead. For the stop-the-line list (§6), the lead treats it as stop-the-line, or decides it, records a `Confirm later` entry and marks the item resolved. A residual risk that matters, at any review, always goes to the human by the referral below, and the lead can't settle it.
 
-**The referral.** The lead adds the `hold` label (so `gc-factory tier merge` refuses), asks the human in the chat with what remains, a recommended answer and which figures are estimates, records the answer in the Phase Log and marks the item resolved. On a Tier C PR it stays a draft until the answer. The lead removes `hold` after the human answers. After adding or removing `hold` the lead runs `gc-factory tier queue --label`, so the `merge-now` label follows (§8 step 9).
+**The referral.** The lead adds the `hold` label (so `gc-factory tier merge` refuses), asks the human in the chat with what remains, a recommended answer and which figures are estimates, records the answer in the Phase Log and marks the item resolved. An accepted risk is noted with `gc-factory log note --risk <title>`, which refuses a note that lacks any of the six parts of an entry in `docs/RISKS.md` and prints them; the milestone report copies the note into that document (§4). On a Tier C PR it stays a draft until the answer. The lead removes `hold` after the human answers. After adding or removing `hold` the lead runs `gc-factory tier queue --label`, so the `merge-now` label follows (§8 step 9).
 
 A chain of small dependent tasks in one area can still go to one test author and one worker, as a single PR.
 
@@ -339,7 +339,7 @@ A chain of small dependent tasks in one area can still go to one test author and
 | Tier | Contents | Who merges |
 |---|---|---|
 | **A** | Everything not in B or C, including source code, tests, `docs/DEFERRED_WORK.md`, `docs/PROJECT_NARRATIVE.md`, `docs/narrative/`, `docs/phases/` and the rest of `docs/` | Delivery manager |
-| **B** | Decide-and-record changes: `docs/PROJECT_PLAN.md`, `docs/ARCHITECTURE.md`, `docs/REVIEW.md`, `docs/decisions/`; dependency manifests and lockfiles, and contracts the project lists (`[tiers] tier_b`); test infrastructure (`[tiers] test_infrastructure`); evaluation expectations and scorer (`[evaluation] expectations`) | Delivery manager, with a `Confirm later` entry |
+| **B** | Decide-and-record changes: `docs/PROJECT_PLAN.md`, `docs/ARCHITECTURE.md`, `docs/REVIEW.md`, `docs/RISKS.md`, `docs/decisions/`; dependency manifests and lockfiles, and contracts the project lists (`[tiers] tier_b`); test infrastructure (`[tiers] test_infrastructure`); evaluation expectations and scorer (`[evaluation] expectations`) | Delivery manager, with a `Confirm later` entry |
 | **C** | `CLAUDE.md` (in any folder), `docs/AUTOMATION.md`, `docs/PROJECT_CONCEPT.md`, `docs/milestones/` (Tier B when `[milestones] sign_off` is `"none"`), `.factory/`, `.claude/`, `.github/`, `.gitignore`; anything in `[tiers] tier_c` (by default `Dockerfile` and `.dockerignore`); the files that define the checks (below); every infrastructure file (below); and any `needs-human` PR or task. An early project releases some of these to Tier B (below) | Human |
 
 The documents follow their owners. The concept, this method and the milestone reports are the human's: a milestone report is the human's sign-off and confirms the cost of failure, so agents never merge one, unless the owner has turned sign-off off (§4). Then a report is Tier B, and the cost of failure goes to the owner in its own Tier C PR. The plan, the architecture, the review patterns and the decision records are decided and recorded. The narrative and the phase designs are working records.
@@ -478,6 +478,7 @@ Each kind of information has one home, and other documents link to it instead of
 | Current work and its status | issues. Status: `gc-factory board show` |
 | Decisions, friction and follow-ups for the current phase | The Phase Log (`gc-factory log where`), until the milestone report records them |
 | Work put off on purpose, across phases | `docs/DEFERRED_WORK.md` |
+| The risks the owner has knowingly accepted, and what would close each | `docs/RISKS.md` |
 | What failure costs right now | `CLAUDE.md`, "Cost of failure" |
 | The factory's settings | `.factory/config.toml` (`gc-factory config show`) |
 | Permissions, applied by the human | `.claude/settings.json` |
