@@ -2024,6 +2024,49 @@ def test_merge_in_local_mode_reads_the_tip_again_just_before_merging(
         assert last_read < paths.index("pulls/70/merge")
 
 
+def test_default_branch_tip_reads_the_sha_of_the_branch_ref(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_github(monkeypatch, pr(), REVIEWED)
+    assert tier.default_branch_tip() == TIP
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"ref": "refs/heads/main", "object": {"sha": TIP[:7]}},
+        {"ref": "refs/heads/main", "object": {"sha": TIP.upper()}},
+        {"ref": "refs/heads/main", "object": {"sha": TIP + "0"}},
+        {"ref": "refs/heads/main", "object": {"sha": ""}},
+        {"ref": "refs/heads/main", "object": {"sha": None}},
+        {"ref": "refs/heads/main", "object": {}},
+        {"ref": "refs/heads/main"},
+        [{"ref": "refs/heads/main-old", "object": {"sha": TIP}}],
+    ],
+    ids=[
+        "short",
+        "uppercase",
+        "too-long",
+        "empty",
+        "null",
+        "no-sha",
+        "no-object",
+        "a-list",
+    ],
+)
+def test_default_branch_tip_refuses_an_answer_with_no_40_character_sha(
+    monkeypatch: pytest.MonkeyPatch, answer: Any
+) -> None:
+    def gh_api(path: str, *extra: str, paginate: bool = False) -> Any:
+        assert path == TIP_PATH, f"unexpected REST path: {path}"
+        return answer
+
+    monkeypatch.setattr(tier, "gh_api", gh_api)
+    with pytest.raises(SystemExit) as exit_info:
+        tier.default_branch_tip()
+    assert exit_info.value.code == "can't read the current commit of main from GitHub"
+
+
 def test_merge_stops_when_reading_the_commit_statuses_fails(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -2164,6 +2207,21 @@ JENKINS = ("lint", "ci/jenkins")
         ((), (), (), [("ci/jenkins", "success")], [NO_CHECK_RUNS]),
         ((), (), (), [(LOCAL_STATUS, "success")], [NO_CHECK_RUNS]),
         ((), (), ("build",), [], []),
+        # in Actions mode the local status is just another status: it must pass too
+        (
+            PASSING_RUNS,
+            (),
+            PASSING_RUNS,
+            [(LOCAL_STATUS, "failure")],
+            [f"commit status '{LOCAL_STATUS}' is failure"],
+        ),
+        (
+            PASSING_RUNS,
+            (),
+            PASSING_RUNS,
+            [(LOCAL_STATUS, "pending")],
+            [f"commit status '{LOCAL_STATUS}' is pending"],
+        ),
     ],
     ids=[
         "required-run-and-a-passing-status-of-its-name",
@@ -2180,6 +2238,8 @@ JENKINS = ("lint", "ci/jenkins")
         "no-runs-only-a-passing-status",
         "no-runs-only-a-passing-local-status",
         "one-passing-run",
+        "failing-local-status",
+        "pending-local-status",
     ],
 )
 def test_the_gate_meets_required_checks_from_check_runs_and_every_status_must_pass(
