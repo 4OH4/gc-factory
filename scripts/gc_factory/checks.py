@@ -35,6 +35,7 @@ GIT_TIMEOUT = 600  # a fetch, worktree or merge; the steps have [checks] timeout
 GIT = ("git", *config_mod.IGNORE_REPLACE_REFS)
 MERGE_SETTINGS = ("-c", "user.name=gc-factory", "-c", "user.email=gc-factory@localhost")
 MERGE_SETTINGS += ("-c", "commit.gpgsign=false")
+MERGE_FLAGS = ("--quiet", "--no-ff", "--no-edit", "--no-verify")  # no checkout's hooks
 
 
 def run_record(base: str, results: list[tuple[str, str]]) -> str:
@@ -163,6 +164,7 @@ def _pr_head(number: int, config: Config) -> str:
 def _fetch(number: int, head: str, branch: str) -> str:
     """Fetch the default branch and the PR; the branch's commit. Exits if the PR moved."""
     ref = f"refs/remotes/origin/{branch}"
+    # relies on GH-10 (refs/pull/<N>/head can be fetched from origin and is the PR's head)
     for refspec in (f"+refs/heads/{branch}:{ref}", f"refs/pull/{number}/head"):
         fetched = _git("fetch", "--quiet", "origin", refspec)
         if fetched.returncode != 0:
@@ -184,9 +186,7 @@ def _merge_and_run(
     added = _git("worktree", "add", "--quiet", "--detach", str(tree), base)
     merged = added
     if added.returncode == 0:
-        merged = _git(
-            *MERGE_SETTINGS, "merge", "--quiet", "--no-ff", "--no-edit", head, cwd=tree
-        )
+        merged = _git(*MERGE_SETTINGS, "merge", *MERGE_FLAGS, head, cwd=tree)
     if merged.returncode != 0:
         print(f"{merged.stdout}{merged.stderr}".strip(), file=sys.stderr)
         print("merge: failed", flush=True)
@@ -242,7 +242,6 @@ def merge_check(number: int, config: Config) -> int:
     post_status(repo, head, "pending", run_record(base, []))
     made = Path(tempfile.mkdtemp(prefix="gc-factory-checks-"))
     tree = made / (config_mod.repo_root() or Path.cwd()).name
-    previous = signal.signal(signal.SIGTERM, _interrupt)
     try:
         try:
             outcome, step = _merge_and_run(tree, head, base, steps, config)
@@ -251,7 +250,6 @@ def merge_check(number: int, config: Config) -> int:
         state, results = _ending([n for n, _ in steps], outcome, step)
         post_status(repo, head, state, run_record(base, results))
     finally:
-        signal.signal(signal.SIGTERM, previous)
         shutil.rmtree(made, ignore_errors=True)
         _git("worktree", "prune")
     if outcome == "passed":
@@ -311,7 +309,9 @@ def run_here(config: Config, names: tuple[str, ...]) -> int:
     root = config_mod.repo_root() or Path.cwd()
     outcome, step = run_steps(commands, root, wrapper, timeout_s)
     if names != ("setup",):
-        print("checks: passed" if outcome == "passed" else f"checks: failed at {step}")
+        print(
+            "checks: passed" if outcome == "passed" else f"checks: {outcome} at {step}"
+        )
     return 0 if outcome == "passed" else 1
 
 
@@ -333,9 +333,14 @@ def main(argv: list[str] | None = None) -> None:
     for warning in config.warnings:
         print(f"warning: {warning}", file=sys.stderr)
     tier.use_config(config)
-    if not target:
-        sys.exit(run_here(config, ("lint", "test")))
-    if target == "setup":
-        sys.exit(run_here(config, ("setup",)))
-    local = config.get("checks", "where") == "local"
-    sys.exit((merge_check if local else wait_for_actions)(int(target), config))
+    # A SIGTERM interrupts the step, which stops the step's process group, in every mode.
+    previous = signal.signal(signal.SIGTERM, _interrupt)
+    try:
+        if not target:
+            sys.exit(run_here(config, ("lint", "test")))
+        if target == "setup":
+            sys.exit(run_here(config, ("setup",)))
+        local = config.get("checks", "where") == "local"
+        sys.exit((merge_check if local else wait_for_actions)(int(target), config))
+    finally:
+        signal.signal(signal.SIGTERM, previous)
