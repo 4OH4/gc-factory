@@ -65,3 +65,15 @@ def git_env(
     )
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(gitconfig))
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+
+
+@pytest.fixture
+def tmp_path(tmp_path: Path) -> Path:
+    """A temporary folder whose name has a backslash and a space.
+
+    A path put into a shell command without `shlex.quote` then fails on every machine, CI
+    included, not only where the user name happens to need quoting.
+    """
+    folder = tmp_path / "back\\slash and space"
+    folder.mkdir()
+    return folder

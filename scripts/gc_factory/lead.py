@@ -240,7 +240,7 @@ def owner_command(root: Path, safe: list[Path]) -> str:
     return (
         f"Owner: to remove {count} leftover {plural} whose work is merged "
         "(uncommitted scratch only), run:\n"
-        f'  for w in {names}; do git -C {main} worktree remove --force "{folder}$w"; done'
+        f'  for w in {names}; do git -C {main} worktree remove --force {folder}"$w"; done'
     )
 
 
