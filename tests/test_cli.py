@@ -40,6 +40,7 @@ def test_help_lists_the_commands(
         "narrative",
         "usage",
         "config",
+        "checks",
     )
     for command in commands:
         assert f"gc-factory {command}" in out

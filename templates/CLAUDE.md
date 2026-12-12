@@ -21,16 +21,15 @@ The current phase and its goals are in `docs/PROJECT_PLAN.md` (`gc-factory phase
 
 ```bash
 {{COMMAND_SETUP}}          # setup: install dependencies in the main checkout
-{{COMMAND_WORKTREE_SETUP}} # worktree setup: install dependencies in an agent worktree (must not install git hooks or other shared state)
-{{COMMAND_LINT}}           # lint: format check, lint and type check
-{{COMMAND_TEST}}           # test: the offline test suite
+gc-factory checks setup   # worktree setup: runs [checks] setup from .factory/config.toml
+gc-factory checks         # lint and test: runs [checks] lint, then test
 ```
 
 <!-- Optional, if the project has an evaluation (see [evaluation] in .factory/config.toml):
 <evaluation command>  # evaluation: run by the lead; reports the score named "<score name>"
 -->
 
-Before opening a PR, the lint and test commands must both pass.
+Before opening a PR, `gc-factory checks` must pass.
 
 ## Architecture rules
 

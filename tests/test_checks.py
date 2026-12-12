@@ -1,0 +1,756 @@
+"""Tests for gc_factory.checks: `gc-factory checks [setup | <PR>]`, the merge check that runs
+the configured lint and test commands, locally or awaited from GitHub (no network).
+
+GitHub is a fake `gh.run`; the fetch and merge use a local bare origin whose
+`refs/pull/7/head` is the PR's head. Steps are small shell commands that append to a log
+outside the repo, so a test can see which ran and where.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import signal
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+from typing import Any
+
+import pytest
+from gc_factory import checks, cli, gh, tier
+from gc_factory import config as config_mod
+from support import (
+    CHECKS_PATH_RE,
+    REPO,
+    check_pages,
+    check_run,
+    commit_status,
+    git,
+    make_repo,
+)
+
+PR = 7
+CONTEXT = "gc-factory/checks"
+REFUSED = "HTTP 422: Validation Failed (synthetic refusal)"
+
+
+class FakeGitHub:
+    """`gh.run`: the PR, the head's statuses and check runs, and status posts, recorded."""
+
+    def __init__(self) -> None:
+        self.pr: dict[str, Any] = {}
+        # sha -> context -> combined-status entry
+        self.statuses: dict[str, dict[str, dict[str, Any]]] = {}
+        # the check runs each poll answers; the last list repeats
+        self.check_runs: list[list[dict[str, Any]]] = [[]]
+        self.polls = 0
+        self.posts: list[dict[str, str]] = []
+        self.refuse: set[str] = set()  # states whose post GitHub refuses
+
+    def __call__(
+        self, *args: str, input_text: str | None = None
+    ) -> subprocess.CompletedProcess[str]:
+        path = next((a for a in args if a.startswith("repos/")), "")
+        path = path.removeprefix(f"repos/{REPO}/")
+        if "POST" in args or path.startswith("statuses/"):
+            return self.post(args, path)
+        if found := CHECKS_PATH_RE.search(path):
+            sha, endpoint = found.groups()
+            if endpoint == "check-runs":
+                items = self.check_runs[min(self.polls, len(self.check_runs) - 1)]
+                self.polls += 1
+            else:
+                items = list(self.statuses.get(sha, {}).values())
+            return ok(check_pages(endpoint, items, "--paginate" in args))
+        if path == f"pulls/{PR}":
+            return ok(self.pr)
+        return subprocess.CompletedProcess(["gh", *args], 1, "", f"not faked: {path}")
+
+    def post(
+        self, args: tuple[str, ...], path: str
+    ) -> subprocess.CompletedProcess[str]:
+        fields = dict(
+            args[i + 1].split("=", 1)
+            for i, a in enumerate(args[:-1])
+            if a in ("-f", "-F", "--field", "--raw-field")
+        )
+        sha = path.removeprefix("statuses/")
+        self.posts.append({"sha": sha, **fields})
+        if fields.get("state") in self.refuse:
+            return subprocess.CompletedProcess(["gh", *args], 1, "", REFUSED)
+        entry = commit_status(fields.get("context", ""), fields.get("state", ""))
+        entry["description"] = fields.get("description", "")
+        self.statuses.setdefault(sha, {})[entry["context"]] = entry
+        return ok(entry)
+
+    def states(self) -> list[tuple[str, str]]:
+        return [(p["state"], p["description"]) for p in self.posts]
+
+
+def ok(data: Any) -> subprocess.CompletedProcess[str]:
+    return subprocess.CompletedProcess(["gh"], 0, json.dumps(data), "")
+
+
+class Project:
+    """A clone of a local bare origin, its config on main, and a PR pushed to origin."""
+
+    def __init__(self, root: Path, log: Path, github: FakeGitHub) -> None:
+        self.root, self.log, self.github = root, log, github
+        self.head = ""
+
+    def commit(self, files: dict[str, str], ref: str = "HEAD:main") -> str:
+        for name, text in files.items():
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+            git("add", name, cwd=self.root)
+        git("commit", "--quiet", "-m", "change", cwd=self.root)
+        git("push", "--quiet", "--force", "origin", ref, cwd=self.root)
+        return git("rev-parse", "HEAD", cwd=self.root)
+
+    def configure(self, **keys: Any) -> None:
+        """Commit and push `.factory/config.toml` with these [checks] keys."""
+        self.commit({".factory/config.toml": config_text(**keys)})
+
+    def open_pr(self, files: dict[str, str] | None = None) -> str:
+        """Push a commit on a branch from main as `refs/pull/7/head`; the PR is open."""
+        git("checkout", "--quiet", "-b", "feature", cwd=self.root)
+        self.head = self.commit(
+            files or {"feature.txt": "x\n"}, f"HEAD:refs/pull/{PR}/head"
+        )
+        git("checkout", "--quiet", "main", cwd=self.root)
+        self.github.pr = {
+            "number": PR,
+            "state": "open",
+            "base": {"ref": "main", "repo": {"full_name": REPO}},
+            "head": {"sha": self.head, "ref": "feature", "repo": {"full_name": REPO}},
+        }
+        return self.head
+
+    def base(self) -> str:
+        return git("rev-parse", "refs/remotes/origin/main", cwd=self.root)
+
+    def ran(self) -> list[str]:
+        return self.log.read_text(encoding="utf-8").split() if self.log.exists() else []
+
+
+def config_text(**keys: Any) -> str:
+    lines = [f"{k} = {json.dumps(v)}" for k, v in keys.items()]
+    return (
+        f'[project]\nrepo = "{REPO}"\nowner = "owner-login"\n\n[checks]\n'
+        + "\n".join(lines)
+        + "\n"
+    )
+
+
+@pytest.fixture
+def project(tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch) -> Project:
+    monkeypatch.setenv("GIT_ALLOW_PROTOCOL", "file")
+    monkeypatch.setattr(config_mod, "detect_repo", lambda cwd=None: REPO)
+    monkeypatch.setattr(config_mod, "github_default_branch", lambda repo: "main")
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(scratch))
+    github = FakeGitHub()
+    monkeypatch.setattr(gh, "run", github)
+    root = make_repo(tmp_path)
+    monkeypatch.chdir(root)
+    monkeypatch.setattr(tier, "_CONFIG", None)  # read the rules as the command does
+    return Project(root, tmp_path / "ran.log", github)
+
+
+def step(name: str, check: str = "true") -> str:
+    """A step command that runs `check`, then logs its name outside the repo."""
+    return f"{check} && echo {name} >> {{log}}"
+
+
+def local(project: Project, **overrides: Any) -> None:
+    """Local mode, with setup, lint and test passing and logged unless overridden."""
+    keys: dict[str, Any] = {
+        "where": "local",
+        "setup": step("setup"),
+        "lint": step("lint"),
+        "test": step("test"),
+        **overrides,
+    }
+    for name in ("setup", "lint", "test"):
+        keys[name] = keys[name].replace("{log}", str(project.log))
+    project.configure(**keys)
+
+
+def run(capfd: pytest.CaptureFixture[str], *argv: str) -> tuple[int, str]:
+    """Run `gc-factory checks <argv>`; the exit code and everything printed."""
+    code: Any = 0
+    try:
+        cli.main(["checks", *argv])
+    except SystemExit as exit_info:
+        code = exit_info.code
+    out, err = capfd.readouterr()
+    text = out + err + (code if isinstance(code, str) else "")
+    return (1 if isinstance(code, str) else int(code or 0)), text
+
+
+def last_line(text: str) -> str:
+    return [line for line in text.splitlines() if line.strip()][-1].strip()
+
+
+# --- the run record --------------------------------------------------------------------
+
+B = "0123456789abcdef" * 2 + "01234567"
+PASSED = [("setup", "pass"), ("lint", "pass"), ("test", "pass")]
+LONG = [(f"a-step-with-a-long-name-{n}", "pass") for n in range(8)]
+
+
+def test_the_run_record_names_the_base_then_each_step() -> None:
+    assert checks.run_record(B, PASSED) == f"base={B} setup=pass lint=pass test=pass"
+
+
+def test_a_long_run_record_is_cut_after_the_whole_base() -> None:
+    record = checks.run_record(B, LONG)
+    assert len(record) <= 140
+    assert record.startswith(f"base={B} ")
+    assert record.endswith("...")
+
+
+@pytest.mark.parametrize("results", [[], PASSED, [("merge", "error")], LONG])
+def test_the_gates_parser_reads_every_run_record_as_passed_at_its_base(
+    results: list[tuple[str, str]],
+) -> None:
+    status = tier.CommitStatus("success", checks.run_record(B, results))
+    assert tier.run_record_failure(status, B, PR) is None
+
+
+@pytest.mark.parametrize(
+    ("command", "wrapper", "argv"),
+    [
+        ("a && b", "", ["sh", "-c", "a && b"]),
+        (
+            "x",
+            "flock -w 3600 /tmp/gpu.lock",
+            ["flock", "-w", "3600", "/tmp/gpu.lock", "sh", "-c", "x"],
+        ),
+    ],
+)
+def test_a_command_runs_through_the_shell_after_the_wrappers_words(
+    command: str, wrapper: str, argv: list[str]
+) -> None:
+    assert checks.command_argv(command, wrapper) == argv
+
+
+# --- gc-factory checks, and checks setup: the current checkout, posting nothing ---------
+
+
+def test_checks_runs_lint_then_test_and_stops_at_the_failure_posting_nothing(
+    project: Project, capfd: pytest.CaptureFixture[str]
+) -> None:
+    project.configure(lint="true", test="false")
+    code, out = run(capfd)
+    assert code == 1
+    assert out.index("lint: passed") < out.index("test: failed")
+    assert last_line(out) == "checks: failed at test"
+    assert project.github.posts == []
+
+
+def test_checks_runs_the_default_branchs_command_not_a_working_tree_edit(
+    project: Project, capfd: pytest.CaptureFixture[str]
+) -> None:
+    project.configure(lint="true", test="false")
+    edited = project.log.parent / "working-tree-ran"
+    (project.root / ".factory/config.toml").write_text(
+        config_text(lint="true", test=f"touch {edited}"), encoding="utf-8"
+    )
+    code, out = run(capfd)
+    assert code == 1 and not edited.exists()
+    assert "test: failed" in out
+
+
+def test_checks_refuses_an_empty_test_command_before_running_anything(
+    project: Project, capfd: pytest.CaptureFixture[str]
+) -> None:
+    project.configure(lint=f"echo lint >> {project.log}", test="")
+    code, out = run(capfd)
+    assert code == 1
+    assert "no [checks] test command" in out and ".factory/config.toml" in out
+    assert project.ran() == []
+
+
+def test_checks_setup_runs_the_default_branchs_setup_command(
+    project: Project, capfd: pytest.CaptureFixture[str]
+) -> None:
+    project.configure(setup=f"echo setup >> {project.log}")
+    code, _ = run(capfd, "setup")
+    assert code == 0 and project.ran() == ["setup"]
+    assert project.github.posts == []
+
+
+# --- gc-factory checks <PR>, local mode ---------------------------------------------------
+
+
+def test_a_passing_merge_posts_pending_then_success_and_removes_its_folder(
+    project: Project, capfd: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    where = tmp_path / "test-cwd"
+    local(project, test=step("test", f"test -e feature.txt && pwd > {where}"))
+    other = tmp_path / "other-worktree"
+    git("worktree", "add", "--quiet", "--detach", str(other), cwd=project.root)
+    (other / "uncommitted.txt").write_text("agent work\n", encoding="utf-8")
+    head = project.open_pr()
+    base = project.base()
+
+    code, out = run(capfd, str(PR))
+
+    assert code == 0
+    assert project.github.states() == [
+        ("pending", f"base={base}"),
+        ("success", f"base={base} setup=pass lint=pass test=pass"),
+    ]
+    assert {(p["sha"], p["context"]) for p in project.github.posts} == {(head, CONTEXT)}
+    assert not any("target_url" in p for p in project.github.posts)
+    assert project.ran() == ["setup", "lint", "test"]
+    # The steps ran on the merge, in a folder it made under the temporary directory,
+    # which is gone with its worktree; the other worktree is untouched.
+    ran_in = Path(where.read_text(encoding="utf-8").strip())
+    made = next(p for p in ran_in.parents if p.parent.name == "scratch")
+    assert made.name.startswith("gc-factory-checks-")
+    assert list((tmp_path / "scratch").iterdir()) == []
+    listed = git("worktree", "list", "--porcelain", cwd=project.root)
+    worktrees = {
+        line.split(" ", 1)[1]
+        for line in listed.splitlines()
+        if line.startswith("worktree ")
+    }
+    assert {Path(w).resolve() for w in worktrees} == {
+        project.root.resolve(),
+        other.resolve(),
+    }
+    assert (other / "uncommitted.txt").exists()
+    assert (
+        last_line(out) == f"merge check: passed at {head[:7]} with main at {base[:7]}"
+    )
+
+
+def test_a_test_that_fails_only_on_the_merged_code_posts_failure(
+    project: Project, capfd: pytest.CaptureFixture[str]
+) -> None:
+    local(project, test=step("test", "test ! -e from-main.txt"))
+    head = project.open_pr()
+    base = project.commit({"from-main.txt": "the default branch moved on\n"})
+
+    code, out = run(capfd, str(PR))
+
+    assert code == 1
+    assert project.github.states()[-1] == (
+        "failure",
+        f"base={base} setup=pass lint=pass test=fail",
+    )
+    assert (
+        last_line(out)
+        == f"merge check: test failed at {head[:7]} with main at {base[:7]}"
+    )
+
+
+def test_a_conflict_posts_error_and_runs_no_step(
+    project: Project, capfd: pytest.CaptureFixture[str]
+) -> None:
+    local(project)
+    project.open_pr({"README.md": "the PR's line\n"})
+    base = project.commit({"README.md": "the default branch's line\n"})
+
+    code, _ = run(capfd, str(PR))
+
+    assert code == 1
+    assert project.github.states() == [
+        ("pending", f"base={base}"),
+        ("error", f"base={base} merge=error"),
+    ]
+    assert project.ran() == []
+
+
+@pytest.mark.parametrize(("current", "runs"), [(True, False), (False, True)])
+def test_a_success_at_the_current_base_is_not_run_again_and_an_older_one_is(
+    project: Project, capfd: pytest.CaptureFixture[str], current: bool, runs: bool
+) -> None:
+    local(project)
+    head = project.open_pr()
+    recorded = (
+        project.base() if current else git("rev-parse", "HEAD~1", cwd=project.root)
+    )
+    project.github.statuses[head] = {
+        CONTEXT: commit_status(
+            CONTEXT, "success", f"base={recorded} setup=pass lint=pass test=pass"
+        )
+    }
+
+    code, out = run(capfd, str(PR))
+
+    assert code == 0
+    assert ("(already run)" in out) is not runs
+    assert (project.ran() == ["setup", "lint", "test"]) is runs
+    assert bool(project.github.posts) is runs
+
+
+@pytest.mark.parametrize(
+    ("overrides", "ending"),
+    [
+        # A wrapper that exits 1 without running its arguments, as a lock wait that times
+        # out does.
+        ({"wrapper": "false"}, ("failure", "error")),
+        ({"test": "sleep 5", "timeout_minutes": 0.01}, ("error",)),
+    ],
+    ids=["wrapper-fails", "test-times-out"],
+)
+def test_no_ending_but_every_step_passing_posts_success(
+    project: Project,
+    capfd: pytest.CaptureFixture[str],
+    overrides: dict[str, Any],
+    ending: tuple[str, ...],
+) -> None:
+    local(project, **overrides)
+    project.open_pr()
+
+    code, _ = run(capfd, str(PR))
+
+    assert code == 1
+    states = project.github.states()
+    assert "success" not in [state for state, _ in states]
+    assert states[-1][0] in ending
+    if "timeout_minutes" in overrides:
+        assert states[-1][1] == f"base={project.base()} setup=pass lint=pass test=error"
+
+
+@pytest.mark.parametrize("refused", ["pending", "success"])
+def test_a_refused_post_prints_githubs_message_and_fails(
+    project: Project, capfd: pytest.CaptureFixture[str], refused: str
+) -> None:
+    local(project)
+    project.open_pr()
+    project.github.refuse = {refused}
+
+    code, out = run(capfd, str(PR))
+
+    assert code == 1
+    assert "Validation Failed (synthetic refusal)" in out
+    assert "merge check: passed" not in out
+
+
+@pytest.mark.parametrize(
+    ("change", "words"),
+    [
+        ({"state": "closed"}, ("closed", "not open", "isn't open")),
+        ({"base": {"ref": "develop", "repo": {"full_name": REPO}}}, ("develop",)),
+        (
+            {
+                "head": {
+                    "sha": "f" * 40,
+                    "ref": "x",
+                    "repo": {"full_name": "someone/app"},
+                }
+            },
+            ("fork", "someone/app", "another repo"),
+        ),
+    ],
+    ids=["closed", "other-base", "fork"],
+)
+def test_a_pr_the_check_cant_judge_is_refused_posting_nothing(
+    project: Project,
+    capfd: pytest.CaptureFixture[str],
+    change: dict[str, Any],
+    words: tuple[str, ...],
+) -> None:
+    local(project)
+    project.open_pr()
+    project.github.pr.update(change)
+
+    code, out = run(capfd, str(PR))
+
+    assert code == 1
+    assert any(word in out for word in words), out
+    assert project.github.posts == [] and project.ran() == []
+
+
+# --- gc-factory checks <PR>, Actions mode -------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("polls", "code", "ending"),
+    [
+        (
+            [[check_run("ci", None, "in_progress")], [check_run("ci")]],
+            0,
+            "merge check: GitHub checks green at {head7}",
+        ),
+        (
+            [[check_run("ci"), check_run("e2e", "failure")]],
+            1,
+            "merge check: GitHub check 'e2e' is failure at {head7}",
+        ),
+    ],
+    ids=["green-after-waiting", "one-failed"],
+)
+def test_actions_mode_waits_for_githubs_checks_and_posts_nothing(
+    project: Project,
+    capfd: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    polls: list[list[dict[str, Any]]],
+    code: int,
+    ending: str,
+) -> None:
+    monkeypatch.setattr(time, "sleep", lambda seconds: None)
+    project.configure(where="actions")  # no lint or test command needed
+    head = project.open_pr()
+    project.github.check_runs = polls
+
+    exit_code, out = run(capfd, str(PR))
+
+    assert exit_code == code
+    assert last_line(out) == ending.format(head7=head[:7])
+    assert project.github.polls >= len(polls)
+    assert project.github.posts == []
+
+
+# --- the worker's additions ----------------------------------------------------------------
+
+
+def test_local_mode_without_a_test_command_posts_error_and_runs_nothing(
+    project: Project, capfd: pytest.CaptureFixture[str]
+) -> None:
+    local(project, test="")
+    project.open_pr()
+
+    code, out = run(capfd, str(PR))
+
+    assert code == 1
+    assert project.github.states() == [("error", f"base={project.base()} test=error")]
+    assert "no [checks] test command" in out
+    assert project.ran() == []
+
+
+def test_an_empty_setup_is_skipped_and_left_out_of_the_run_record(
+    project: Project, capfd: pytest.CaptureFixture[str]
+) -> None:
+    local(project, setup="")
+    project.open_pr()
+
+    code, _ = run(capfd, str(PR))
+
+    assert code == 0
+    assert project.github.states()[-1] == (
+        "success",
+        f"base={project.base()} lint=pass test=pass",
+    )
+    assert project.ran() == ["lint", "test"]
+
+
+def test_a_step_interrupted_by_sigterm_posts_error_and_cleans_up(
+    project: Project,
+    capfd: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    sigterm_guard: Any,
+) -> None:
+    # The step's parent is the command itself: SIGTERM to it is an interrupt.
+    local(project, test="kill -TERM $PPID; sleep 5")
+    project.open_pr()
+
+    code, _ = run(capfd, str(PR))
+
+    assert code == 1
+    assert project.github.states()[-1] == (
+        "error",
+        f"base={project.base()} setup=pass lint=pass test=error",
+    )
+    assert list((tmp_path / "scratch").iterdir()) == []
+
+
+# --- the rework's additions ----------------------------------------------------------------
+
+
+@pytest.fixture
+def sigterm_guard() -> Any:
+    """A SIGTERM handler for the test, so a command that installs none fails the test
+    instead of ending pytest; restored afterwards."""
+
+    def reached(signum: int, frame: Any) -> None:
+        raise AssertionError(
+            "SIGTERM reached the test: the command installed no handler"
+        )
+
+    previous = signal.signal(signal.SIGTERM, reached)
+    yield reached
+    signal.signal(signal.SIGTERM, previous)
+
+
+def gone(pid: int, within: float = 5.0) -> bool:
+    """Whether the process has ended (or is a zombie waiting to be reaped) in time."""
+    deadline = time.monotonic() + within
+    while True:
+        try:
+            os.kill(pid, 0)
+            stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
+            if stat.rsplit(")", 1)[1].split()[0] == "Z":
+                return True
+        except (ProcessLookupError, FileNotFoundError):
+            return True
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.05)
+
+
+def test_a_failing_setup_posts_failure_and_runs_no_lint_or_test(
+    project: Project, capfd: pytest.CaptureFixture[str]
+) -> None:
+    local(project, setup=step("setup", "false"), lint="echo lint >> {log}")
+    head = project.open_pr()
+    base = project.base()
+
+    code, out = run(capfd, str(PR))
+
+    assert code == 1
+    assert project.github.states() == [
+        ("pending", f"base={base}"),
+        ("failure", f"base={base} setup=fail"),
+    ]
+    assert project.ran() == []
+    assert (
+        last_line(out)
+        == f"merge check: setup failed at {head[:7]} with main at {base[:7]}"
+    )
+
+
+def test_a_sigterm_during_the_merge_posts_error_and_cleans_up(
+    project: Project,
+    capfd: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    sigterm_guard: Any,
+) -> None:
+    local(project)
+    project.open_pr()
+    base = project.base()
+    real_git = checks._git
+
+    def git_then_sigterm(*args: str, cwd: Path | None = None) -> Any:
+        result = real_git(*args, cwd=cwd)
+        if "merge" in args:
+            os.kill(os.getpid(), signal.SIGTERM)
+            time.sleep(5)  # the handler ends this sleep
+        return result
+
+    monkeypatch.setattr(checks, "_git", git_then_sigterm)
+
+    code, _ = run(capfd, str(PR))
+
+    assert code == 1
+    assert project.github.states() == [
+        ("pending", f"base={base}"),
+        ("error", f"base={base} merge=error"),
+    ]
+    assert project.ran() == []
+    assert list((tmp_path / "scratch").iterdir()) == []
+    assert signal.getsignal(signal.SIGTERM) is sigterm_guard
+
+
+def test_a_pr_that_moved_after_github_answered_is_refused_posting_nothing(
+    project: Project, capfd: pytest.CaptureFixture[str]
+) -> None:
+    local(project)
+    project.open_pr()
+    project.github.pr["head"]["sha"] = project.base()  # not what refs/pull/7/head holds
+
+    code, out = run(capfd, str(PR))
+
+    assert code == 1
+    assert "moved during the check" in out
+    assert project.github.posts == [] and project.ran() == []
+
+
+def test_a_step_ends_with_everything_it_left_running(tmp_path: Path) -> None:
+    pid_file = tmp_path / "pid"
+    command = f"sleep 30 & echo $! > {pid_file}"
+
+    ended = checks.run_steps([("lint", command)], tmp_path, "", 60)
+
+    pid = int(pid_file.read_text(encoding="utf-8"))
+    try:
+        assert ended == ("passed", "")
+        assert gone(pid)
+    finally:
+        if not gone(pid, 0):
+            os.kill(pid, signal.SIGKILL)
+
+
+def test_sigterm_to_checks_here_stops_the_step_and_what_it_started(
+    project: Project,
+    capfd: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    sigterm_guard: Any,
+) -> None:
+    pid_file = tmp_path / "pid"
+    lint = f"sleep 30 & echo $! > {pid_file}; kill -TERM $PPID; wait"
+    project.configure(lint=lint, test=f"echo test >> {project.log}")
+
+    code, out = run(capfd)
+
+    pid = int(pid_file.read_text(encoding="utf-8"))
+    try:
+        assert code == 1
+        assert "lint: interrupted" in out
+        assert last_line(out) == "checks: interrupted at lint"
+        assert project.ran() == []
+        assert gone(pid)
+        assert signal.getsignal(signal.SIGTERM) is sigterm_guard
+    finally:
+        if not gone(pid, 0):
+            os.kill(pid, signal.SIGKILL)
+
+
+def test_the_checkouts_git_hooks_dont_run_on_the_throwaway_merge(
+    project: Project, capfd: pytest.CaptureFixture[str]
+) -> None:
+    local(project)
+    project.open_pr()
+    for name in ("pre-merge-commit", "commit-msg"):
+        hook = project.root / ".git" / "hooks" / name
+        hook.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+        hook.chmod(0o755)
+
+    code, _ = run(capfd, str(PR))
+
+    assert code == 0
+    assert project.github.states()[-1][0] == "success"
+
+
+# --- the second rework's additions ---------------------------------------------------------
+
+
+def test_local_mode_without_a_lint_command_posts_error_and_runs_nothing(
+    project: Project, capfd: pytest.CaptureFixture[str]
+) -> None:
+    local(project, lint="")
+    project.open_pr()
+
+    code, out = run(capfd, str(PR))
+
+    assert code == 1
+    assert project.github.states() == [("error", f"base={project.base()} lint=error")]
+    assert "no [checks] lint command" in out
+    assert project.ran() == []
+
+
+def test_a_wrapper_naming_a_missing_program_posts_error_never_success(
+    project: Project, capfd: pytest.CaptureFixture[str]
+) -> None:
+    # The wrapper goes before lint and test only; setup runs without it.
+    local(project, wrapper="no-such-wrapper-xyz -w 1")
+    project.open_pr()
+
+    code, out = run(capfd, str(PR))
+
+    assert code == 1
+    assert "success" not in [state for state, _ in project.github.states()]
+    assert project.github.states()[-1] == (
+        "error",
+        f"base={project.base()} setup=pass lint=error",
+    )
+    assert "lint: couldn't start" in out
+    assert project.ran() == ["setup"]

@@ -239,6 +239,15 @@ def test_where_checks_run_defaults_to_actions(text: str, expected: str) -> None:
     assert parse(text, "test.toml").get("checks", "where") == expected
 
 
+def test_the_merge_check_commands_default_to_none_with_an_hour_per_step() -> None:
+    assert {
+        key: defaults().get("checks", key)
+        for key in ("setup", "lint", "test", "wrapper", "timeout_minutes")
+    } == {"setup": "", "lint": "", "test": "", "wrapper": "", "timeout_minutes": 60}
+    text = "[checks]\nlint = 'true && true'\ntimeout_minutes = 0.5\n"
+    assert parse(text, "test.toml").get("checks", "lint") == "true && true"
+
+
 def test_the_local_check_status_has_a_fixed_name() -> None:
     assert config_mod.CHECK_STATUS_CONTEXT == "gc-factory/checks"
 

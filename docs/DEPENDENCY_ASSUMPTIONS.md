@@ -172,6 +172,13 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - How to check: with the owner's `gh` login, try to create a check run on a commit of a test repository (`gh api repos/<owner>/<repo>/check-runs -f name=probe -f head_sha=<sha>`); it must be refused with a 403 saying a GitHub App is needed. The owner runs it, not an agent.
 - Last confirmed: not yet confirmed.
 
+**GH-10. A PR's head can be fetched from `origin` as `refs/pull/<N>/head`, and that ref names the commit the API gives as the PR's head.**
+- How solid: documented (GitHub's page on checking out pull requests locally; not re-read for this entry); that the ref moves with each push to the PR's branch is undocumented but long observed.
+- Relied on by: `scripts/gc_factory/checks.py` (`_fetch`, which fetches the ref for the local merge check and compares it with the API's head).
+- If wrong: fails loud. A fetch that fails stops the check with git's message, and a ref that names another commit stops it with "moved during the check"; nothing is posted either way.
+- How to check: on an open PR, `git fetch origin refs/pull/<N>/head` then `git rev-parse FETCH_HEAD`, and compare with `gh pr view <N> --json headRefOid`.
+- Last confirmed: not yet confirmed.
+
 ## Anthropic account
 
 **AN-01. Usage is limited by a five-hour window and a weekly window, which reset at the times the usage endpoint reports.**

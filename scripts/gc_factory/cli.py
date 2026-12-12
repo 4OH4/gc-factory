@@ -14,6 +14,7 @@ gc-factory usage                                     (usage limits and paralleli
 gc-factory bootstrap                                 (labels, milestones)
 gc-factory protect   [--dry-run]                     (branch protection, delete merged branches)
 gc-factory config    show, get, check                (the merged project config)
+gc-factory checks    [setup | PR]                    (lint and test, or the merge check)
 gc-factory doctor                                    (check the project's setup)
 gc-factory init      --owner LOGIN ...               (install the templates; factory-init)
 gc-factory settings                                  (the settings snippet for the human)
@@ -146,6 +147,10 @@ def main(argv: list[str] | None = None) -> None:
             from . import protect
 
             protect.main(rest)
+        elif command == "checks":
+            from . import checks
+
+            checks.main(rest)
         elif command == "automode":
             from . import automode
 
