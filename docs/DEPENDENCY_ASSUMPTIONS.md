@@ -132,7 +132,7 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 
 **GH-03. When a spending limit is reached, every Actions job is refused. A private repository on the free plan has a fixed monthly allowance of minutes, and each job is billed rounded up to the minute.**
 - How solid: documented (GitHub's billing pages for Actions, not re-read for this entry); the stop was seen on a project the factory built.
-- Relied on by: `.github/workflows/ci.yml`, `templates/github/workflows/ci.yml`, `templates/github/workflows/ci-local.yml`, `templates/github/workflows/claude.yml`, `docs/FACTORY_ANALYSIS.md` (how minutes are counted).
+- Relied on by: `.github/workflows/ci.yml`, `templates/github/workflows/ci.yml`, `templates/github/workflows/ci-local.yml`, `templates/github/workflows/claude.yml`, `scripts/gc_factory/doctor.py` (`estimate_minutes`, each job billed rounded up to the minute), `docs/FACTORY_ANALYSIS.md` (how minutes are counted).
 - If wrong: hard stop. Every check stays pending, and no merge passes the gate.
 - How to check: read the account's billing page for the plan and minutes used; count the jobs' billed minutes as `docs/FACTORY_ANALYSIS.md` describes.
 - Last confirmed: not yet confirmed.
@@ -216,7 +216,7 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 
 **GH-15. A scheduled run that is set to run daily starts within 26 hours of the previous one.**
 - How solid: undocumented. GitHub says scheduled runs can be delayed under load, and gives no bound.
-- Relied on by: `scripts/gc_factory/nightly.py` (`LATE_AFTER`, the 26-hour limit after which the nightly run counts as late).
+- Relied on by: `scripts/gc_factory/nightly.py` (`LATE_AFTER`, the 26-hour limit after which the nightly run counts as late; `_read`, a run not finished with no scheduled run passed or failed for two daily intervals, 52 hours, counts as stuck).
 - If wrong: fails loud, but noisily. A longer delay would show "didn't run" for a run that was only late.
 - How to check: read the `created_at` of the last several scheduled runs and the gaps between them.
 - Last confirmed: not yet confirmed.
@@ -227,6 +227,13 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - If wrong: silent. The minutes per merged PR are wrong, and the owner chooses between Actions and local mode on a wrong figure.
 - How to check: list `actions/runs?event=pull_request&status=completed&per_page=30` and compare its `head_branch` values with the head branches of the merged PRs (`gh pr list --state merged --json headRefName`), and count the runs with an empty `pull_requests`.
 - Last confirmed: the `pull_requests` half was seen on this repository on 2026-12-12, in PR #181's review (27 of 30 runs empty); the `head_branch` half not yet confirmed.
+
+**GH-17. GitHub ends a run it couldn't start, such as one whose workflow file is invalid, as `completed` with conclusion `startup_failure`, and the run has no jobs.**
+- How solid: the conclusion's name is as GitHub's REST reference lists it, but this entry has not read a live run, so that such a run has no jobs is not confirmed.
+- Relied on by: `scripts/gc_factory/nightly.py` (`_read`, cause `startup`).
+- If wrong: fails loud with the wrong fix. Such a run reported as `failure` with no jobs reads as a billing stop (GH-13) and the line gives the billing fix; one with another conclusion reads as "didn't finish".
+- How to check: in a scratch repository, commit a workflow with an invalid expression that runs on push, then read the run's `conclusion` with `gh api repos/<owner>/<repo>/actions/runs?per_page=1` and its jobs' `total_count`.
+- Last confirmed: not yet confirmed.
 
 ## Anthropic account
 

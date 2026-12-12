@@ -24,6 +24,7 @@ from .config import Config
 # relies on GH-15: GitHub starts a scheduled run minutes late, sometimes more under load, so a
 # daily run starts within 26 hours.
 LATE_AFTER = timedelta(hours=26)
+RECENT_RUNS = 10
 BILLING_URL = "https://github.com/settings/billing"
 STAMP = "%Y-%m-%dT%H:%M:%SZ"
 
@@ -32,11 +33,12 @@ STAMP = "%Y-%m-%dT%H:%M:%SZ"
 class Nightly:
     # "passed", "failed", "running", "didnt-run", "didnt-finish", "none" or "unreadable"
     kind: str
-    when: datetime | None = (
-        None  # the run's completion (its start, for running and late)
-    )
+    # the run's completion for passed, failed and ended results; its creation for every other
+    # result that has a run; None when there is none
+    when: datetime | None = None
     sha: str = ""
-    url: str = ""  # the run's, or the workflow's for a run that didn't happen
+    # the run's page, except the workflow's page for disabled, late and never-ran results
+    url: str = ""
     reason: str = ""  # for didnt-run, didnt-finish and unreadable
     late_at: datetime | None = (
         None  # when it became (or becomes) late: status's news rule
@@ -107,7 +109,7 @@ def _read(config: Config, now: datetime) -> Nightly:
     branch = config.default_branch
     runs = get(
         repo,
-        f"actions/workflows/{name}/runs?event=schedule&branch={branch}&per_page=1",
+        f"actions/workflows/{name}/runs?event=schedule&branch={branch}&per_page={RECENT_RUNS}",
     ).get("workflow_runs", [])
     run = runs[0] if runs else None
 
@@ -150,11 +152,29 @@ def _read(config: Config, now: datetime) -> Nightly:
                 cause="stuck",
                 reason=f"still {run.get('status')} after 26 hours",
             )
+        # relies on GH-15: a daily run that is not finished while no scheduled run has passed
+        # or failed for two daily intervals (52 hours) is stuck, even if today's run is new.
+        finished = [r for r in runs if r.get("conclusion") in ("success", "failure")]
+        clock = parse((finished[0] if finished else runs[-1])["created_at"])
+        if now - clock > 2 * LATE_AFTER:
+            return Nightly(
+                "didnt-finish",
+                when=created,
+                sha=sha,
+                url=run["html_url"],
+                late_at=clock + 2 * LATE_AFTER,
+                cause="stuck",
+                reason=(
+                    f"still {run.get('status')}, and no scheduled run has passed or failed "
+                    f"since {show(clock)}"
+                ),
+            )
         return Nightly("running", when=created, sha=sha, url=run["html_url"])
     done = parse(run["updated_at"])
     # A run that failed or ended is news once, when it completes: no late_at.
     base = {"sha": sha, "done_at": done}
     conclusion = run.get("conclusion")
+    # relies on GH-17: GitHub ends a run it couldn't start as completed, startup_failure.
     if conclusion == "startup_failure":
         return Nightly(
             "didnt-run",
