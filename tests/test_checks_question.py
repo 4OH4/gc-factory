@@ -170,14 +170,14 @@ def test_estimate_bills_nothing_for_a_job_with_no_start_time() -> None:
 
 def test_estimate_is_the_mean_number_of_runs_per_branch() -> None:
     branches = ["task-1-a"] + ["task-2-b"] * 2 + ["task-3-c"] * 3
-    assert doctor.estimate_minutes([run_for(b, 60) for b in branches]) == (2, 60)
+    assert doctor.estimate_minutes([run_for(b, 60) for b in branches]) == (2, 30)
 
 
 def test_estimate_counts_a_merged_prs_runs_whether_or_not_pull_requests_is_filled() -> (
     None
 ):
     runs = [run_for("task-1-a", 60, prs=[1]), run_for("task-1-a", 60)]
-    assert doctor.estimate_minutes(runs) == (2, 60)
+    assert doctor.estimate_minutes(runs) == (2, 30)
 
 
 @pytest.mark.parametrize("missing", [None, ""])

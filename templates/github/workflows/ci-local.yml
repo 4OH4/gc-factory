@@ -7,7 +7,7 @@
 # pyproject.toml.
 # [checks] wrapper and timeout_minutes apply only to `gc-factory checks` on the owner's machine, not here. The
 # job's own limit is `timeout-minutes: 30`: raise it in your copy if your checks take longer on a hosted runner.
-# A nightly run stopped by that limit fails like any other.
+# A nightly run stopped by that limit is reported as didn't finish, not as a failure (GH-12).
 # relies on GH-11 (python3 3.11 or later on the runner) and GH-12 (how a stopped run is reported)
 # GitHub's hosted runners have no GPU, so the nightly run checks only the CPU part. A test that needs a
 # GPU must skip itself when none is present (a pytest skipif, for example), or the run fails every night.

@@ -195,7 +195,7 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 
 **GH-12. How GitHub ends a run it stops. (a) In a workflow with a `concurrency` group and `cancel-in-progress: true`, a new run in the group cancels the one in progress, and the cancelled run's checks stay on its own, older commit, not on the PR's new head. (b) A job that exceeds `timeout-minutes` is stopped; which conclusion the job and the run then report is not settled here.**
 - How solid: (a) documented (GitHub's concurrency pages; not re-read for this entry). (b) The conclusion a timed-out job and run report (`timed_out` or `cancelled`) is undocumented as far as this entry knows.
-- Relied on by: `templates/github/workflows/ci.yml` (a PR's newer push cancels its older run), and `scripts/gc_factory/nightly.py` (`_read`, which reports a `cancelled` or `timed_out` latest scheduled run as one that didn't finish, never as the run before it).
+- Relied on by: `templates/github/workflows/ci.yml` (a PR's newer push cancels its older run), `templates/github/workflows/ci-local.yml` (a nightly run stopped by its time limit), and `scripts/gc_factory/nightly.py` (`_read`, which reports a `cancelled` or `timed_out` latest scheduled run as one that didn't finish, never as the run before it).
 - If wrong: (a) fails loud: a cancelled check reported on the PR's head blocks the merge. (b) is harmless to the reading, since `_read` treats both conclusions alike, but the wording of the report would name the wrong one.
 - How to check: (a) push twice in quick succession to a test PR and read the older run's conclusion and the head's checks. (b) run the template with a job limit of one minute and a command that sleeps, then read the job's and the run's conclusions.
 - Last confirmed: not yet confirmed.
@@ -207,11 +207,11 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - How to check: read a run stopped by a billing limit through `gh api repos/<owner>/<repo>/actions/runs/<id>/jobs`, or compare with GH-03's billing page.
 - Last confirmed: not yet confirmed.
 
-**GH-14. GitHub disables a scheduled workflow in a repository with no activity for 60 days, and the workflow's state then reads `disabled_inactivity`.**
+**GH-14. GitHub disables a scheduled workflow in a public repository with no activity for 60 days, and the workflow's state then reads `disabled_inactivity`.**
 - How solid: documented (GitHub's page on disabling and enabling workflows; not re-read for this entry); the state name is as the REST API returns it.
 - Relied on by: `scripts/gc_factory/nightly.py` (`_read`, which reports any state other than `active` as "the workflow is disabled").
-- If wrong: silent. A disabled nightly workflow would look like a run that never happened, and the "didn't run" line would give no reason.
-- How to check: `gh api repos/<owner>/<repo>/actions/workflows/<file>` on a quiet test repository, and read `state`.
+- If wrong: silent. A disabled nightly workflow in a public repository would look like a run that never happened, and the "didn't run" line would give no reason.
+- How to check: `gh api repos/<owner>/<repo>/actions/workflows/<file>` on a quiet public test repository, and read `state`.
 - Last confirmed: not yet confirmed.
 
 **GH-15. A scheduled run that is set to run daily starts within 26 hours of the previous one.**
@@ -220,6 +220,13 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - If wrong: fails loud, but noisily. A longer delay would show "didn't run" for a run that was only late.
 - How to check: read the `created_at` of the last several scheduled runs and the gaps between them.
 - Last confirmed: not yet confirmed.
+
+**GH-16. A workflow run listed by `GET /repos/<repo>/actions/runs` carries `head_branch`, the branch it ran on, which stays the same for every push to one PR's branch whether the PR is open or merged; its `pull_requests` field lists only open PRs whose head matches, so it can't count a merged PR's runs.**
+- How solid: documented (GitHub's REST reference for workflow runs); not re-read for this entry.
+- Relied on by: `scripts/gc_factory/doctor.py` (`estimate_minutes`).
+- If wrong: silent. The minutes per merged PR are wrong, and the owner chooses between Actions and local mode on a wrong figure.
+- How to check: list `actions/runs?event=pull_request&status=completed&per_page=30` and compare its `head_branch` values with the head branches of the merged PRs (`gh pr list --state merged --json headRefName`), and count the runs with an empty `pull_requests`.
+- Last confirmed: the `pull_requests` half was seen on this repository on 2026-12-12, in PR #181's review (27 of 30 runs empty); the `head_branch` half not yet confirmed.
 
 ## Anthropic account
 
