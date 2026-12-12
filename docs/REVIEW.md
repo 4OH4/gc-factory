@@ -84,6 +84,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A formatter can change text a module prints: `ruff format` strips an indent shared by every line of a docstring after the first, so a `--help` built from `__doc__` loses its layout (PR #67).
 - A read of the default branch ignores replace refs, and a git flag that turns a feature off may also need the matching `-c` setting for older versions of git (PR #82).
 - A status worked out from GitHub counts only what the owner's account made (its issues and PRs), because on a public repo anyone can open a PR whose body says `Closes #12`, and a status that counts it changes what agents pick up (PR #17).
+- A path put into a shell command is quoted with `shlex.quote` and never placed inside other quotes, where its single quotes become part of the path (`owner_command`, task 176). The test suite's `tmp_path` contains a backslash and a space, so an unquoted path fails every run, not only on a machine whose user name has a backslash.
 
 ## Tests that can fail
 
