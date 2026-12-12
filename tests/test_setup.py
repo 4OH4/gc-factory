@@ -747,11 +747,10 @@ def test_init_defaults_to_uv_ruff_and_pytest_with_a_ci_workflow(
     assert all(command in written.get("checks", "lint") for command in UV_LINT)
     assert written.get("checks", "test") == UV_TEST
     workflow = (root / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-    assert {"lint", "test"} <= set(job_names(workflow))
-    assert "run: uv run pytest -q --timeout=300" in workflow
+    assert job_names(workflow) == ["checks"]
     capsys.readouterr()
     cli.main(["config", "get", "checks"])
-    assert json.loads(capsys.readouterr().out)["required"] == ["lint", "test"]
+    assert json.loads(capsys.readouterr().out)["required"] == ["checks"]
     capsys.readouterr()
     cli.main(["config", "get", "lead.setup_command"])
     assert capsys.readouterr().out.strip() == "uv sync"
@@ -863,20 +862,18 @@ def test_a_python_marker_wins_over_another_build_file(
     assert (root / ".github/workflows/ci.yml").exists()
 
 
-def test_the_workflow_runs_the_lint_steps_and_names_the_default_branch(
+def test_the_workflow_is_the_actions_mode_template_with_no_placeholders_left(
     tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = fresh_repo(tmp_path, git_env)
     run_init(root, monkeypatch, "--default-branch", "trunk")
     workflow = (root / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-    assert "run: uv run ruff format --check ." in workflow
-    assert "run: uv run ruff check ." in workflow
     assert "python-version" not in workflow
-    assert "branches: [trunk]" in workflow
-    assert "{{" not in workflow
+    assert "push:" not in workflow
+    assert not re.search(r"\{\{[A-Z_]+\}\}", workflow)
     # The merge gate waits for check runs named by `name:`, which must match the job keys.
-    assert re.findall(r"^    name: (\w+)$", workflow, re.MULTILINE) == ["lint", "test"]
-    assert job_names(workflow) == ["lint", "test"]
+    assert re.findall(r"^    name: (\w+)$", workflow, re.MULTILINE) == ["checks"]
+    assert job_names(workflow) == ["checks"]
 
 
 def test_setup_command_replaces_uv_sync_in_claude_md_and_config(
@@ -942,7 +939,7 @@ def test_init_writes_ci_when_the_only_workflow_is_the_plugins_or_none(
     root = python_repo_with_workflow(tmp_path, git_env, name)
     run_init(root, monkeypatch)
     assert (root / ".github/workflows/ci.yml").exists()
-    assert required_checks(root) == ["lint", "test"]
+    assert required_checks(root) == ["checks"]
 
 
 @pytest.mark.parametrize(

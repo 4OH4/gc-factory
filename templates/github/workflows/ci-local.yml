@@ -1,0 +1,54 @@
+# The CI workflow for a project whose merge check runs on the owner's machine ([checks] where = "local").
+# In this mode `gc-factory checks <PR>` is the merge check and [checks] required is empty, so this is the
+# independent nightly check: it runs once a night and on request, never on a PR. A run on request on a PR
+# branch reports a check on that commit, which the merge gate then counts like any other reported check.
+# The commands come from [checks] setup, lint and test in .factory/config.toml, so the run checks what
+# `gc-factory checks` runs. No Python version is set: uv picks one that meets requires-python in
+# pyproject.toml.
+# GitHub's hosted runners have no GPU, so the nightly run checks only the CPU part. A test that needs a
+# GPU must skip itself when none is present (a pytest skipif, for example), or the run fails every night.
+name: CI
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: setup, lint and test, as [checks] in .factory/config.toml
+        run: |
+          python3 - <<'PY'
+          import subprocess
+          import sys
+          import tomllib
+
+          try:
+              with open(".factory/config.toml", "rb") as handle:
+                  checks = tomllib.load(handle).get("checks", {})
+          except (OSError, tomllib.TOMLDecodeError) as error:
+              sys.exit(f"cannot read .factory/config.toml: {error}")
+          for name in ("setup", "lint", "test"):
+              value = checks.get(name, "")
+              command = value.strip() if isinstance(value, str) else ""
+              if not command:
+                  if name == "setup":
+                      continue
+                  sys.exit(f"[checks] {name} in .factory/config.toml is empty or unset")
+              print(f"::group::{name}: {command}", flush=True)
+              code = subprocess.run(command, shell=True, check=False).returncode
+              print("::endgroup::", flush=True)
+              if code:
+                  sys.exit(f"{name} failed (exit {code}): {command}")
+          PY

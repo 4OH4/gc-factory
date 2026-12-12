@@ -69,7 +69,7 @@ UV_COMMANDS = {
     "{{COMMAND_LINT}}": "uv run ruff check . && uv run ruff format --check .",
     "{{COMMAND_TEST}}": "uv run pytest -q --timeout=300",
 }
-UV_CHECKS = ["lint", "test"]
+UV_CHECKS = ["checks"]
 # A repository holding only these counts as empty; anything else without a Python marker is not Python.
 EMPTY_REPO_NAMES = {".git", ".gitignore", ".gitattributes", ".claude"}
 EMPTY_REPO_PREFIXES = ("README", "LICENSE", "LICENCE", "COPYING")
@@ -112,7 +112,10 @@ def is_python_default(root: Path) -> bool:
 
 
 def file_map(
-    config: Config, with_action: bool, python: bool = False
+    config: Config,
+    with_action: bool,
+    python: bool = False,
+    checks_where: str = "actions",
 ) -> list[tuple[Path, str]]:
     """(template, target path) for every file init installs."""
     docs = TEMPLATES / "docs"
@@ -154,7 +157,8 @@ def file_map(
             )
         )
     if python:
-        pairs.append((TEMPLATES / "github" / "workflows" / "ci.yml", CI_TARGET))
+        template = "ci-local.yml" if checks_where == "local" else "ci.yml"
+        pairs.append((TEMPLATES / "github" / "workflows" / template, CI_TARGET))
     return pairs
 
 
