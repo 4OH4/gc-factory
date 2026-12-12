@@ -5,6 +5,9 @@
 # a PR cancels that PR's older run. The commands come from [checks] setup, lint and test in
 # .factory/config.toml, so a run checks what `gc-factory checks` runs locally. No Python version is set:
 # uv picks one that meets requires-python in pyproject.toml.
+# [checks] wrapper and timeout_minutes apply only to `gc-factory checks` on the owner's machine, not here. The
+# job's own limit is `timeout-minutes: 30`: raise it in your copy if your checks take longer on a hosted runner.
+# relies on GH-11 (python3 3.11 or later on the runner) and GH-12 (concurrency cancels, timeouts end a run)
 # GitHub's hosted runners have no GPU. A test that needs one must skip itself when none is present (a
 # pytest skipif, for example), or the run fails every night.
 name: CI
@@ -44,6 +47,8 @@ jobs:
                   checks = tomllib.load(handle).get("checks", {})
           except (OSError, tomllib.TOMLDecodeError) as error:
               sys.exit(f"cannot read .factory/config.toml: {error}")
+          if not isinstance(checks, dict):
+              sys.exit("[checks] in .factory/config.toml is not a table")
           for name in ("setup", "lint", "test"):
               value = checks.get(name, "")
               command = value.strip() if isinstance(value, str) else ""

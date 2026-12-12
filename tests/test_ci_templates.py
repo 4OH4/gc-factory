@@ -61,9 +61,10 @@ def test_one_checks_job_with_a_cached_uv_and_no_python_version(name: str) -> Non
     assert "timeout-minutes: 30" in text
     assert re.search(r"setup-uv@v6\n\s+with:\n\s+enable-cache: true", text)
     assert "python-version" not in text
-    assert (
-        "${{" in text
-    )  # so the placeholder check reads text that has expressions in it
+    if name == "ci.yml":
+        # Only the Actions template has an expression (its concurrency group), so only there
+        # does the check below read text that has expressions in it.
+        assert "${{" in text
     assert not setup.PLACEHOLDER_RE.findall(text)
     assert "GPU" in text
 
