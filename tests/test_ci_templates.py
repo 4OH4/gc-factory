@@ -256,3 +256,16 @@ def test_script_reports_the_exit_code_of_a_failing_lint_and_skips_test(
     assert result.returncode != 0
     assert "lint failed (exit 3)" in output(result)
     assert ran(tmp_path) == ["lint"]
+
+
+@pytest.mark.parametrize("name", list(TEMPLATES))
+def test_the_header_says_which_settings_apply_only_to_gc_factory_checks(
+    name: str,
+) -> None:
+    header: list[str] = []
+    for line in TEMPLATES[name].read_text(encoding="utf-8").splitlines():
+        if not line.startswith("#"):
+            break
+        header.append(line)
+    text = "\n".join(header)
+    assert "wrapper" in text and "timeout_minutes" in text

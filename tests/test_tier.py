@@ -1838,6 +1838,8 @@ def test_a_trailer_in_its_own_paragraph_above_others_counts(message: str) -> Non
         "test: add\n\nBody.\n\nTest-Author:\n\nCo-Authored-By: An Agent <a@example.com>",
         "test: add\n\nTest-Author: yes\nSee the PR for why\n\nCo-Authored-By: An Agent <a@example.com>",
         "Test-Author: yes",
+        "test: add\n\nTest-Author: yes\n\nBody.\n\nCo-Authored-By: An Agent <a@example.com>",
+        "test: add\nTest-Author: yes",
     ],
 )
 def test_a_trailer_that_is_empty_or_not_in_the_trailer_block_does_not_count(
