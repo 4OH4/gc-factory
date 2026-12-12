@@ -49,7 +49,12 @@ Use AskUserQuestion for the choices, and ask in the chat for the free text. Prop
    - **Protection with the admin bypass** (proposed): the owner can still push to the default branch directly, and so can agents, because they act as the owner's account. It holds every other account.
    - **Protection without the bypass**: nobody can push to the default branch directly; every change goes through a pull request.
    - **Not now**: nothing is recorded, and `/gc-factory:factory-doctor` warns until the owner chooses.
-8. **Autonomy settings**, asked only after the others: for a low-risk project the owner wants to run with no oversight. An `AskUserQuestion` with `multiSelect`, one option per setting, recommending none. The options: "Resume after the weekly usage reset without waiting for you" (`[limits] weekly_resume = true`); "No milestone sign-off: agents merge each phase's report and carry on" (`[milestones] sign_off = "none"`); "Early-project tiers: agents merge changes to check configuration, `.gitignore` and `Dockerfile`" (`[tiers] early_project = true`), recommended only for a new project that has no settled checks. Tell the owner that CI workflow changes still come to them, because a workflow can read the repository's secrets and ask for write access, so one an agent merged could push or merge around the merge gate.
+8. **Where the merge check runs**, asked before the autonomy settings: an `AskUserQuestion` with two answers.
+   - **Locally (recommended)**: `gc-factory checks` runs lint and tests on your machine for each PR, merged with the latest default branch, and posts the result. GitHub runs the same checks once a night as an independent check, so a fault seen only on a clean machine (a missing dependency, a test that needs local data) shows within a day rather than before the merge. PRs queue for your machine.
+   - **On GitHub Actions**: GitHub runs the checks on each PR. On a private repository (`gh repo view --json isPrivate`) each run bills Actions minutes: say that this is `doctor.ROUGH_MINUTES_PER_PR`, about 5 to 10 billed minutes per merged PR with the one-job template and a test suite of a minute or two (it allows for the runs rebases and rework cause, and about 30 nightly runs a month), that GitHub Free includes 2,000 minutes a month for private repositories, which a busy factory can use in one to two weeks, and that the owner's own allowance is at `https://github.com/settings/billing` (the plugin can't read the plan). Say that the figures are rough, and that `/gc-factory:factory-doctor` replaces them with an estimate from the project's own runs.
+
+   Say that the choice is stored in `.factory/config.toml` as `[checks] where`, which only the owner changes.
+9. **Autonomy settings**, asked only after the others: for a low-risk project the owner wants to run with no oversight. An `AskUserQuestion` with `multiSelect`, one option per setting, recommending none. The options: "Resume after the weekly usage reset without waiting for you" (`[limits] weekly_resume = true`); "No milestone sign-off: agents merge each phase's report and carry on" (`[milestones] sign_off = "none"`); "Early-project tiers: agents merge changes to check configuration, `.gitignore` and `Dockerfile`" (`[tiers] early_project = true`), recommended only for a new project that has no settled checks. Tell the owner that CI workflow changes still come to them, because a workflow can read the repository's secrets and ask for write access, so one an agent merged could push or merge around the merge gate.
 
 ## 4. Install the templates
 
@@ -58,10 +63,10 @@ Run, with the answers:
 ```bash
 gc-factory init --owner <login> --name "<project name>" \
   --source "<src/*,lib/*>" --setup-command "<setup command>" [--repo owner/name] \
-  [--admin-bypass | --no-admin-bypass] [--with-ci] [--dry-run]
+  [--admin-bypass | --no-admin-bypass] [--with-ci] [--checks local|actions] [--dry-run]
 ```
 
-Add `--admin-bypass` for protection with the bypass, `--no-admin-bypass` for protection without it, and neither for "not now" (no `[branch_protection]` section is written). Run it with `--dry-run` first if the repo already has documents, to see what it would write and what it would keep. Add `--with-action` only if the owner wants the `@claude` GitHub Action, and `--with-ci` only if the owner accepted it in step 3, because no kept workflow runs the lint and tests on pull requests. It never overwrites a file; it lists what it kept and the placeholders left to fill.
+Add `--checks local` or `--checks actions` for the answer to the merge-check question (`local` if the flag is left out). With `local`, `required` stays empty, because the gate requires `gc-factory/checks` by itself, and the CI workflow installed is the nightly-only template. A workflow of the project's own that `init` keeps still gets `where` written: tell the owner that in local mode it keeps running on PRs, which duplicates the merge check, until they change its triggers (a Tier C change that is theirs to make). Add `--admin-bypass` for protection with the bypass, `--no-admin-bypass` for protection without it, and neither for "not now" (no `[branch_protection]` section is written). Run it with `--dry-run` first if the repo already has documents, to see what it would write and what it would keep. Add `--with-action` only if the owner wants the `@claude` GitHub Action, and `--with-ci` only if the owner accepted it in step 3, because no kept workflow runs the lint and tests on pull requests. It never overwrites a file; it lists what it kept and the placeholders left to fill.
 
 If the owner confirmed another infrastructure tool, then edit the `[tiers.infra]` section of the written `.factory/config.toml`. Run `gc-factory config get tiers.infra.paths` first, and set `paths` to those default entries plus the confirmed patterns (setting `paths` replaces the default list). For Pulumi: `paths = [<the default entries>, "Pulumi.yaml", "Pulumi.*.yaml", "<the program folder>/*"]`, with the entries written out. If the owner said no other tool, leave `paths` unset.
 
@@ -114,7 +119,7 @@ Then commit:
 
 Run `gc-factory settings` and show its output. Tell the owner, in a few lines:
 - merge this into `.claude/settings.json` (create the file if it doesn't exist), adding the project's own build, lint and test commands to `allow` (the snippet already allows the uv defaults); agents can't make this change, by design;
-- if `init` wrote `ci.yml`, the `checks` job stays red until the first test exists, and while the code is unformatted if the owner declined the formatting in step 7;
+- until the first test exists, and while the code is unformatted if the owner declined the formatting in step 7, the uv defaults fail: in Actions mode the `checks` job of every PR stays red, and in local mode `gc-factory checks` (the merge check) fails instead, so agents can merge nothing either way;
 - then run `/gc-factory:factory-doctor` to check the setup;
 - then write or confirm the first phase in `docs/PROJECT_PLAN.md` and run `/gc-factory:lead-start`.
 

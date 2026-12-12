@@ -18,13 +18,16 @@ It checks:
   * the owner's ~/.claude/settings.json has the auto-mode exception for task-branch pushes
     (read only; it never fails a project, and only the owner changes that file);
   * the labels the factory uses exist on GitHub, the task labels too;
-  * the settings `gc-factory protect` applies, against the default branch's config.
+  * the settings `gc-factory protect` applies, against the default branch's config;
+  * the merge check: in local mode, that [checks] lint and test are set;
+  * for a private repository in Actions mode, an estimate of the billed Actions minutes.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import sys
 from dataclasses import asdict, dataclass
@@ -303,7 +306,122 @@ def check_github(config: Config) -> list[Check]:
             if missing
             else Check("labels", OK, f"{len(labels_for(config))} present")
         )
-    return checks + check_protection(config)
+    return checks + check_protection(config) + check_actions_minutes(config)
+
+
+ROUGH_MINUTES_PER_PR = "about 5 to 10 billed minutes per merged PR"
+ALLOWANCE = (
+    "GitHub Free includes 2,000 minutes a month for private repositories; "
+    "your own allowance is at https://github.com/settings/billing"
+)
+ROUGH_BASIS = (
+    "with the one-job template and a test suite of a minute or two, counting the runs "
+    "rebases and rework cause and about 30 nightly runs a month"
+)
+MERGE_CHECK, ACTIONS_MINUTES = "merge check", "actions minutes"
+
+
+def check_merge_check(config: Config) -> list[Check]:
+    """`merge check`: where it runs, and in local mode that it has commands to run."""
+    where = config.data["checks"].get("where", "actions")
+    if where != "local":
+        return [Check(MERGE_CHECK, OK, "actions: GitHub runs the merge check")]
+    missing = [k for k in ("lint", "test") if not config.data["checks"].get(k)]
+    if missing:
+        names = " and ".join(f"[checks] {k}" for k in missing)
+        return [
+            Check(
+                MERGE_CHECK,
+                FAIL,
+                f"local mode has no command in {names}: an agent opens a Tier C "
+                "config PR that fills it in",
+            )
+        ]
+    return [Check(MERGE_CHECK, OK, "local: gc-factory checks runs the merge check")]
+
+
+def _job_minutes(job: dict[str, Any]) -> int:
+    from datetime import datetime
+
+    try:
+        start = datetime.fromisoformat(str(job["started_at"]))
+        end = datetime.fromisoformat(str(job["completed_at"]))
+    except (KeyError, ValueError):
+        return 0
+    return max(0, math.ceil((end - start).total_seconds() / 60))
+
+
+def estimate_minutes(runs: list[dict[str, Any]]) -> tuple[float, float]:
+    """(billed minutes per merged PR, billed minutes a month for the nightly run).
+
+    Each job bills its duration rounded up to a whole minute; a job with no start or end
+    time bills nothing. Minutes per PR are the mean minutes per run times the mean runs
+    per PR, counting only runs that name a pull request."""
+    if not runs:
+        return 0.0, 0.0
+    per_run = sum(sum(_job_minutes(j) for j in r.get("jobs", [])) for r in runs) / len(
+        runs
+    )
+    prs: dict[int, int] = {}
+    for run in runs:
+        for pr in run.get("pull_requests") or []:
+            prs[pr["number"]] = prs.get(pr["number"], 0) + 1
+    runs_per_pr = sum(prs.values()) / len(prs) if prs else 1.0
+    return per_run * runs_per_pr, per_run * 30
+
+
+def _fmt(value: float) -> str:
+    return str(round(value))
+
+
+def check_actions_minutes(config: Config) -> list[Check]:
+    """`actions minutes`, for a private repository in Actions mode; otherwise no line."""
+    if config.data["checks"].get("where", "actions") != "actions" or not config.repo:
+        return []
+
+    def read(path: str) -> tuple[Any, str]:
+        result = gh.run("api", f"repos/{config.repo}/{path}")
+        if result.returncode != 0:
+            return None, result.stderr.strip()[:120] or "gh failed"
+        try:
+            return json.loads(result.stdout or "{}"), ""
+        except ValueError:
+            return None, "unreadable reply"
+
+    def unreadable(why: str) -> list[Check]:
+        return [Check(ACTIONS_MINUTES, WARN, f"can't estimate: {why}")]
+
+    repo, why = read("")
+    if not isinstance(repo, dict):
+        return unreadable(why or "unexpected reply")
+    if repo.get("private") is not True:
+        return []
+    listed, why = read("actions/runs?event=pull_request&status=completed&per_page=30")
+    if not isinstance(listed, dict):
+        return unreadable(why or "unexpected reply")
+    runs = []
+    for run in (listed.get("workflow_runs") or [])[:30]:
+        jobs, why = read(f"actions/runs/{run['id']}/jobs?per_page=100")
+        if not isinstance(jobs, dict):
+            return unreadable(why or "unexpected reply")
+        runs.append({**run, "jobs": jobs.get("jobs", [])})
+    hint = (
+        f'{ALLOWANCE}; [checks] where = "local" avoids most of it '
+        "(an agent opens a Tier C PR that sets it, sets required = [] and swaps the "
+        "workflow's triggers)"
+    )
+    if not runs:
+        detail = (
+            f"no completed PR runs to measure; the rule of thumb is "
+            f"{ROUGH_MINUTES_PER_PR}, {ROUGH_BASIS}; {hint}"
+        )
+    else:
+        per_pr, nightly = estimate_minutes(runs)
+        detail = (
+            f"about {_fmt(per_pr)} billed minutes per merged PR, from the last "
+            f"{len(runs)} runs; about {_fmt(nightly)} a month for the nightly run; {hint}"
+        )
+    return [Check(ACTIONS_MINUTES, WARN, detail)]
 
 
 OWNER_RUNS = "the owner runs `gc-factory protect`"
@@ -442,6 +560,7 @@ def run_checks(root: Path, offline: bool) -> list[Check]:
     checks += check_claude(root, config)
     checks += check_settings(root, config)
     checks += check_autonomy(config)
+    checks += check_merge_check(config)
     checks += check_automode()
     if not offline:
         checks += check_github(config)

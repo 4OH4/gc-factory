@@ -1,7 +1,7 @@
 """Install, upgrade and print the factory's project files. Used by the factory-init skill.
 
   gc-factory init --owner LOGIN [--name NAME]
-                  [--source src/*] [--setup-command CMD] [--with-action] [--with-ci]
+                  [--source src/*] [--setup-command CMD] [--with-action] [--with-ci] [--checks local|actions]
                   [--dry-run] [--admin-bypass | --no-admin-bypass]
   gc-factory settings                 # the settings snippet for the human, filled in
   gc-factory upgrade [--dry-run]      # replace the method and CLAUDE.md's factory sections,
@@ -70,6 +70,10 @@ UV_COMMANDS = {
     "{{COMMAND_TEST}}": "uv run pytest -q --timeout=300",
 }
 UV_CHECKS = ["checks"]
+CHECKS_NOTE = {
+    "local": "local (gc-factory checks runs the merge check; GitHub runs nightly)",
+    "actions": "actions (GitHub Actions runs the merge check on each PR)",
+}
 # A repository holding only these counts as empty; anything else without a Python marker is not Python.
 EMPTY_REPO_NAMES = {".git", ".gitignore", ".gitattributes", ".claude"}
 EMPTY_REPO_PREFIXES = ("README", "LICENSE", "LICENCE", "COPYING")
@@ -329,13 +333,15 @@ def cmd_init(args: argparse.Namespace) -> None:
         and (args.with_ci or not pr_workflows)
     )
     written, kept, todo = [], [], {}
-    for template, target in file_map(config, args.with_action, writes_ci):
+    for template, target in file_map(config, args.with_action, writes_ci, args.checks):
         path = root / target
         if path.exists():
             kept.append(target)
             continue
         text = render(template.read_text(encoding="utf-8"), filled)
-        if writes_ci and target == config_mod.CONFIG_PATH:
+        if target == config_mod.CONFIG_PATH:
+            text = text.replace('# where = "local"', f'where = "{args.checks}"', 1)
+        if writes_ci and args.checks == "actions" and target == config_mod.CONFIG_PATH:
             names = ", ".join(f'"{n}"' for n in UV_CHECKS)
             text = text.replace("required = []", f"required = [{names}]", 1)
         if args.admin_bypass is not None and target == config_mod.CONFIG_PATH:
@@ -359,6 +365,7 @@ def cmd_init(args: argparse.Namespace) -> None:
     verb = "would write" if args.dry_run else "wrote"
     print(f"{verb} (owner {config.owner}, repo {config.repo}):")
     print("\n".join(f"  {t}" for t in written) or "  nothing")
+    print(f"checks: {CHECKS_NOTE[args.checks]}")
     if ignore_added:
         print(f"  .gitignore: {verb.split()[-1]} {', '.join(ignore_added)}")
     if kept:
@@ -516,6 +523,12 @@ def main(command: str, argv: list[str]) -> None:
             "--with-ci",
             action="store_true",
             help="also install the uv CI workflow beside the project's own",
+        )
+        parser.add_argument(
+            "--checks",
+            choices=sorted(CHECKS_NOTE),
+            default="local",
+            help="where the merge check runs (default: local)",
         )
         parser.add_argument("--dry-run", action="store_true")
         parser.add_argument(
