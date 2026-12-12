@@ -356,22 +356,25 @@ def _job_minutes(job: dict[str, Any]) -> int:
     return max(0, math.ceil((end - start).total_seconds() / 60))
 
 
+# relies on GH-03 (each job billed rounded up to the minute) and GH-16 (a run's head_branch)
 def estimate_minutes(runs: list[dict[str, Any]]) -> tuple[float, float]:
     """(billed minutes per merged PR, billed minutes a month for the nightly run).
 
     Each job bills its duration rounded up to a whole minute; a job with no start or end
     time bills nothing. Minutes per PR are the mean minutes per run times the mean runs
-    per PR, counting only runs that name a pull request."""
+    per PR. Runs per PR are the mean number of runs per distinct `head_branch`; a run with no
+    branch still counts towards the minutes per run, and with no branch at all the figure is
+    1.0. A run's `pull_requests` lists open PRs only, so it is not read."""
     if not runs:
         return 0.0, 0.0
     per_run = sum(sum(_job_minutes(j) for j in r.get("jobs", [])) for r in runs) / len(
         runs
     )
-    prs: dict[int, int] = {}
+    branches: dict[str, int] = {}
     for run in runs:
-        for pr in run.get("pull_requests") or []:
-            prs[pr["number"]] = prs.get(pr["number"], 0) + 1
-    runs_per_pr = sum(prs.values()) / len(prs) if prs else 1.0
+        if branch := run.get("head_branch"):
+            branches[branch] = branches.get(branch, 0) + 1
+    runs_per_pr = sum(branches.values()) / len(branches) if branches else 1.0
     return per_run * runs_per_pr, per_run * 30
 
 

@@ -32,6 +32,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - Anything a current-state document says about another part of the repo (a count, a register entry, a status) is checked again after rebasing, because a PR that merged first may have changed it: a count in a milestone report went stale after a late merge (PR #80), and register entry CC-01 in PR #155 was stale once PR #156 merged (PRs #155 and #156).
 - A current-state document that records a decision about work not yet merged names the PR or task that brings it, so a reader can tell what is true now from what is planned (PR #153).
 - Relative links in a file that will be moved or folded into another file break at the new home: the narrative fold (`scripts/gc_factory/narrative.py`) copies entries from `docs/narrative/` into `docs/PROJECT_NARRATIVE.md`, one folder up, and rewrites no links. Write links that work where the text ends up (PR #155).
+- A current-state document that describes how a script reports something is checked against that script's code, not against what the task expected: a template header and `docs/CONFIGURATION.md` said a timed-out nightly run "fails like any other", while the script reports it as didn't finish (PR #187).
 
 ## Gates
 
@@ -86,6 +87,8 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A read of the default branch ignores replace refs, and a git flag that turns a feature off may also need the matching `-c` setting for older versions of git (PR #82).
 - A status worked out from GitHub counts only what the owner's account made (its issues and PRs), because on a public repo anyone can open a PR whose body says `Closes #12`, and a status that counts it changes what agents pick up (PR #17).
 - A path put into a shell command is quoted with `shlex.quote` and never placed inside other quotes, where its single quotes become part of the path (`owner_command`, PR #178). The suite's `tmp_path` puts a backslash in a parent folder's name, and a backslash and a space in its own, so an unquoted path fails on any machine; a single folder named `back\slash and space` caught only 8 of 13 on CI. A test folder meant to catch unquoted paths needs the special characters in a parent folder too, because splitting at a space leaves a first word whose parent may exist (PR #178).
+- An API field documented as reflecting current state, such as a workflow run's `pull_requests` (open PRs only), undercounts when it is used as a historical record: the Actions-minutes estimate saw 1.5 runs per PR where grouping by branch gave 2.0 (PR #181).
+- Two runs of a command in one checkout share every file git rewrites on each command (`FETCH_HEAD`, `ORIG_HEAD`): read what you fetched from a ref of your own, fetched with a forced refspec (`+`) so that a rebased branch still updates it (PR #188).
 
 ## Tests that can fail
 

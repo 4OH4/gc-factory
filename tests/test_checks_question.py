@@ -147,24 +147,50 @@ def job(seconds: int | None) -> dict[str, str | None]:
     }
 
 
-def run_for(pr: int | None, *seconds: int | None) -> dict[str, Any]:
-    prs = [] if pr is None else [{"number": pr}]
-    return {"pull_requests": prs, "jobs": [job(s) for s in seconds]}
+def run_for(
+    branch: str | None, *seconds: int | None, prs: list[int] | None = None
+) -> dict[str, Any]:
+    """A run on `branch`; `pull_requests` is empty unless `prs` names open PRs, as for a merged PR."""
+    return {
+        "head_branch": branch,
+        "pull_requests": [{"number": n} for n in prs or []],
+        "jobs": [job(s) for s in seconds],
+    }
 
 
 def test_estimate_rounds_each_job_up_and_scales_by_runs_per_pr() -> None:
-    runs = [run_for(pr, 61, 30) for pr in (1, 1, 2, 2)]  # 2 + 1 = 3 minutes a run
+    branches = ("task-1-a", "task-1-a", "task-2-b", "task-2-b")
+    runs = [run_for(b, 61, 30) for b in branches]  # 2 + 1 = 3 minutes a run
     assert doctor.estimate_minutes(runs) == (6, 90)
 
 
 def test_estimate_bills_nothing_for_a_job_with_no_start_time() -> None:
-    assert doctor.estimate_minutes([run_for(1, None, 60)]) == (1, 30)
+    assert doctor.estimate_minutes([run_for("task-1-a", None, 60)]) == (1, 30)
 
 
-def test_estimate_leaves_runs_with_no_pull_request_out_of_the_per_pr_count() -> None:
-    runs = [run_for(1, 60), run_for(None, 60), run_for(None, 60)]
-    per_pr, nightly = doctor.estimate_minutes(runs)
-    assert (per_pr, nightly) == (1, 30)
+def test_estimate_is_the_mean_number_of_runs_per_branch() -> None:
+    branches = ["task-1-a"] + ["task-2-b"] * 2 + ["task-3-c"] * 3
+    assert doctor.estimate_minutes([run_for(b, 60) for b in branches]) == (2, 30)
+
+
+def test_estimate_counts_a_merged_prs_runs_whether_or_not_pull_requests_is_filled() -> (
+    None
+):
+    runs = [run_for("task-1-a", 60, prs=[1]), run_for("task-1-a", 60)]
+    assert doctor.estimate_minutes(runs) == (2, 30)
+
+
+@pytest.mark.parametrize("missing", [None, ""])
+def test_estimate_leaves_runs_with_no_branch_out_of_the_per_pr_count(
+    missing: str | None,
+) -> None:
+    runs = [run_for("task-1-a", 60), run_for(missing, 60), run_for(missing, 60)]
+    assert doctor.estimate_minutes(runs) == (1, 30)
+
+
+def test_estimate_tolerates_a_run_with_no_head_branch_key() -> None:
+    bare = {"jobs": [job(60)]}
+    assert doctor.estimate_minutes([run_for("task-1-a", 60), bare]) == (1, 30)
 
 
 REPO = fixture_config().repo
@@ -221,7 +247,9 @@ def actions_config(where: str = "actions") -> Any:
 def test_actions_minutes_warns_with_the_estimate_from_recent_runs(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    runs = numbered([run_for(pr, 61, 30) for pr in (1, 1, 2, 2)])
+    runs = numbered(
+        [run_for(b, 61, 30) for b in ("task-1-a", "task-1-a", "task-2-b", "task-2-b")]
+    )
     fake_github(monkeypatch, runs)
     (check,) = minutes_line(actions_config())
     assert check.name == "actions minutes"
@@ -254,7 +282,7 @@ def test_actions_minutes_warns_when_github_cannot_be_read(
 def test_no_actions_minutes_line_for_a_public_repository_or_local_mode(
     monkeypatch: pytest.MonkeyPatch, where: str, private: bool
 ) -> None:
-    fake_github(monkeypatch, numbered([run_for(1, 60)]), private=private)
+    fake_github(monkeypatch, numbered([run_for("task-1-a", 60)]), private=private)
     assert minutes_line(actions_config(where)) == []
 
 
@@ -262,7 +290,7 @@ def test_check_github_includes_the_line_and_offline_skips_it(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     config = actions_config()
-    fake_github(monkeypatch, numbered([run_for(1, 60)]))
+    fake_github(monkeypatch, numbered([run_for("task-1-a", 60)]))
     monkeypatch.setattr(doctor, "check_protection", lambda config: [])
     assert "actions minutes" in [c.name for c in doctor.check_github(config)]
 
@@ -300,3 +328,95 @@ def test_actions_minutes_warns_rather_than_exiting_when_gh_times_out(
     (check,) = minutes_line(actions_config())
     assert check.status == doctor.WARN
     assert check.detail.startswith("can't estimate:")
+
+
+def kept_config(root: Path, where: str | None) -> bytes:
+    """A Python repository holding a config, as `init` finds it on a second run."""
+    (root / "pyproject.toml").write_text("[project]\nname = 'x'\n", encoding="utf-8")
+    text = '[project]\nowner = "example-owner"\n'
+    if where is not None:
+        text += f'\n[checks]\nwhere = "{where}"\n'
+    path = root / ".factory" / "config.toml"
+    path.parent.mkdir()
+    path.write_text(text, encoding="utf-8")
+    return path.read_bytes()
+
+
+def snapshot(root: Path) -> dict[str, bytes]:
+    return {
+        str(p.relative_to(root)): p.read_bytes()
+        for p in sorted(root.rglob("*"))
+        if p.is_file() and ".git" not in p.relative_to(root).parts
+    }
+
+
+@pytest.mark.parametrize(
+    ("where", "template", "note"),
+    [(None, "ci.yml", "checks: actions"), ("local", "ci-local.yml", "checks: local")],
+)
+def test_init_follows_a_kept_configs_mode_when_checks_is_not_given(
+    tmp_path: Path,
+    git_env: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    where: str | None,
+    template: str,
+    note: str,
+) -> None:
+    root = fresh_repo(tmp_path, git_env)
+    before = kept_config(root, where)
+    init(root, monkeypatch)
+    out = capsys.readouterr().out
+    (line,) = [ln for ln in out.splitlines() if ln.startswith("checks:")]
+    assert line.startswith(note)
+    assert "(from the kept .factory/config.toml)" in line
+    expected = setup.render(
+        (WORKFLOWS / template).read_text(encoding="utf-8"),
+        {"{{DEFAULT_BRANCH}}": "main"},
+    )
+    assert (root / CI).read_text(encoding="utf-8") == expected
+    assert (root / ".factory/config.toml").read_bytes() == before
+
+
+def test_init_refuses_a_checks_that_disagrees_with_a_kept_config_and_writes_nothing(
+    tmp_path: Path,
+    git_env: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = fresh_repo(tmp_path, git_env)
+    kept_config(root, None)
+    before = snapshot(root)
+    with pytest.raises(SystemExit) as caught:
+        init(root, monkeypatch, "--checks", "local")
+    assert caught.value.code not in (0, None)
+    message = str(caught.value.code) + capsys.readouterr().err
+    assert (
+        '--checks local: the kept .factory/config.toml has [checks] where = "actions"'
+        in message
+    )
+    assert snapshot(root) == before
+
+
+def test_init_accepts_a_checks_that_matches_a_kept_config(
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = fresh_repo(tmp_path, git_env)
+    kept_config(root, None)
+    init(root, monkeypatch, "--checks", "actions")
+    assert (root / CI).exists()
+
+
+def test_init_prints_the_gitignore_line_before_the_checks_line(
+    tmp_path: Path,
+    git_env: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = fresh_repo(tmp_path, git_env)
+    init(root, monkeypatch)
+    lines = capsys.readouterr().out.splitlines()
+    ignore = next(i for i, ln in enumerate(lines) if ln.startswith("  .gitignore:"))
+    checks = next(i for i, ln in enumerate(lines) if ln.startswith("checks:"))
+    assert checks == ignore + 1
+    assert lines[ignore - 1].startswith("  ")  # the last written file

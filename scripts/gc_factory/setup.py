@@ -298,6 +298,16 @@ def cmd_init(args: argparse.Namespace) -> None:
             "--owner is required: the GitHub login whose issues and comments agents trust"
         )
     config = build_config(args, root)
+    kept_config = (root / config_mod.CONFIG_PATH).exists()
+    if kept_config:
+        mode = config_mod.load(root).data["checks"].get("where", "actions")
+        if args.checks and args.checks != mode:
+            sys.exit(
+                f'--checks {args.checks}: the kept .factory/config.toml has [checks] where = "{mode}"; '
+                "leave out --checks, or change where in that file"
+            )
+    else:
+        mode = args.checks or "local"
     name = args.name or root.name
     source = [s.strip() for s in args.source.split(",") if s.strip()] or ["*"]
     python = is_python_default(root)
@@ -336,15 +346,15 @@ def cmd_init(args: argparse.Namespace) -> None:
         and (args.with_ci or not pr_workflows)
     )
     written, kept, todo = [], [], {}
-    for template, target in file_map(config, args.with_action, writes_ci, args.checks):
+    for template, target in file_map(config, args.with_action, writes_ci, mode):
         path = root / target
         if path.exists():
             kept.append(target)
             continue
         text = render(template.read_text(encoding="utf-8"), filled)
         if target == config_mod.CONFIG_PATH:
-            text = text.replace('# where = "local"', f'where = "{args.checks}"', 1)
-        if writes_ci and args.checks == "actions" and target == config_mod.CONFIG_PATH:
+            text = text.replace('# where = "local"', f'where = "{mode}"', 1)
+        if writes_ci and mode == "actions" and target == config_mod.CONFIG_PATH:
             names = ", ".join(f'"{n}"' for n in UV_CHECKS)
             text = text.replace("required = []", f"required = [{names}]", 1)
         if args.admin_bypass is not None and target == config_mod.CONFIG_PATH:
@@ -368,9 +378,10 @@ def cmd_init(args: argparse.Namespace) -> None:
     verb = "would write" if args.dry_run else "wrote"
     print(f"{verb} (owner {config.owner}, repo {config.repo}):")
     print("\n".join(f"  {t}" for t in written) or "  nothing")
-    print(f"checks: {CHECKS_NOTE[args.checks]}")
     if ignore_added:
         print(f"  .gitignore: {verb.split()[-1]} {', '.join(ignore_added)}")
+    origin = " (from the kept .factory/config.toml)" if kept_config else ""
+    print(f"checks: {CHECKS_NOTE[mode]}{origin}")
     if kept:
         print("kept (already there; map or merge them by hand):")
         print("\n".join(f"  {t}" for t in kept))
@@ -530,8 +541,8 @@ def main(command: str, argv: list[str]) -> None:
         parser.add_argument(
             "--checks",
             choices=sorted(CHECKS_NOTE),
-            default="local",
-            help="where the merge check runs (default: local)",
+            default=None,
+            help="where the merge check runs (default: local, or a kept config's own)",
         )
         parser.add_argument("--dry-run", action="store_true")
         parser.add_argument(
