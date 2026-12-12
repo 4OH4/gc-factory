@@ -876,18 +876,29 @@ def test_the_workflow_is_the_actions_mode_template_with_no_placeholders_left(
     assert job_names(workflow) == ["checks"]
 
 
+@pytest.mark.parametrize(
+    "command", ["make deps", 'pip install -e ".[dev]" && echo a\\b']
+)
 def test_setup_command_replaces_uv_sync_in_claude_md_and_config(
-    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch, command: str
 ) -> None:
     root = fresh_repo(tmp_path, git_env)
-    run_init(root, monkeypatch, "--setup-command", "make deps")
+    run_init(root, monkeypatch, "--setup-command", command)
     claude = (root / "CLAUDE.md").read_text(encoding="utf-8")
-    assert "make deps" in claude
+    assert command in claude
     assert "uv sync" not in claude
     config = config_mod.parse(
         (root / ".factory/config.toml").read_text(encoding="utf-8")
     )
-    assert config.get("lead", "setup_command") == "make deps"
+    assert config.get("checks", "setup") == command
+    assert config.get("lead", "setup_command") == command
+
+
+def test_toml_escape_gives_a_basic_string_that_reads_back_as_the_input() -> None:
+    text = 'a\\b "c"'
+    escaped = setup.toml_escape(text)
+    assert escaped == 'a\\\\b \\"c\\"'
+    assert tomllib.loads(f'key = "{escaped}"')["key"] == text
 
 
 def test_factory_doctor_description_names_the_issue_forms() -> None:

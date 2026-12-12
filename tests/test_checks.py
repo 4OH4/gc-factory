@@ -669,6 +669,45 @@ def test_a_pr_that_moved_after_github_answered_is_refused_posting_nothing(
     assert project.github.posts == [] and project.ran() == []
 
 
+def test_another_fetch_overwriting_fetch_head_mid_run_doesnt_stop_the_check(
+    project: Project, capfd: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A second merge check in the same checkout fetches between this run's fetch of the
+    # PR and its read of the head, leaving FETCH_HEAD at the default branch.
+    local(project)
+    project.open_pr()
+    real_git = checks._git
+
+    def git_with_a_fetch_alongside(*args: str, cwd: Path | None = None) -> Any:
+        result = real_git(*args, cwd=cwd)
+        if "fetch" in args and any("refs/pull/" in a for a in args):
+            real_git("fetch", "--quiet", "origin", "main", cwd=cwd)
+        return result
+
+    monkeypatch.setattr(checks, "_git", git_with_a_fetch_alongside)
+
+    code, out = run(capfd, str(PR))
+
+    assert "moved during the check" not in out
+    assert code == 0
+    assert project.github.states()[-1] == (
+        "success",
+        f"base={project.base()} setup=pass lint=pass test=pass",
+    )
+
+
+def test_a_run_leaves_the_prs_head_in_its_own_ref(
+    project: Project, capfd: pytest.CaptureFixture[str]
+) -> None:
+    local(project)
+    head = project.open_pr()
+
+    code, _ = run(capfd, str(PR))
+
+    assert code == 0
+    assert git("rev-parse", f"refs/gc-factory/pr-{PR}", cwd=project.root) == head
+
+
 def test_a_step_ends_with_everything_it_left_running(tmp_path: Path) -> None:
     pid_file = tmp_path / "pid"
     command = f"sleep 30 & echo $! > {shlex.quote(str(pid_file))}"
