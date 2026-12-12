@@ -1811,6 +1811,55 @@ def test_a_trailer_must_be_in_the_last_paragraph_and_have_a_value(message: str) 
     assert tier.test_author_commits(commits) == []
 
 
+def message_commit(message: str) -> list[dict[str, Any]]:
+    return [{"sha": "a" * 40, "commit": {"message": message}, "files": []}]
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "test(ci): the two CI templates\n\nTest-Author: yes\n\nCo-Authored-By: An Agent <a@example.com>\n",
+        (
+            "test: add\n\nBody.\n\nTest-Author: yes\n\nSigned-off-by: A <a@example.com>\n\n"
+            "Co-Authored-By: An Agent <a@example.com>\n"
+        ),
+        "test: add\n\nBody.\n\nTest-Author: yes\n  \nCo-Authored-By: An Agent <a@example.com>",
+    ],
+)
+def test_a_trailer_in_its_own_paragraph_above_others_counts(message: str) -> None:
+    commits = message_commit(message)
+    assert tier.test_author_commits(commits) == commits
+    assert tier.authorship_notes(commits) == []
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "test: add\n\nBody.\n\nTest-Author:\n\nCo-Authored-By: An Agent <a@example.com>",
+        "test: add\n\nTest-Author: yes\nSee the PR for why\n\nCo-Authored-By: An Agent <a@example.com>",
+        "Test-Author: yes",
+    ],
+)
+def test_a_trailer_that_is_empty_or_not_in_the_trailer_block_does_not_count(
+    message: str,
+) -> None:
+    assert tier.test_author_commits(message_commit(message)) == []
+
+
+def test_a_feat_commit_with_the_trailer_in_its_own_paragraph_is_flagged() -> None:
+    commits = [
+        authored("a" * 40, "test: add", touched("t.py")),
+        {
+            "sha": "b" * 40,
+            "commit": {
+                "message": "feat: x\n\nTest-Author: yes\n\nCo-Authored-By: An Agent <a@example.com>\n"
+            },
+            "files": [],
+        },
+    ]
+    assert [note[:8] for note in tier.authorship_notes(commits)] == ["bbbbbbb:"]
+
+
 def test_marked_test_commits_need_no_note() -> None:
     commits = [
         authored("a" * 40, "test: add", touched("t.py")),
