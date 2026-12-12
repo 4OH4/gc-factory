@@ -735,7 +735,7 @@ def test_init_defaults_to_uv_ruff_and_pytest_with_a_ci_workflow(
     root = fresh_repo(tmp_path, git_env)
     if marker:
         (root / marker).write_text("[project]\nname = 'fresh'\n", encoding="utf-8")
-    run_init(root, monkeypatch)
+    run_init(root, monkeypatch, "--checks", "actions")
     claude = (root / "CLAUDE.md").read_text(encoding="utf-8")
     assert "uv sync" in claude and "gc-factory checks" in claude
     assert "uv run" not in claude  # the lint and test commands are in the config
@@ -937,7 +937,7 @@ def test_init_writes_ci_when_the_only_workflow_is_the_plugins_or_none(
     tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch, name: str | None
 ) -> None:
     root = python_repo_with_workflow(tmp_path, git_env, name)
-    run_init(root, monkeypatch)
+    run_init(root, monkeypatch, "--checks", "actions")
     assert (root / ".github/workflows/ci.yml").exists()
     assert required_checks(root) == ["checks"]
 
@@ -1019,7 +1019,7 @@ def test_with_ci_installs_ci_yml_beside_the_projects_own_workflow(
 ) -> None:
     root = python_repo_with_workflow(tmp_path, git_env, "codeql.yml")
     own = (root / ".github/workflows/codeql.yml").read_text(encoding="utf-8")
-    run_init(root, monkeypatch, "--with-ci")
+    run_init(root, monkeypatch, "--with-ci", "--checks", "actions")
     assert (root / ".github/workflows/ci.yml").exists()
     assert required_checks(root) == setup.UV_CHECKS
     assert (root / ".github/workflows/codeql.yml").read_text("utf-8") == own
@@ -1033,7 +1033,7 @@ def test_init_writes_ci_when_the_only_workflow_does_not_run_on_pull_requests(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     root = python_repo_with_workflow(tmp_path, git_env, "publish.yml", on="release")
-    run_init(root, monkeypatch)
+    run_init(root, monkeypatch, "--checks", "actions")
     assert (root / ".github/workflows/ci.yml").exists()
     assert required_checks(root) == setup.UV_CHECKS
     out = capsys.readouterr().out
