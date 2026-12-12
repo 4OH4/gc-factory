@@ -7,7 +7,7 @@ gc-factory pr        comments                        (the owner's comments on a 
 gc-factory status    --since TIME                    (what changed: the lead's status check)
 gc-factory log       show, note, write, where        (the Phase Log)
 gc-factory phase                                     (the current phase, such as 4 or 4B)
-gc-factory lead      start, finish, context          (session start and tidy-up)
+gc-factory lead      start, finish, sync, context    (session start and tidy-up)
 gc-factory narrative fold                            (fold the narrative entries; milestone)
 gc-factory hook      clean-tree                      (the clean-worktree hook)
 gc-factory usage                                     (usage limits and parallelism)
