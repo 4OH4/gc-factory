@@ -333,3 +333,119 @@ def test_status_help_lists_the_nightly_result(
     with pytest.raises(SystemExit):
         status.main(["--help"])
     assert "nightly" in capsys.readouterr().out
+
+
+def history_fake(*runs: tuple[timedelta, str | None]) -> FakeActions:
+    """Scheduled runs newest first, as (age, conclusion); a None conclusion is queued."""
+    made = []
+    for number, (age, conclusion) in enumerate(runs, 1):
+        run = scheduled_run(number, NOW - age, conclusion)
+        if conclusion is None:
+            run["status"] = "queued"
+        made.append(run)
+    return FakeActions(workflow(LONG_AGO), made)
+
+
+STUCK_RUNS = (
+    (2 * HOURS, None),
+    (26 * HOURS, "cancelled"),
+    (50 * HOURS, "cancelled"),
+    (74 * HOURS, "success"),
+)
+
+
+def test_a_queued_run_with_no_pass_or_failure_for_52_hours_is_stuck(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    result = read(monkeypatch, history_fake(*STUCK_RUNS))
+    text = nightly.nightly_line(result, "local")
+    assert result.kind == "didnt-finish" and result.cause == "stuck"
+    assert "the run created at 2026-12-05 10:00 UTC" in text
+    assert "https://github.com/example/app/actions/runs/1" in text
+    assert "cancel or re-run" in text
+    clock = NOW - 74 * HOURS
+    assert f"no scheduled run has passed or failed since {nightly.show(clock)}" in text
+    assert "still queued" in text
+    assert result.late_at == clock + 2 * nightly.LATE_AFTER
+
+
+def test_a_run_stuck_by_history_is_news_once_at_52_hours_after_the_clock(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    result = read(monkeypatch, history_fake(*STUCK_RUNS))
+    moment = NOW - 74 * HOURS + 2 * nightly.LATE_AFTER
+    assert nightly.is_news(result, moment - timedelta(minutes=30), NOW) is True
+    assert nightly.is_news(result, moment + timedelta(minutes=30), NOW) is False
+
+
+@pytest.mark.parametrize(
+    ("runs", "expect"),
+    [
+        (((2 * HOURS, None), (26 * HOURS, "success")), "running since"),
+        (
+            ((2 * HOURS, None), (25 * HOURS, "cancelled"), (49 * HOURS, "success")),
+            "running",
+        ),
+        (((2 * HOURS, None),), "running since"),
+    ],
+)
+def test_a_run_in_progress_is_not_stuck_while_a_run_passed_or_failed_within_52_hours(
+    monkeypatch: pytest.MonkeyPatch,
+    runs: tuple[tuple[timedelta, str | None], ...],
+    expect: str,
+) -> None:
+    result = read(monkeypatch, history_fake(*runs))
+    assert result.kind == "running"
+    assert (
+        nightly.nightly_line(result, "local")
+        == "nightly: running since 2026-12-05 10:00 UTC"
+    )
+    assert expect in nightly.nightly_line(result, "local")
+
+
+def test_with_no_pass_or_failure_among_ten_runs_the_oldest_is_the_clock(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    runs = [(2 * HOURS, None)] + [
+        (timedelta(hours=26 + 24 * day), "cancelled") for day in range(9)
+    ]
+    result = read(monkeypatch, history_fake(*runs))
+    oldest = NOW - timedelta(hours=26 + 24 * 8)
+    assert result.cause == "stuck"
+    text = nightly.nightly_line(result, "local")
+    assert f"no scheduled run has passed or failed since {nightly.show(oldest)}" in text
+
+
+def test_a_failed_newest_run_is_failed_whatever_the_run_before_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = history_fake((5 * HOURS, "failure"), (35 * HOURS, "cancelled"))
+    fake.jobs[1] = [{"steps": [{"name": "test"}]}]
+    assert line(monkeypatch, fake).startswith("nightly: FAILED")
+
+
+def test_the_nightly_reads_one_workflow_and_the_ten_newest_runs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = history_fake(*STUCK_RUNS)
+    read(monkeypatch, fake)
+    assert nightly.RECENT_RUNS == 10
+    assert len(fake.asked) == 2
+    assert "per_page=10" in fake.asked[1] and "/runs" in fake.asked[1]
+
+
+def test_a_stuck_run_in_progress_gets_the_stuck_fix_not_the_time_limit_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    text = line(monkeypatch, run_fake(None, 27 * HOURS))
+    assert "the run created at" in text and "cancel or re-run" in text
+    assert "raise its time limit" not in text
+
+
+def test_a_never_ran_workflow_in_local_mode_gives_the_check_runs_and_billing_fix(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = FakeActions(workflow(NOW - 30 * HOURS), [])
+    text = line(monkeypatch, fake, "local")
+    assert WORKFLOW_URL in text and BILLING in text
+    assert "install" not in text

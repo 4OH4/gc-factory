@@ -831,3 +831,21 @@ def test_a_wrapper_naming_a_missing_program_posts_error_never_success(
     )
     assert "lint: couldn't start" in out
     assert project.ran() == ["setup"]
+
+
+def test_a_rewritten_origin_main_is_fetched_over_the_stale_local_copy(
+    project: Project, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # `gc-factory checks` loads its config first, and that load's own forced fetch would
+    # update the ref, so the merge check's fetch is called directly.
+    local(project)
+    head = project.open_pr()
+    old_main = project.base()
+    git("commit", "--quiet", "--amend", "-m", "rewritten", cwd=project.root)
+    new_main = git("rev-parse", "HEAD", cwd=project.root)
+    git("push", "--quiet", "--force", "origin", "HEAD:main", cwd=project.root)
+    git("update-ref", "refs/remotes/origin/main", old_main, cwd=project.root)
+    assert new_main != old_main
+    monkeypatch.chdir(project.root)
+
+    assert checks._fetch(PR, head, "main") == new_main

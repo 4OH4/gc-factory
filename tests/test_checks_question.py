@@ -420,3 +420,21 @@ def test_init_prints_the_gitignore_line_before_the_checks_line(
     checks = next(i for i, ln in enumerate(lines) if ln.startswith("checks:"))
     assert checks == ignore + 1
     assert lines[ignore - 1].startswith("  ")  # the last written file
+
+
+def test_estimate_counts_one_run_per_pr_when_no_run_names_a_branch() -> None:
+    runs = [run_for(None, 90) for _ in range(3)]
+    assert doctor.estimate_minutes(runs) == (2, 60)
+
+
+def test_init_without_a_kept_config_prints_no_kept_config_note(
+    tmp_path: Path,
+    git_env: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    init(fresh_repo(tmp_path, git_env), monkeypatch)
+    (line,) = [
+        ln for ln in capsys.readouterr().out.splitlines() if ln.startswith("checks:")
+    ]
+    assert "(from the kept .factory/config.toml)" not in line
