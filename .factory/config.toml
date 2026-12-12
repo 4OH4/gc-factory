@@ -13,6 +13,12 @@ repo = "4OH4/gc-factory"                     # owner/name
 owner = "4OH4"                   # the only login whose issues and comments agents trust
 default_branch = "main"
 
+[branch_protection]
+# true: `gc-factory protect` protects main, and repository admins, agents included because
+# they act as the owner's account, may bypass it. Everyone else goes through a pull request.
+# See docs/CONFIGURATION.md and decision record 0039.
+admin_bypass = true
+
 [checks]
 # The CI check names that must have run and passed before an agent merges. Every other check
 # reported on the head commit must have passed too. Empty: there must also be at least one
