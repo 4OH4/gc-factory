@@ -2,6 +2,7 @@
 
   gc-factory lead start     # before starting work
   gc-factory lead finish    # before ending the session
+  gc-factory lead sync      # after a merge: fast-forward the main checkout, nothing else
   gc-factory lead context   # at a batch close: is it time to checkpoint?
 
 Both commands are safe to re-run. They run from any worktree, but always act on
@@ -72,19 +73,58 @@ def main_checkout() -> Path:
     return Path(first.removeprefix("worktree "))
 
 
+def behind_suffix(root: Path, default: str) -> str:
+    """A suffix such as " (3 commits behind origin/main)" when HEAD is behind, else none."""
+    probe = run(
+        "git", "rev-list", "--count", f"HEAD..origin/{default}", cwd=root, check=False
+    )
+    try:
+        count = int(probe.stdout.strip())
+    except ValueError:
+        return ""
+    if count <= 0:
+        return ""
+    noun = "commit" if count == 1 else "commits"
+    return f" ({count} {noun} behind origin/{default})"
+
+
 def update_main(root: Path, default: str) -> list[str]:
+    """Fetch, then fast-forward the main checkout's default branch; warn if it can't."""
     warnings: list[str] = []
     run("git", "fetch", "--prune", "origin", cwd=root)
     branch = out("git", "branch", "--show-current", cwd=root)
     dirty = out("git", "status", "--porcelain", "--untracked-files=no", cwd=root)
     if branch != default:
-        warnings.append(f"main checkout is on '{branch}', not {default}; left as is")
+        warnings.append(
+            f"main checkout is on '{branch}', not {default}; left as is"
+            + behind_suffix(root, default)
+        )
     elif dirty:
-        warnings.append("main checkout has uncommitted changes; not updated")
+        warnings.append(
+            "main checkout has uncommitted changes; not updated"
+            + behind_suffix(root, default)
+        )
     else:
-        run("git", "merge", "--ff-only", f"origin/{default}", cwd=root)
-        print(f"{default} at {out('git', 'log', '--oneline', '-1', cwd=root)}")
+        merge = run(
+            "git", "merge", "--ff-only", f"origin/{default}", cwd=root, check=False
+        )
+        if merge.returncode == 0:
+            print(f"{default} at {out('git', 'log', '--oneline', '-1', cwd=root)}")
+        else:
+            warnings.append(
+                f"main checkout's {default} has commits not on origin/{default}; "
+                "not updated" + behind_suffix(root, default)
+            )
     return warnings
+
+
+def sync() -> None:
+    """Fast-forward the main checkout and nothing else: no setup, tidy, board or API call."""
+    root = main_checkout()
+    config = config_mod.load(root)
+    # Config warnings are left to `start` and `finish`: they say nothing about the sync.
+    for text in update_main(root, config.default_branch):
+        print(f"warning: {text}")
 
 
 def default_branch_setup_command(root: Path) -> tuple[str, list[str]]:
@@ -403,12 +443,13 @@ def status_board(lines: list[str] | None) -> None:
 
 def cmd(kind: str) -> None:
     root = main_checkout()
-    config = config_mod.load(root)
-    default = config.default_branch
-    warnings: list[str] = list(config.warnings)
+    default = config_mod.load(root).default_branch
 
     step("Update main checkout")
-    warnings += update_main(root, default)
+    warnings = update_main(root, default)
+    # Read after the fast-forward, which may have changed the settings.
+    config = config_mod.load(root)
+    warnings = list(config.warnings) + warnings
 
     step("Setup and pre-commit hook")
     setup_command, setup_warnings = default_branch_setup_command(root)
@@ -453,11 +494,14 @@ def main(argv: list[str] | None = None) -> None:
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("command", choices=["start", "finish", "context"])
+    parser.add_argument("command", choices=["start", "finish", "sync", "context"])
     args = parser.parse_args(argv)
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
+    if args.command == "sync":
+        sync()
+        return
     if args.command == "context":
         from . import context
 
