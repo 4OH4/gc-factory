@@ -8,6 +8,7 @@ import subprocess
 import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -824,3 +825,160 @@ def test_start_prints_nothing_for_actions_mode_without_a_scheduled_run(
     fake = FakeActions(workflow(datetime.now(UTC) - timedelta(days=40)), [])
     out = start_with_nightly(plain, monkeypatch, capsys, fake, where="actions")
     assert "nightly" not in out
+
+
+# `gc-factory lead sync`: keep the main checkout level with the default branch.
+
+
+def push_to_origin(root: Path, count: int) -> None:
+    """Advance origin/main by `count` commits, made in a second clone."""
+    other = root.parent / "other"
+    if not other.exists():
+        git("clone", "--quiet", str(root.parent / "origin.git"), str(other), cwd=root)
+    for n in range(count):
+        (other / f"new-{n}.txt").write_text(f"{n}\n", encoding="utf-8")
+        git("add", ".", cwd=other)
+        git("commit", "--quiet", "-m", f"remote {n}", cwd=other)
+    git("push", "--quiet", "origin", "HEAD:main", cwd=other)
+
+
+def sync(
+    root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> tuple[str, list[str]]:
+    """Run `lead sync` with the GitHub steps stubbed; return its output and the stubs called."""
+    monkeypatch.setattr(config, "github_default_branch", lambda repo: "main")
+    calls, _ = fake_session(root, monkeypatch)
+    monkeypatch.setattr(lead, "update_main", REAL_UPDATE_MAIN)
+    monkeypatch.setattr(
+        lead, "ensure_env_and_hook", lambda *a: calls.append("setup") or []
+    )
+    lead.main(["sync"])
+    return capsys.readouterr().out, calls
+
+
+def head_subject(root: Path) -> str:
+    return git("log", "-1", "--format=%s", cwd=root)
+
+
+def test_sync_fast_forwards_a_clean_checkout_and_reads_nothing_else(
+    plain: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    push_to_origin(plain, 2)
+    printed, calls = sync(plain, monkeypatch, capsys)
+    assert head_subject(plain) == "remote 1"
+    assert "main at" in printed and "remote 1" in printed
+    assert "warning:" not in printed
+    assert calls == []
+
+
+def test_sync_when_level_changes_nothing_and_does_not_warn(
+    plain: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    before = git("rev-parse", "HEAD", cwd=plain)
+    printed, _ = sync(plain, monkeypatch, capsys)
+    assert git("rev-parse", "HEAD", cwd=plain) == before
+    assert "main at" in printed and "warning:" not in printed
+
+
+def test_sync_with_uncommitted_changes_keeps_them_and_says_how_far_behind(
+    plain: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    push_to_origin(plain, 3)
+    (plain / "README.md").write_text("edited\n", encoding="utf-8")
+    printed, calls = sync(plain, monkeypatch, capsys)
+    assert head_subject(plain) == "init"
+    assert (plain / "README.md").read_text(encoding="utf-8") == "edited\n"
+    warning = next(x for x in printed.splitlines() if x.startswith("warning:"))
+    assert "uncommitted changes" in warning
+    assert warning.endswith("(3 commits behind origin/main)")
+    assert calls == []
+
+
+def test_sync_with_uncommitted_changes_and_no_lag_has_no_behind_suffix(
+    plain: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (plain / "README.md").write_text("edited\n", encoding="utf-8")
+    printed, _ = sync(plain, monkeypatch, capsys)
+    assert "uncommitted changes" in printed and "behind" not in printed
+
+
+def test_sync_on_another_branch_leaves_it_and_says_one_commit_behind(
+    plain: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    git("checkout", "--quiet", "-b", "task-9-x", cwd=plain)
+    push_to_origin(plain, 1)
+    printed, _ = sync(plain, monkeypatch, capsys)
+    assert git("branch", "--show-current", cwd=plain) == "task-9-x"
+    warning = next(x for x in printed.splitlines() if x.startswith("warning:"))
+    assert "task-9-x" in warning
+    assert warning.endswith("(1 commit behind origin/main)")
+
+
+def diverge(root: Path) -> None:
+    """A local commit on main that origin lacks, with origin two commits ahead."""
+    (root / "local.txt").write_text("local\n", encoding="utf-8")
+    git("add", ".", cwd=root)
+    git("commit", "--quiet", "-m", "local only", cwd=root)
+    push_to_origin(root, 2)
+
+
+def test_sync_of_a_diverged_branch_keeps_the_local_commit_and_exits_normally(
+    plain: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    diverge(plain)
+    printed, _ = sync(plain, monkeypatch, capsys)  # no SystemExit
+    assert head_subject(plain) == "local only"
+    warning = next(x for x in printed.splitlines() if x.startswith("warning:"))
+    assert "commits not on origin/main" in warning
+    assert warning.endswith("(2 commits behind origin/main)")
+
+
+def test_start_after_a_diverged_branch_still_tidies_reads_the_board_and_warns(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    diverge(repo)
+    monkeypatch.setattr(config, "github_default_branch", lambda r: "main")
+    calls, _ = fake_session(repo, monkeypatch)
+    monkeypatch.setattr(lead, "update_main", REAL_UPDATE_MAIN)
+    monkeypatch.setattr(lead, "merged_pr_heads", lambda slug: {"worktree-agent-free"})
+    lead.cmd("start")
+    printed = capsys.readouterr().out
+    assert "board" in calls
+    assert not (repo / ".claude" / "worktrees" / "agent-free").exists()
+    assert "commits not on origin/main" in printed.split("Kept back", 1)[1]
+
+
+def test_start_acts_on_the_checks_setting_the_fast_forward_brings_in(
+    plain: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """[checks] where is read after the fast-forward, not before (a stale read)."""
+    write_config(plain, '[checks]\nwhere = "actions"\n')
+    git("add", ".factory/config.toml", cwd=plain)
+    git("commit", "--quiet", "-m", "actions", cwd=plain)
+    git("push", "--quiet", "origin", "HEAD:main", cwd=plain)
+    write_config(plain, '[checks]\nwhere = "local"\n')
+    git("commit", "--quiet", "-am", "local", cwd=plain)
+    git("push", "--quiet", "origin", "HEAD:main", cwd=plain)
+    git("reset", "--quiet", "--hard", "HEAD~1", cwd=plain)
+    monkeypatch.setattr(config, "github_default_branch", lambda r: "main")
+    fake_session(plain, monkeypatch)
+    monkeypatch.setattr(lead, "update_main", REAL_UPDATE_MAIN)
+    seen: list[str] = []
+
+    def line_for(conf: Config) -> tuple[Any, str]:
+        seen.append(conf.get("checks", "where"))
+        return SimpleNamespace(kind="none"), ""
+
+    monkeypatch.setattr(lead.nightly, "line_for", line_for)
+    lead.cmd("start")
+    assert seen == ["local"]
+
+
+def test_the_lead_start_skill_runs_sync_first_in_step_two_and_after_a_merge() -> None:
+    text = (Path(__file__).parent.parent / "skills/lead-start/SKILL.md").read_text(
+        encoding="utf-8"
+    )
+    section = text.split("## 2. Find where the phase stands", 1)[1].strip()
+    assert "gc-factory lead sync" in section.split(". ")[0]
+    merged = next(x for x in text.splitlines() if x.startswith("2. If a PR merged"))
+    assert "gc-factory lead sync" in merged
