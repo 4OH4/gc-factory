@@ -167,13 +167,16 @@ def test_estimate_leaves_runs_with_no_pull_request_out_of_the_per_pr_count() -> 
     assert (per_pr, nightly) == (1, 30)
 
 
+REPO = fixture_config().repo
+
+
 def fake_github(
     monkeypatch: pytest.MonkeyPatch,
     runs: list[dict[str, Any]] | None,
     private: bool = True,
     fail_runs: bool = False,
 ) -> list[str]:
-    """Fake `gh.run`: `repos/<repo>`, `actions/runs...` and `actions/runs/<id>/jobs`."""
+    """Fake `gh.run`, matching exact paths: `repos/<repo>`, `actions/runs...` and `actions/runs/<id>/jobs`."""
     calls: list[str] = []
     by_id = {r["id"]: r for r in runs or []}
 
@@ -184,16 +187,20 @@ def fake_github(
     def fake(*args: str, **_: Any) -> Any:
         path = next(a for a in args if a.startswith("repos/"))
         calls.append(path)
-        if "/labels" in path:
+        base, _, query = path.partition("?")
+        parts = base.split("/")  # repos, owner, name, ...
+        if base == f"repos/{REPO}/labels":
             return reply(args, [[]])
-        if "/actions/runs/" in path and path.split("?")[0].endswith("/jobs"):
-            run_id = int(path.split("/runs/")[1].split("/")[0])
-            return reply(args, {"jobs": by_id[run_id]["jobs"]})
-        if "/actions/runs" in path:
+        if base == f"repos/{REPO}":
+            return reply(args, {"private": private})
+        if base == f"repos/{REPO}/actions/runs":
+            assert "event=pull_request" in query and "status=completed" in query
             if fail_runs:
                 return reply(args, {}, 1)
             return reply(args, {"workflow_runs": list(by_id.values())})
-        return reply(args, {"private": private})
+        if parts[3:5] == ["actions", "runs"] and parts[-1] == "jobs":
+            return reply(args, {"jobs": by_id[int(parts[5])]["jobs"]})
+        raise AssertionError(f"unexpected gh call: {path}")
 
     monkeypatch.setattr(gh, "run", fake)
     return calls
@@ -265,3 +272,31 @@ def test_check_github_includes_the_line_and_offline_skips_it(
     monkeypatch.setattr(gh, "run", no_network)
     names = [c.name for c in doctor.run_checks(tmp_path, offline=True)]
     assert "actions minutes" not in names
+
+
+def test_merge_check_does_not_count_an_unfilled_placeholder_as_a_command() -> None:
+    config = fixture_config(
+        checks__where="local", checks__lint="{{COMMAND_LINT}}", checks__test="pytest"
+    )
+    check = check_for(config)
+    assert check.status == doctor.FAIL
+    assert "lint" in check.detail
+
+
+def test_offline_doctor_includes_the_merge_check_line(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(doctor, "check_config", lambda root: (fixture_config(), []))
+    assert "merge check" in [c.name for c in doctor.run_checks(tmp_path, offline=True)]
+
+
+def test_actions_minutes_warns_rather_than_exiting_when_gh_times_out(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def slow(*args: str, **kwargs: Any) -> Any:
+        raise SystemExit("timed out after 60s: gh api repos/x")
+
+    monkeypatch.setattr(gh, "run", slow)
+    (check,) = minutes_line(actions_config())
+    assert check.status == doctor.WARN
+    assert check.detail.startswith("can't estimate:")

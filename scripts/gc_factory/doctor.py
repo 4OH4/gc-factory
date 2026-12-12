@@ -326,7 +326,12 @@ def check_merge_check(config: Config) -> list[Check]:
     where = config.data["checks"].get("where", "actions")
     if where != "local":
         return [Check(MERGE_CHECK, OK, "actions: GitHub runs the merge check")]
-    missing = [k for k in ("lint", "test") if not config.data["checks"].get(k)]
+    missing = [
+        k
+        for k in ("lint", "test")
+        if not str(config.data["checks"].get(k) or "").strip()
+        or PLACEHOLDER_RE.search(str(config.data["checks"].get(k)))
+    ]
     if missing:
         names = " and ".join(f"[checks] {k}" for k in missing)
         return [
@@ -380,7 +385,11 @@ def check_actions_minutes(config: Config) -> list[Check]:
         return []
 
     def read(path: str) -> tuple[Any, str]:
-        result = gh.run("api", f"repos/{config.repo}/{path}")
+        url = f"repos/{config.repo}/{path}" if path else f"repos/{config.repo}"
+        try:
+            result = gh.run("api", url)
+        except SystemExit as err:  # gh missing or timed out: this line only warns
+            return None, str(err.code)[:120]
         if result.returncode != 0:
             return None, result.stderr.strip()[:120] or "gh failed"
         try:
@@ -391,7 +400,7 @@ def check_actions_minutes(config: Config) -> list[Check]:
     def unreadable(why: str) -> list[Check]:
         return [Check(ACTIONS_MINUTES, WARN, f"can't estimate: {why}")]
 
-    repo, why = read("")
+    repo, why = read("")  # no trailing slash: GitHub answers 404 to `repos/<repo>/`
     if not isinstance(repo, dict):
         return unreadable(why or "unexpected reply")
     if repo.get("private") is not True:
