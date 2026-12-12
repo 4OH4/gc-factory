@@ -111,9 +111,28 @@ def update_main(root: Path, default: str) -> list[str]:
         if merge.returncode == 0:
             print(f"{default} at {out('git', 'log', '--oneline', '-1', cwd=root)}")
         else:
+            # Exit 1: HEAD has commits origin lacks. Any other status: git can't say, so
+            # git's own reason is the more useful thing to show.
+            ahead = run(
+                "git",
+                "merge-base",
+                "--is-ancestor",
+                "HEAD",
+                f"origin/{default}",
+                cwd=root,
+                check=False,
+            )
+            if ahead.returncode == 1:
+                why = f"has commits not on origin/{default}"
+            else:
+                reason = next(
+                    (ln.strip() for ln in merge.stderr.splitlines() if ln.strip()),
+                    "git merge --ff-only failed",
+                )
+                why = f"couldn't fast-forward: {reason}"
             warnings.append(
-                f"main checkout's {default} has commits not on origin/{default}; "
-                "not updated" + behind_suffix(root, default)
+                f"main checkout's {default} {why}; not updated"
+                + behind_suffix(root, default)
             )
     return warnings
 
@@ -468,11 +487,12 @@ def cmd(kind: str) -> None:
     step("Status")
     summary(config.repo, config.owner)
     status_board(board_lines)
-    result, nightly_text = nightly.line_for(config)
-    if nightly_text:
-        print(nightly_text)
-    if result.kind == "unreadable":
-        warnings.append(nightly_text)
+    if kind == "start":
+        result, nightly_text = nightly.line_for(config)
+        if nightly_text:
+            print(nightly_text)
+        if result.kind == "unreadable":
+            warnings.append(nightly_text)
 
     if warnings:
         step("Kept back / needs attention")
