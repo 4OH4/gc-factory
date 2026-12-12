@@ -132,7 +132,7 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 
 **GH-03. When a spending limit is reached, every Actions job is refused. A private repository on the free plan has a fixed monthly allowance of minutes, and each job is billed rounded up to the minute.**
 - How solid: documented (GitHub's billing pages for Actions, not re-read for this entry); the stop was seen on a project the factory built.
-- Relied on by: `.github/workflows/ci.yml`, `templates/github/workflows/ci.yml`, `templates/github/workflows/claude.yml`, `docs/FACTORY_ANALYSIS.md` (how minutes are counted).
+- Relied on by: `.github/workflows/ci.yml`, `templates/github/workflows/ci.yml`, `templates/github/workflows/ci-local.yml`, `templates/github/workflows/claude.yml`, `docs/FACTORY_ANALYSIS.md` (how minutes are counted).
 - If wrong: hard stop. Every check stays pending, and no merge passes the gate.
 - How to check: read the account's billing page for the plan and minutes used; count the jobs' billed minutes as `docs/FACTORY_ANALYSIS.md` describes.
 - Last confirmed: not yet confirmed.
@@ -184,6 +184,41 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - Relied on by: `scripts/gc_factory/checks.py` (`_fetch`, which fetches the ref for the local merge check and compares it with the API's head).
 - If wrong: fails loud. A fetch that fails stops the check with git's message, and a ref that names another commit stops it with "moved during the check"; nothing is posted either way.
 - How to check: on an open PR, `git fetch origin refs/pull/<N>/head` then `git rev-parse FETCH_HEAD`, and compare with `gh pr view <N> --json headRefOid`.
+- Last confirmed: not yet confirmed.
+
+**GH-11. A GitHub-hosted `ubuntu-latest` runner has `python3` 3.11 or later on its path before any setup step, so the CI templates' inline script can import `tomllib`.**
+- How solid: documented (the runner image's published software list; not re-read for this entry).
+- Relied on by: `templates/github/workflows/ci.yml` and `templates/github/workflows/ci-local.yml`.
+- If wrong: fails loud. Every run fails on the import, and in local mode `gc-factory status` reports the failed nightly run.
+- How to check: the runner image's published software list, or `python3 --version` in a run.
+- Last confirmed: not yet confirmed.
+
+**GH-12. How GitHub ends a run it stops. (a) In a workflow with a `concurrency` group and `cancel-in-progress: true`, a new run in the group cancels the one in progress, and the cancelled run's checks stay on its own, older commit, not on the PR's new head. (b) A job that exceeds `timeout-minutes` is stopped; which conclusion the job and the run then report is not settled here.**
+- How solid: (a) documented (GitHub's concurrency pages; not re-read for this entry). (b) The conclusion a timed-out job and run report (`timed_out` or `cancelled`) is undocumented as far as this entry knows.
+- Relied on by: `templates/github/workflows/ci.yml` (a PR's newer push cancels its older run), and `scripts/gc_factory/nightly.py` (`_read`, which reports a `cancelled` or `timed_out` latest scheduled run as one that didn't finish, never as the run before it).
+- If wrong: (a) fails loud: a cancelled check reported on the PR's head blocks the merge. (b) is harmless to the reading, since `_read` treats both conclusions alike, but the wording of the report would name the wrong one.
+- How to check: (a) push twice in quick succession to a test PR and read the older run's conclusion and the head's checks. (b) run the template with a job limit of one minute and a command that sleeps, then read the job's and the run's conclusions.
+- Last confirmed: not yet confirmed.
+
+**GH-13. A billing stop on Actions (a spending limit reached) leaves a run's jobs never started rather than failed.**
+- How solid: seen on a project the factory built; GitHub's billing pages describe the refusal but not how a run then looks, so the run's shape is undocumented.
+- Relied on by: `scripts/gc_factory/nightly.py` (`never_started`, used in `_read` to report a failed run whose jobs never began as "didn't run").
+- If wrong: silent. A billing stop would be shown as an ordinary failed nightly run.
+- How to check: read a run stopped by a billing limit through `gh api repos/<owner>/<repo>/actions/runs/<id>/jobs`, or compare with GH-03's billing page.
+- Last confirmed: not yet confirmed.
+
+**GH-14. GitHub disables a scheduled workflow in a repository with no activity for 60 days, and the workflow's state then reads `disabled_inactivity`.**
+- How solid: documented (GitHub's page on disabling and enabling workflows; not re-read for this entry); the state name is as the REST API returns it.
+- Relied on by: `scripts/gc_factory/nightly.py` (`_read`, which reports any state other than `active` as "the workflow is disabled").
+- If wrong: silent. A disabled nightly workflow would look like a run that never happened, and the "didn't run" line would give no reason.
+- How to check: `gh api repos/<owner>/<repo>/actions/workflows/<file>` on a quiet test repository, and read `state`.
+- Last confirmed: not yet confirmed.
+
+**GH-15. A scheduled run that is set to run daily starts within 26 hours of the previous one.**
+- How solid: undocumented. GitHub says scheduled runs can be delayed under load, and gives no bound.
+- Relied on by: `scripts/gc_factory/nightly.py` (`LATE_AFTER`, the 26-hour limit after which the nightly run counts as late).
+- If wrong: fails loud, but noisily. A longer delay would show "didn't run" for a run that was only late.
+- How to check: read the `created_at` of the last several scheduled runs and the gaps between them.
 - Last confirmed: not yet confirmed.
 
 ## Anthropic account
