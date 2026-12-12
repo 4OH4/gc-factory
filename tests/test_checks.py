@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import signal
 import subprocess
 import tempfile
@@ -175,7 +176,7 @@ def local(project: Project, **overrides: Any) -> None:
         **overrides,
     }
     for name in ("setup", "lint", "test"):
-        keys[name] = keys[name].replace("{log}", str(project.log))
+        keys[name] = keys[name].replace("{log}", shlex.quote(str(project.log)))
     project.configure(**keys)
 
 
@@ -258,7 +259,8 @@ def test_checks_runs_the_default_branchs_command_not_a_working_tree_edit(
     project.configure(lint="true", test="false")
     edited = project.log.parent / "working-tree-ran"
     (project.root / ".factory/config.toml").write_text(
-        config_text(lint="true", test=f"touch {edited}"), encoding="utf-8"
+        config_text(lint="true", test=f"touch {shlex.quote(str(edited))}"),
+        encoding="utf-8",
     )
     code, out = run(capfd)
     assert code == 1 and not edited.exists()
@@ -268,7 +270,7 @@ def test_checks_runs_the_default_branchs_command_not_a_working_tree_edit(
 def test_checks_refuses_an_empty_test_command_before_running_anything(
     project: Project, capfd: pytest.CaptureFixture[str]
 ) -> None:
-    project.configure(lint=f"echo lint >> {project.log}", test="")
+    project.configure(lint=f"echo lint >> {shlex.quote(str(project.log))}", test="")
     code, out = run(capfd)
     assert code == 1
     assert "no [checks] test command" in out and ".factory/config.toml" in out
@@ -278,7 +280,7 @@ def test_checks_refuses_an_empty_test_command_before_running_anything(
 def test_checks_setup_runs_the_default_branchs_setup_command(
     project: Project, capfd: pytest.CaptureFixture[str]
 ) -> None:
-    project.configure(setup=f"echo setup >> {project.log}")
+    project.configure(setup=f"echo setup >> {shlex.quote(str(project.log))}")
     code, _ = run(capfd, "setup")
     assert code == 0 and project.ran() == ["setup"]
     assert project.github.posts == []
@@ -291,7 +293,10 @@ def test_a_passing_merge_posts_pending_then_success_and_removes_its_folder(
     project: Project, capfd: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     where = tmp_path / "test-cwd"
-    local(project, test=step("test", f"test -e feature.txt && pwd > {where}"))
+    local(
+        project,
+        test=step("test", f"test -e feature.txt && pwd > {shlex.quote(str(where))}"),
+    )
     other = tmp_path / "other-worktree"
     git("worktree", "add", "--quiet", "--detach", str(other), cwd=project.root)
     (other / "uncommitted.txt").write_text("agent work\n", encoding="utf-8")
@@ -666,7 +671,7 @@ def test_a_pr_that_moved_after_github_answered_is_refused_posting_nothing(
 
 def test_a_step_ends_with_everything_it_left_running(tmp_path: Path) -> None:
     pid_file = tmp_path / "pid"
-    command = f"sleep 30 & echo $! > {pid_file}"
+    command = f"sleep 30 & echo $! > {shlex.quote(str(pid_file))}"
 
     ended = checks.run_steps([("lint", command)], tmp_path, "", 60)
 
@@ -686,8 +691,8 @@ def test_sigterm_to_checks_here_stops_the_step_and_what_it_started(
     sigterm_guard: Any,
 ) -> None:
     pid_file = tmp_path / "pid"
-    lint = f"sleep 30 & echo $! > {pid_file}; kill -TERM $PPID; wait"
-    project.configure(lint=lint, test=f"echo test >> {project.log}")
+    lint = f"sleep 30 & echo $! > {shlex.quote(str(pid_file))}; kill -TERM $PPID; wait"
+    project.configure(lint=lint, test=f"echo test >> {shlex.quote(str(project.log))}")
 
     code, out = run(capfd)
 
