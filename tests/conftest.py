@@ -69,11 +69,12 @@ def git_env(
 
 @pytest.fixture
 def tmp_path(tmp_path: Path) -> Path:
-    """A temporary folder whose name has a backslash and a space.
+    """A temporary folder nested as `back\\slash/back\\slash and space`.
 
     A path put into a shell command without `shlex.quote` then fails on every machine, CI
-    included, not only where the user name happens to need quoting.
+    included. The parent holds a backslash too because a space splits an unquoted path, and
+    the first word must not end in a folder that exists (PR #178).
     """
-    folder = tmp_path / "back\\slash and space"
-    folder.mkdir()
+    folder = tmp_path / "back\\slash" / "back\\slash and space"
+    folder.mkdir(parents=True)
     return folder

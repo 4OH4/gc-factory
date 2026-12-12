@@ -25,6 +25,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A rule that works out a file's purpose from where it sits, such as 'any workflow is CI', must be checked against files in that place that serve another purpose, such as a release, CodeQL or docs workflow (PR #164).
 - A change that relies on a Claude Code, GitHub or Anthropic-account behaviour with no entry in `docs/DEPENDENCY_ASSUMPTIONS.md`, or that changes such reliance without updating the entry, leaves the next surprise unrecorded. Ask for the entry, and for a `# relies on <ID>` comment in any script that depends on it; briefs and skills get none.
 - A new phase heading in the plan must be one the scripts parse: check what `gc-factory phase` prints once the phase before it is marked done, and that the milestone and Phase Log names match. A phase the lead will run also needs its design file, or lead-start sends it to the architect again (PR #112).
+- A check written to confirm a register entry must be one that would fail if the entry were wrong: a check that passes under both readings confirms nothing (PR #177).
 - Two PRs in one batch can take the same next-free decision-record number, because each looks only at `main`: check the number against open PRs as well (PRs #122 and #123 both took 0043).
 - A design's list of the PRs the owner must merge comes from the tier rules, task by task: every `needs-human` task, and every task whose scope touches a fixed Tier C name, which matches in any folder (`templates/CLAUDE.md` is Tier C), or a human-owned document such as `docs/PROJECT_CONCEPT.md`. A list written from memory missed four, which makes the owner a bottleneck nobody planned for (PR #112).
 - When a rework changes a figure in a report, search the report, its PR body and the documents it updates for every other place the figure appears: a worktree count was corrected under "Risks" and left stale in the process-review table (PR #80).
@@ -41,7 +42,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - Placeholders (`n/a`, `none`, `tbd`) must not satisfy a required field.
 - A parser for a free-text field that agents write (a PR header's "Merge after") is tested against the field's real forms in past PRs, not only the template's: `merge_after` misread 6 of 32 real headers (PR #63).
 - A rule that refuses a PR over a word refuses only where the word means what the rule is about, and the refusal quotes the text it refused: a bare "skipped" anywhere on the `Checks done:` line, and "Merge after" task numbers read as PRs, held PRs without saying why (PR #125). Narrowing such a rule lists what the old rule refused, and keeps refusing each case the task doesn't name: narrowing "skipped" first let "mutation spot-check skipped" through (PR #125). Say what keeps the word apart from the name (a comma, a parenthesis, a number), not which words may join them, because that list never ends: a list of joining words let "mutation was deliberately skipped" through (PR #125).
-- A trailer that a gate reads must sit in the last paragraph of the commit message.
+- A script that reads a trailer looks in the trailer paragraphs at the end of the message, not only the last: agents set the attribution line off with a blank line, which hid the trailer above it (PRs #178 and #180). Text inside the body that looks like a trailer still doesn't count.
 - Every reason the merge gate holds a PR in the queue must show in `gc-factory tier queue` as a `!` note, or the agent sent to rework the PR has nothing to fix (PR #157).
 - A new CI check counts only if the merge gate reads it.
 - An exemption that needs both sides of a word (a backtick on each side) can't be written as two negative lookarounds. Remove the whole exempt form first, then search what is left.
@@ -84,10 +85,11 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A formatter can change text a module prints: `ruff format` strips an indent shared by every line of a docstring after the first, so a `--help` built from `__doc__` loses its layout (PR #67).
 - A read of the default branch ignores replace refs, and a git flag that turns a feature off may also need the matching `-c` setting for older versions of git (PR #82).
 - A status worked out from GitHub counts only what the owner's account made (its issues and PRs), because on a public repo anyone can open a PR whose body says `Closes #12`, and a status that counts it changes what agents pick up (PR #17).
-- A path put into a shell command is quoted with `shlex.quote` and never placed inside other quotes, where its single quotes become part of the path (`owner_command`, task 176). The test suite's `tmp_path` contains a backslash and a space, so an unquoted path fails every run, not only on a machine whose user name has a backslash.
+- A path put into a shell command is quoted with `shlex.quote` and never placed inside other quotes, where its single quotes become part of the path (`owner_command`, PR #178). The suite's `tmp_path` puts a backslash in a parent folder's name, and a backslash and a space in its own, so an unquoted path fails on any machine; a single folder named `back\slash and space` caught only 8 of 13 on CI. A test folder meant to catch unquoted paths needs the special characters in a parent folder too, because splitting at a space leaves a first word whose parent may exist (PR #178).
 
 ## Tests that can fail
 
+- A test or check for unfilled template placeholders uses the installer's own pattern (`setup.PLACEHOLDER_RE`), because a shipped workflow legitimately contains `${{ ... }}` expressions (PR #180).
 - A test must fail when the behaviour it covers is broken. Break the code and watch it fail.
 - A test for a guard must reach the guard's line.
 - A test of a rule must use the real input that showed the defect, not a tidied-up copy.

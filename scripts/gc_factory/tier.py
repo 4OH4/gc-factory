@@ -115,7 +115,11 @@ SKIP_RE = re.compile(
 )
 TEST_COMMIT_RE = re.compile(r"^test(?:\([^)]*\))?:")
 # The test author ends its commits with this trailer (agents/test-author.md), because a
-# `test:` subject alone is what a worker's own first commit looks like too.
+# `test:` subject alone is what a worker's own first commit looks like too. The tool looks
+# in every trailer-only paragraph at the end of the message, not only the last as git does,
+# because the attribution line agents add is often set off by its own blank line, which
+# would otherwise hide the trailer above it.
+TRAILER_LINE_RE = re.compile(r"^[A-Za-z0-9-]+:[^\S\n]*\S")
 TEST_AUTHOR_TRAILER_RE = re.compile(
     r"^Test-Author:[^\S\n]*\S", re.IGNORECASE | re.MULTILINE
 )
@@ -828,9 +832,21 @@ def is_test_commit(commit: dict[str, Any]) -> bool:
 
 
 def has_test_author_trailer(commit: dict[str, Any]) -> bool:
-    """True if the message's last paragraph, where trailers go, has the trailer."""
+    """True if the trailer block at the end of the message has the trailer.
+
+    The block is the run of trailer-only paragraphs at the end; the subject is never in it.
+    """
     message: str = commit["commit"]["message"]
-    return bool(TEST_AUTHOR_TRAILER_RE.search(message.rstrip().rsplit("\n\n", 1)[-1]))
+    paragraphs = [
+        p.strip("\n") for p in re.split(r"\n[^\S\n]*\n(?:[^\S\n]*\n)*", message.strip())
+    ]
+    block: list[str] = []
+    for paragraph in reversed(paragraphs[1:]):
+        lines = paragraph.splitlines()
+        if not all(TRAILER_LINE_RE.match(line) for line in lines):
+            break
+        block.extend(lines)
+    return any(TEST_AUTHOR_TRAILER_RE.match(line) for line in block)
 
 
 def test_author_commits(commits: list[dict[str, Any]]) -> list[dict[str, Any]]:
