@@ -47,6 +47,9 @@ test = "{{COMMAND_TEST}}"
 # wrapper = "flock -w 3600 /tmp/gpu.lock"
 # The limit for each step, and for the wait for GitHub's checks:
 # timeout_minutes = 60
+# The CI workflow file under .github/workflows/ whose nightly run `gc-factory status` and
+# `lead start` report:
+# nightly_workflow = "ci.yml"
 
 [tiers]
 # Added to the factory's fixed Tier C list (.factory/, .claude/, .github/, CLAUDE.md,

@@ -1,0 +1,227 @@
+"""The last nightly CI result, reduced to one line (read-only).
+
+The nightly run of the CI workflow is the one check that agents can't influence. In local
+mode (`[checks] where = "local"`) GitHub runs nothing else, so a failure there means the clean
+machine and the local merge check disagree. This module reads the default branch's latest
+scheduled run through GitHub's REST API and says what happened, with the one instruction
+that applies, so the lead needs no rule of its own: `gc-factory lead start` prints the line
+every time and `gc-factory status --since` prints it when it is news.
+
+Every read is a GET through `gh.run`, and a failed read gives an `unreadable` result rather
+than ending the command.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from . import gh
+from .config import Config
+
+# GitHub starts a scheduled run minutes late, sometimes more under load. 26 hours leaves room
+# for that on a daily schedule.
+LATE_AFTER = timedelta(hours=26)
+BILLING_URL = "https://github.com/settings/billing"
+STAMP = "%Y-%m-%dT%H:%M:%SZ"
+
+
+@dataclass
+class Nightly:
+    # "passed", "failed", "running", "didnt-run", "didnt-finish", "none" or "unreadable"
+    kind: str
+    when: datetime | None = (
+        None  # the run's completion (its start, for running and late)
+    )
+    sha: str = ""
+    url: str = ""  # the run's, or the workflow's for a run that didn't happen
+    reason: str = ""  # for didnt-run, didnt-finish and unreadable
+    late_at: datetime | None = (
+        None  # when it became (or becomes) late: status's news rule
+    )
+    done_at: datetime | None = None  # when the latest run completed
+
+
+class Unreadable(Exception):
+    pass
+
+
+def parse(stamp: str) -> datetime:
+    return datetime.strptime(stamp, STAMP).replace(tzinfo=UTC)
+
+
+def show(when: datetime) -> str:
+    return when.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC")
+
+
+def get(repo: str, path: str) -> Any:
+    """The parsed JSON of one GET; `Unreadable` with GitHub's message when it fails."""
+    try:
+        result = gh.run("api", f"repos/{repo}/{path}")
+    except SystemExit as err:  # gh.run exits on a timeout or a missing gh
+        raise Unreadable(" ".join(str(err).split())) from err
+    if result.returncode != 0:
+        raise Unreadable(" ".join(result.stderr.split()) or "gh failed")
+    try:
+        return json.loads(result.stdout)
+    except ValueError as err:
+        raise Unreadable("GitHub's answer wasn't JSON") from err
+
+
+def never_started(repo: str, run_id: int) -> bool:
+    """True when no job of the run ran a step: GitHub refused to start it, as it does when the
+    account's spending limit is reached."""
+    jobs = get(repo, f"actions/runs/{run_id}/jobs").get("jobs", [])
+    return all(not job.get("steps") for job in jobs)
+
+
+def read_nightly(config: Config, now: datetime | None = None) -> Nightly:
+    now = now or datetime.now(UTC)
+    try:
+        return _read(config, now)
+    except Unreadable as err:
+        return Nightly("unreadable", reason=str(err))
+
+
+def _read(config: Config, now: datetime) -> Nightly:
+    repo, name = config.repo, config.get("checks", "nightly_workflow")
+    local = config.get("checks", "where") == "local"
+    try:
+        workflow = get(repo, f"actions/workflows/{name}")
+    except Unreadable as err:
+        if "404" not in str(err) and "Not Found" not in str(err):
+            raise
+        if not local:
+            return Nightly("none")
+        return Nightly("didnt-run", reason=f"there is no workflow {name} on GitHub")
+    url = workflow.get("html_url", "")
+    branch = config.default_branch
+    runs = get(
+        repo,
+        f"actions/workflows/{name}/runs?event=schedule&branch={branch}&per_page=1",
+    ).get("workflow_runs", [])
+    run = runs[0] if runs else None
+
+    if run:
+        created = parse(run["created_at"])
+    else:
+        created = parse(workflow["created_at"])
+    late_at = created + LATE_AFTER
+    if workflow.get("state", "active") != "active":
+        return Nightly(
+            "didnt-run",
+            when=created,
+            url=url,
+            late_at=late_at,
+            reason=f"the workflow is disabled ({workflow['state']})",
+        )
+    if run is None:
+        if not local or now - created <= LATE_AFTER:
+            return Nightly("none")
+        return Nightly(
+            "didnt-run",
+            url=url,
+            late_at=late_at,
+            reason="no scheduled run has happened since it was set up",
+        )
+
+    sha = run.get("head_sha", "")
+    if run.get("status") != "completed":
+        return Nightly("running", when=created, sha=sha, url=run["html_url"])
+    done = parse(run["updated_at"])
+    base = {"sha": sha, "late_at": late_at, "done_at": done}
+    conclusion = run.get("conclusion")
+    if conclusion in ("cancelled", "timed_out", "skipped"):
+        # GitHub may report a job that hit its time limit as cancelled, so none of these is
+        # read as the run before it.
+        reason = {"timed_out": "timed out"}.get(conclusion, conclusion)
+        return Nightly(
+            "didnt-finish", when=done, url=run["html_url"], reason=reason, **base
+        )
+    if conclusion != "success":
+        if never_started(repo, run["id"]):
+            return Nightly(
+                "didnt-run",
+                when=created,
+                url=run["html_url"],
+                reason=(
+                    "GitHub never started the run's jobs, which is what a spending-limit "
+                    "or billing stop looks like"
+                ),
+                **base,
+            )
+        return Nightly("failed", when=done, url=run["html_url"], **base)
+    if now - created > LATE_AFTER:
+        return Nightly(
+            "didnt-run",
+            when=created,
+            url=url,
+            reason="the last scheduled run was over 26 hours ago",
+            late_at=late_at,
+            sha=sha,
+        )
+    return Nightly("passed", when=done, url=run["html_url"], **base)
+
+
+def nightly_line(result: Nightly, where: str) -> str:
+    """The one line for `result`, with the instruction for `[checks] where`; "" for none."""
+    kind, sha = result.kind, result.sha[:7]
+    when = show(result.when) if result.when else ""
+    if kind == "none":
+        return ""
+    if kind == "passed":
+        return f"nightly: passed at {when} on {sha}"
+    if kind == "running":
+        return f"nightly: running since {when}"
+    if kind == "unreadable":
+        return f"nightly: can't read: {result.reason}"
+    if kind == "failed":
+        head = f"nightly: FAILED at {when} on {sha}: {result.url}."
+        if where == "local":
+            return (
+                f"{head} Stop the line: GitHub's clean run fails on code that passed the "
+                "local merge check. Unless a needs-human task already links this run, file "
+                "one with the link and the commits since the last pass, and tell the owner "
+                "(docs/AUTOMATION.md §6)."
+            )
+        return (
+            f"{head} The default branch is broken: unless a task already links this run, "
+            "open a fix task with the link."
+        )
+    if kind == "didnt-finish":
+        note = (
+            " (GitHub also reports a run that hit its time limit this way)"
+            if result.reason == "cancelled"
+            else ""
+        )
+        return (
+            f"nightly: didn't finish at {when} on {sha}: the run ended as {result.reason}"
+            f"{note}: {result.url}. Tell the owner; only they can re-run it or raise its "
+            "time limit."
+        )
+    fix = f"raise the spending limit or check billing at {BILLING_URL}"
+    if result.url:
+        fix += f"; re-enable the workflow at {result.url}"
+    else:
+        fix = "install the CI workflow on the default branch"
+    return (
+        f"nightly: didn't run since {when or 'it was set up'}: {result.reason}. "
+        f"Tell the owner; only they can fix it ({fix})."
+    )
+
+
+def is_news(result: Nightly, since: datetime, now: datetime) -> bool:
+    """Whether the result is new since `since`: the latest run completed after it, or it
+    became late after it and by now. A problem reading is always news."""
+    if result.kind == "unreadable":
+        return True
+    if result.done_at is not None and since < result.done_at <= now:
+        return result.kind != "running"
+    return result.late_at is not None and since < result.late_at <= now
+
+
+def line_for(config: Config) -> tuple[Nightly, str]:
+    result = read_nightly(config)
+    return result, nightly_line(result, config.get("checks", "where"))

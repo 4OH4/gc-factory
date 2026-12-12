@@ -32,6 +32,7 @@ import sys
 from pathlib import Path
 
 from . import config as config_mod
+from . import nightly
 
 TIMEOUT = 180  # seconds; network calls must never hang a session
 CLI = Path(__file__).resolve().parent.parent / "gc_factory_cli.py"
@@ -426,6 +427,11 @@ def cmd(kind: str) -> None:
     step("Status")
     summary(config.repo, config.owner)
     status_board(board_lines)
+    result, nightly_text = nightly.line_for(config)
+    if nightly_text:
+        print(nightly_text)
+    if result.kind == "unreadable":
+        warnings.append(nightly_text)
 
     if warnings:
         step("Kept back / needs attention")
