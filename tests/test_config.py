@@ -906,3 +906,11 @@ def test_the_risks_document_defaults_to_docs_risks_and_moves_with_its_path() -> 
     moved = parse('[docs]\nrisks = "notes/risks.md"\n', "moved.toml")
     tier.use_config(moved)
     assert (tier_of("notes/risks.md"), tier_of("docs/RISKS.md")) == ("B", "A")
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [("", "ci.yml"), ("[checks]\nnightly_workflow = 'nightly.yml'\n", "nightly.yml")],
+)
+def test_the_nightly_workflow_defaults_to_ci_yml(text: str, expected: str) -> None:
+    assert parse(text, "test.toml").get("checks", "nightly_workflow") == expected

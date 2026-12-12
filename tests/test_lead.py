@@ -6,13 +6,14 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
-from gc_factory import config, context, lead
+from gc_factory import config, context, gh, lead
 from gc_factory.config import Config
-from support import OWNER, git, make_repo
+from support import OWNER, REPO, FakeActions, git, make_repo, scheduled_run, workflow
 
 LOCK_REASON = "claude agent 4242 is using this"
 
@@ -764,3 +765,62 @@ def test_an_empty_board_still_says_nothing_is_ready(
 ) -> None:
     lead.status_board([])
     assert "Board: nothing Ready, In progress or in review" in capsys.readouterr().out
+
+
+def start_with_nightly(
+    root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    fake: FakeActions,
+    where: str = "local",
+) -> str:
+    # The repo and owner are named because the fixture checkout's origin is a local path, which gives
+    # no `owner/name` for the REST path.
+    project = f'[project]\nrepo = "{REPO}"\nowner = "{OWNER}"\n'
+    write_config(root, f'{project}\n[checks]\nwhere = "{where}"\n')
+    monkeypatch.setattr(gh, "run", fake)
+    fake_session(root, monkeypatch)
+    lead.cmd("start")
+    return capsys.readouterr().out
+
+
+def test_start_prints_the_nightly_line_after_the_board(
+    plain: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    done = datetime.now(UTC) - timedelta(hours=5)
+    long_ago = datetime.now(UTC) - timedelta(days=40)
+    fake = FakeActions(workflow(long_ago), [scheduled_run(7, done)])
+    out = start_with_nightly(plain, monkeypatch, capsys, fake)
+    assert "nightly: passed at" in out
+    assert "Kept back" not in out
+
+
+def test_start_says_stop_the_line_for_a_local_mode_failure(
+    plain: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    now = datetime.now(UTC)
+    fake = FakeActions(
+        workflow(now - timedelta(days=40)),
+        [scheduled_run(7, now - timedelta(hours=5), "failure")],
+    )
+    fake.jobs[7] = [{"steps": [{"name": "test"}]}]
+    out = start_with_nightly(plain, monkeypatch, capsys, fake)
+    assert "nightly: FAILED" in out and "Stop the line" in out
+
+
+def test_start_lists_an_unreadable_nightly_under_needs_attention(
+    plain: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake = FakeActions(workflow(datetime.now(UTC) - timedelta(days=40)), [])
+    fake.broken = "gh: Server Error (HTTP 502)"
+    out = start_with_nightly(plain, monkeypatch, capsys, fake)
+    assert "nightly: can't read" in out.split("Status", 1)[1].split("Kept back")[0]
+    assert "can't read: gh: Server Error" in out.split("Kept back", 1)[1]
+
+
+def test_start_prints_nothing_for_actions_mode_without_a_scheduled_run(
+    plain: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake = FakeActions(workflow(datetime.now(UTC) - timedelta(days=40)), [])
+    out = start_with_nightly(plain, monkeypatch, capsys, fake, where="actions")
+    assert "nightly" not in out

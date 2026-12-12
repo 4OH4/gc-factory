@@ -171,6 +171,9 @@ DEFAULTS: dict[str, Any] = {
         "wrapper": "",
         # The limit for each step, and for the wait in Actions mode.
         "timeout_minutes": 60,
+        # The CI workflow file under .github/workflows/ whose nightly run `gc-factory status`
+        # and `lead start` report. It only says where to look.
+        "nightly_workflow": "ci.yml",
     },
     "size": {
         "max_source_lines": 400,

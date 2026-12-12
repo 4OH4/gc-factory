@@ -23,10 +23,10 @@ from __future__ import annotations
 
 import argparse
 import sys
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
-from . import tasks, tier
+from . import nightly, tasks, tier
 from .config import Config
 
 PER_PAGE = 100
@@ -138,6 +138,12 @@ def report(since: datetime, iso: str) -> list[str]:
         lines.append(f"  #{pr['number']}  {state}  {pr['title']}")
     if open_others:
         lines.append(tier.not_owners_line(open_others))
+
+    config = tier.cfg()
+    now = datetime.now(UTC)
+    result, text = nightly.line_for(config)
+    if text and nightly.is_news(result, since, now):
+        lines.append(text)
     return lines
 
 

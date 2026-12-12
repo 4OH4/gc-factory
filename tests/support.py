@@ -3,8 +3,10 @@ repos."""
 
 from __future__ import annotations
 
+import json
 import re
 import subprocess
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -151,3 +153,74 @@ def make_repo(tmp_path: Path) -> Path:
     git("push", "--quiet", "origin", "HEAD:main", cwd=root)
     git("fetch", "--quiet", "origin", cwd=root)
     return root
+
+
+class FakeActions:
+    """A fake `gh.run` for the nightly reads: the workflow, its scheduled runs (newest first)
+    and each run's jobs, routed by `api` path. `asked` records every path read."""
+
+    def __init__(
+        self, workflow: dict[str, Any] | None, runs: list[dict[str, Any]]
+    ) -> None:
+        self.workflow = workflow  # None: GitHub has no such workflow (404)
+        self.runs = runs
+        self.jobs: dict[int, list[dict[str, Any]]] = {}
+        self.broken: str | None = None  # a message that the runs endpoint fails with
+        self.asked: list[str] = []
+
+    def __call__(self, *args: str, **_: Any) -> subprocess.CompletedProcess[str]:
+        assert args[0] == "api", args
+        path = args[1].removeprefix(f"repos/{REPO}/")
+        self.asked.append(path)
+        route, _, query = path.partition("?")
+        params = dict(p.split("=", 1) for p in query.split("&") if p)
+        if re.fullmatch(r"actions/workflows/[^/]+", route):
+            if self.workflow is None:
+                return _reply(1, err="gh: Not Found (HTTP 404)")
+            return _reply(0, self.workflow)
+        if re.fullmatch(r"actions/workflows/[^/]+/runs", route):
+            if self.broken:
+                return _reply(1, err=self.broken)
+            size, page = int(params.get("per_page", 30)), int(params.get("page", 1))
+            runs = self.runs[(page - 1) * size : page * size]
+            return _reply(0, {"total_count": len(self.runs), "workflow_runs": runs})
+        if found := re.fullmatch(r"actions/runs/(\d+)/jobs", route):
+            return _reply(0, {"jobs": self.jobs.get(int(found.group(1)), [])})
+        raise AssertionError(f"unexpected read: {path}")
+
+
+def _reply(
+    code: int, body: Any = None, err: str = ""
+) -> subprocess.CompletedProcess[str]:
+    out = json.dumps(body) if body is not None else ""
+    return subprocess.CompletedProcess(["gh"], code, out, err)
+
+
+def workflow(
+    created: datetime, state: str = "active", name: str = "ci.yml"
+) -> dict[str, Any]:
+    return {
+        "state": state,
+        "created_at": created.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "html_url": f"https://github.com/{REPO}/actions/workflows/{name}",
+    }
+
+
+def scheduled_run(
+    run_id: int,
+    created: datetime,
+    conclusion: str | None = "success",
+    sha: str = "abc1234def5678",
+    completed: datetime | None = None,
+) -> dict[str, Any]:
+    """A scheduled run; `conclusion` None means it is still running."""
+    done = completed or created
+    return {
+        "id": run_id,
+        "status": "completed" if conclusion else "in_progress",
+        "conclusion": conclusion,
+        "created_at": created.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "updated_at": done.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "head_sha": sha,
+        "html_url": f"https://github.com/{REPO}/actions/runs/{run_id}",
+    }
