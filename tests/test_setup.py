@@ -747,11 +747,11 @@ def test_init_defaults_to_uv_ruff_and_pytest_with_a_ci_workflow(
     assert all(command in written.get("checks", "lint") for command in UV_LINT)
     assert written.get("checks", "test") == UV_TEST
     workflow = (root / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-    assert {"lint", "test"} <= set(job_names(workflow))
+    assert job_names(workflow) == ["checks"]
     assert "run: uv run pytest -q --timeout=300" in workflow
     capsys.readouterr()
     cli.main(["config", "get", "checks"])
-    assert json.loads(capsys.readouterr().out)["required"] == ["lint", "test"]
+    assert json.loads(capsys.readouterr().out)["required"] == ["checks"]
     capsys.readouterr()
     cli.main(["config", "get", "lead.setup_command"])
     assert capsys.readouterr().out.strip() == "uv sync"
