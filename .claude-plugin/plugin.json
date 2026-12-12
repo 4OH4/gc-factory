@@ -1,6 +1,6 @@
 {
   "name": "gc-factory",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "An agentic software delivery method for GitHub repositories: a lead, an architect, a delivery manager, test authors, workers and independent reviewers, with a merge gate that decides from the diff which PRs agents may merge and a working demo at each milestone.",
   "author": { "name": "4OH4" },
   "homepage": "https://github.com/4OH4/gc-factory",
