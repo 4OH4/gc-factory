@@ -164,12 +164,17 @@ def _pr_head(number: int, config: Config) -> str:
 def _fetch(number: int, head: str, branch: str) -> str:
     """Fetch the default branch and the PR; the branch's commit. Exits if the PR moved."""
     ref = f"refs/remotes/origin/{branch}"
+    # the PR's own ref, not FETCH_HEAD, which another fetch in this checkout can overwrite
+    pr_ref = f"refs/gc-factory/pr-{number}"
     # relies on GH-10 (refs/pull/<N>/head can be fetched from origin and is the PR's head)
-    for refspec in (f"+refs/heads/{branch}:{ref}", f"refs/pull/{number}/head"):
+    for refspec in (
+        f"+refs/heads/{branch}:{ref}",
+        f"+refs/pull/{number}/head:{pr_ref}",
+    ):
         fetched = _git("fetch", "--quiet", "origin", refspec)
         if fetched.returncode != 0:
             sys.exit(f"git fetch origin {refspec} failed: {fetched.stderr.strip()}")
-    fetched_head = _git("rev-parse", "FETCH_HEAD").stdout.strip()  # the PR's head
+    fetched_head = _git("rev-parse", "--verify", f"{pr_ref}^{{commit}}").stdout.strip()
     if fetched_head != head:
         sys.exit(
             f"PR #{number} moved during the check (GitHub says {head[:7]}, the fetch "

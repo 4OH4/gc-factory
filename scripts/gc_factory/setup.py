@@ -166,6 +166,11 @@ def file_map(
     return pairs
 
 
+def toml_escape(text: str) -> str:
+    """The text as the content of a TOML basic string, without the quotes."""
+    return text.replace("\\", "\\\\").replace('"', '\\"')
+
+
 def values(config: Config, name: str, source: list[str], setup: str) -> dict[str, str]:
     project = config.data["project"]
     return {
@@ -173,7 +178,7 @@ def values(config: Config, name: str, source: list[str], setup: str) -> dict[str
         "{{OWNER}}": project["owner"],
         "{{DEFAULT_BRANCH}}": project["default_branch"],
         "{{SOURCE_PATHS}}": "[" + ", ".join(f'"{s}"' for s in source) + "]",
-        "{{SETUP_COMMAND}}": setup.replace('"', '\\"'),
+        "{{SETUP_COMMAND}}": toml_escape(setup),
         "{{PROJECT_NAME}}": name,
         "{{TODAY}}": dt.date.today().isoformat(),
     }
@@ -303,9 +308,7 @@ def cmd_init(args: argparse.Namespace) -> None:
         # the owner's own setup command replaces uv sync in CLAUDE.md and the config
         if args.setup_command:
             filled["{{COMMAND_SETUP}}"] = setup
-            # a TOML string in the config
-            toml = setup.replace("\\", "\\\\").replace('"', '\\"')
-            filled["{{COMMAND_WORKTREE_SETUP}}"] = toml
+            filled["{{COMMAND_WORKTREE_SETUP}}"] = toml_escape(setup)  # in the config
 
     if args.with_ci and not python:
         sys.exit(
