@@ -61,7 +61,10 @@ def test_one_checks_job_with_a_cached_uv_and_no_python_version(name: str) -> Non
     assert "timeout-minutes: 30" in text
     assert re.search(r"setup-uv@v6\n\s+with:\n\s+enable-cache: true", text)
     assert "python-version" not in text
-    assert not re.search(r"\{\{[A-Z_]+\}\}", text)  # `${{ ... }}` expressions are fine
+    assert (
+        "${{" in text
+    )  # so the placeholder check reads text that has expressions in it
+    assert not setup.PLACEHOLDER_RE.findall(text)
     assert "GPU" in text
 
 
@@ -109,11 +112,12 @@ def test_file_map_installs_no_workflow_for_a_project_that_is_not_python() -> Non
 
 
 def run_script(
-    tmp_path: Path, config: str, newline: str = "\n"
+    tmp_path: Path, config: str | None, newline: str = "\n"
 ) -> subprocess.CompletedProcess[str]:
-    (tmp_path / ".factory").mkdir()
-    data = config.replace("\n", newline).encode()
-    (tmp_path / ".factory" / "config.toml").write_bytes(data)
+    if config is not None:
+        (tmp_path / ".factory").mkdir()
+        data = config.replace("\n", newline).encode()
+        (tmp_path / ".factory" / "config.toml").write_bytes(data)
     return subprocess.run(
         ["bash", "-c", step_script()],
         check=False,
@@ -198,3 +202,56 @@ def test_script_gives_a_clear_failure_for_an_unset_key_or_windows_line_endings(
     result = run_script(other, config, newline="\r\n")
     assert result.returncode == 0, result.stderr
     assert ran(other) == ["lint", "test"]
+
+
+def output(result: subprocess.CompletedProcess[str]) -> str:
+    return result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("config", [None, "[checks\n"], ids=["missing", "invalid"])
+def test_script_reports_an_unreadable_config_without_a_traceback(
+    tmp_path: Path, config: str | None
+) -> None:
+    result = run_script(tmp_path, config)
+    assert result.returncode != 0
+    assert "cannot read .factory/config.toml" in output(result)
+    assert "Traceback" not in result.stderr
+
+
+def test_script_refuses_a_checks_value_that_is_not_a_table(tmp_path: Path) -> None:
+    result = run_script(tmp_path, 'checks = "x"\n')
+    assert result.returncode != 0
+    assert "[checks]" in output(result)
+    assert "is not a table" in output(result)
+    assert "Traceback" not in result.stderr
+
+
+def test_script_refuses_a_value_that_is_not_text_and_runs_nothing_after_setup(
+    tmp_path: Path,
+) -> None:
+    config = checks_config(setup=record("setup"), test=record("test")) + "lint = 5\n"
+    result = run_script(tmp_path, config)
+    assert result.returncode != 0
+    assert "[checks] lint" in output(result)
+    assert "Traceback" not in result.stderr
+    assert ran(tmp_path) == ["setup"]
+
+
+def test_script_refuses_a_whitespace_only_command_after_setup_and_lint_ran(
+    tmp_path: Path,
+) -> None:
+    config = checks_config(setup=record("setup"), lint=record("lint"), test="   ")
+    result = run_script(tmp_path, config)
+    assert result.returncode != 0
+    assert "[checks] test" in output(result)
+    assert ran(tmp_path) == ["setup", "lint"]
+
+
+def test_script_reports_the_exit_code_of_a_failing_lint_and_skips_test(
+    tmp_path: Path,
+) -> None:
+    config = checks_config(lint=record("lint", "exit 3"), test=record("test"))
+    result = run_script(tmp_path, config)
+    assert result.returncode != 0
+    assert "lint failed (exit 3)" in output(result)
+    assert ran(tmp_path) == ["lint"]
