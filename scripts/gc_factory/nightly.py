@@ -21,8 +21,8 @@ from typing import Any
 from . import gh
 from .config import Config
 
-# GitHub starts a scheduled run minutes late, sometimes more under load. 26 hours leaves room
-# for that on a daily schedule.
+# relies on GH-15: GitHub starts a scheduled run minutes late, sometimes more under load, so a
+# daily run starts within 26 hours.
 LATE_AFTER = timedelta(hours=26)
 BILLING_URL = "https://github.com/settings/billing"
 STAMP = "%Y-%m-%dT%H:%M:%SZ"
@@ -42,6 +42,9 @@ class Nightly:
         None  # when it became (or becomes) late: status's news rule
     )
     done_at: datetime | None = None  # when the latest run completed
+    # why a run didn't happen or didn't finish: "billing", "startup", "disabled",
+    # "never-ran", "late", "missing", "stuck" or "ended"
+    cause: str = ""
 
 
 class Unreadable(Exception):
@@ -72,7 +75,7 @@ def get(repo: str, path: str) -> Any:
 
 def never_started(repo: str, run_id: int) -> bool:
     """True when no job of the run ran a step: GitHub refused to start it, as it does when the
-    account's spending limit is reached."""
+    account's spending limit is reached (relies on GH-13)."""
     jobs = get(repo, f"actions/runs/{run_id}/jobs").get("jobs", [])
     return all(not job.get("steps") for job in jobs)
 
@@ -95,7 +98,11 @@ def _read(config: Config, now: datetime) -> Nightly:
             raise
         if not local:
             return Nightly("none")
-        return Nightly("didnt-run", reason=f"there is no workflow {name} on GitHub")
+        return Nightly(
+            "didnt-run",
+            cause="missing",
+            reason=f"there is no workflow {name} on GitHub",
+        )
     url = workflow.get("html_url", "")
     branch = config.default_branch
     runs = get(
@@ -109,9 +116,12 @@ def _read(config: Config, now: datetime) -> Nightly:
     else:
         created = parse(workflow["created_at"])
     late_at = created + LATE_AFTER
+    # relies on GH-14: GitHub disables a scheduled workflow after inactivity
+    # (disabled_inactivity), and its runs then stop.
     if workflow.get("state", "active") != "active":
         return Nightly(
             "didnt-run",
+            cause="disabled",
             when=created,
             url=url,
             late_at=late_at,
@@ -122,6 +132,7 @@ def _read(config: Config, now: datetime) -> Nightly:
             return Nightly("none")
         return Nightly(
             "didnt-run",
+            cause="never-ran",
             url=url,
             late_at=late_at,
             reason="no scheduled run has happened since it was set up",
@@ -129,23 +140,40 @@ def _read(config: Config, now: datetime) -> Nightly:
 
     sha = run.get("head_sha", "")
     if run.get("status") != "completed":
+        if now - created > LATE_AFTER:
+            return Nightly(
+                "didnt-finish",
+                when=created,
+                sha=sha,
+                url=run["html_url"],
+                late_at=late_at,
+                cause="stuck",
+                reason=f"still {run.get('status')} after 26 hours",
+            )
         return Nightly("running", when=created, sha=sha, url=run["html_url"])
     done = parse(run["updated_at"])
-    base = {"sha": sha, "late_at": late_at, "done_at": done}
+    # A run that failed or ended is news once, when it completes: no late_at.
+    base = {"sha": sha, "done_at": done}
     conclusion = run.get("conclusion")
-    if conclusion in ("cancelled", "timed_out", "skipped"):
-        # GitHub may report a job that hit its time limit as cancelled, so none of these is
-        # read as the run before it.
-        reason = {"timed_out": "timed out"}.get(conclusion, conclusion)
+    if conclusion == "startup_failure":
         return Nightly(
-            "didnt-finish", when=done, url=run["html_url"], reason=reason, **base
+            "didnt-run",
+            when=created,
+            url=run["html_url"],
+            cause="startup",
+            reason=(
+                "GitHub couldn't start the run (startup_failure); the run's page says why, "
+                "often an invalid workflow file"
+            ),
+            **base,
         )
-    if conclusion != "success":
+    if conclusion == "failure":
         if never_started(repo, run["id"]):
             return Nightly(
                 "didnt-run",
                 when=created,
                 url=run["html_url"],
+                cause="billing",
                 reason=(
                     "GitHub never started the run's jobs, which is what a spending-limit "
                     "or billing stop looks like"
@@ -153,6 +181,19 @@ def _read(config: Config, now: datetime) -> Nightly:
                 **base,
             )
         return Nightly("failed", when=done, url=run["html_url"], **base)
+    if conclusion != "success":
+        # relies on GH-12: GitHub may report a job that hit its time limit as cancelled, so
+        # none of these is read as the run before it.
+        reason = {"timed_out": "timed out"}.get(conclusion, conclusion)
+        return Nightly(
+            "didnt-finish",
+            when=done,
+            url=run["html_url"],
+            reason=reason,
+            cause="ended",
+            **base,
+        )
+    base["late_at"] = late_at
     if now - created > LATE_AFTER:
         return Nightly(
             "didnt-run",
@@ -161,6 +202,7 @@ def _read(config: Config, now: datetime) -> Nightly:
             reason="the last scheduled run was over 26 hours ago",
             late_at=late_at,
             sha=sha,
+            cause="late",
         )
     return Nightly("passed", when=done, url=run["html_url"], **base)
 
@@ -190,6 +232,11 @@ def nightly_line(result: Nightly, where: str) -> str:
             f"{head} The default branch is broken: unless a task already links this run, "
             "open a fix task with the link."
         )
+    if kind == "didnt-finish" and result.cause == "stuck":
+        return (
+            f"nightly: didn't finish: the run created at {when} on {sha} is {result.reason}"
+            f": {result.url}. Tell the owner; only they can cancel or re-run it."
+        )
     if kind == "didnt-finish":
         note = (
             " (GitHub also reports a run that hit its time limit this way)"
@@ -201,11 +248,15 @@ def nightly_line(result: Nightly, where: str) -> str:
             f"{note}: {result.url}. Tell the owner; only they can re-run it or raise its "
             "time limit."
         )
-    fix = f"raise the spending limit or check billing at {BILLING_URL}"
-    if result.url:
-        fix += f"; re-enable the workflow at {result.url}"
-    else:
-        fix = "install the CI workflow on the default branch"
+    fixes = {
+        "billing": f"raise the spending limit or check billing at {BILLING_URL}; the "
+        f"refused run is {result.url}",
+        "startup": f"read the run at {result.url}",
+        "disabled": f"re-enable the workflow at {result.url}",
+        "never-ran": f"check the workflow's runs at {result.url}, and billing at {BILLING_URL}",
+        "late": f"check the workflow's runs at {result.url}, and billing at {BILLING_URL}",
+    }
+    fix = fixes.get(result.cause, "install the CI workflow on the default branch")
     return (
         f"nightly: didn't run since {when or 'it was set up'}: {result.reason}. "
         f"Tell the owner; only they can fix it ({fix})."

@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
-from gc_factory import gh, nightly
+from gc_factory import gh, nightly, status
 from support import FakeActions, fixture_config, scheduled_run, workflow
 
 NOW = datetime(2026, 12, 5, 12, 0, tzinfo=UTC)
@@ -193,3 +193,143 @@ def test_lateness_is_news_once_in_the_window_it_began(
     assert result.kind == "didnt-run"
     assert nightly.is_news(result, NOW - timedelta(minutes=15), NOW) is True
     assert nightly.is_news(result, NOW - timedelta(minutes=5), NOW) is False
+
+
+WORKFLOW_URL = "https://github.com/example/app/actions/workflows/ci.yml"
+RUN_URL = "https://github.com/example/app/actions/runs/7"
+BILLING = "https://github.com/settings/billing"
+
+
+def run_fake(
+    conclusion: str | None, created: timedelta = 5 * HOURS, state: str = "active"
+) -> FakeActions:
+    return FakeActions(
+        workflow(LONG_AGO, state=state), [scheduled_run(7, NOW - created, conclusion)]
+    )
+
+
+def test_a_billing_stop_gives_the_billing_fix_and_the_run_not_a_reenable_link(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = run_fake("failure")
+    fake.jobs[7] = [{"steps": []}]
+    result = read(monkeypatch, fake)
+    text = nightly.nightly_line(result, "local")
+    assert result.cause == "billing"
+    assert "didn't run" in text and BILLING in text and RUN_URL in text
+    assert "re-enable" not in text
+
+
+def test_a_disabled_workflow_with_a_recent_passing_run_says_disabled(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    result = read(monkeypatch, run_fake("success", state="disabled_inactivity"))
+    text = nightly.nightly_line(result, "local")
+    assert result.cause == "disabled"
+    assert "disabled" in text and f"re-enable the workflow at {WORKFLOW_URL}" in text
+    assert BILLING not in text
+
+
+def test_a_passing_run_27_hours_old_is_late_and_names_both_places_to_look(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    result = read(monkeypatch, run_fake("success", 27 * HOURS))
+    text = nightly.nightly_line(result, "local")
+    assert result.cause == "late"
+    assert "over 26 hours ago" in text and WORKFLOW_URL in text and BILLING in text
+
+
+def test_a_startup_failure_is_not_a_billing_stop_and_reads_no_jobs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = run_fake("startup_failure")
+    result = read(monkeypatch, fake)
+    text = nightly.nightly_line(result, "local")
+    assert result.cause == "startup"
+    assert "didn't run" in text and "couldn't start the run" in text
+    assert "startup_failure" in text and f"read the run at {RUN_URL}" in text
+    assert "spending" not in text and BILLING not in text
+    assert not any("/jobs" in path for path in fake.asked)
+
+
+def test_a_conclusion_that_is_neither_pass_nor_fail_didnt_finish(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    result = read(monkeypatch, run_fake("action_required"))
+    text = nightly.nightly_line(result, "local")
+    assert result.cause == "ended"
+    assert "didn't finish" in text and "action_required" in text
+
+
+def test_a_failed_run_with_one_job_that_ran_steps_is_failed_not_billing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = run_fake("failure")
+    fake.jobs[7] = [{"steps": [{"name": "test"}]}, {"steps": []}]
+    result = read(monkeypatch, fake)
+    assert result.cause == ""
+    assert nightly.nightly_line(result, "local").startswith("nightly: FAILED")
+
+
+def test_a_gh_timeout_is_unreadable_with_its_message(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def timed_out(*_: Any, **__: Any) -> Any:
+        raise SystemExit("timed out after 120s")
+
+    monkeypatch.setattr(gh, "run", timed_out)
+    result = nightly.read_nightly(fixture_config(checks__where="local"), now=NOW)
+    assert result.kind == "unreadable"
+    assert (
+        nightly.nightly_line(result, "local")
+        == "nightly: can't read: timed out after 120s"
+    )
+
+
+@pytest.mark.parametrize("conclusion", ["failure", "cancelled", "startup_failure"])
+def test_a_finished_problem_is_not_news_again_when_the_run_turns_26_hours_old(
+    monkeypatch: pytest.MonkeyPatch, conclusion: str
+) -> None:
+    fake = run_fake(conclusion, timedelta(hours=26, minutes=5))
+    fake.jobs[7] = [{"steps": [{"name": "test"}]}]
+    result = read(monkeypatch, fake)
+    assert result.late_at is None
+    assert nightly.is_news(result, NOW - timedelta(minutes=15), NOW) is False
+
+
+def test_a_billing_stop_is_not_news_again_at_26_hours(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = run_fake("failure", timedelta(hours=26, minutes=5))
+    fake.jobs[7] = [{"steps": []}]
+    result = read(monkeypatch, fake)
+    assert nightly.is_news(result, NOW - timedelta(minutes=15), NOW) is False
+
+
+def test_a_run_stuck_for_26_hours_is_reported_once_when_it_became_stuck(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = run_fake(None, 27 * HOURS)
+    fake.runs[0]["status"] = "queued"
+    result = read(monkeypatch, fake)
+    text = nightly.nightly_line(result, "local")
+    assert result.cause == "stuck" and result.kind == "didnt-finish"
+    assert "didn't finish" in text and "still queued after 26 hours" in text
+    assert RUN_URL in text
+    assert nightly.is_news(result, NOW - 2 * HOURS, NOW) is True
+    assert nightly.is_news(result, NOW - timedelta(minutes=30), NOW) is False
+
+
+def test_a_run_in_progress_for_two_hours_is_still_running(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    text = line(monkeypatch, run_fake(None, 2 * HOURS))
+    assert text == "nightly: running since 2026-12-05 10:00 UTC"
+
+
+def test_status_help_lists_the_nightly_result(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(SystemExit):
+        status.main(["--help"])
+    assert "nightly" in capsys.readouterr().out

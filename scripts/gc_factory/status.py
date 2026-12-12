@@ -9,7 +9,9 @@ Prints, since that time:
   only, and its merged PRs are only counted;
 * the owner's new comments, review comments and reviews: time, URL and first line only,
   marked `[Needs human]` when the body holds a **Needs human:** item;
-* how many comments and reviews other accounts posted (not counting bots), never their text.
+* how many comments and reviews other accounts posted (not counting bots), never their text;
+* the last nightly CI run's result, when it changed since that time, with what to do
+  (gc_factory.nightly).
 
 On a public repo anyone can open a PR or comment, so another account's text is untrusted
 input: nothing here prints it. The owner is the login in `[project] owner`, compared as

@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -772,8 +773,9 @@ def start_with_nightly(
     root: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
-    fake: FakeActions,
+    fake: Callable[..., Any],
     where: str = "local",
+    kind: str = "start",
 ) -> str:
     # The repo and owner are named because the fixture checkout's origin is a local path, which gives
     # no `owner/name` for the REST path.
@@ -781,7 +783,7 @@ def start_with_nightly(
     write_config(root, f'{project}\n[checks]\nwhere = "{where}"\n')
     monkeypatch.setattr(gh, "run", fake)
     fake_session(root, monkeypatch)
-    lead.cmd("start")
+    lead.cmd(kind)
     return capsys.readouterr().out
 
 
@@ -817,6 +819,28 @@ def test_start_lists_an_unreadable_nightly_under_needs_attention(
     out = start_with_nightly(plain, monkeypatch, capsys, fake)
     assert "nightly: can't read" in out.split("Status", 1)[1].split("Kept back")[0]
     assert "can't read: gh: Server Error" in out.split("Kept back", 1)[1]
+
+
+def test_start_survives_a_gh_timeout_and_lists_the_nightly_under_needs_attention(
+    plain: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def timed_out(*_: Any, **__: Any) -> Any:
+        raise SystemExit("timed out after 120s")
+
+    out = start_with_nightly(plain, monkeypatch, capsys, timed_out)
+    assert "nightly: can't read: timed out after 120s" in out.split("Kept back", 1)[1]
+
+
+def test_finish_prints_no_nightly_line_and_reads_nothing(
+    plain: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    done = datetime.now(UTC) - timedelta(hours=5)
+    fake = FakeActions(
+        workflow(datetime.now(UTC) - timedelta(days=40)), [scheduled_run(7, done)]
+    )
+    out = start_with_nightly(plain, monkeypatch, capsys, fake, kind="finish")
+    assert "nightly:" not in out
+    assert fake.asked == []
 
 
 def test_start_prints_nothing_for_actions_mode_without_a_scheduled_run(
@@ -931,6 +955,22 @@ def test_sync_of_a_diverged_branch_keeps_the_local_commit_and_exits_normally(
     warning = next(x for x in printed.splitlines() if x.startswith("warning:"))
     assert "commits not on origin/main" in warning
     assert warning.endswith("(2 commits behind origin/main)")
+
+
+def test_sync_names_gits_reason_when_the_fast_forward_fails_without_local_commits(
+    plain: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    push_to_origin(plain, 1)  # adds new-0.txt
+    untracked = plain / "new-0.txt"
+    untracked.write_text("mine\n", encoding="utf-8")
+    printed, _ = sync(plain, monkeypatch, capsys)  # exits 0
+    assert head_subject(plain) == "init"
+    assert untracked.read_text(encoding="utf-8") == "mine\n"
+    warning = next(x for x in printed.splitlines() if x.startswith("warning:"))
+    assert "couldn't fast-forward: " in warning
+    assert "untracked working tree files would be overwritten" in warning
+    assert "commits not on origin/main" not in warning
+    assert warning.endswith("; not updated (1 commit behind origin/main)")
 
 
 def test_start_after_a_diverged_branch_still_tidies_reads_the_board_and_warns(
