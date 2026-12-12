@@ -4,12 +4,20 @@ owner's text printed (no network)."""
 from __future__ import annotations
 
 import re
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import parse_qs
 
 import pytest
 from gc_factory import cli, gh, status, tier
-from support import OWNER, REPO, fixture_config
+from support import (
+    OWNER,
+    REPO,
+    FakeActions,
+    fixture_config,
+    scheduled_run,
+    workflow,
+)
 
 SINCE = "2026-11-30T12:00:00Z"
 AFTER = "2026-11-30T12:30:00Z"
@@ -261,3 +269,65 @@ def test_status_does_not_print_a_review_posted_before_the_time_again(
     out = run_status(monkeypatch, capsys, github)
     assert "Reviewed again today." in out
     assert "Reviewed this yesterday." not in out and old["html_url"] not in out
+
+
+def nightly_status(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    fake: FakeActions,
+    since_ago: timedelta,
+) -> str:
+    monkeypatch.setattr(gh, "run", fake)
+    config = fixture_config(checks__where="local")
+    tier.use_config(config)
+    monkeypatch.setattr(gh, "api", GitHub([]).api)
+    monkeypatch.setattr(tier.time, "sleep", lambda _s: None)
+    since = (datetime.now(UTC) - since_ago).strftime("%Y-%m-%dT%H:%M:%SZ")
+    status.main(["--since", since], config=config)
+    return capsys.readouterr().out
+
+
+def failed_nightly(completed_ago: timedelta) -> FakeActions:
+    now = datetime.now(UTC)
+    run = scheduled_run(7, now - completed_ago, "failure")
+    fake = FakeActions(workflow(now - timedelta(days=40)), [run])
+    fake.jobs[7] = [{"steps": [{"name": "test"}]}]
+    return fake
+
+
+def test_status_prints_a_nightly_failure_that_completed_since_the_time(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake = failed_nightly(timedelta(hours=1))
+    out = nightly_status(monkeypatch, capsys, fake, timedelta(hours=2))
+    assert "nightly: FAILED" in out and "merged:" in out
+
+
+def test_status_prints_no_nightly_line_for_a_run_that_completed_before_the_time(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake = failed_nightly(timedelta(hours=3))
+    out = nightly_status(monkeypatch, capsys, fake, timedelta(hours=2))
+    assert "nightly:" not in out
+
+
+def test_status_prints_didnt_run_once_in_the_window_where_it_became_late(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    now = datetime.now(UTC)
+    run = scheduled_run(7, now - timedelta(hours=26, minutes=10))
+    fake = FakeActions(workflow(now - timedelta(days=40)), [run])
+    first = nightly_status(monkeypatch, capsys, fake, timedelta(minutes=15))
+    assert "nightly: didn't run since" in first
+    next_check = nightly_status(monkeypatch, capsys, fake, timedelta(minutes=5))
+    assert "nightly:" not in next_check
+
+
+def test_status_reports_an_unreadable_nightly_and_the_rest_as_usual(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake = FakeActions(workflow(datetime.now(UTC) - timedelta(days=40)), [])
+    fake.broken = "gh: Server Error (HTTP 502)"
+    out = nightly_status(monkeypatch, capsys, fake, timedelta(hours=1))
+    assert out.count("nightly: can't read: gh: Server Error (HTTP 502)") == 1
+    assert "merged:" in out
