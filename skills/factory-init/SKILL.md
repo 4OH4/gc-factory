@@ -30,7 +30,7 @@ Rules for the whole skill:
 Read, without changing anything:
 - the default branch, the last few commits, and whether the default branch exists on the remote (`git ls-remote --heads origin`);
 - `README.md`, any `CLAUDE.md`, and existing documents that look like a concept, plan, architecture, decision records (`docs/adr/`, `docs/decisions/`), review notes or a deferred list;
-- the languages, package manager and build files, to propose the setup, worktree setup, lint and test commands and the source paths. For a Python project (`pyproject.toml`, `requirements.txt` or `setup.py`) or an empty repository (nothing but a README, a licence and `.gitignore`), the default is uv, Ruff and pytest: `uv sync` for setup and worktree setup, `uv run ruff check .` with `uv run ruff format --check .` for lint, and `uv run pytest -q --timeout=300` for test. The worktree setup, lint and test commands go in `[checks]` of `.factory/config.toml`, not in `CLAUDE.md`, which names `gc-factory checks` instead. `gc-factory init` fills these in itself and, unless the project already has a workflow that runs on pull requests, installs `.github/workflows/ci.yml` with `lint` and `test` jobs and sets `[checks] required` to those names. For any other language, propose that project's own commands; no workflow is installed;
+- the languages, package manager and build files, to propose the setup, worktree setup, lint and test commands and the source paths. For a Python project (`pyproject.toml`, `requirements.txt` or `setup.py`) or an empty repository (nothing but a README, a licence and `.gitignore`), the default is uv, Ruff and pytest: `uv sync` for setup and worktree setup, `uv run ruff check .` with `uv run ruff format --check .` for lint, and `uv run pytest -q --timeout=300` for test. The worktree setup, lint and test commands go in `[checks]` of `.factory/config.toml`, not in `CLAUDE.md`, which names `gc-factory checks` instead. `gc-factory init` fills these in itself and, unless the project already has a workflow that runs on pull requests, installs `.github/workflows/ci.yml` with one `checks` job, which runs the `[checks]` setup, lint and test commands, and sets `[checks] required` to `["checks"]`. For any other language, propose that project's own commands; no workflow is installed;
 - infrastructure files other than Terraform's and `infra/` (for example `Pulumi.yaml`, `*.bicep`, `template.yaml`, `cdk.json`, `terragrunt.hcl`), noted for step 3;
 - the workflows in `.github/workflows/`: for each, whether its `on:` triggers include `pull_request` and, if they do, whether its steps run the project's lint and tests, and its job names (the check names the merge gate can require);
 - the owner's login: `gh api user --jq .login`.
@@ -84,7 +84,7 @@ Replace every `{{...}}` placeholder `init` listed, from the repo and the owner's
 - `docs/PROJECT_PLAN.md`: a first phase from the owner's goal, with an exit criterion and a milestone demo the owner can run. Mark it `**Status:** not started.` Leave later phases for the owner and the architect.
 - `docs/ARCHITECTURE.md`: for an existing repo, the blocks you can see in the code; for a new one, leave the skeleton.
 - `docs/PROJECT_NARRATIVE.md`: the first entry, "the factory adopted", saying in two or three sentences what the project was before (for a new repo: that it starts with the factory), and which existing documents were mapped where.
-- `.factory/config.toml`: for a language other than the uv defaults, the `[checks]` setup, lint and test commands. If `init` wrote `.github/workflows/ci.yml`, `[checks] required` is already `["lint", "test"]`. A workflow of the project's own counts as its CI only if it runs on pull requests: `init` lists it as "existing CI: <name>" and, without `--with-ci`, writes no `ci.yml` and leaves `required` empty. Then set `required` to the job names the owner confirmed in step 3. A workflow listed as "not run on pull requests" reports no checks on PRs and changes nothing.
+- `.factory/config.toml`: for a language other than the uv defaults, the `[checks]` setup, lint and test commands. If `init` wrote `.github/workflows/ci.yml`, `[checks] required` is already `["checks"]`. A workflow of the project's own counts as its CI only if it runs on pull requests: `init` lists it as "existing CI: <name>" and, without `--with-ci`, writes no `ci.yml` and leaves `required` empty. Then set `required` to the job names the owner confirmed in step 3. A workflow listed as "not run on pull requests" reports no checks on PRs and changes nothing.
 
 Then run `grep -rn "{{" CLAUDE.md docs .factory` and fill anything left.
 
@@ -92,12 +92,12 @@ Then run `grep -rn "{{" CLAUDE.md docs .factory` and fill anything left.
 
 If `init` wrote `.github/workflows/ci.yml`:
 1. Add the development dependencies to the setup PR yourself: `uv init --bare` if there is no `pyproject.toml`, then `uv add --dev ruff pytest pytest-timeout`. `pyproject.toml` is a file agents can't change through the gate later, so it goes in now.
-2. For an existing project, tell the owner that `lint` fails on every PR until the code is formatted with Ruff, and that agents can merge nothing while it does. Offer two commits in the setup PR, each apart from the setup commit:
+2. For an existing project, tell the owner that the `checks` job fails on every PR until the code is formatted with Ruff, and that agents can merge nothing while it does. Offer two commits in the setup PR, each apart from the setup commit:
    - a formatting-only commit, `uv run ruff format .`, named in a new `.git-blame-ignore-revs` so blame skips it;
    - Ruff's automatic lint fixes, `uv run ruff check --fix .`, as a separate commit that is *not* named in `.git-blame-ignore-revs`, because those fixes can change behaviour. Run the test command before and after it, and drop the commit if a test fails after it that passed before.
-3. Then run `uv run ruff check .` and tell the owner how many lint errors are left: `lint` stays red until they are fixed. Also say that `.git-blame-ignore-revs` names the formatting commit by its hash, so it works only if the PR is merged with a merge commit (a squash merge gives the commit a new hash).
+3. Then run `uv run ruff check .` and tell the owner how many lint errors are left: `checks` stays red until they are fixed. Also say that `.git-blame-ignore-revs` names the formatting commit by its hash, so it works only if the PR is merged with a merge commit (a squash merge gives the commit a new hash).
 
-If the owner declines the commits, the handover says `lint` stays red until that is done.
+If the owner declines the commits, the handover says `checks` stays red until that is done.
 
 Offer the GitHub bootstrap, saying exactly what it creates (`gc-factory bootstrap --dry-run` prints it): the labels and one milestone per phase in the plan. It changes the repository's settings, so run it only if the owner says yes.
 
@@ -114,7 +114,7 @@ Then commit:
 
 Run `gc-factory settings` and show its output. Tell the owner, in a few lines:
 - merge this into `.claude/settings.json` (create the file if it doesn't exist), adding the project's own build, lint and test commands to `allow` (the snippet already allows the uv defaults); agents can't make this change, by design;
-- if `init` wrote `ci.yml`, the `test` job stays red until the first test exists, and the `lint` job stays red if the owner declined the formatting in step 7;
+- if `init` wrote `ci.yml`, the `checks` job stays red until the first test exists, and while the code is unformatted if the owner declined the formatting in step 7;
 - then run `/gc-factory:factory-doctor` to check the setup;
 - then write or confirm the first phase in `docs/PROJECT_PLAN.md` and run `/gc-factory:lead-start`.
 

@@ -1,32 +1,59 @@
-# Lint and test on every PR and on the default branch. The job names are the check names the merge gate
-# requires ([checks] required in .factory/config.toml). The jobs set no Python version: uv picks one
-# that meets the project's requires-python in pyproject.toml, downloading it if the runner has none.
+# The CI workflow for a project whose merge check runs in GitHub Actions ([checks] where = "actions").
+# One job, `checks`: its name is the check name the merge gate requires ([checks] required in
+# .factory/config.toml). It runs on every PR, once a night and on request, not on pushes to the default
+# branch: the nightly run catches two PRs that pass alone and break together within a day. A newer push to
+# a PR cancels that PR's older run. The commands come from [checks] setup, lint and test in
+# .factory/config.toml, so a run checks what `gc-factory checks` runs locally. No Python version is set:
+# uv picks one that meets requires-python in pyproject.toml.
+# GitHub's hosted runners have no GPU. A test that needs one must skip itself when none is present (a
+# pytest skipif, for example), or the run fails every night.
 name: CI
 
 on:
   pull_request:
-  push:
-    branches: [{{DEFAULT_BRANCH}}]
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
-  lint:
-    name: lint
+  checks:
+    name: checks
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
-      - run: uv sync
-      - run: uv run ruff check .
-      - run: uv run ruff format --check .
+        with:
+          enable-cache: true
+      - name: setup, lint and test, as [checks] in .factory/config.toml
+        run: |
+          python3 - <<'PY'
+          import subprocess
+          import sys
+          import tomllib
 
-  test:
-    name: test
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-      - run: uv sync
-      - run: uv run pytest -q --timeout=300
+          try:
+              with open(".factory/config.toml", "rb") as handle:
+                  checks = tomllib.load(handle).get("checks", {})
+          except (OSError, tomllib.TOMLDecodeError) as error:
+              sys.exit(f"cannot read .factory/config.toml: {error}")
+          for name in ("setup", "lint", "test"):
+              value = checks.get(name, "")
+              command = value.strip() if isinstance(value, str) else ""
+              if not command:
+                  if name == "setup":
+                      continue
+                  sys.exit(f"[checks] {name} in .factory/config.toml is empty or unset")
+              print(f"::group::{name}: {command}", flush=True)
+              code = subprocess.run(command, shell=True, check=False).returncode
+              print("::endgroup::", flush=True)
+              if code:
+                  sys.exit(f"{name} failed (exit {code}): {command}")
+          PY

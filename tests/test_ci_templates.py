@@ -61,7 +61,7 @@ def test_one_checks_job_with_a_cached_uv_and_no_python_version(name: str) -> Non
     assert "timeout-minutes: 30" in text
     assert re.search(r"setup-uv@v6\n\s+with:\n\s+enable-cache: true", text)
     assert "python-version" not in text
-    assert "{{" not in text
+    assert not re.search(r"\{\{[A-Z_]+\}\}", text)  # `${{ ... }}` expressions are fine
     assert "GPU" in text
 
 

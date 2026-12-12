@@ -29,7 +29,7 @@ Claude Code loads the agents, skills and hook while the plugin is enabled, and p
 | Clean-tree hook | When a factory agent is about to report or stop, sends it back once if its worktree has uncommitted or untracked files, or a rebase, merge or cherry-pick in progress; fails open | `hooks/hooks.json`, `scripts/gc_factory/hook.py` | Built |
 | Launcher | `gc-factory <command>`: one entry point, so one permission rule covers every script | `bin/gc-factory` | Built |
 | Scripts | The rules, in standard-library Python (3.11+) | `scripts/gc_factory/` | Built |
-| Templates | The documentation convention, the `CLAUDE.md` sections, the full method, issue and PR templates, the settings snippet (with the uv, Ruff and pytest allow rules), the CI workflow `factory-init` installs for a Python or empty repository, and the config | `templates/` | Built |
+| Templates | The documentation convention, the `CLAUDE.md` sections, the full method, issue and PR templates, the settings snippet (with the uv, Ruff and pytest allow rules), the CI workflows (one per mode of `[checks] where`; `factory-init` installs one for a Python or empty repository), and the config | `templates/` | Built |
 | Manifest | Name, version and description; Claude Code finds the other blocks by folder | `.claude-plugin/plugin.json` | Built |
 | Tests | Offline tests for the scripts, and `word_counts.py`, which prints the change in words each role reads (the briefs, the lead's start skill and the `CLAUDE.md` template) against the default branch; the CI `lint` job runs it on pull requests | `tests/` | Built |
 | Eval suite | Seven cases and their graders for `claude plugin eval`, a fixture project with planted traps, and a shared set-up script | `evals/` | Built |
