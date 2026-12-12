@@ -107,6 +107,13 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - How to check: run `/compact` in a lead session mid-batch and read the summary for the items the hook names.
 - Last confirmed: not yet confirmed.
 
+**CC-13. `claude plugin update` installs a plugin's new commits only when the `version` in its `.claude-plugin/plugin.json` has risen; with the version unchanged it keeps the cached copy, however many commits the marketplace's source has.**
+- How solid: documented (the plugins reference, "Versions and updates"). Task #127 recorded the opposite from reading Claude Code 2.1.334's code (that an update compares the commit as well, and brings `main` whether or not the version rose), so the first check settles which holds on the installed version.
+- Relied on by: `docs/AUTOMATION.md` "Project-specific" (release, then update), decision record 0045, `CLAUDE.md` "Cost of failure" (a merged change reaches no project until the owner updates), and `gc-factory doctor`'s method version check.
+- If wrong: silent. If an update brought new commits without a version raise, unreleased work would reach both projects at the owner's next update and `doctor` would not say the method changed. If the behaviour holds and a release is forgotten, the update installs nothing and says so only as "already up to date".
+- How to check: after the release merges, run `claude plugin marketplace update gc-factory` and `claude plugin update gc-factory@gc-factory`, then `gc-factory version` prints `0.3.0`. Later, with a commit merged and the version unchanged, the same two commands leave `gc-factory version` and the cached copy unchanged.
+- Last confirmed: not yet confirmed.
+
 ## GitHub
 
 **GH-01. A required status check is satisfied by a commit status posted with any token that has write access. GitHub does not check what produced it.**

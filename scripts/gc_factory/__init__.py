@@ -4,4 +4,4 @@ Agents run them through the `gc-factory` launcher in the plugin's bin/ folder, w
 Code puts on PATH while the plugin is enabled. Standard library only, Python 3.11+.
 """
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
