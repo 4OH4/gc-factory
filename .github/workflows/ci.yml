@@ -17,12 +17,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.11"
       - run: uv sync --locked
       - run: uv run ruff check scripts tests
       - run: uv run ruff format --check scripts tests
+      # Prints how many words each role reads now against the base (decision record 0052).
+      # It measures and never limits; it fails only if the base can't be read.
+      - if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: uv run python tests/word_counts.py --base "origin/$BASE_REF"
 
   test:
     name: test

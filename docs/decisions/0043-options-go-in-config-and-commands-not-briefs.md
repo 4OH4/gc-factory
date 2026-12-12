@@ -1,6 +1,6 @@
 # 0043: Options go in config and commands, not in briefs, and each role's word count is committed
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by [0052](0052-word-count-change-computed-not-committed.md)
 - **Date:** 2026-12-05
 - **Related:** supersedes in part [0020](0020-briefs-are-complete-by-themselves.md); task 95; open task 89 (when a rule earns its place), to be read together with this record; `CLAUDE.md` rules 4 and 5; `docs/REVIEW.md` "Agent briefs and skills"
 

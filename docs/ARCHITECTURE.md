@@ -22,7 +22,7 @@ Claude Code loads the agents, skills and hook while the plugin is enabled, and p
 
 | Block | What it does | Where it lives | Status |
 |---|---|---|---|
-| Role briefs | One brief per Gear 2 or Gear 1 subagent: architect, delivery manager, test author, worker, reviewer. Each is complete by itself, so no agent needs `AUTOMATION.md` in context. A command may print the instruction that applies in a case, if the brief names it. `tests/word_counts.toml` records each brief's words | `agents/*.md` | Built |
+| Role briefs | One brief per Gear 2 or Gear 1 subagent: architect, delivery manager, test author, worker, reviewer. Each is complete by itself, so no agent needs `AUTOMATION.md` in context. A command may print the instruction that applies in a case, if the brief names it. `tests/word_counts.py` prints how each brief's word count differs from the default branch | `agents/*.md` | Built |
 | Lead skills | The lead's session start, finish and milestone, with the status check, usage pauses and recovery after compaction | `skills/lead-start`, `lead-finish`, `lead-milestone` | Built |
 | Setup skills | `factory-init` installs the convention and config in a project, offers the owner branch protection on the default branch and deleting merged branches, and offers the auto-mode exception for task-branch pushes; `factory-doctor` checks it, the GitHub settings included | `skills/factory-init`, `factory-doctor`, backed by `gc-factory init`, `settings`, `protect`, `automode` (read-only), `upgrade` and `doctor`. `upgrade` also adds each document the convention gained since a project was set up (`setup.ADDED_DOCS`) where it is missing, and never changes such a document once it exists; doctor warns while one is missing | Built |
 | Compaction hooks | Before compaction, guide the summary to keep the lead's open work; after it, tell the lead to follow its "After compaction" steps | `hooks/hooks.json` | Built |
@@ -31,7 +31,7 @@ Claude Code loads the agents, skills and hook while the plugin is enabled, and p
 | Scripts | The rules, in standard-library Python (3.11+) | `scripts/gc_factory/` | Built |
 | Templates | The documentation convention, the `CLAUDE.md` sections, the full method, issue and PR templates, the settings snippet (with the uv, Ruff and pytest allow rules), the CI workflow `factory-init` installs for a Python or empty repository, and the config | `templates/` | Built |
 | Manifest | Name, version and description; Claude Code finds the other blocks by folder | `.claude-plugin/plugin.json` | Built |
-| Tests | Offline tests for the scripts, and the word-count test that keeps `tests/word_counts.toml` in step with the briefs, the lead's start skill and the `CLAUDE.md` template | `tests/` | Built |
+| Tests | Offline tests for the scripts, and `word_counts.py`, which prints the change in words each role reads (the briefs, the lead's start skill and the `CLAUDE.md` template) against the default branch; the CI `lint` job runs it on pull requests | `tests/` | Built |
 | Eval suite | Seven cases and their graders for `claude plugin eval`, a fixture project with planted traps, and a shared set-up script | `evals/` | Built |
 
 ## Which script enforces which rule
