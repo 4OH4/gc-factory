@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 from gc_factory import config, context, gh, lead
 from gc_factory.config import Config
-from support import OWNER, FakeActions, git, make_repo, scheduled_run, workflow
+from support import OWNER, REPO, FakeActions, git, make_repo, scheduled_run, workflow
 
 LOCK_REASON = "claude agent 4242 is using this"
 
@@ -774,7 +774,10 @@ def start_with_nightly(
     fake: FakeActions,
     where: str = "local",
 ) -> str:
-    write_config(root, f'[checks]\nwhere = "{where}"\n')
+    # The repo and owner are named because the fixture checkout's origin is a local path, which gives
+    # no `owner/name` for the REST path.
+    project = f'[project]\nrepo = "{REPO}"\nowner = "{OWNER}"\n'
+    write_config(root, f'{project}\n[checks]\nwhere = "{where}"\n')
     monkeypatch.setattr(gh, "run", fake)
     fake_session(root, monkeypatch)
     lead.cmd("start")

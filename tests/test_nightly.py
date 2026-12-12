@@ -121,13 +121,17 @@ def test_a_missing_workflow_in_local_mode_names_it_and_in_actions_mode_is_silent
     assert line(monkeypatch, FakeActions(None, []), "actions") == ""
 
 
-def test_a_cancelled_latest_run_reads_as_the_one_before(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize("conclusion", ["cancelled", "timed_out"])
+def test_a_cancelled_or_timed_out_latest_run_is_reported_as_that_not_as_the_one_before(
+    monkeypatch: pytest.MonkeyPatch, conclusion: str
 ) -> None:
     earlier = datetime(2026, 12, 5, 3, 21, tzinfo=UTC)
-    runs = [scheduled_run(8, NOW - HOURS, "cancelled"), scheduled_run(7, earlier)]
+    runs = [scheduled_run(8, NOW - HOURS, conclusion), scheduled_run(7, earlier)]
     text = line(monkeypatch, FakeActions(workflow(LONG_AGO), runs))
-    assert text == "nightly: passed at 2026-12-05 03:21 UTC on abc1234"
+    assert text.startswith("nightly: didn't finish at 2026-12-05 11:00 UTC")
+    assert "passed" not in text and "FAILED" not in text
+    assert "Tell the owner" in text
+    assert ("cancelled" if conclusion == "cancelled" else "timed out") in text
 
 
 def test_a_run_in_progress_is_running(monkeypatch: pytest.MonkeyPatch) -> None:
