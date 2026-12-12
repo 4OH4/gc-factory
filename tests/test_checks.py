@@ -708,6 +708,39 @@ def test_a_run_leaves_the_prs_head_in_its_own_ref(
     assert git("rev-parse", f"refs/gc-factory/pr-{PR}", cwd=project.root) == head
 
 
+def test_a_rebased_prs_second_check_replaces_its_ref_and_posts_on_the_new_head(
+    project: Project, capfd: pytest.CaptureFixture[str]
+) -> None:
+    local(project)
+    old = project.open_pr()
+    code, _ = run(capfd, str(PR))
+    assert code == 0
+
+    git("checkout", "--quiet", "feature", cwd=project.root)
+    (project.root / "feature.txt").write_text("rewritten\n", encoding="utf-8")
+    git("add", "feature.txt", cwd=project.root)
+    git("commit", "--quiet", "--amend", "-m", "rewritten", cwd=project.root)
+    new = git("rev-parse", "HEAD", cwd=project.root)
+    git(
+        "push",
+        "--quiet",
+        "--force",
+        "origin",
+        f"HEAD:refs/pull/{PR}/head",
+        cwd=project.root,
+    )
+    git("checkout", "--quiet", "main", cwd=project.root)
+    project.github.pr["head"]["sha"] = new
+    assert new != old
+
+    code, _ = run(capfd, str(PR))
+
+    assert code == 0
+    assert project.github.posts[-1]["sha"] == new
+    assert project.github.posts[-1]["state"] == "success"
+    assert git("rev-parse", f"refs/gc-factory/pr-{PR}", cwd=project.root) == new
+
+
 def test_a_step_ends_with_everything_it_left_running(tmp_path: Path) -> None:
     pid_file = tmp_path / "pid"
     command = f"sleep 30 & echo $! > {shlex.quote(str(pid_file))}"
