@@ -12,14 +12,14 @@ Record 0039, under "Alternatives considered" ("No bypass"), says protection with
 
 We will describe protection with no bypass as stopping a direct push to the default branch from every account, while the ruleset stands. It does not stop a merge through the API.
 
-Agents act as the owner's account, which is an admin. Code they run could therefore edit or delete the ruleset first (record 0039, Consequences). `gc-factory doctor` shows that afterwards and doesn't stop it.
+Agents act as the owner's account, which is an admin. Code they run could therefore edit or delete the ruleset first, whether or not the bypass is on (record 0039, Consequences). `gc-factory doctor` shows that afterwards and doesn't stop it.
 
 For merges, the only controls on agents are the rule that they merge through `gc-factory tier merge` and the settings snippet's deny rules behind it. Nothing on GitHub holds them.
 
 What would close each route:
 
-- **Pushes:** protection with no bypass, with agents on an account that isn't an admin, so their code can't edit the ruleset (the machine-user entry in `docs/DEFERRED_WORK.md`).
-- **Merges:** a condition on the ruleset that agents' credentials can't meet, such as a required status check that only a credential agents don't hold can post.
+- **Pushes:** agents on an account that isn't an admin (the machine-user entry in `docs/DEFERRED_WORK.md`). The admin bypass then covers only the owner, so the ruleset already holds agents, and their code can't edit it (record 0039, Consequences). No bypass alone doesn't do this, because agents' admin rights still let their code edit or delete the ruleset.
+- **Merges:** the same non-admin account, plus a condition on the ruleset that agents' credentials can't meet, such as a required status check that only a credential agents don't hold can post. With agents on an admin account, an admin bypass can merge past a required check, and admin rights let agents' code delete it.
 
 Neither is planned. Record 0039's decision stands: protection with or without a bypass is a per-project choice, and this repo keeps the bypass.
 
@@ -30,8 +30,8 @@ Alternatives considered:
 
 ## Consequences
 
-- `docs/RISKS.md`, `docs/DEFERRED_WORK.md`, `docs/PROJECT_PLAN.md`, `docs/ARCHITECTURE.md`, `docs/CONFIGURATION.md`, `docs/DEPENDENCY_ASSUMPTIONS.md` and `templates/docs/AUTOMATION.md` now say what protection does and doesn't stop.
+- `docs/RISKS.md`, `docs/DEFERRED_WORK.md`, `docs/PROJECT_PLAN.md`, `docs/ARCHITECTURE.md`, `docs/CONFIGURATION.md` and `templates/docs/AUTOMATION.md` now say what protection does and doesn't stop. `docs/DEPENDENCY_ASSUMPTIONS.md` (GH-06) only gains the evidence on the bypass.
 - `docs/AUTOMATION.md` is Tier C and still carries the old sentence. It takes the corrected template text at the next method upgrade.
 - A reader choosing between the bypass and no bypass should not expect no bypass to hold agents on merges.
 
-**Confirm later:** the wording of what each route needs to close it (a non-admin account for pushes, a ruleset condition agents can't meet for merges) is the agent's reading of GitHub's rulesets, not tested live. To undo, supersede this record.
+**Confirm later:** the wording of what each route needs to close it (a non-admin account for pushes, a non-admin account plus a ruleset condition agents can't meet for merges) is the agent's reading of GitHub's rulesets, not tested live. To undo, supersede this record.

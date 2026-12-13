@@ -49,7 +49,7 @@ A risk that a later change closes is removed from this list, and the narrative r
 - **Limit:** a deliberate act by an agent; nothing has been seen to do it.
 - **Accepted because:** this is the "Matters" line about agents merging what the human should, but at the development stage, with the owner as the only user, a bad push to `main` reaches no project until the owner updates the plugin ("Cost of failure", "Cheap").
 - **Decided:** the owner, PR #49, 2026-12-01 (chose option A on merging, about 09:00 UTC).
-- **Would close it:** for pushes, branch protection with no bypass, with agents on an account that isn't an admin, so their code can't edit the ruleset (`docs/DEFERRED_WORK.md`); for merges through the API, a condition on the ruleset that agents' credentials can't meet. None planned ([0053](decisions/0053-what-protection-without-a-bypass-closes.md)).
+- **Would close it:** for pushes, agents on an account that isn't an admin, so the admin bypass covers only the owner and agents' code can't edit the ruleset (`docs/DEFERRED_WORK.md`); for merges through the API, the same account plus a condition on the ruleset that agents' credentials can't meet, such as a required status check (an admin bypass can merge past a required check, and admin rights let agents' code delete it). None planned ([0053](decisions/0053-what-protection-without-a-bypass-closes.md)).
 
 ## 6. A plugin release that shortens a default list loosens every project's gate
 
