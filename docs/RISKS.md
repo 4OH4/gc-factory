@@ -59,3 +59,12 @@ A risk that a later change closes is removed from this list, and the narrative r
 - **Accepted because:** this is the "Matters" line "a missing key that loosens a default", but the owner chose to accept and flag it rather than add a guard test.
 - **Decided:** the owner, PR #38 (issue #36, Phase 4 log), 2026-12-01, about 02:15 UTC.
 - **Would close it:** none planned. A test that fails when a default list shrinks would.
+
+## 7. A workflow an agent pushes can post a passing check run
+
+- **Risk:** the gate takes a required check from the newest check run of that name on the PR's head (`fetch_checks`). A workflow's job token can post a check run, so a workflow an agent pushes on any branch can post a passing run under a required name on any commit, and a later "success" replaces a real failure. The same token can post a commit status, which entry 3 covers in local mode.
+- **How:** an agent adds or edits a file under `.github/workflows/` on a branch it pushes, triggered by that push. The workflow asks for the permission it needs in its own `permissions:` key (not re-checked for this entry) and posts the run through the REST API. It runs before any review: Tier C governs the merge, not the run.
+- **Limit:** a deliberate act, not a mistake an agent could make by accident; nothing has been seen to do it. The workflow is visible in the branch's history and in the repository's Actions tab. Every project the gate serves is exposed, in either checks mode. The worst case is a merge of a Tier A or B PR whose checks failed; Tier C PRs still need the owner.
+- **Accepted because:** a merge of unchecked code is a "Matters" item in "Cost of failure" (a gate rule that lets through what it should stop). It is accepted because it needs a deliberate act, it is the same exposure `docs/DEPENDENCY_ASSUMPTIONS.md` GH-01 already records for commit statuses, and, at the development stage, a bad merge to `main` reaches no project until the owner updates the installed plugin ("Cost of failure", "Cheap").
+- **Decided:** the owner, 2026-12-13 (Phase Log #126), from PR #169's review (task 98).
+- **Would close it:** none planned. Two changes would: a gate check that traces each required check run to a workflow run of the default branch's own workflow file, and refuses any run it can't trace; or agents' credentials that can't push a workflow file (over HTTPS, GitHub refuses a push that changes `.github/workflows/` from a token without the `workflow` scope; not checked for the agents' login, and SSH keys aren't limited this way).
