@@ -17,7 +17,7 @@ The repository is its own plugin marketplace (`.claude-plugin/marketplace.json`,
 
 Each person who works in the repo installs the plugin once per clone. Committing it to the project's settings tells collaborators about it but doesn't install it for them. Cloud sessions, including the Claude GitHub Action, don't load personal installs: if the project uses the Action, install the plugin there too.
 
-**Pin the version.** The merge gate's code lives in the plugin, so a plugin update can change how the gate behaves, even though its rules come from your config. Pin a version, and upgrade on purpose: the milestone report notes any upgrade.
+**Pin the version.** The merge gate's code lives in the plugin, so a plugin update can change how the gate behaves, even though its rules come from your config. Pin a version, and upgrade on purpose: the milestone report notes any upgrade. After an update, quit Claude Code and start it again so sessions use the new copy, since `/clear` keeps the old one.
 
 ## 2. Run `factory-init`
 
