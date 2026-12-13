@@ -26,9 +26,9 @@ Task #94 will add a separate register of what the plugin assumes of Claude Code,
 
 ## 3. In local mode the merge check rests on a status the agents' own login can post
 
-- **Risk:** once task 98 merges, with `[checks] where = "local"`, the merge gate trusts a commit status posted by a script on the agents' machine under the owner's login. Any process holding that login can post one, and GitHub keeps only the latest status of each name, so a false "success" can replace a real failure.
+- **Risk:** with `[checks] where = "local"`, the merge gate trusts a commit status posted by a script on the agents' machine under the owner's login. Any process holding that login can post one, and GitHub keeps only the latest status of each name, so a false "success" can replace a real failure.
 - **How:** an agent posts a status by a route the deny rule `Bash(gh api *statuses*)` doesn't match, or an agent whose check stopped for an outside reason posts success to carry on.
-- **Limit:** the deny rule stops direct `gh api` status calls; once task 98 merges, the status must name the default branch's current tip and required checks come from check runs. Only projects that set `"local"` are affected, and `"actions"` is the default.
+- **Limit:** the deny rule stops direct `gh api` status calls, the status must name the default branch's current tip and required checks come from check runs. Only projects that set `"local"` are affected, and `"actions"` is the default.
 - **Accepted because:** the failure it risks is a merge of unchecked code, which "Cost of failure" ranks as mattering, but the safeguards chosen that day cover the likely mistake, and the alternative was an Actions bill that stopped all merges.
 - **Decided:** the owner, PR #123 (task 97), 2026-12-05.
 - **Would close it:** none planned.
@@ -44,7 +44,7 @@ Task #94 will add a separate register of what the plugin assumes of Claude Code,
 
 ## 5. Routes past the deny rules to the default branch
 
-- **Risk:** this repo's default branch is unprotected, so the settings snippet's deny rules are the only control on agents' pushes, and routes past them exist. Agents act as the owner's account, so GitHub's branch protection with an admin bypass (task 70) would not stop them either.
+- **Risk:** this repo's default branch has the `gc-factory` ruleset (a pull request is required; no force pushes or deletion), but with a bypass for repository admins (decision record 0039). Agents act as the owner's account, which is an admin, so the ruleset doesn't stop them: the settings snippet's deny rules are the only control on agents' pushes, and routes past them exist.
 - **How:** an agent runs code it wrote that pushes or merges, by any of three routes the snippet allows: `uv run pytest` (PR #74), `git rebase -x`, or `git fetch --upload-pack=` (`.claude/settings.json`, lines 19 and 20).
 - **Limit:** a deliberate act by an agent; nothing has been seen to do it.
 - **Accepted because:** this is the "Matters" line about agents merging what the human should, but at the development stage, with the owner as the only user, a bad push to `main` reaches no project until the owner updates the plugin ("Cost of failure", "Cheap").
