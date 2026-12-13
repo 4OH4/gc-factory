@@ -49,7 +49,7 @@ import json
 import re
 import sys
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from itertools import takewhile
@@ -193,15 +193,14 @@ CHECK_SKIPPED_RES = {
 }
 QUOTE_LEN = 40  # the most of a refused line a message quotes
 
-# The review's confirmation that commits only reformat (it re-ran the project's formatter on
-# each one's parent and got exactly that commit), read like `Checks done:`: one line, any
-# case, bold or bullet tolerated, with the colon. Its SHAs are 7 to 40 hexadecimal
-# characters.
+# The review's confirmation that the PR's first commit only reformats (it re-ran the
+# project's formatter on its parent and got exactly that commit), read like `Checks done:`:
+# one line, any case, bold or bullet tolerated, with the colon. A quoted line doesn't count.
 FORMATTING_RE = re.compile(
-    r"^[^\w\n]*formatting[^\S\n]+only[^\w:\n]*:[^\w\n]*(.*)$",
+    r"^(?![^\S\n]*>)[^\w\n]*formatting[^\S\n]+only[^\w:\n]*:[^\w\n]*(.*)$",
     re.IGNORECASE | re.MULTILINE,
 )
-SHORT_SHA_RE = re.compile(r"\b[0-9a-f]{7,40}\b", re.IGNORECASE)
+SHORT_SHA_RE = re.compile(r"[0-9a-f]{7,40}", re.IGNORECASE)  # main's SHA_RE takes 40
 
 EVAL_BEFORE_RE = re.compile(
     r"^[^\w\n]*before[^\w\n]+(\d+(?:\.\d+)?)", re.IGNORECASE | re.MULTILINE
@@ -264,9 +263,9 @@ class Classification:
     size: SizeCount | None = None
     settings_change: bool = False  # changes the config, and isn't the setup PR
     settings_mix: list[str] = field(default_factory=list)  # unrelated paths beside it
-    # The short SHAs of the confirmed formatting-only commits the size leaves out, and a
-    # note for each named SHA that matched no commit and so counted.
-    not_counted: list[str] = field(default_factory=list)
+    # The short SHA of the confirmed reformat the size leaves out, and a note for each named
+    # SHA that still counted.
+    not_counted: str | None = None
     size_notes: list[str] = field(default_factory=list)
 
 
@@ -356,37 +355,18 @@ def split_toml_risk(f: ChangedFile) -> str | None:
     return None
 
 
-def size_counts(
-    files: list[ChangedFile], excluded: Sequence[dict[str, Any]] = ()
-) -> SizeCount:
-    """The lines a reviewer has to read. A removed line counts towards the total only, as do
-    tests. `excluded` are confirmed formatting-only commits, as `fetch_commits` returns them:
-    each file loses that commit's lines, never below 0, and a later commit's lines still
-    count."""
+def size_counts(files: list[ChangedFile]) -> SizeCount:
     size = cfg().data["size"]
-    # Each path's added and changed lines in the excluded commits.
-    left_out: dict[str, tuple[int, int]] = {}
-    for commit in excluded:
-        for f in commit.get("files") or []:
-            added, changed = left_out.get(f["filename"], (0, 0))
-            left_out[f["filename"]] = (
-                added + f["additions"],
-                changed + f["additions"] + f["deletions"],
-            )
-    source = total = 0
-    for f in files:
-        if matches(f.path, size["generated"]):
-            continue
-        out_added, out_changed = left_out.get(f.path, (0, 0))
-        changed = max(0, f.changes - out_changed)
-        total += changed
-        if (
-            matches(f.path, size["source"])
-            and not matches(f.path, size["not_source"])
-            and not matches(f.path, size["tests"])
-        ):
-            source += min(changed, max(0, f.changes - f.deletions - out_added))
-    return SizeCount(source, total)
+    counted = [f for f in files if not matches(f.path, size["generated"])]
+    # Removed lines and tests count towards the total only.
+    src_lines = sum(
+        f.changes - f.deletions
+        for f in counted
+        if matches(f.path, size["source"])
+        and not matches(f.path, size["not_source"])
+        and not matches(f.path, size["tests"])
+    )
+    return SizeCount(src_lines, sum(f.changes for f in counted))
 
 
 def size_blocks(files: list[ChangedFile]) -> list[str]:
@@ -422,11 +402,12 @@ def settings_block(mix: list[str]) -> str:
 def classify(
     files: list[ChangedFile],
     needs_human: bool,
-    excluded: Sequence[dict[str, Any]] = (),
+    size_files: list[ChangedFile] | None = None,
 ) -> Classification:
-    """Work out a PR's tier from its changed files and linked tasks. `excluded` are the
-    confirmed formatting-only commits the size count leaves out."""
-    result = _classify(files, needs_human, excluded)
+    """Work out a PR's tier from its changed files and linked tasks. The size is counted
+    once, from `size_files` when given (what changed after a confirmed reformat), else from
+    `files`."""
+    result = _classify(files, needs_human, size_files)
     result.settings_change, result.settings_mix = settings_mix(files)
     if result.settings_mix:
         result.blocks.append(settings_block(result.settings_mix))
@@ -436,7 +417,7 @@ def classify(
 def _classify(
     files: list[ChangedFile],
     needs_human: bool,
-    excluded: Sequence[dict[str, Any]] = (),
+    size_files: list[ChangedFile] | None = None,
 ) -> Classification:
     config = cfg()
     evaluation = config.data["evaluation"]
@@ -445,7 +426,7 @@ def _classify(
     touches_eval = bool(evaluation["triggers"]) and any(
         matches(p, evaluation["triggers"]) for p in paths
     )
-    size = size_counts(files, excluded)
+    size = size_counts(files if size_files is None else size_files)
     blocks = count_blocks(size)
     if touches_eval and any(matches(p, evaluation["expectations"]) for p in paths):
         # A score could otherwise be improved by moving the goalposts.
@@ -630,30 +611,58 @@ def latest_review(comments: list[dict[str, Any]]) -> str | None:
     return reviews[-1] if reviews else None
 
 
-def formatting_shas(comments: list[dict[str, Any]]) -> list[str]:
-    """The SHAs, in lower case, on the latest owner review's `Formatting only:` line."""
-    review = latest_review(comments)
-    found = FORMATTING_RE.search(review) if review else None
+def formatting_shas(review: str) -> list[str]:
+    """The SHAs, in lower case and in order, on the review's unquoted `Formatting only:` line.
+    The field must hold only SHAs, separated by commas or spaces (bold and trailing
+    punctuation allowed): anything else on it, such as `n/a (abc1234 differs)`, confirms
+    nothing."""
+    found = FORMATTING_RE.search(review)
     if not found:
         return []
-    return list(dict.fromkeys(s.lower() for s in SHORT_SHA_RE.findall(found.group(1))))
+    words = re.split(r"[\s,]+", found.group(1))
+    shas = [w.strip("*_`").rstrip(".;!").strip("*_`").lower() for w in words]
+    shas = [s for s in shas if s]
+    if not shas or not all(SHORT_SHA_RE.fullmatch(s) for s in shas):
+        return []
+    return list(dict.fromkeys(shas))
 
 
-def formatting_commits(
-    comments: list[dict[str, Any]], commits: list[dict[str, Any]]
-) -> tuple[list[dict[str, Any]], list[str]]:
-    """The PR commits that the latest owner "Independent review" names on its `Formatting
-    only:` line, and the named SHAs that match no PR commit. A SHA must start exactly one
-    commit's SHA; one that starts several is in neither list."""
-    found: list[dict[str, Any]] = []
-    unknown: list[str] = []
-    for sha in formatting_shas(comments):
-        named = [c for c in commits if c["sha"].lower().startswith(sha)]
-        if not named:
-            unknown.append(sha)
-        elif len(named) == 1 and named[0] not in found:
-            found.append(named[0])
-    return found, unknown
+def first_commit_reformat(
+    shas: list[str], commits: list[dict[str, Any]], head: str
+) -> tuple[str | None, list[str]]:
+    """The full SHA of the PR's first commit when `shas` names it, the commits (as
+    `pulls/<n>/commits` lists them, oldest first) form one line of single-parent commits
+    ending at `head`, and no commit carries the Test-Author trailer; else None. Also a note
+    for every named SHA that still counts."""
+    if not commits:
+        return None, [
+            f"formatting-only commit {s} is not in this PR: counted" for s in shas
+        ]
+    first = commits[0]["sha"].lower()
+    parents = [[p["sha"] for p in c.get("parents") or []] for c in commits]
+    one_line = (
+        commits[-1]["sha"] == head
+        and len(parents[0]) == 1
+        and all(p == [before["sha"]] for before, p in zip(commits, parents[1:]))
+    )
+    test_first = any(has_test_author_trailer(c) for c in commits)
+    reformat: str | None = None
+    notes: list[str] = []
+    for sha in shas:
+        if first.startswith(sha) and one_line and test_first:
+            notes.append(
+                f"formatting-only commit {sha} is not allowed in a test-first PR: counted; "
+                "put the reformat in its own PR"
+            )
+        elif first.startswith(sha) and one_line:
+            reformat = reformat or commits[0]["sha"]
+        elif any(c["sha"].lower().startswith(sha) for c in commits):
+            notes.append(
+                f"formatting-only commit {sha} is not the PR's first commit: counted"
+            )
+        else:
+            notes.append(f"formatting-only commit {sha} is not in this PR: counted")
+    return reformat, notes
 
 
 def is_owner(comment: dict[str, Any]) -> bool:
@@ -985,19 +994,37 @@ def gh_api(path: str, *extra: str, paginate: bool = False) -> Any:
     return gh.api(cfg().repo, path, *extra, paginate=paginate)
 
 
+def changed_file(f: dict[str, Any]) -> ChangedFile:
+    """A file as GitHub lists it in a PR's files or a compare's."""
+    return ChangedFile(
+        f["filename"],
+        f["additions"] + f["deletions"],
+        f.get("previous_filename"),
+        f.get("patch"),
+        removed=f.get("status") == "removed",
+        added=f.get("status") == "added",
+        deletions=f["deletions"],
+    )
+
+
 def fetch_files(number: int) -> list[ChangedFile]:
     return [
-        ChangedFile(
-            f["filename"],
-            f["additions"] + f["deletions"],
-            f.get("previous_filename"),
-            f.get("patch"),
-            removed=f.get("status") == "removed",
-            added=f.get("status") == "added",
-            deletions=f["deletions"],
-        )
+        changed_file(f)
         for f in gh_api(f"pulls/{number}/files?per_page=100", paginate=True)
     ]
+
+
+COMPARE_MAX_FILES = 300  # GitHub lists at most this many files in a compare (GH-18)
+
+
+def fetch_compare_files(base: str, head: str) -> list[ChangedFile] | None:
+    """The files changed from `base` to `head`, or None when GitHub lists 300 or more, as
+    it may then have left some out."""
+    # relies on GH-18 (a compare lists the changed files, at most 300)
+    listed = gh_api(f"compare/{base}...{head}").get("files") or []
+    if len(listed) >= COMPARE_MAX_FILES:
+        return None
+    return [changed_file(f) for f in listed]
 
 
 def fetch_text(path: str, sha: str) -> str | None:
@@ -1025,9 +1052,10 @@ def fetch_comments(number: int) -> list[dict[str, Any]]:
 def classify_pr(
     pr: dict[str, Any], comments: list[dict[str, Any]] | None = None
 ) -> Classification:
-    """Classify a PR from GitHub. Over a size limit, the count leaves out the commits the
-    latest owner review confirms are formatting only. `comments` are the PR's issue
-    comments; if not given, they're read only then."""
+    """Classify a PR from GitHub. Over a size limit, when the latest owner review confirms
+    that the PR's first commit is formatting only, the size is counted from what changed
+    after it. `comments` are the PR's issue comments; if not given, they're read only
+    then."""
     number = pr["number"]
     labels = {label["name"] for label in pr["labels"]}
     linked = linked_task_labels(pr.get("body") or "")
@@ -1038,20 +1066,27 @@ def classify_pr(
     for f in files:
         if f.path in split_toml_paths() and not f.removed:
             f.text = fetch_text(f.path, pr["head"]["sha"])
-    # Commits cost an API call each, so they're read only when they could change the result.
+    # The commits and the compare are read only when they could change the result.
     if not size_blocks(files):
         return classify(files, needs_human)
     comments = fetch_comments(number) if comments is None else comments
-    if not formatting_shas(comments):
+    review = latest_review(comments)
+    shas = formatting_shas(review) if review else []
+    if not shas:
         return classify(files, needs_human)
-    listed = gh_api(f"pulls/{number}/commits?per_page=100", paginate=True)
-    named, unknown = formatting_commits(comments, listed)
-    excluded = [gh_api(f"commits/{c['sha']}") for c in named]
-    result = classify(files, needs_human, excluded)
-    result.not_counted = [c["sha"][:SHA_LEN] for c in excluded]
-    result.size_notes = [
-        f"formatting-only commit {sha} is not in this PR: counted" for sha in unknown
-    ]
+    head = pr["head"]["sha"]
+    commits = gh_api(f"pulls/{number}/commits?per_page=100", paginate=True)
+    reformat, notes = first_commit_reformat(shas, commits, head)
+    size_files = fetch_compare_files(reformat, head) if reformat else None
+    if reformat and size_files is None:
+        notes.append(
+            f"formatting-only commit {reformat[:SHA_LEN]}: too many files to compare: "
+            "counted"
+        )
+    result = classify(files, needs_human, size_files)
+    if reformat and size_files is not None:
+        result.not_counted = reformat[:SHA_LEN]
+    result.size_notes = notes
     return result
 
 
@@ -1265,7 +1300,7 @@ def cmd_classify(number: int, label: bool) -> None:
     if result.size:
         size = cfg().data["size"]
         left_out = (
-            f" (not counted: formatting-only {', '.join(result.not_counted)}, "
+            f" (not counted: formatting-only commit {result.not_counted}, "
             "confirmed by the review)"
             if result.not_counted
             else ""

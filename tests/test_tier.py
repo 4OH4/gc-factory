@@ -797,6 +797,32 @@ def test_a_reformat_that_is_not_the_first_of_one_line_of_commits_counts(
     assert read(calls, "compare/") == []
 
 
+def test_a_first_commit_reformat_in_a_test_first_pr_counts(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The reformat is first, and the test author's commit follows it: in a test-first PR the
+    # reformat goes in a PR of its own, so the test change report still sees the tests.
+    tests_sha = "7e57c0d" + "2" * 33
+    by_test_author = pr_commit(tests_sha, FMT_SHA)
+    by_test_author["commit"]["message"] = "test: add tests\n\nTest-Author: yes"
+    commits = [
+        pr_commit(FMT_SHA, BASE_SHA),
+        by_test_author,
+        pr_commit(FEAT_SHA, tests_sha),
+    ]
+    calls = size_github(monkeypatch, PR_FILES, reviewed(CONFIRMED), commits)
+    with pytest.raises(SystemExit) as exit_info:
+        tier.cmd_merge(70, dry_run=True)
+    assert exit_info.value.code == 1
+    out = capsys.readouterr().out
+    assert "650 source lines added (limit 400): split it" in out
+    assert (
+        "formatting-only commit abc1234 is not allowed in a test-first PR: counted; "
+        "put the reformat in its own PR"
+    ) in out
+    assert read(calls, "compare/") == []
+
+
 @pytest.mark.parametrize(
     ("comments", "note"),
     [
