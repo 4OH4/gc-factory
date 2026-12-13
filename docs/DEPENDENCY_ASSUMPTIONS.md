@@ -160,10 +160,10 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 
 **GH-06. The repository ruleset's admin bypass covers the owner's account, and so agents (decision record 0039).**
 - How solid: undocumented for the agents' case; it follows from GH-04.
-- Relied on by: `docs/decisions/0039-branch-protection-with-an-admin-bypass.md`, `docs/DEFERRED_WORK.md`. No script reads it yet.
+- Relied on by: `docs/decisions/0039-branch-protection-with-an-admin-bypass.md`, `docs/DEFERRED_WORK.md`, `docs/RISKS.md` (entry 5). No script reads it yet.
 - If wrong: silent. Protection would be looser or tighter than the owner chose.
 - How to check: in the repository's settings, read the ruleset's bypass list; with it on, a push to the default branch by the owner's login is accepted.
-- Last confirmed: not yet confirmed.
+- Last confirmed: partly, 2026-12-13. The owner's `gc-factory protect` run showed the live ruleset: rules `pull_request`, `non_fast_forward` and `deletion`; one bypass actor, repository role 5 (admin), mode `always`; target `~DEFAULT_BRANCH`. That covers reading the bypass list. Not yet observed: that a push to the default branch by the owner's login is accepted, and so that agents are covered.
 
 **GH-07. The `gh pr list --json` fields and the REST API fields the scripts read exist and mean what they did, and the default branch's files are read as `gc-factory tier` expects (decision record 0024).**
 - How solid: documented (the `gh` manual and the REST API). The fields in use include `number`, `title`, `isDraft`, `headRefName` and `author` from `gh pr list`, and `check_runs`, `statuses` and `default_branch` from the REST API.

@@ -4,20 +4,20 @@ The residual risks the owner has knowingly accepted in this repo. A residual ris
 
 A risk that a later change closes is removed from this list, and the narrative records the change. When the owner accepts a new residual risk, the lead notes it in the Phase Log with `gc-factory log note --risk`, which refuses a note without the six parts below, and copies the phase's notes here at each milestone. Each "accepted because" line relies on a line of `CLAUDE.md`'s "Cost of failure".
 
-Task #94 will add a separate register of what the plugin assumes of Claude Code, GitHub and the Anthropic account. That register and this list are linked but not merged: this one is about risks in our own design, that one is about things we depend on.
+`docs/DEPENDENCY_ASSUMPTIONS.md` is a separate register of what the plugin assumes of Claude Code, GitHub and the Anthropic account. It and this list are linked but not merged: this one is about risks in our own design, that one is about things we depend on.
 
 ## 1. An agent can bring the usage limits down to the plugin's defaults
 
-- **Risk:** once task 132 merges, when `gc-factory usage` can't read the project's limits from the default branch, it falls back, for each limit, to the lowest of the plugin's default, the working copy's value and the value in the copy of the default branch the clone last fetched. An agent can overwrite that last-fetched copy, so the fallback ends at the plugin's defaults (pause at 90%) instead of a stricter merged value.
+- **Risk:** when `gc-factory usage` can't read the project's limits from the default branch, it falls back, for each limit, to the lowest of the plugin's default, the working copy's value and the value in the copy of the default branch the clone last fetched. An agent can overwrite that last-fetched copy, so the fallback ends at the plugin's defaults (pause at 90%) instead of a stricter merged value.
 - **How:** an agent runs `git fetch . +HEAD:refs/remotes/origin/main`, which the settings snippet allows, while the read is failing. A deliberate `git update-ref` does the same.
 - **Limit:** never looser than the plugin's defaults, and only while the read fails. A project that set stricter limits (say pause at 70) is then paced at 90.
 - **Accepted because:** the "Matters" list covers agents loosening their own limits, but this loosening is bounded, temporary and takes a deliberate command; the alternative, pausing all work on a failed read, would stop work on any network fault.
-- **Decided:** the owner, PR #145 (task 142), 2026-12-05. Task 132 (open) builds the fallback.
+- **Decided:** the owner, PR #145 (task 142), 2026-12-05. The fallback is in place (`scripts/gc_factory/usage.py`, task 132).
 - **Would close it:** none planned.
 
 ## 2. The setup command runs on the main checkout's working files
 
-- **Risk:** once PR #147 merges, `gc-factory lead start` and `lead finish` take `[lead] setup_command` from the default branch's config, but run it in the main checkout's working tree. A command such as `uv sync` builds from that tree's `pyproject.toml` and `uv.lock`, so files an agent changed there are used. The settings snippet also already lets an agent run code of its choosing through `uv run pytest`.
+- **Risk:** `gc-factory lead start` and `lead finish` take `[lead] setup_command` from the default branch's config, but run it in the main checkout's working tree. A command such as `uv sync` builds from that tree's `pyproject.toml` and `uv.lock`, so files an agent changed there are used. The settings snippet also already lets an agent run code of its choosing through `uv run pytest`.
 - **How:** an agent with write access to the main checkout (the lead's live check showed this is possible, from an isolated worktree through Bash) edits those files, and the next `lead start` runs them without a permission prompt.
 - **Limit:** no worse than `uv run pytest`, which agents can already run. The command itself can't be changed, because the config on the default branch is Tier C.
 - **Accepted because:** it would matter only as a new route to run code unprompted, and it adds nothing agents can't already do; it has not been seen to happen.
