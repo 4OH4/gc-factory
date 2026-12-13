@@ -1,6 +1,6 @@
 # 0039: factory-init sets up branch protection, with an admin bypass as a per-project choice
 
-- **Status:** Accepted
+- **Status:** Accepted; its statement that protection with no bypass closes the routes past the deny rules superseded in part by [0053](0053-what-protection-without-a-bypass-closes.md)
 - **Date:** 2026-12-01
 - **Related:** [0024](0024-merge-gate-reads-rules-from-the-default-branch.md), [0032](0032-trust-the-configured-owner-login.md), [0034](0034-this-repo-runs-from-a-pinned-plugin.md), [0036](0036-every-infrastructure-file-is-tier-c.md); task 70; the Phase 4 log (issue 36), the owner's notes of 2026-12-01; `docs/DEFERRED_WORK.md` ("Branch protection with no bypass for agents"); `CLAUDE.md` rule 5
 
