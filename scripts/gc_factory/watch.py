@@ -29,8 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from . import config
-
-# relies on CC-03 (a background exit wakes an idle session) and CC-04 (cron in local time)
+# relies on CC-03 and CC-04 (docs/DEPENDENCY_ASSUMPTIONS.md)
 
 STATES = ("running", "finished", "failed", "stale", "unreachable")
 EXIT_CODES = {"finished": 0, "failed": 1, "stale": 2, "unreachable": 3}
@@ -70,7 +69,6 @@ def settings(cfg: config.Config) -> Settings:
 
 
 def judge(returncode: int, stdout: str, stale_after_seconds: float) -> Answer:
-    """Apply the status command's contract to one call's exit code and output."""
     lines = [ln.strip() for ln in stdout.splitlines() if ln.strip()]
     last = lines[-1] if lines else ""
     if returncode != 0:
@@ -136,7 +134,6 @@ def looks(
     now: datetime,
     job: str = "<job>",
 ) -> list[tuple[str, str]]:
-    """The looks still ahead: (cron expression in local time, prompt)."""
     first = started + timedelta(minutes=cfg.first_look_minutes)
     late = expected + timedelta(minutes=cfg.late_look_minutes)
     candidates = [
@@ -170,7 +167,6 @@ def looks(
 
 
 def record_dir(cwd: Path | None = None) -> Path:
-    """<git common dir>/gc-factory/watch: the main checkout's, whichever worktree this is."""
     result = config.git(
         "rev-parse", "--path-format=absolute", "--git-common-dir", cwd=cwd
     )
@@ -237,7 +233,6 @@ def describe(moment: datetime, today: datetime | None = None) -> str:
 
 
 def gate_settings() -> Settings:
-    """[watch] from the default branch's config only; stops if it can't be read or set."""
     try:
         cfg = config.load_for_gate()
         if not cfg.source.startswith("origin/"):
@@ -313,7 +308,7 @@ def cmd_run(args: argparse.Namespace) -> None:
     state, line = watch_loop(
         cfg, job, lambda: call_status(cfg, job), time.sleep, lambda: datetime.now(UTC)
     )
-    record = read_record(job) or record  # keep a re-plan made while this ran
+    record = read_record(job) or record  # keeps a re-plan made meanwhile
     record.update(pid=None, state=state, line=line)
     write_record(job, record)
     minutes = int(
