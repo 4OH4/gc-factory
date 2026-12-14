@@ -21,7 +21,7 @@ What agents ran, from a checkout of `main` at 9fac3a0, against the demo in `docs
 |---|---|
 | 1. `gc-factory phase` | `4B`; `log where --phase 4B` prints issue #126 |
 | 2. `init` in a scratch folder | `where = "local"`, `required = []`, a `ci.yml` on `schedule` and `workflow_dispatch`; `doctor --offline` there: `merge check ok (local)` |
-| 3. `gc-factory checks <open PR>` | Run on this report's own PR (see the PR) |
+| 3. `gc-factory checks <open PR>` | On this report's PR #214: `merge check: GitHub checks green at 41780e9`; nothing posted (Actions mode) |
 | 4. `doctor`, `protect --dry-run` | `healthy`; merge check, branch protection (with the admin bypass) and delete head branches `ok`; no `actions minutes` line; the dry run changes nothing |
 | 5. `tier classify 186` (the branch-protection config PR) | Tier C, with the note that frames it as a settings question |
 | 6. A sentence added to `agents/worker.md` | `worker +6`, every other role `+0` |
