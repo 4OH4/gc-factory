@@ -215,7 +215,7 @@ def project_config(status_command: str = "check {job}", **extra: Any) -> config.
     keys = {"status_command": status_command, "first_look_minutes": 50, **extra}
     body = "\n".join(f"{k} = {json.dumps(v)}" for k, v in keys.items())
     text = f'[project]\nrepo = "{REPO}"\nowner = "{OWNER}"\n\n[watch]\n{body}\n'
-    return config.parse(text, "watch-test.toml")
+    return config.parse(text, "origin/main:.factory/config.toml")
 
 
 @pytest.fixture
@@ -373,3 +373,113 @@ def test_the_launcher_dispatches_watch(
         cli.main(["watch", "plan", "bad;name", "--expect", "1h"])
 
     assert stopped.value.code not in (0, None)
+
+
+def started_now() -> str:
+    return (datetime.now(UTC) - timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+@pytest.mark.parametrize("subcommand", ["plan", "run", "status"])
+def test_a_working_tree_config_never_runs_its_status_command(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, subcommand: str
+) -> None:
+    marker = repo / "ran"
+    fallback = project_config(f"touch {marker}")
+    fallback.source = "defaults (no .factory/config.toml)"
+    use_gate_config(monkeypatch, fallback)
+    extra = ["--expect", "1h"] if subcommand == "plan" else []
+
+    with pytest.raises(SystemExit) as stopped:
+        watch.main([subcommand, "job1", *extra])
+
+    assert "default branch has no config" in str(stopped.value.code)
+    assert not marker.exists()
+
+
+def test_run_records_the_pid_then_the_final_state_and_exits_with_its_code(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    use_gate_config(monkeypatch, project_config())
+    plan("job1", "--expect", "24h", "--started", started_now())
+    seen: dict[str, Any] = {}
+    replies = [answer("running"), answer("failed", "failed oom")]
+
+    def fake_call(cfg: watch.Settings, job: str) -> watch.Answer:
+        seen.setdefault("pid", watch.read_record(job, repo)["pid"])  # type: ignore[index]
+        return replies.pop(0)
+
+    clock = Clock()
+    monkeypatch.setattr(watch, "call_status", fake_call)
+    monkeypatch.setattr(time, "sleep", clock.sleep)
+
+    with pytest.raises(SystemExit) as stopped:
+        watch.main(["run", "job1"])
+
+    assert stopped.value.code == 1
+    assert seen["pid"] == os.getpid()
+    record = watch.read_record("job1", repo)
+    assert record is not None
+    assert (record["pid"], record["state"], record["line"]) == (
+        None,
+        "failed",
+        "failed oom",
+    )
+    assert "watch job1: failed after" in capsys.readouterr().out
+    assert clock.sleeps == [300]
+
+
+def test_run_keeps_a_replan_made_while_it_ran(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    use_gate_config(monkeypatch, project_config())
+    plan("job1", "--expect", "24h", "--started", started_now())
+
+    def replan(cfg: watch.Settings, job: str) -> watch.Answer:
+        plan(job, "--expect", "48h")
+        return answer("finished")
+
+    monkeypatch.setattr(watch, "call_status", replan)
+
+    with pytest.raises(SystemExit):
+        watch.main(["run", "job1"])
+
+    record = watch.read_record("job1", repo)
+    assert record is not None
+    started = datetime.fromisoformat(record["started"])
+    assert datetime.fromisoformat(record["expected"]) - started == timedelta(hours=48)
+
+
+def test_the_stale_heartbeat_setting_is_converted_to_seconds() -> None:
+    def fake_run(*args: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(args, 0, "running heartbeat_age=1000\n", "")
+
+    cfg = settings(heartbeat_stale_minutes=30)
+    assert watch.call_status(cfg, "j", run=fake_run).state == "running"
+    cfg = settings(heartbeat_stale_minutes=10)
+    assert watch.call_status(cfg, "j", run=fake_run).state == "stale"
+
+
+def test_a_status_command_that_prints_non_utf8_bytes_still_gives_its_state() -> None:
+    result = watch.call_status(
+        settings(status_command="printf 'loss \\377\\nrunning heartbeat_age=5\\n'"), "j"
+    )
+
+    assert result.state == "running"
+
+
+def test_plan_says_a_watcher_is_running_instead_of_starting_a_second(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    use_gate_config(monkeypatch, project_config())
+    plan("job1", "--expect", "24h", "--started", started_now())
+    record = watch.read_record("job1", repo)
+    assert record is not None
+    watch.write_record("job1", {**record, "pid": os.getpid()}, repo)
+    capsys.readouterr()
+
+    plan("job1")
+
+    printed = capsys.readouterr().out
+    assert "watcher running" in printed
+    assert "gc-factory watch run job1" not in printed
+    assert "--expect <time remaining>" in printed

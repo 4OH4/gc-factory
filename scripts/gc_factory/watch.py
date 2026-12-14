@@ -30,6 +30,8 @@ from typing import Any
 
 from . import config
 
+# relies on CC-03 (a background exit wakes an idle session) and CC-04 (cron in local time)
+
 STATES = ("running", "finished", "failed", "stale", "unreachable")
 EXIT_CODES = {"finished": 0, "failed": 1, "stale": 2, "unreachable": 3}
 STATUS_TIMEOUT = 120  # seconds for one status call
@@ -93,7 +95,13 @@ def call_status(
     command = cfg.status_command.replace("{job}", job)
     try:
         result = run(
-            command, shell=True, capture_output=True, text=True, timeout=STATUS_TIMEOUT
+            command,
+            shell=True,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=STATUS_TIMEOUT,
         )
     except (subprocess.TimeoutExpired, OSError) as err:
         return Answer(None, f"the status command failed: {err}", "")
@@ -145,8 +153,8 @@ def looks(
             (
                 "Lead job check, after the expected finish: if the watcher for "
                 f"{job} has reported, do nothing. Otherwise run `gc-factory watch "
-                f"status {job}`, act on it, and run `gc-factory watch plan {job}` "
-                "again if it is still running."
+                f"status {job}`, act on it, and if it is still running run `gc-factory watch "
+                f"plan {job} --expect <time remaining>` to schedule another look."
             ),
         ),
     ]
@@ -232,7 +240,7 @@ def gate_settings() -> Settings:
     """[watch] from the default branch's config only; stops if it can't be read or set."""
     try:
         cfg = config.load_for_gate()
-        if any("using the working tree's" in w for w in cfg.warnings):
+        if not cfg.source.startswith("origin/"):
             raise config.ConfigError(
                 "the default branch has no config yet, so [watch] status_command is not "
                 "set there: the working tree's never runs"
@@ -276,8 +284,11 @@ def cmd_plan(args: argparse.Namespace) -> None:
         f'CronCreate, recurring: false, cron "{expr}", prompt: "{prompt}"'
         for expr, prompt in looks(started, expected, cfg, now, job)
     ]
+    running = pid_alive((old or {}).get("pid"))
     steps.append(
-        f"Run in the background (run_in_background: true): gc-factory watch run {job}"
+        f"watcher running (process {old['pid']}): don't start another"
+        if running and old
+        else f"Run in the background (run_in_background: true): gc-factory watch run {job}"
     )
     print("\n".join(f"{n}. {text}" for n, text in enumerate(steps, 1)))
     print(
@@ -302,6 +313,7 @@ def cmd_run(args: argparse.Namespace) -> None:
     state, line = watch_loop(
         cfg, job, lambda: call_status(cfg, job), time.sleep, lambda: datetime.now(UTC)
     )
+    record = read_record(job) or record  # keep a re-plan made while this ran
     record.update(pid=None, state=state, line=line)
     write_record(job, record)
     minutes = int(
