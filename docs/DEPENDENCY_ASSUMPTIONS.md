@@ -46,7 +46,7 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 
 **CC-04. `CronCreate` schedules use the session's local time, and last only as long as the session; a recurring job expires after seven days.**
 - How solid: documented in the tool's own description; not checked against a documentation page.
-- Relied on by: `skills/lead-start/SKILL.md` (the status check and usage-reset checks), `skills/lead-finish/SKILL.md`.
+- Relied on by: `skills/lead-start/SKILL.md` (the status check and usage-reset checks), `skills/lead-finish/SKILL.md`, `gc-factory watch plan` (the two looks it prints).
 - If wrong: silent. A usage-reset check fires at the wrong hour or not at all, so a paused batch is not resumed.
 - How to check: create a one-shot job a few minutes ahead from `date` output in local time and see when it fires; read the tool description for the expiry.
 - Last confirmed: not yet confirmed.
