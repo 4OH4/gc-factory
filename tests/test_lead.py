@@ -1022,3 +1022,19 @@ def test_the_lead_start_skill_runs_sync_first_in_step_two_and_after_a_merge() ->
     assert "gc-factory lead sync" in section.split(". ")[0]
     merged = next(x for x in text.splitlines() if x.startswith("2. If a PR merged"))
     assert "gc-factory lead sync" in merged
+
+
+def test_start_lists_watched_jobs_under_their_own_heading(
+    plain: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from gc_factory import watch
+
+    stamp = (datetime.now(UTC) + timedelta(hours=5)).strftime(watch.TIME_FORMAT)
+    watch.write_record("train-7", {"job": "train-7", "expected": stamp}, plain)
+    fake_session(plain, monkeypatch)
+
+    lead.cmd("start")
+
+    out = capsys.readouterr().out
+    assert "Watched jobs:\n  train-7: expected finish" in out
+    assert "no watcher: run gc-factory watch plan train-7" in out

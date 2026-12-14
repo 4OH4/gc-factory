@@ -221,6 +221,16 @@ DEFAULTS: dict[str, Any] = {
         # "uv --directory backend sync". Empty skips the step.
         "setup_command": "",
     },
+    "watch": {
+        # The status command of `gc-factory watch`, run through the shell with {job} replaced
+        # by the job name, read from the default branch only. Empty: watch refuses.
+        "status_command": "",
+        "interval_minutes": 5,
+        "failures_allowed": 3,
+        "heartbeat_stale_minutes": 30,
+        "first_look_minutes": 60,
+        "late_look_minutes": 30,
+    },
     "branch_protection": {
         # Owner-set: true, false or unset (None). Either value records that the owner chose
         # protection; true lets repository admins bypass it. Unset means no bypass, and

@@ -158,6 +158,46 @@ For projects that score output quality with a command (an extraction benchmark, 
 |---|---|---|
 | `setup_command` | `""` | Run in the main checkout by `gc-factory lead start` and `finish`, for example `uv sync`. Read from the default branch as the merge gate reads it, never from the working copy, so an uncommitted edit, an unpushed commit or another branch checked out doesn't change what runs; both commands warn when the working copy names a different command. If the default branch can't be read, or has no config file yet, nothing runs and both say why. Owner-set: the file is Tier C |
 
+## `[watch]`
+
+For jobs that run for hours outside any agent, such as a long training run a worker launched detached. `gc-factory watch` (decision record [0055](decisions/0055-watch-long-jobs-with-a-script.md)) polls the project's status command from a background command, so a healthy job costs no model turns and a finish or a crash wakes the lead. The section is commented out in the template; set it when a project needs it.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `status_command` | `""` | The project's status command, run through the shell, with any wrapper, for example `ssh trainer '~/proj/scripts/run-status {job}'`. `{job}` is replaced by the job name. Empty: `gc-factory watch` refuses, saying to set it. Put it here and not in `CLAUDE.md` "Lead checks", which run at every 15-minute status check |
+| `interval_minutes` | `5` | Minutes between status calls |
+| `failures_allowed` | `3` | Status-command failures in a row before the watcher exits as `unreachable` |
+| `heartbeat_stale_minutes` | `30` | A running job whose heartbeat is older than this is `stale` |
+| `first_look_minutes` | `60` | Minutes after the job's start for the first health check look |
+| `late_look_minutes` | `30` | Minutes after the expected finish for the late look |
+
+**Read from the default branch only.** The command runs through the shell, so it is read as the merge gate reads its rules (`config.load_for_gate`), never from the working tree: an agent's branch could otherwise point it at any command, outside the settings snippet's deny rules. If the default branch can't be read, or has no config file yet, `watch` stops with the reason and runs nothing. The file is Tier C, so only the owner's merge sets the command.
+
+**The status command's contract.** Exit code 0, and a last non-empty line of standard output whose first word is one of:
+- `running`, optionally with `heartbeat_age=<seconds>` anywhere on the line: the seconds since the job last wrote its heartbeat, measured on the job's own machine, so the two machines' clocks don't matter;
+- `finished`;
+- `failed`;
+- `stale`, if the project prefers to judge its heartbeat itself.
+
+Anything else counts as a failure of the command: a non-zero exit (ssh's 255 when the server can't be reached), no output, an unknown first word, or no answer within 120 seconds. The rest of the output is free text for the lead's looks (losses, step counts); `watch status` prints its last 40 lines.
+
+An example status script, `run-status`, for a job that writes `runs/<job>/heartbeat` (touched every minute) and `runs/<job>/pid`, and `runs/<job>/exit` when it ends:
+
+```bash
+#!/bin/bash
+dir="$HOME/proj/runs/$1"
+tail -n 3 "$dir/log.txt" 2>/dev/null
+if [ -f "$dir/exit" ]; then
+  [ "$(cat "$dir/exit")" = 0 ] && echo finished || echo "failed exit=$(cat "$dir/exit")"
+elif kill -0 "$(cat "$dir/pid")" 2>/dev/null; then
+  echo "running heartbeat_age=$(( $(date +%s) - $(stat -c %Y "$dir/heartbeat") ))"
+else
+  echo "failed: the process is gone with no exit code"
+fi
+```
+
+**Looks.** `gc-factory watch plan` prints two one-shot `CronCreate` looks in local time, with the minute pinned and nudged by one minute off :00 and :30: the first health check `first_look_minutes` after the job's start, and a late look `late_look_minutes` after the expected finish. A look whose time has passed is left out.
+
 ## `[branch_protection]`
 
 | Key | Default | Meaning |

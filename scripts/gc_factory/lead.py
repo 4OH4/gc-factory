@@ -460,6 +460,29 @@ def status_board(lines: list[str] | None) -> None:
     )
 
 
+def watched_jobs(root: Path) -> list[str]:
+    """One line per recorded long job: expected finish, last state and the watcher's state."""
+    from . import watch
+
+    lines: list[str] = []
+    for path in sorted(watch.record_dir(root).glob("*.json")):
+        try:
+            record = json.loads(path.read_text(encoding="utf-8"))
+            expected = watch.describe(watch.parse_time(record["expected"]))
+        except (OSError, ValueError, KeyError, SystemExit):
+            continue
+        watcher = (
+            "watcher running"
+            if watch.pid_alive(record.get("pid"))
+            else f"no watcher: run gc-factory watch plan {path.stem}"
+        )
+        lines.append(
+            f"  {path.stem}: expected finish {expected}, last state "
+            f"{record.get('state', 'unknown')}, {watcher}"
+        )
+    return lines
+
+
 def cmd(kind: str) -> None:
     root = main_checkout()
     default = config_mod.load(root).default_branch
@@ -487,6 +510,10 @@ def cmd(kind: str) -> None:
     step("Status")
     summary(config.repo, config.owner)
     status_board(board_lines)
+    jobs = watched_jobs(root)
+    if jobs:
+        print("Watched jobs:")
+        print("\n".join(jobs))
     if kind == "start":
         result, nightly_text = nightly.line_for(config)
         if nightly_text:

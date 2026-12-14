@@ -38,15 +38,15 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - Last confirmed: the start point on 2026-12-12, during the triage of task 184 (the worktree started at `origin/main` while the main checkout was 20 commits behind). The rest is not yet confirmed: the lock was seen in the factory analysis, and no version was recorded.
 
 **CC-03. When a background shell command exits, it wakes an idle session, and such a command may run for hours.**
-- How solid: undocumented, and unverified.
-- Relied on by: nothing yet. A proposed long-job watcher (task 108, still open) would depend on it.
-- If wrong: silent. A session that waits for a wake-up never gets one, and nothing says so.
-- How to check: in a session, start a background command that sleeps for ten minutes then writes a line, go idle, and see whether the session resumes when it exits; repeat with a command that runs for an hour. Task 108 covers this.
-- Last confirmed: not yet confirmed.
+- How solid: undocumented, and confirmed by a real run (task 108).
+- Relied on by: `gc-factory watch run`, which the lead starts as a background command so that a finished or failed job wakes it (decision record 0055).
+- If wrong: silent. A session that waits for a wake-up never gets one, and nothing says so. The scheduled late look after the expected finish is the backstop.
+- How to check: in a session, start a background command that sleeps for ten minutes then writes a line, go idle, and see whether the session resumes when it exits; repeat after `/compact`, and with a command that runs for hours.
+- Last confirmed: holds on Claude Code 2.1.334, VS Code extension (2026-12-12 to 2026-12-14). An idle session woke about 1 second after a command exited; one woke about 5 seconds after an exit that came after `/compact`; and a command that ran 8 h 20 min (30,000 s) ran to the end, with the session idle for most of it and nothing else scheduled, and woke it about 4 seconds after it exited.
 
 **CC-04. `CronCreate` schedules use the session's local time, and last only as long as the session; a recurring job expires after seven days.**
 - How solid: documented in the tool's own description; not checked against a documentation page.
-- Relied on by: `skills/lead-start/SKILL.md` (the status check and usage-reset checks), `skills/lead-finish/SKILL.md`.
+- Relied on by: `skills/lead-start/SKILL.md` (the status check and usage-reset checks), `skills/lead-finish/SKILL.md`, `gc-factory watch plan` (the two looks it prints).
 - If wrong: silent. A usage-reset check fires at the wrong hour or not at all, so a paused batch is not resumed.
 - How to check: create a one-shot job a few minutes ahead from `date` output in local time and see when it fires; read the tool description for the expiry.
 - Last confirmed: not yet confirmed.

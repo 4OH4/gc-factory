@@ -100,6 +100,15 @@ source = {{SOURCE_PATHS}}
 # and merge the report and start the next phase, for a low-risk project run with no oversight.
 # sign_off = "owner"
 
+# [watch]
+# For jobs of hours that run outside any agent. Read from the default branch only.
+# status_command = "ssh trainer '~/proj/scripts/run-status {job}'"
+# interval_minutes = 5
+# failures_allowed = 3
+# heartbeat_stale_minutes = 30
+# first_look_minutes = 60
+# late_look_minutes = 30
+
 [lead]
 # Run in the main checkout at each session start and finish, e.g. "uv sync".
 setup_command = "{{SETUP_COMMAND}}"
