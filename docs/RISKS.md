@@ -74,6 +74,6 @@ A risk that a later change closes is removed from this list, and the narrative r
 - **Risk:** the size limit counts from after a PR's first commit once a review comment confirms that commit is a reformat (PR #150, record 0054). Any agent can write that comment, with a `Formatting only:` line naming the commit, and lower the count.
 - **How:** every agent posts as the owner's account, so the gate's filter for the owner's comments can't tell an agent's comment from the owner's.
 - **Limit:** the worst case is a PR over the size limit merging. It is still fully reviewed, the reformat must be the PR's first commit, and the commits after it must form one line.
-- **Accepted because:** it is the same trust the `Checks done:` line already relies on, and an oversized PR that is reviewed in full is cheap at this stage ("Cost of failure", "Cheap").
+- **Accepted because:** it is the same trust the `Checks done:` line already relies on, and an oversized PR is reviewed in full.
 - **Decided:** the owner, in the chat, 2026-12-13 about 23:00 UTC (Phase Log #126).
 - **Would close it:** agents posting under a login of their own, so that the owner's comments are truly the owner's (`docs/DEFERRED_WORK.md`, the machine-user entry).
