@@ -30,6 +30,7 @@ import json
 import shlex
 import subprocess
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 
 from . import config as config_mod
@@ -460,6 +461,33 @@ def status_board(lines: list[str] | None) -> None:
     )
 
 
+def watched_jobs(root: Path) -> list[str]:
+    """One line per recorded long job: expected finish, last state and the watcher's state."""
+    from . import watch
+
+    directory = watch.record_dir(root)
+    lines: list[str] = []
+    for path in sorted(directory.glob("*.json")):
+        try:
+            record = json.loads(path.read_text(encoding="utf-8"))
+            job = str(record.get("job") or path.stem)
+            expected = watch.describe(
+                watch.parse_time(record["expected"]), datetime.now(UTC)
+            )
+        except (OSError, ValueError, KeyError, SystemExit):
+            continue
+        watcher = (
+            "watcher running"
+            if watch.pid_alive(record.get("pid"))
+            else f"no watcher: run gc-factory watch plan {job}"
+        )
+        lines.append(
+            f"  {job}: expected finish {expected}, last state "
+            f"{record.get('state', 'unknown')}, {watcher}"
+        )
+    return lines
+
+
 def cmd(kind: str) -> None:
     root = main_checkout()
     default = config_mod.load(root).default_branch
@@ -487,6 +515,10 @@ def cmd(kind: str) -> None:
     step("Status")
     summary(config.repo, config.owner)
     status_board(board_lines)
+    jobs = watched_jobs(root)
+    if jobs:
+        print("Watched jobs:")
+        print("\n".join(jobs))
     if kind == "start":
         result, nightly_text = nightly.line_for(config)
         if nightly_text:
