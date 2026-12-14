@@ -30,7 +30,6 @@ import json
 import shlex
 import subprocess
 import sys
-from datetime import UTC, datetime
 from pathlib import Path
 
 from . import config as config_mod
@@ -465,24 +464,20 @@ def watched_jobs(root: Path) -> list[str]:
     """One line per recorded long job: expected finish, last state and the watcher's state."""
     from . import watch
 
-    directory = watch.record_dir(root)
     lines: list[str] = []
-    for path in sorted(directory.glob("*.json")):
+    for path in sorted(watch.record_dir(root).glob("*.json")):
         try:
             record = json.loads(path.read_text(encoding="utf-8"))
-            job = str(record.get("job") or path.stem)
-            expected = watch.describe(
-                watch.parse_time(record["expected"]), datetime.now(UTC)
-            )
+            expected = watch.describe(watch.parse_time(record["expected"]))
         except (OSError, ValueError, KeyError, SystemExit):
             continue
         watcher = (
             "watcher running"
             if watch.pid_alive(record.get("pid"))
-            else f"no watcher: run gc-factory watch plan {job}"
+            else f"no watcher: run gc-factory watch plan {path.stem}"
         )
         lines.append(
-            f"  {job}: expected finish {expected}, last state "
+            f"  {path.stem}: expected finish {expected}, last state "
             f"{record.get('state', 'unknown')}, {watcher}"
         )
     return lines

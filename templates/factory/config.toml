@@ -101,9 +101,7 @@ source = {{SOURCE_PATHS}}
 # sign_off = "owner"
 
 # [watch]
-# For projects that run jobs of hours outside any agent, such as a long training run.
-# `gc-factory watch` polls this command and wakes the lead when the job finishes or fails.
-# It runs through the shell, so it is read from the default branch only (docs/CONFIGURATION.md).
+# For jobs of hours that run outside any agent. Read from the default branch only.
 # status_command = "ssh trainer '~/proj/scripts/run-status {job}'"
 # interval_minutes = 5
 # failures_allowed = 3

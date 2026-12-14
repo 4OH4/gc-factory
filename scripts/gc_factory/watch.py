@@ -1,28 +1,16 @@
 """Watch a long-running job with a script, not with model turns (decision record 0055).
 
   gc-factory watch plan <job> --expect 24h [--started UTC-TIME] [--first-look MINUTES]
-  gc-factory watch run <job>       # the lead runs it in the background; it exits on a change
+  gc-factory watch run <job>       # run in the background; exits when the job's state changes
   gc-factory watch status <job>    # one look: the status command's output, then the state
   gc-factory watch done <job>      # forget the job
 
-The project's status command ([watch] status_command) answers with exit code 0 and a last
-non-empty line whose first word is `running`, `finished`, `failed` or `stale`. `running` may
-carry `heartbeat_age=<seconds>`, measured on the job's own machine. Anything else counts as a
-failure of the command: a non-zero exit, no output, an unknown first word, or no answer
-within 120 seconds.
-
-`run` polls every [watch] interval_minutes and prints nothing while the job is running with
-a fresh heartbeat. It exits with one line, and a code: 0 finished, 1 failed, 2 stale, 3
-unreachable (the command failed [watch] failures_allowed times in a row).
-
-The command is run through the shell, so it is read from the default branch's config
-(`config.load_for_gate`), never from the working tree: an agent's branch could otherwise
-point it at any command. If that read fails, nothing runs.
-
-One JSON record per job lives in the main checkout's git directory, shared by every
-worktree and never committed.
-
-Requirements: Python 3.11+ (standard library only), git.
+The status command ([watch] status_command, docs/CONFIGURATION.md) exits 0 and ends with a
+line whose first word is running (maybe with heartbeat_age=<seconds>), finished, failed or
+stale; anything else counts as a failure of the command. `run` exits with one line and a code:
+0 finished, 1 failed, 2 stale, 3 unreachable. It runs through the shell, so the config is read
+from the default branch only (`config.load_for_gate`); if that fails, nothing runs. One JSON
+record per job lives in the main checkout's git directory, never committed.
 """
 
 from __future__ import annotations
@@ -71,12 +59,10 @@ class Answer:
 
 
 def settings(cfg: config.Config) -> Settings:
-    """[watch] from a config; ConfigError if status_command is empty."""
     section = cfg.data["watch"]
     if not str(section["status_command"]).strip():
         raise config.ConfigError(
-            "[watch] status_command is not set on the default branch: set it in "
-            f"{config.CONFIG_PATH} (the owner's merge) before watching a job"
+            f"[watch] status_command is not set on the default branch ({config.CONFIG_PATH})"
         )
     return Settings(**section)
 
@@ -104,23 +90,13 @@ def call_status(
     job: str,
     run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
 ) -> Answer:
-    """Run the status command once, with {job} replaced. Never raises."""
     command = cfg.status_command.replace("{job}", job)
     try:
         result = run(
-            command,
-            shell=True,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=STATUS_TIMEOUT,
-            check=False,
+            command, shell=True, capture_output=True, text=True, timeout=STATUS_TIMEOUT
         )
-    except subprocess.TimeoutExpired:
-        return Answer(None, f"no answer within {STATUS_TIMEOUT}s", "")
-    except OSError as err:
-        return Answer(None, f"couldn't run the status command: {err}", "")
+    except (subprocess.TimeoutExpired, OSError) as err:
+        return Answer(None, f"the status command failed: {err}", "")
     return judge(result.returncode, result.stdout, cfg.heartbeat_stale_minutes * 60)
 
 
@@ -131,7 +107,6 @@ def watch_loop(
     sleep: Callable[[float], None],
     now: Callable[[], datetime],
 ) -> tuple[str, str]:
-    """Poll until the job's state changes; returns (state, line). Silent while healthy."""
     failures = 0
     while True:
         answer = call()
@@ -146,15 +121,6 @@ def watch_loop(
         sleep(cfg.interval_minutes * 60)
 
 
-def nudge(moment: datetime) -> datetime:
-    """Move a look off :00 and :30, where every scheduled task piles up, by one minute."""
-    return moment + timedelta(minutes=1) if moment.minute in (0, 30) else moment
-
-
-def cron(moment: datetime) -> str:
-    return f"{moment.minute} {moment.hour} {moment.day} {moment.month} *"
-
-
 def looks(
     started: datetime,
     expected: datetime,
@@ -162,7 +128,7 @@ def looks(
     now: datetime,
     job: str = "<job>",
 ) -> list[tuple[str, str]]:
-    """The one-shot looks still ahead, as (cron expression in local time, prompt)."""
+    """The looks still ahead: (cron expression in local time, prompt)."""
     first = started + timedelta(minutes=cfg.first_look_minutes)
     late = expected + timedelta(minutes=cfg.late_look_minutes)
     candidates = [
@@ -184,14 +150,15 @@ def looks(
             ),
         ),
     ]
-    return [
-        (cron(nudge(when).astimezone()), prompt)
-        for when, prompt in candidates
-        if when > now
-    ]
-
-
-# --- records ---------------------------------------------------------------------------
+    found = []
+    for when, prompt in candidates:
+        if when > now:
+            # One minute off :00 and :30, where every scheduled task piles up.
+            local = when.astimezone() + timedelta(minutes=when.minute in (0, 30))
+            found.append(
+                (f"{local.minute} {local.hour} {local.day} {local.month} *", prompt)
+            )
+    return found
 
 
 def record_dir(cwd: Path | None = None) -> Path:
@@ -234,13 +201,13 @@ def pid_alive(pid: object) -> bool:
     except ProcessLookupError:
         return False
     except OSError:
-        return True  # exists, owned by someone else
+        pass  # exists, owned by someone else
     return True
 
 
 def parse_duration(text: str) -> timedelta:
     found = DURATION.fullmatch(text.strip())
-    if not text.strip() or not found or not any(found.groups()):
+    if not found or not any(found.groups()):
         sys.exit(f"bad duration {text!r}: use forms like 24h, 90m or 1h30m")
     return timedelta(hours=int(found.group(1) or 0), minutes=int(found.group(2) or 0))
 
@@ -253,20 +220,12 @@ def parse_time(text: str) -> datetime:
     return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
 
 
-def describe(moment: datetime, today: datetime) -> str:
+def describe(moment: datetime, today: datetime | None = None) -> str:
     local = moment.astimezone()
-    days = (local.date() - today.astimezone().date()).days
-    when = {0: "", 1: " tomorrow"}.get(days, f" on {local.day} {local:%b}")
-    return f"{local:%H:%M}{when}"
-
-
-def human_duration(delta: timedelta) -> str:
-    minutes = max(int(delta.total_seconds() // 60), 0)
-    hours, minutes = divmod(minutes, 60)
-    return f"{hours}h{minutes:02d}m" if hours else f"{minutes}m"
-
-
-# --- commands --------------------------------------------------------------------------
+    days = (local.date() - (today or datetime.now(UTC)).astimezone().date()).days
+    return f"{local:%H:%M}" + (
+        " tomorrow" if days == 1 else f" on {local:%d %b}" * bool(days)
+    )
 
 
 def gate_settings() -> Settings:
@@ -295,18 +254,17 @@ def cmd_plan(args: argparse.Namespace) -> None:
     if args.expect:
         started = parse_time(args.started) if args.started else now
         expected = started + parse_duration(args.expect)
-        record = {
-            "job": job,
-            "started": started.strftime(TIME_FORMAT),
-            "expected": expected.strftime(TIME_FORMAT),
-            "first_look_minutes": cfg.first_look_minutes,
-            "pid": (old or {}).get("pid"),
-            "state": (old or {}).get("state", "running"),
-            "line": (old or {}).get("line", ""),
-        }
-        write_record(job, record)
+        write_record(
+            job,
+            {
+                **(old or {}),
+                "job": job,
+                "started": started.strftime(TIME_FORMAT),
+                "expected": expected.strftime(TIME_FORMAT),
+                "first_look_minutes": cfg.first_look_minutes,
+            },
+        )
     elif old:
-        record = old
         started, expected = parse_time(old["started"]), parse_time(old["expected"])
     else:
         sys.exit(f"no recorded job {job}: give --expect <duration>, such as 24h")
@@ -321,8 +279,7 @@ def cmd_plan(args: argparse.Namespace) -> None:
     steps.append(
         f"Run in the background (run_in_background: true): gc-factory watch run {job}"
     )
-    for number, text in enumerate(steps, 1):
-        print(f"{number}. {text}")
+    print("\n".join(f"{n}. {text}" for n, text in enumerate(steps, 1)))
     print(
         "When the watcher exits: delete the late check with CronDelete. finished: tell the "
         "owner, and start any task waiting on the job. failed, stale or unreachable: look "
@@ -343,15 +300,14 @@ def cmd_run(args: argparse.Namespace) -> None:
     record["pid"] = os.getpid()
     write_record(job, record)
     state, line = watch_loop(
-        cfg,
-        job,
-        lambda: call_status(cfg, job),
-        time.sleep,
-        lambda: datetime.now(UTC),
+        cfg, job, lambda: call_status(cfg, job), time.sleep, lambda: datetime.now(UTC)
     )
     record.update(pid=None, state=state, line=line)
     write_record(job, record)
-    took = human_duration(datetime.now(UTC) - parse_time(record["started"]))
+    minutes = int(
+        (datetime.now(UTC) - parse_time(record["started"])).total_seconds() // 60
+    )
+    took = f"{minutes // 60}h{minutes % 60:02d}m"
     print(f"watch {job}: {state} after {took}: {line}")
     sys.exit(EXIT_CODES[state])
 
@@ -363,14 +319,7 @@ def cmd_status(args: argparse.Namespace) -> None:
     shown = answer.output.splitlines()[-SHOWN_LINES:]
     if answer.state is None:
         shown.append(answer.line)
-    if shown:
-        print("\n".join(shown))
-    state = answer.state or "unreachable"
-    record = read_record(job)
-    if record is not None:
-        record.update(state=state, line=answer.line)
-        write_record(job, record)
-    print(f"state: {state}")
+    print("\n".join(shown + [f"state: {answer.state or 'unreachable'}"]))
 
 
 def cmd_done(args: argparse.Namespace) -> None:
@@ -387,16 +336,13 @@ def main(argv: list[str] | None = None) -> None:
     )
     sub = parser.add_subparsers(dest="command", required=True)
     plan = sub.add_parser("plan", help="record a job and print the lead's steps")
-    plan.add_argument("job")
     plan.add_argument("--expect", help="how long the job should take: 24h, 90m, 1h30m")
     plan.add_argument("--started", help="when it started, in UTC (default: now)")
     plan.add_argument("--first-look", type=float, help="minutes after the start")
-    for name, text in (
-        ("run", "poll until the job's state changes (run in the background)"),
-        ("status", "run the status command once and print the state"),
-        ("done", "forget the job"),
-    ):
-        sub.add_parser(name, help=text).add_argument("job")
+    for name in ("run", "status", "done"):
+        sub.add_parser(name)
+    for each in sub.choices.values():
+        each.add_argument("job")
     args = parser.parse_args(argv)
     {"plan": cmd_plan, "run": cmd_run, "status": cmd_status, "done": cmd_done}[
         args.command
