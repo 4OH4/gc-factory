@@ -464,7 +464,7 @@ def test_only_the_configured_split_toml_paths_are_split() -> None:
 def test_one_size_limit_applies_to_every_tier() -> None:
     for path in (EXTRACT_FILE, "backend/src/app/models.py"):
         assert classify(F(path, MAX_SRC_LINES + 1)).blocks == [
-            f"{MAX_SRC_LINES + 1} source lines changed (limit 400): split it"
+            f"{MAX_SRC_LINES + 1} source lines added (limit 400): split it"
         ]
     assert classify(F("backend/tests/a.py", MAX_TOTAL_LINES + 1)).blocks == [
         f"{MAX_TOTAL_LINES + 1} lines changed in total (limit 1500): split it"
@@ -515,9 +515,101 @@ def test_generated_files_do_not_count_towards_the_limits() -> None:
 def test_the_size_limits_come_from_the_config() -> None:
     tier.use_config(fixture_config(size__max_source_lines=10, size__max_total_lines=20))
     assert classify(F(EXTRACT_FILE, 11), F("backend/tests/a.py", 10)).blocks == [
-        "11 source lines changed (limit 10): split it",
+        "11 source lines added (limit 10): split it",
         "21 lines changed in total (limit 20): split it",
     ]
+
+
+RANK_A, RANK_B = "backend/src/app/rank/a.py", "backend/src/app/rank/b.py"
+CI_FILE = ".github/workflows/ci.yml"
+BASE_SHA = "0ba5e00" + "6" * 33  # the PR's base, the parent of its first commit
+FMT_SHA = "abc1234" + "5" * 33  # a commit that only reformats
+FEAT_SHA = "9f8e7d6" + "1" * 33  # a commit that adds code
+MERGE_SHA = "3e60e0d" + "7" * 33  # a merge commit, with two parents
+
+
+def gh_file(name: str, additions: int, deletions: int = 0) -> dict[str, Any]:
+    """A file as GitHub lists it in a PR's files or a compare's."""
+    return {
+        "filename": name,
+        "status": "modified",
+        "additions": additions,
+        "deletions": deletions,
+        "changes": additions + deletions,
+    }
+
+
+def pr_commit(sha: str, *parents: str) -> dict[str, Any]:
+    """A commit as `pulls/<n>/commits` lists it, with its parents."""
+    when = {"date": "2026-12-01T10:00:00Z"}
+    return {
+        "sha": sha,
+        "commit": {"message": "x", "committer": when},
+        "parents": [{"sha": p} for p in parents],
+    }
+
+
+# The fifth acceptance example: the first commit reformats 900 source lines (450 added,
+# 450 removed) and the second adds 200 in another file. The PR's own diff counts 650
+# source lines; what changed after the reformat, 200.
+REFORMAT_FIRST = [pr_commit(FMT_SHA, BASE_SHA), pr_commit(FEAT_SHA, FMT_SHA)]
+PR_FILES = [gh_file(RANK_A, 450, 450), gh_file(RANK_B, 200)]
+AFTER_REFORMAT = [gh_file(RANK_B, 200)]
+CONFIRMED = "Formatting only: abc1234"
+NOT_COUNTED = " (not counted: formatting-only commit abc1234, confirmed by the review)"
+
+
+def review(*lines: str) -> str:
+    return "\n".join(["## Independent review", "No defects.", CHECKS_LINE, *lines])
+
+
+def reviewed(*lines: str, head: str = FEAT_SHA) -> list[dict[str, Any]]:
+    """The owner's latest Independent review, with these lines, and a delivery review."""
+    delivery = f"**Delivery review**\n**Verdict:** merge. Checked at {head[:7]}."
+    return owned(review(*lines), delivery)
+
+
+def size_github(
+    monkeypatch: pytest.MonkeyPatch,
+    files: list[dict[str, Any]],
+    comments: list[dict[str, Any]],
+    commits: list[dict[str, Any]] = REFORMAT_FIRST,
+    compare: list[dict[str, Any]] = AFTER_REFORMAT,
+) -> list[str]:
+    """Answer the REST reads of `tier classify` and `tier merge` for PR #70, whose head is
+    the last of `commits` and which is otherwise ready to merge. A compare of any commit
+    with the head lists `compare`. Returns the paths read."""
+    calls: list[str] = []
+    runs = [check_run(n) for n in tier.cfg().get("checks", "required")]
+    head = commits[-1]["sha"] if commits else FEAT_SHA
+    pr_data = pr(head={"sha": head, "repo": {"full_name": REPO}})
+
+    def gh_api(path: str, *extra: str, paginate: bool = False) -> Any:
+        calls.append(path)
+        if path == "pulls/70":
+            return pr_data
+        if path.startswith("pulls/70/files"):
+            return files
+        if path == "issues/70":
+            return {"labels": []}
+        if path.startswith("issues/70/comments"):
+            return comments
+        if path.startswith("pulls/70/commits"):
+            return commits
+        if path.startswith("compare/"):
+            page = {"status": "ahead", "files": compare}
+            return [page] if paginate else page
+        if found := CHECKS_PATH_RE.match(path):
+            items = runs if found.group(2) == "check-runs" else []
+            return check_pages(found.group(2), items, paginate)
+        raise AssertionError(f"unexpected REST read: {path}")
+
+    monkeypatch.setattr(tier, "gh_api", gh_api)
+    return calls
+
+
+def read(calls: list[str], prefix: str) -> list[str]:
+    return [p for p in calls if p.startswith(prefix)]
 
 
 def classify_output(
@@ -525,6 +617,7 @@ def classify_output(
     capsys: pytest.CaptureFixture[str],
     *files: Any,
 ) -> list[str]:
+    size_github(monkeypatch, [], [])  # no comments, should classify read them
     monkeypatch.setattr(tier, "fetch_pr", lambda number: pr(number=number))
     monkeypatch.setattr(tier, "fetch_files", lambda number: list(files))
     monkeypatch.setattr(tier, "linked_task_labels", lambda body: [])
@@ -548,7 +641,7 @@ def test_classify_prints_the_size_and_still_blocks_an_oversize_pr(
 ) -> None:
     lines = classify_output(monkeypatch, capsys, F(EXTRACT_FILE, 450))
     assert lines[1] == "  size: 450 of 400 source lines, 450 of 1500 lines in total"
-    assert "  ! merge blocked: 450 source lines changed (limit 400): split it" in lines
+    assert "  ! merge blocked: 450 source lines added (limit 400): split it" in lines
 
 
 def test_classify_size_line_ignores_generated_files(
@@ -590,6 +683,248 @@ def test_size_counts_is_a_frozen_pair_of_counts() -> None:
     counts = tier.size_counts([F(EXTRACT_FILE, 7), F("backend/tests/a.py", 3)])
     assert counts == tier.SizeCount(source=7, total=10)
     assert classify(F(EXTRACT_FILE, 7)).size == tier.SizeCount(source=7, total=7)
+
+
+# --- what the size count leaves out: removed lines and a confirmed first-commit reformat --
+
+
+def classify_lines(capsys: pytest.CaptureFixture[str]) -> list[str]:
+    """Run `tier classify 70` and return what it prints."""
+    tier.cmd_classify(70, label=False)
+    return capsys.readouterr().out.splitlines()
+
+
+def blocked(lines: list[str]) -> list[str]:
+    return [ln.split("merge blocked: ", 1)[1] for ln in lines if "merge blocked" in ln]
+
+
+@pytest.mark.parametrize(
+    ("additions", "deletions", "size_line", "blocks"),
+    [
+        (50, 600, "50 of 400 source lines, 650 of 1500 lines in total", []),
+        (300, 300, "300 of 400 source lines, 600 of 1500 lines in total", []),
+        (
+            450,
+            0,
+            "450 of 400 source lines, 450 of 1500 lines in total",
+            ["450 source lines added (limit 400): split it"],
+        ),
+        (
+            0,
+            1600,
+            "0 of 400 source lines, 1600 of 1500 lines in total",
+            ["1600 lines changed in total (limit 1500): split it"],
+        ),
+    ],
+)
+def test_removed_source_lines_count_towards_the_total_limit_only(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    additions: int,
+    deletions: int,
+    size_line: str,
+    blocks: list[str],
+) -> None:
+    size_github(monkeypatch, [gh_file(RANK_A, additions, deletions)], reviewed())
+    lines = classify_lines(capsys)
+    assert (lines[1], blocked(lines)) == (f"  size: {size_line}", blocks)
+
+
+def test_a_changed_file_built_without_deletions_counts_every_line_as_added() -> None:
+    assert tier.size_counts([F(RANK_A, 450)]) == tier.SizeCount(source=450, total=450)
+
+
+@pytest.mark.parametrize("line", [CONFIRMED, "**Formatting only:** ABC1234"])
+def test_a_confirmed_first_commit_reformat_is_left_out_of_the_size(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], line: str
+) -> None:
+    calls = size_github(monkeypatch, PR_FILES, reviewed(line))
+    lines = classify_lines(capsys)
+    assert lines[1] == (
+        f"  size: 200 of 400 source lines, 200 of 1500 lines in total{NOT_COUNTED}"
+    )
+    assert blocked(lines) == []
+    assert read(calls, "compare/")[0].startswith(f"compare/{FMT_SHA}...{FEAT_SHA}")
+    tier.cmd_merge(70, dry_run=True)  # exits 1, printing the failures, if it refuses
+    assert f"PR #70: gate passes at {FEAT_SHA[:7]}" in capsys.readouterr().out
+
+
+def test_later_edits_to_reformatted_lines_still_count(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Reformat 450 lines, then rewrite 300 of them: the PR's own diff for the file is the
+    # size of the reformat, and the compare from the reformat shows the rewrite.
+    size_github(
+        monkeypatch,
+        [gh_file(RANK_A, 450, 450)],
+        reviewed(CONFIRMED),
+        compare=[gh_file(RANK_A, 300, 300)],
+    )
+    lines = classify_lines(capsys)
+    assert lines[1] == (
+        f"  size: 300 of 400 source lines, 600 of 1500 lines in total{NOT_COUNTED}"
+    )
+    assert blocked(lines) == []
+
+
+@pytest.mark.parametrize(
+    "commits",
+    [
+        # The reformat is the second commit, after one that adds 200 lines.
+        [pr_commit(FEAT_SHA, BASE_SHA), pr_commit(FMT_SHA, FEAT_SHA)],
+        # The reformat is first, but a merge commit follows it.
+        [
+            pr_commit(FMT_SHA, BASE_SHA),
+            pr_commit(MERGE_SHA, FMT_SHA, BASE_SHA),
+            pr_commit(FEAT_SHA, MERGE_SHA),
+        ],
+    ],
+    ids=["second-commit", "merge-commit-after"],
+)
+def test_a_reformat_that_is_not_the_first_of_one_line_of_commits_counts(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    commits: list[dict[str, Any]],
+) -> None:
+    head = commits[-1]["sha"]
+    calls = size_github(monkeypatch, PR_FILES, reviewed(CONFIRMED, head=head), commits)
+    with pytest.raises(SystemExit) as exit_info:
+        tier.cmd_merge(70, dry_run=True)
+    assert exit_info.value.code == 1
+    out = capsys.readouterr().out
+    assert "650 source lines added (limit 400): split it" in out
+    assert "formatting-only commit abc1234 is not the PR's first commit: counted" in out
+    assert read(calls, "compare/") == []
+
+
+def test_a_first_commit_reformat_in_a_test_first_pr_counts(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The reformat is first, and the test author's commit follows it: in a test-first PR the
+    # reformat goes in a PR of its own, so the test change report still sees the tests.
+    tests_sha = "7e57c0d" + "2" * 33
+    by_test_author = pr_commit(tests_sha, FMT_SHA)
+    by_test_author["commit"]["message"] = "test: add tests\n\nTest-Author: yes"
+    commits = [
+        pr_commit(FMT_SHA, BASE_SHA),
+        by_test_author,
+        pr_commit(FEAT_SHA, tests_sha),
+    ]
+    calls = size_github(monkeypatch, PR_FILES, reviewed(CONFIRMED), commits)
+    with pytest.raises(SystemExit) as exit_info:
+        tier.cmd_merge(70, dry_run=True)
+    assert exit_info.value.code == 1
+    out = capsys.readouterr().out
+    assert "650 source lines added (limit 400): split it" in out
+    assert (
+        "formatting-only commit abc1234 is not allowed in a test-first PR: counted; "
+        "put the reformat in its own PR"
+    ) in out
+    assert read(calls, "compare/") == []
+
+
+@pytest.mark.parametrize(
+    ("comments", "note"),
+    [
+        # Only an earlier review names it.
+        (owned(review(CONFIRMED)) + reviewed(), None),
+        # The named commit is not one of the PR's.
+        (
+            reviewed("Formatting only: def5678"),
+            "formatting-only commit def5678 is not in this PR: counted",
+        ),
+        # Another account's comment names it, after the owner's review.
+        (reviewed() + owned(review(CONFIRMED), login="someone-else"), None),
+        # The reviewer says it isn't formatting only.
+        (
+            reviewed(
+                "Formatting only: n/a (abc1234 differs from the formatter output)"
+            ),
+            None,
+        ),
+    ],
+    ids=["earlier-review", "not-in-pr", "other-account", "placeholder"],
+)
+def test_a_reformat_the_latest_owner_review_does_not_confirm_counts(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    comments: list[dict[str, Any]],
+    note: str | None,
+) -> None:
+    calls = size_github(monkeypatch, PR_FILES, comments)
+    lines = classify_lines(capsys)
+    assert lines[1] == "  size: 650 of 400 source lines, 1100 of 1500 lines in total"
+    assert blocked(lines) == ["650 source lines added (limit 400): split it"]
+    assert read(calls, "compare/") == []
+    if note:
+        assert [ln for ln in lines[2:] if note in ln]
+    else:
+        assert read(calls, "pulls/70/commits") == []
+
+
+def test_a_compare_of_300_files_leaves_nothing_out(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    many = [gh_file(f"docs/page-{n}.md", 1) for n in range(300)]
+    size_github(monkeypatch, PR_FILES, reviewed(CONFIRMED), compare=many)
+    lines = classify_lines(capsys)
+    assert lines[1] == "  size: 650 of 400 source lines, 1100 of 1500 lines in total"
+    assert blocked(lines) == ["650 source lines added (limit 400): split it"]
+    note = "formatting-only commit abc1234: too many files to compare: counted"
+    assert [ln for ln in lines[2:] if note in ln]
+
+
+def test_a_tier_c_pr_takes_its_size_line_and_blocks_from_one_count(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ci = gh_file(CI_FILE, 5)
+    size_github(
+        monkeypatch,
+        [*PR_FILES, ci],
+        reviewed(CONFIRMED),
+        compare=[*AFTER_REFORMAT, ci],
+    )
+    lines = classify_lines(capsys)
+    assert lines[0] == "PR #70: Tier C"
+    assert lines[1] == (
+        f"  size: 200 of 400 source lines, 205 of 1500 lines in total{NOT_COUNTED}"
+    )
+    assert blocked(lines) == []
+
+
+def test_a_pr_within_the_limits_reads_no_commits_or_compare(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    calls = size_github(monkeypatch, AFTER_REFORMAT, reviewed(CONFIRMED))
+    lines = classify_lines(capsys)
+    assert lines[1] == "  size: 200 of 400 source lines, 200 of 1500 lines in total"
+    assert read(calls, "pulls/70/commits") == read(calls, "compare/") == []
+
+
+@pytest.mark.parametrize(
+    ("line", "shas"),
+    [
+        (CONFIRMED, ["abc1234"]),
+        ("**Formatting only:** ABC1234", ["abc1234"]),
+        ("**Formatting only**: abc1234", ["abc1234"]),
+        ("- formatting only:   abc1234", ["abc1234"]),
+        ("Formatting only: **abc1234**.", ["abc1234"]),
+        (f"Formatting only: {FMT_SHA}", [FMT_SHA]),
+        ("Formatting only: abc1234, 9f8e7d6", ["abc1234", "9f8e7d6"]),
+        ("Formatting only: abc1234 9f8e7d6", ["abc1234", "9f8e7d6"]),
+        ("Formatting only: n/a (abc1234 differs from the formatter output)", []),
+        ("Formatting only: none (abc1234 is not the formatter's output)", []),
+        ("Formatting only: abc1234 matches the formatter's output", []),
+        ("> Formatting only: abc1234", []),
+        ("  > Formatting only: abc1234", []),
+        ("Formatting only: abc12", []),  # shorter than 7 characters
+        ("Formatting only:\nabc1234", []),  # an empty field doesn't take the next line
+    ],
+)
+def test_the_formatting_only_line_is_read_in_the_forms_reviewers_write(
+    line: str, shas: list[str]
+) -> None:
+    assert tier.formatting_shas(review(line)) == shas
 
 
 EVAL_BLOCK = (
@@ -2556,7 +2891,7 @@ def test_client_test_lines_do_not_count_as_source_lines() -> None:
 
 def test_client_source_over_the_limit_reports_its_lines() -> None:
     result = classify(F("client/src/feed.ts", 401))
-    assert result.blocks == ["401 source lines changed (limit 400): split it"]
+    assert result.blocks == ["401 source lines added (limit 400): split it"]
 
 
 def test_client_test_lines_still_count_towards_the_total() -> None:

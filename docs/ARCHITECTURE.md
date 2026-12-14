@@ -48,7 +48,7 @@ Claude Code loads the agents, skills and hook while the plugin is enabled, and p
 | Review states its checks; Defect and Needs human items block (§7.3) | `gate_failures`, `checks_statement_failure`, `unresolved` |
 | Tier B needs a `Confirm later` entry (§6) | `confirm_later_failure`, which says what to write |
 | An accepted risk is noted in the Phase Log with its six parts, and the milestone copies it into `docs/RISKS.md` (§4, §8) | `gc-factory log note --risk` (`phaselog.missing_risk_parts`), which refuses a note that lacks a part before any GitHub call |
-| One size limit for every PR (§7.2) | `size_blocks` |
+| One size limit for every PR, counting removed lines towards the total only, and counting from after the PR's first commit when the latest owner review confirms it is formatting only (§7.2) | `size_counts`, `count_blocks`, `first_commit_reformat`, `fetch_compare_files` |
 | Evaluation expectations and the code they score never share a PR (§6) | `classify` blocks; `evaluation_failure` needs the scores |
 | Test changes are visible to the reviewer (§7.3) | `gc-factory tier tests` |
 | Finished PRs don't wait unnoticed (§11) | `gc-factory tier queue --label`, which keeps the `merge-now` label on the PRs the owner can merge now, and prints why a PR is held when the reason is a field's wording or a "Merge after" number that isn't a PR it can wait for |
