@@ -184,7 +184,8 @@ def test_looks_leave_out_a_look_that_has_passed(utc: None) -> None:
 
     found = watch.looks(started, started + timedelta(hours=24), settings(), now=UTC_NOW)
 
-    assert [cron for cron, _ in found] == ["32 10 5 12 *"]
+    # Started 08:02 on 4 December, so the expected finish is 08:02 on the 5th.
+    assert [cron for cron, _ in found] == ["32 8 5 12 *"]
 
 
 @pytest.mark.parametrize("minute", [0, 30])
