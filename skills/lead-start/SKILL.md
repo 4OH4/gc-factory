@@ -75,6 +75,8 @@ gc-factory task triage
 
 Group the Ready tasks into a batch of about 5 to 8 tasks and about 2 hours of work, in dependency order, with no two in progress touching the same files. Take them from `gc-factory board show`, which works out each task's status from GitHub. A task it marks `long` never goes into a batch: start its test author, then its worker, yourself with `isolation: worktree` and `run_in_background: true`, as one-offs (they count towards `parallel:`, and you tell the running delivery manager). When the worker opens its PR, it is an orphan (status check, step 5). A large epic takes several batches. A batch is fixed when it starts: do not add tasks to a running delivery manager. Tasks that become Ready mid-batch wait for the next batch.
 
+**Long jobs.** While a job runs outside any agent (for example a training run a worker launched detached), run `gc-factory watch plan <job> --expect <duration>` and follow what it prints.
+
 **Two at most, overlapping at Closing.** A delivery manager moves through four stages: Building (a task is still with a test author or worker), Closing (every task has a PR; only review, rework, the Delivery review and merge remain), Paused (a usage limit; it reports and ends) and Ended. They are your working model, kept in the handoff note, not anywhere on GitHub. A delivery manager works only on its own batch and on what you name to it, so two can run without colliding, and neither needs to know about the other. At most two run, and the older one must be Closing:
 - When a `Closing:` message arrives, you may start the next batch at once, from Ready tasks that share no files with the Closing batch's open PRs (the shared files in `CLAUDE.md` count) and don't depend on them. If none qualify, wait for the report, as before. Never start a third.
 - The new task message carries a `Not yours:` line naming the other running batch.
@@ -199,7 +201,7 @@ Agents post as the same GitHub user as the human, so tell them apart by time whe
 The session often runs unattended, and once the agents have finished it can only wait for the human. Rather than sit open until the prompt cache goes cold, the lead finishes itself; a fresh `/gc-factory:lead-start` is cheap.
 
 **Idle** means all of these hold:
-- no agent is running;
+- no agent, and no `gc-factory watch run`, is running;
 - there is nothing to start: step 2 leads only to waiting for the human;
 - no stop-the-line item has an answer waiting;
 - no Tier C PR you are watching has become conflicting;
