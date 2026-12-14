@@ -90,7 +90,7 @@ Phases 0 to 3 follow the owner's extraction brief: extract faithfully first, the
 - **Design:** `docs/phases/phase-4B.md`.
 - **Exit:** the tasks above are merged or closed by an investigation's result, except #107 while the owner holds #28; `factory-init` on a fresh private repository offers local checks by default and reaches a green `factory-doctor`; this repo's default branch is protected; the tests and CI pass.
 - **Milestone demo:** in this repo: `gc-factory phase` prints `4B`; `gc-factory init` in an empty scratch directory writes local checks by default, with the nightly CI template; `gc-factory checks <an open PR>` waits for its GitHub checks and reports them; `gc-factory doctor` shows the merge check and branch protection `ok`; `gc-factory tier classify` on this repo's branch-protection config PR marks it a settings question; `tests/word_counts.py` prints a larger count for a brief that has grown; the milestone PR folds the phase's narrative entry files with `gc-factory narrative fold`; `gc-factory version` prints `0.2.0` or later; `gc-factory tier classify` prints a PR's size; `gc-factory usage` reads its thresholds from the default branch. The steps and what each shows are in the design.
-- **Status:** planned; tasks written.
+- **Status:** done (2026-12-14; [milestone report](milestones/phase-4B.md)). Carried forward: #107, waiting on #28; #28, on hold; #24, the owner's decision.
 
 ### Phase 5: Automate the loop
 
@@ -98,7 +98,7 @@ Phases 0 to 3 follow the owner's extraction brief: extract faithfully first, the
 - **Epics:** first, an investigation of what Claude Code's dynamic workflows and routines support today (PR #13). Then the delivery manager's loop as a workflow script, and lead sessions started by GitHub events. Those tasks are planned from the investigation's findings.
 - **Exit and milestone demo:** set when the tasks are planned.
 - **Findings so far:** `docs/PHASE_5_FINDINGS.md` (PR #13) answers what could be checked offline and proposes the tasks.
-- **Status:** the investigation (PR #13) is done; one task from the Phase 4 milestone is written, late review follow-ups (#133); the others are not yet written; the build follows Phase 4B.
+- **Status:** the investigation (PR #13) is done; the tasks are not yet written. Before they are, re-read the findings against what Phase 4B changed in the loop: rounds with no long waits (#105), `gc-factory watch` (#109) and `gc-factory checks` (#99).
 
 ## Risks and open questions
 
