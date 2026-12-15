@@ -1473,7 +1473,9 @@ def _comparable(span: str, cwd: Path | None) -> bool:
     """False if a commit in `span` adds a file, or changes a file's type, to a mode other
     than 100644 (range-diff doesn't show a new file's mode, so a symlink or executable bit
     put in during a rebase pairs with `=`), or changes a path whose `diff` attribute names
-    a driver (range-diff compares its text conversion, not the content), or git can't say."""
+    a driver (range-diff compares its text conversion, not the content), or git can't say.
+    `git log --raw` prints paths from the top of the checkout, and `check-attr` reads them
+    from its own folder, so `check-attr` runs at the top."""
     raw = _git_out("log", "--raw", "--no-renames", "-z", "--format=", span, cwd=cwd)
     if raw is None:
         return False
@@ -1487,7 +1489,10 @@ def _comparable(span: str, cwd: Path | None) -> bool:
         return False
     if not paths:
         return True
-    attrs = _git_out("check-attr", "-z", "diff", "--", *paths, cwd=cwd)
+    top = config_mod.repo_root(cwd)
+    if top is None:
+        return False
+    attrs = _git_out("check-attr", "-z", "diff", "--", *paths, cwd=top)
     values = attrs.split("\0")[2::3] if attrs is not None else []
     return len(values) == len(paths) and all(
         v in ("unspecified", "unset", "set") for v in values
@@ -1499,13 +1504,13 @@ def rebase_unchanged(reviewed: str, head: str, cwd: Path | None = None) -> bool:
     `git range-diff` pairs every commit, in order, with `=`. Any doubt gives False: the same
     SHA, a commit that can't be found, a merge commit, a change to a file git shows as binary
     or to one with a named `diff` driver, a new file whose mode isn't 100644, a different
-    number of commits, any changed, added or dropped commit, or a git error or
-    timeout. Never raises or prints."""
+    number of commits, any changed, added or dropped commit, a git error or timeout, or
+    output that isn't UTF-8 (`-z` prints file names raw). Never raises or prints."""
     if reviewed == head or not (SHA_RE.fullmatch(reviewed) and SHA_RE.fullmatch(head)):
         return False
     try:
         return _rebase_unchanged(reviewed, head, cwd)
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, subprocess.SubprocessError, ValueError):
         return False
 
 

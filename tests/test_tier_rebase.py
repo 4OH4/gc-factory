@@ -4,6 +4,7 @@ repository with a bare `origin` (no network)."""
 
 from __future__ import annotations
 
+import os
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
@@ -226,6 +227,47 @@ def test_a_file_with_a_lossy_diff_driver_amended_during_the_rebase_is_a_change(
     assert tier.rebase_unchanged(reviewed, head, cwd=root) is False
 
 
+def test_a_lossy_diff_driver_on_a_pattern_with_a_folder_is_seen_from_a_subfolder(
+    repo: tuple[Path, str],
+) -> None:
+    """`check-attr` reads paths from its own folder and `conf/*.cfg` is anchored at the
+    top, so asked from `docs/` it would miss `conf/x.cfg` and the rebase would read as
+    unchanged."""
+    root, _ = repo
+    git("config", "diff.lossy.textconv", "head -c 3", cwd=root)
+    (root / ".git" / "info" / "attributes").write_text("conf/*.cfg diff=lossy\n")
+    (root / "conf").mkdir()
+    (root / "docs").mkdir()
+    commit_file(root, "conf/x.cfg", "abc\nsafe = 1\n", "feat: add conf/x.cfg")
+    reviewed = push_branch(root)
+    advance_main(root, "c.txt", "other\n")
+    git("rebase", "--quiet", "main", cwd=root)
+    (root / "conf" / "x.cfg").write_text(
+        "abc\nsafe = 0 # unreviewed\n", encoding="utf-8"
+    )
+    git("commit", "--quiet", "--amend", "--all", "--no-edit", cwd=root)
+    head = push_branch(root)
+    pairs = git(
+        "range-diff", "--no-color", f"main~1..{reviewed}", f"main..{head}", cwd=root
+    )
+    assert "3:" in pairs and " ! " not in pairs  # what the driver check stands in for
+    assert tier.rebase_unchanged(reviewed, head, cwd=root / "docs") is False
+
+
+def test_a_file_name_that_is_not_utf_8_is_false_and_says_nothing(
+    repo: tuple[Path, str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`git log --raw -z` prints the name's raw bytes, which don't decode as UTF-8."""
+    root, _ = repo
+    name = os.fsdecode(b"caf\xe9.txt")
+    commit_file(root, name, "menu\n", "feat: add a Latin-1 named file")
+    reviewed = push_branch(root)
+    advance_main(root, "c.txt", "other\n")
+    git("rebase", "--quiet", "main", cwd=root)
+    assert tier.rebase_unchanged(reviewed, push_branch(root), cwd=root) is False
+    assert capsys.readouterr() == ("", "")
+
+
 def make_a_symlink(path: Path) -> None:
     path.unlink()
     path.symlink_to("target")
@@ -298,6 +340,7 @@ SAME = "1:  aaaaaaa = 1:  bbbbbbb feat: one\n2:  aaaaaab = 2:  bbbbbbc feat: two
 # `git log --raw -z` for one changed file, and `git check-attr -z diff` for two
 RAW = ":100644 100644 aaaaaaa bbbbbbb M\0a.txt\0"
 TWO_PATHS = "a.txt\0diff\0unspecified\0b.txt\0diff\0unspecified\0"
+TOP = "/checkout"  # `git rev-parse --show-toplevel`
 
 
 class FakeGit:
@@ -313,17 +356,21 @@ class FakeGit:
             "new-count": (0, "2\n"),
             "log": (0, "1\t1\ta.txt\n"),
             "raw": (0, RAW),
+            "rev-parse": (0, f"{TOP}\n"),
             "check-attr": (0, "a.txt\0diff\0unspecified\0"),
             "range-diff": (0, SAME),
             **answers,
         }
         self.asked: list[str] = []
+        self.folders: dict[str, object] = {}
 
     def __call__(
-        self, args: list[str], **_: object
+        self, args: list[str], cwd: object = None, **_: object
     ) -> subprocess.CompletedProcess[str]:
-        words = args[args.index("core.useReplaceRefs=false") + 1 :]
+        ignored = "core.useReplaceRefs=false"
+        words = args[args.index(ignored) + 1 :] if ignored in args else args[1:]
         key = words[0]
+        self.folders[key] = cwd
         if key == "rev-list":
             key = "merges" if "--merges" in words else "count"
             key = f"new-{key}" if key == "count" and words[-1].endswith(NEW) else key
@@ -357,6 +404,7 @@ class FakeGit:
             "check-attr": (0, TWO_PATHS),
         },
         {"raw": (128, "")},
+        {"rev-parse": (128, "")},
         {"check-attr": (0, "a.txt\0diff\0python\0")},
         {"check-attr": (0, "")},
         {"check-attr": (128, "")},
@@ -386,6 +434,7 @@ class FakeGit:
         "a-short-raw-entry",
         "a-raw-entry-without-its-colon",
         "raw-fails",
+        "no-top-of-the-checkout",
         "a-named-diff-driver",
         "no-attribute-for-a-path",
         "check-attr-fails",
@@ -419,3 +468,4 @@ def test_the_faked_unchanged_rebase_is_true(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setattr(subprocess, "run", fake)
     assert tier.rebase_unchanged(OLD, NEW) is True
     assert fake.asked[-1] == "range-diff"
+    assert fake.folders["check-attr"] == Path(TOP)
