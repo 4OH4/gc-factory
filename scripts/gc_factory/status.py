@@ -27,7 +27,7 @@ nothing has changed that the lead acts on, and exits:
 * 0, with `news:` lines saying why, the report above, and a `next:` line: the command to
   start it again from the start of its last poll. Only the owner's account's activity is
   news: a merge of its PR, its comment or review without an agent heading (or with a
-  **Needs human:** item), its PR turning `dirty` or waiting in `ready-for-delivery-review` or
+  **Needs human:** item) and without the marker `gc-factory log note` adds, its PR turning `dirty` or waiting in `ready-for-delivery-review` or
   `ready-to-merge` for over --stall-minutes, its open `triage` issue, a nightly change, and
   every --batch task closed or closed by its open PR. Each is news once (a stalled PR again
   after each further --stall-minutes): the waiter's record keeps what it reported for 7 days;
@@ -51,7 +51,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import nightly, tasks, tier, watch
+from . import nightly, phaselog, tasks, tier, watch
 from .config import Config
 
 # relies on CC-03 and CC-16 (docs/DEPENDENCY_ASSUMPTIONS.md)
@@ -265,8 +265,9 @@ def read_snapshot(
     items = []
     for f in new_items(since, open_mine, iso):
         item = f["item"]
-        if tier.is_owner(item):
-            body = item.get("body") or ""
+        body = item.get("body") or ""
+        # The lead's own Phase Log note posts as the owner's account: never news.
+        if tier.is_owner(item) and not phaselog.is_log_note(body):
             items.append(
                 (
                     f["kind"],

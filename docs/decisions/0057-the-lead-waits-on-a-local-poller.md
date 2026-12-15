@@ -14,7 +14,7 @@ Task #108 showed that a background command's exit wakes an idle session within s
 
 The lead runs `gc-factory status --since <T> --wait` as one background command, in place of the recurring check. It reads GitHub every 5 minutes with the same REST reads as `gc-factory status`, prints nothing while nothing has changed, and exits, which wakes the lead, only for news from the owner's account:
 
-- a PR it opened merged; its comment, review comment or review whose first line isn't an agent heading (`Independent review`, `Delivery review`, `Evaluation scores`), or any that holds a **Needs human:** item;
+- a PR it opened merged; its comment, review comment or review whose first line isn't an agent heading (`Independent review`, `Delivery review`, `Evaluation scores`), or any that holds a **Needs human:** item, unless it carries the hidden marker line `gc-factory log note` ends each Phase Log note with (`<!-- gc-factory: log note -->`), since those are the lead's own;
 - its open PR turning `dirty`; its PR in `ready-for-delivery-review` or `ready-to-merge` for over 20 minutes (from `gc-factory tier queue`'s records), and again after each further 20 minutes while it stays there, so the 50-minute take-over still has a line to act on;
 - its open issue labelled `triage` (read only; no label is removed); a change in the nightly run; and, with `--batch`, every task of the batch closed or closed by an open PR of its own.
 
@@ -32,6 +32,6 @@ Alternatives considered:
 
 - No model turn runs while nothing changes; a merge is noticed within 5 minutes, not 15; and only the owner's account wakes a model.
 - The lead's skill no longer explains a 15-minute cadence or the prompt cache; its word count fell.
-- Agents post as the owner's account, so an agent's comment without one of the three headings (a Phase Log note, a question on a task) wakes the lead once; it tells them apart by content, as before.
+- Agents post as the owner's account, so an agent's comment without one of the three headings or the log-note marker (a question on a task, say) wakes the lead once; it tells them apart by content, as before. The lead's own Phase Log notes never wake it.
 - The project's "Lead checks" in `CLAUDE.md` run only when the waiter wakes the lead, not every 15 minutes. A check that must run on a schedule belongs in `gc-factory watch`.
 - Revisit if delivery managers stop being model sessions (the 20- and 50-minute rules then lose their purpose), or if GitHub's rate limit becomes a constraint (each poll reads every open owner PR's queue record).
