@@ -318,6 +318,43 @@ def test_an_owner_comment_wakes_the_lead_unless_it_is_an_agent_heading(
     assert ("[Needs human]" in line) is flagged
 
 
+LOG_NOTE_MARKER = "<!-- gc-factory: log note -->"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        f"Batch 7 started: tasks 30 and 31.\n\n{LOG_NOTE_MARKER}",
+        f"**Needs human:** the owner picks the default.\n\n{LOG_NOTE_MARKER}",
+    ],
+)
+def test_the_leads_own_phase_log_note_never_wakes_it(
+    body: str,
+    repo: Path,
+    records: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """`gc-factory log note` posts as the owner's account, with the marker line."""
+    github = Repo([owner_pr(301, "feat: parse dates")], [posted(OWNER, body, 5)])
+    run = wait(monkeypatch, capsys, github, polls=3)
+    assert (run.code, run.out) == (None, "")
+
+
+def test_an_owner_comment_without_the_marker_still_wakes_the_lead_beside_a_note(
+    repo: Path,
+    records: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    note = posted(OWNER, f"Batch 7 started.\n\n{LOG_NOTE_MARKER}", 5)
+    plain = posted(OWNER, "Batch 7 started; is the marker mine?", 6)
+    github = Repo([owner_pr(301, "feat: parse dates")], [note, plain])
+    run = wait(monkeypatch, capsys, github, polls=3)
+    assert run.code == 0
+    assert run.news() == [f"news: owner: comment {plain['html_url']}"]
+
+
 @pytest.mark.parametrize(
     ("args", "expected"),
     [
