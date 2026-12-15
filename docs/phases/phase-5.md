@@ -37,7 +37,7 @@ On the owner's machine, in this repo, with the plugin updated to the release tha
 
 ## Epics
 
-1. **The first batch, from the Phase 4B milestone report.** #219 the PR queue keeps the independent review after a rebase that leaves the PR's commits unchanged (`needs-human`); #220 `tier classify` counts a local branch before it is pushed, and the worker checks a trim against the commit before it (`needs-human`); #221 `gc-factory watch`'s re-plan and record handling, and tests for guards reviews found untested; #222 the Phase 4B reviewers' failure patterns in `docs/REVIEW.md`; #223 the rule 7 name check as a test, so CI runs it; #224 an installable launcher so the owner can run `gc-factory` in their own terminal. *Demo:* each task's own; #224's is step 2 above.
+1. **The first batch, from the Phase 4B milestone report.** #219 the PR queue keeps the independent review after a rebase that leaves the PR's commits unchanged (`needs-human`); #220 `tier classify` counts a local branch before it is pushed, and the worker checks a trim against the commit before it (`needs-human`); #221 `gc-factory watch`'s re-plan and record handling, and tests for guards reviews found untested; #222 the Phase 4B reviewers' failure patterns in `docs/REVIEW.md`; #224 an installable launcher so the owner can run `gc-factory` in their own terminal. *Demo:* each task's own; #224's is step 2 above.
 2. **Scripted delivery.** #217 the live run of the Workflow tool (`needs-human`, run by the lead); #225 `gc-factory deliver`; #229 the batch workflow; #230 the switch-over (`needs-human`). *Demo:* steps 3 to 5 and 7.
 3. **A local driver.** #226 `gc-factory status --wait`, which replaces the recurring check and the three quiet checks before an idle shutdown. *Demo:* step 2, and `CronList` in step 4.
 4. **Measuring.** #218 `tests/token_use.py`. *Demo:* step 6.
@@ -49,7 +49,7 @@ On the owner's machine, in this repo, with the plugin updated to the release tha
 #216 this design
  ├─ #219 queue keeps review after rebase (needs-human) ┐ not at the same time
  ├─ #220 size before push (needs-human) ───────────────┘ (both tier.py)
- ├─ #221 watch follow-ups      ├─ #222 REVIEW.md lines      ├─ #223 name check test
+ ├─ #221 watch follow-ups      ├─ #222 REVIEW.md lines
  ├─ #224 owner-terminal launcher ── #88 setup handover review
  ├─ #218 token measurement (any time)
  ├─ #217 live run of the Workflow tool (lead, owner at hand) ─────────┐
@@ -87,7 +87,7 @@ Phase 5 is the last phase in the plan. Three things outlast it:
 ## What the human and agents need first
 
 - **The owner at hand for #217**: about an hour of a lead session, with one possible permission prompt for an unattended workflow start. If an unattended start needs a standing permission rule, #230 adds it to the settings snippet and `gc-factory doctor`, and the owner re-applies `gc-factory settings` (a human step: agents may not edit `.claude/settings.json`).
-- **Tier C merges by the owner:** #219, #220 and #230 (`needs-human`), #217 if its PR touches a Tier C file, and #223 (it changes `CLAUDE.md` and `docs/AUTOMATION.md`).
+- **Tier C merges by the owner:** #219, #220 and #230 (`needs-human`), and #217 if its PR touches a Tier C file.
 - **Releases**, which the owner calls. Suggested: one after #225 and #226 merge, so the waiter and `deliver` reach both projects early, and one after #230, which the exit batch needs. Each is followed by `claude plugin marketplace update gc-factory`, `claude plugin update gc-factory@gc-factory` and a full restart of Claude Code.
 - **Node.js** on the machine that runs the tests, for #229's harness. CI's runner has it.
 - **The owner's decisions** on #24 and #28, at any time; nothing in this phase waits for them.
