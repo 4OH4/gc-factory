@@ -586,19 +586,67 @@ def sigterm_guard() -> Any:
 
 
 def gone(pid: int, within: float = 5.0) -> bool:
-    """Whether the process has ended (or is a zombie waiting to be reaped) in time."""
+    """Whether the process has ended (or is a zombie, or being reaped) in time."""
     deadline = time.monotonic() + within
     while True:
         try:
             os.kill(pid, 0)
             stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
-            if stat.rsplit(")", 1)[1].split()[0] == "Z":
+            if stat.rsplit(")", 1)[1].split()[0] in ("Z", "X"):
                 return True
         except (ProcessLookupError, FileNotFoundError):
             return True
         if time.monotonic() >= deadline:
             return False
         time.sleep(0.05)
+
+
+def kill_if_running(pid: int) -> None:
+    """SIGKILL the process unless it has ended; one that goes in between is fine."""
+    if not gone(pid, 0):
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+
+
+@pytest.mark.parametrize(
+    ("state", "ended"),
+    [("X", True), ("Z", True), ("S", False)],
+    ids=["reaping", "zombie", "sleeping"],
+)
+def test_gone_reads_the_process_state(
+    monkeypatch: pytest.MonkeyPatch, state: str, ended: bool
+) -> None:
+    monkeypatch.setattr(os, "kill", lambda pid, sig: None)
+    monkeypatch.setattr(
+        Path, "read_text", lambda self, **kw: f"123 (sleep) {state} 1 2 3\n"
+    )
+
+    assert gone(123, 0) is ended
+
+
+def test_kill_if_running_ignores_a_process_that_exits_before_the_signal(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fake_kill(pid: int, sig: int) -> None:
+        if sig == signal.SIGKILL:
+            raise ProcessLookupError
+
+    monkeypatch.setattr(os, "kill", fake_kill)
+    monkeypatch.setattr(Path, "read_text", lambda self, **kw: "123 (sleep) S 1 2 3\n")
+
+    kill_if_running(123)
+
+
+def test_kill_if_running_ends_a_running_child() -> None:
+    proc = subprocess.Popen(["sleep", "30"])
+    try:
+        kill_if_running(proc.pid)
+        assert gone(proc.pid)
+    finally:
+        proc.kill()
+        proc.wait()
 
 
 def test_a_failing_setup_posts_failure_and_runs_no_lint_or_test(
@@ -752,8 +800,7 @@ def test_a_step_ends_with_everything_it_left_running(tmp_path: Path) -> None:
         assert ended == ("passed", "")
         assert gone(pid)
     finally:
-        if not gone(pid, 0):
-            os.kill(pid, signal.SIGKILL)
+        kill_if_running(pid)
 
 
 def test_sigterm_to_checks_here_stops_the_step_and_what_it_started(
@@ -777,8 +824,7 @@ def test_sigterm_to_checks_here_stops_the_step_and_what_it_started(
         assert gone(pid)
         assert signal.getsignal(signal.SIGTERM) is sigterm_guard
     finally:
-        if not gone(pid, 0):
-            os.kill(pid, signal.SIGKILL)
+        kill_if_running(pid)
 
 
 def test_a_sigterm_while_the_step_is_starting_still_stops_the_step(
