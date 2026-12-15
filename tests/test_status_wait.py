@@ -636,3 +636,28 @@ def test_a_live_waiter_from_an_ended_session_is_taken_over(
     monkeypatch.delenv("CLAUDE_PID", raising=False)
     run = wait(monkeypatch, capsys, Repo(), polls=1)
     assert run.code is None and run.clock.sleeps == [300]
+
+
+@pytest.mark.parametrize(
+    ("stage", "minutes", "wakes"),
+    [
+        ("ready-for-delivery-review", 20, False),  # not longer than the limit
+        ("ready-for-delivery-review", 21, True),
+        ("needs-review", 90, False),  # not a stage the lead nudges
+    ],
+)
+def test_only_an_owner_pr_waiting_longer_than_the_limit_is_stalled(
+    stage: str,
+    minutes: int,
+    wakes: bool,
+    repo: Path,
+    records: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    records.append(queued(301, stage, minutes))
+    run = wait(monkeypatch, capsys, Repo([owner_pr(301, "feat: parse dates")]), polls=2)
+    if wakes:
+        assert run.news() == [f"news: stalled: PR #301 {stage} for {minutes} min"]
+    else:
+        assert (run.code, run.out) == (None, "")
