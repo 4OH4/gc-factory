@@ -68,3 +68,12 @@ A risk that a later change closes is removed from this list, and the narrative r
 - **Accepted because:** a merge of unchecked code is a "Matters" item in "Cost of failure" (a gate rule that lets through what it should stop). It is accepted because it needs a deliberate act, it is the same exposure `docs/DEPENDENCY_ASSUMPTIONS.md` GH-01 already records for commit statuses, and, at the development stage, a bad merge to `main` reaches no project until the owner updates the installed plugin ("Cost of failure", "Cheap").
 - **Decided:** the owner, 2026-12-13 (Phase Log #126), from PR #169's review (task 98).
 - **Would close it:** none planned. Two changes would: a gate check that traces each required check run to a workflow run of the default branch's own workflow file, and refuses any run it can't trace; or agents' credentials that can't push a workflow file (over HTTPS, GitHub refuses a push that changes `.github/workflows/` from a token without the `workflow` scope; but an agent's commit in PR #168 (0bc8c39) changed `.github/workflows/ci.yml` and was pushed over this repo's HTTPS remote, so the agents' login can push workflow files; SSH keys aren't limited this way).
+
+## 8. An agent's comment can lower the size count
+
+- **Risk:** the size limit counts from after a PR's first commit once a review comment confirms that commit is a reformat (PR #150, record 0054). Any agent can write that comment, with a `Formatting only:` line naming the commit, and lower the count.
+- **How:** every agent posts as the owner's account, so the gate's filter for the owner's comments can't tell an agent's comment from the owner's.
+- **Limit:** the worst case is a PR over the size limit merging. It is still fully reviewed, the reformat must be the PR's first commit, and the commits after it must form one line.
+- **Accepted because:** it is the same trust the `Checks done:` line already relies on, and an oversized PR is reviewed in full.
+- **Decided:** the owner, in the chat, 2026-12-13 about 23:00 UTC (Phase Log #126).
+- **Would close it:** agents posting under a login of their own, so that the owner's comments are truly the owner's (`docs/DEFERRED_WORK.md`, the machine-user entry).
