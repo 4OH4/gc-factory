@@ -661,3 +661,32 @@ def test_only_an_owner_pr_waiting_longer_than_the_limit_is_stalled(
         assert run.news() == [f"news: stalled: PR #301 {stage} for {minutes} min"]
     else:
         assert (run.code, run.out) == (None, "")
+
+
+def test_a_pr_still_stalled_is_reported_again_after_each_further_limit(
+    repo: Path,
+    records: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    github = Repo([owner_pr(301, "feat: parse dates")])
+    records.append(queued(301, "ready-to-merge", 25))
+    first = wait(monkeypatch, capsys, github)
+    assert first.news() == ["news: stalled: PR #301 ready-to-merge for 25 min"]
+
+    def older(minutes: int) -> Callable[[str], None]:
+        return lambda _at: records.__setitem__(
+            0, queued(301, "ready-to-merge", minutes)
+        )
+
+    end_process()
+    again = wait(
+        monkeypatch,
+        capsys,
+        github,
+        argv=first.next_argv(),
+        changes={1: older(39), 2: older(41)},
+        start=first.clock.current,
+    )
+    assert len(again.clock.sleeps) == 2
+    assert again.news() == ["news: stalled: PR #301 ready-to-merge for 41 min"]

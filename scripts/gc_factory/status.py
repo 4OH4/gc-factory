@@ -29,8 +29,8 @@ nothing has changed that the lead acts on, and exits:
   news: a merge of its PR, its comment or review without an agent heading (or with a
   **Needs human:** item), its PR turning `dirty` or waiting in `ready-for-delivery-review` or
   `ready-to-merge` for over --stall-minutes, its open `triage` issue, a nightly change, and
-  every --batch task closed or closed by its open PR. Each is news once: the waiter's record
-  keeps what it reported for 7 days;
+  every --batch task closed or closed by its open PR. Each is news once (a stalled PR again
+  after each further --stall-minutes): the waiter's record keeps what it reported for 7 days;
 * 4 after --idle-after with no news; 3 after three failed polls in a row; 2 for a usage error
   or when another waiter is running; 5 once the Claude Code session that started it
   (CLAUDE_PID) has ended, since nobody is left to wake.
@@ -228,8 +228,10 @@ def news(snapshot: Snapshot, seen: set[str]) -> list[str]:
             add(f"conflict:{number}:{head}", f"conflict: PR #{number}")
     for number, stage, minutes in snapshot.stages:
         if stage in WAITING_STAGES and minutes > snapshot.stall_minutes:
+            # Again after each further --stall-minutes, so the lead's take-over at 50
+            # minutes has a line to act on.
             add(
-                f"stalled:{number}:{stage}",
+                f"stalled:{number}:{stage}:{minutes // snapshot.stall_minutes}",
                 f"stalled: PR #{number} {stage} for {minutes} min",
             )
     for number, title in snapshot.triage:
