@@ -1449,8 +1449,9 @@ def _git_out(*args: str, cwd: Path | None) -> str | None:
 
 def _pr_range(sha: str, cwd: Path | None) -> tuple[str, int] | None:
     """`<merge base with the default branch>..<sha>` and its number of commits, or None if
-    it can't be read, is empty, holds a merge commit or changes a file git shows as binary
-    (range-diff reads every such change as "Binary files differ", whatever the content)."""
+    it can't be read, is empty, holds a merge commit, changes a file git shows as binary
+    (range-diff reads every such change as "Binary files differ", whatever the content) or
+    changes a file range-diff can't compare in full (`_comparable`)."""
     remote = f"refs/remotes/origin/{cfg().default_branch}"
     base = _git_out("merge-base", sha, remote, cwd=cwd)
     if base is None or not SHA_RE.fullmatch(base.strip()):
@@ -1463,14 +1464,42 @@ def _pr_range(sha: str, cwd: Path | None) -> tuple[str, int] | None:
     stats = _git_out("log", "--numstat", "--no-textconv", "--format=", span, cwd=cwd)
     if stats is None or any(ln.startswith("-\t") for ln in stats.splitlines()):
         return None
+    if not _comparable(span, cwd):
+        return None
     return (span, int(count)) if int(count) > 0 else None
+
+
+def _comparable(span: str, cwd: Path | None) -> bool:
+    """False if a commit in `span` adds a file, or changes a file's type, to a mode other
+    than 100644 (range-diff doesn't show a new file's mode, so a symlink or executable bit
+    put in during a rebase pairs with `=`), or changes a path whose `diff` attribute names
+    a driver (range-diff compares its text conversion, not the content), or git can't say."""
+    raw = _git_out("log", "--raw", "--no-renames", "-z", "--format=", span, cwd=cwd)
+    if raw is None:
+        return False
+    # Each entry is `:<modes> <shas> <status>`, then its path.
+    fields = [f for f in raw.split("\0") if f]
+    heads = [h.split() for h in fields[0::2]]
+    paths = sorted(set(fields[1::2]))
+    if len(fields) % 2 or any(len(h) != 5 or not h[0].startswith(":") for h in heads):
+        return False
+    if any(h[4] in ("A", "T") and h[1] != "100644" for h in heads):
+        return False
+    if not paths:
+        return True
+    attrs = _git_out("check-attr", "-z", "diff", "--", *paths, cwd=cwd)
+    values = attrs.split("\0")[2::3] if attrs is not None else []
+    return len(values) == len(paths) and all(
+        v in ("unspecified", "unset", "set") for v in values
+    )
 
 
 def rebase_unchanged(reviewed: str, head: str, cwd: Path | None = None) -> bool:
     """True only if `head` is `reviewed` rebased with each of the PR's own commits unchanged:
     `git range-diff` pairs every commit, in order, with `=`. Any doubt gives False: the same
-    SHA, a commit that can't be found, a merge commit, a change to a file git shows as binary,
-    a different number of commits, any changed, added or dropped commit, or a git error or
+    SHA, a commit that can't be found, a merge commit, a change to a file git shows as binary
+    or to one with a named `diff` driver, a new file whose mode isn't 100644, a different
+    number of commits, any changed, added or dropped commit, or a git error or
     timeout. Never raises or prints."""
     if reviewed == head or not (SHA_RE.fullmatch(reviewed) and SHA_RE.fullmatch(head)):
         return False

@@ -205,6 +205,58 @@ def test_a_file_amended_during_the_rebase_that_git_shows_as_binary_is_a_change(
     assert tier.rebase_unchanged(reviewed, head, cwd=root) is False
 
 
+def test_a_file_with_a_lossy_diff_driver_amended_during_the_rebase_is_a_change(
+    repo: tuple[Path, str],
+) -> None:
+    """range-diff compares the driver's text conversion, here only the first 3 bytes."""
+    root, _ = repo
+    git("config", "diff.lossy.textconv", "head -c 3", cwd=root)
+    (root / ".git" / "info" / "attributes").write_text("*.cfg diff=lossy\n")
+    commit_file(root, "x.cfg", "abc\nsafe = 1\n", "feat: add x.cfg")
+    reviewed = push_branch(root)
+    advance_main(root, "c.txt", "other\n")
+    git("rebase", "--quiet", "main", cwd=root)
+    (root / "x.cfg").write_text("abc\nsafe = 0 # unreviewed\n", encoding="utf-8")
+    git("commit", "--quiet", "--amend", "--all", "--no-edit", cwd=root)
+    head = push_branch(root)
+    pairs = git(
+        "range-diff", "--no-color", f"main~1..{reviewed}", f"main..{head}", cwd=root
+    )
+    assert "3:" in pairs and " ! " not in pairs  # what the driver check stands in for
+    assert tier.rebase_unchanged(reviewed, head, cwd=root) is False
+
+
+def make_a_symlink(path: Path) -> None:
+    path.unlink()
+    path.symlink_to("target")
+
+
+def set_the_executable_bit(path: Path) -> None:
+    path.chmod(0o755)
+
+
+@pytest.mark.parametrize(
+    "swap", [make_a_symlink, set_the_executable_bit], ids=["symlink", "executable"]
+)
+def test_a_new_file_whose_mode_changes_during_the_rebase_is_a_change(
+    repo: tuple[Path, str], swap: Callable[[Path], None]
+) -> None:
+    """range-diff doesn't show a new file's mode, so both versions pair with `=`."""
+    root, _ = repo
+    commit_file(root, "run", "target", "feat: add run")
+    reviewed = push_branch(root)
+    advance_main(root, "c.txt", "other\n")
+    git("rebase", "--quiet", "main", cwd=root)
+    swap(root / "run")
+    git("commit", "--quiet", "--amend", "--all", "--no-edit", cwd=root)
+    head = push_branch(root)
+    pairs = git(
+        "range-diff", "--no-color", f"main~1..{reviewed}", f"main..{head}", cwd=root
+    )
+    assert "3:" in pairs and " ! " not in pairs  # what the mode check stands in for
+    assert tier.rebase_unchanged(reviewed, head, cwd=root) is False
+
+
 def test_a_rebase_with_no_commits_of_its_own_is_false(repo: tuple[Path, str]) -> None:
     """Two heads already on main give two empty ranges, which range-diff calls equal."""
     root, _ = repo
@@ -243,6 +295,9 @@ def test_a_local_branch_named_like_the_remote_default_branch_is_ignored(
 OLD, NEW = "a" * 40, "b" * 40  # the reviewed head and the head
 OLD_BASE, NEW_BASE = "c" * 40, "d" * 40
 SAME = "1:  aaaaaaa = 1:  bbbbbbb feat: one\n2:  aaaaaab = 2:  bbbbbbc feat: two\n"
+# `git log --raw -z` for one changed file, and `git check-attr -z diff` for two
+RAW = ":100644 100644 aaaaaaa bbbbbbb M\0a.txt\0"
+TWO_PATHS = "a.txt\0diff\0unspecified\0b.txt\0diff\0unspecified\0"
 
 
 class FakeGit:
@@ -257,6 +312,8 @@ class FakeGit:
             "count": (0, "2\n"),
             "new-count": (0, "2\n"),
             "log": (0, "1\t1\ta.txt\n"),
+            "raw": (0, RAW),
+            "check-attr": (0, "a.txt\0diff\0unspecified\0"),
             "range-diff": (0, SAME),
             **answers,
         }
@@ -270,6 +327,7 @@ class FakeGit:
         if key == "rev-list":
             key = "merges" if "--merges" in words else "count"
             key = f"new-{key}" if key == "count" and words[-1].endswith(NEW) else key
+        key = "raw" if key == "log" and "--raw" in words else key
         self.asked.append(key)
         answer = self.answers[key]
         if isinstance(answer, Exception):
@@ -289,6 +347,19 @@ class FakeGit:
         {"merge-base": (1, "")},
         {"log": (0, "1\t1\ta.txt\n-\t-\timg.bin\n")},
         {"log": (128, "")},
+        {"raw": (0, RAW + ":000000 120000 0000000 ccccccc A\0link\0")},
+        {"raw": (0, RAW + ":000000 100755 0000000 ccccccc A\0run.sh\0")},
+        {"raw": (0, RAW + ":100644 120000 ccccccc ddddddd T\0a.txt\0")},
+        {"raw": (0, RAW + ":000000 100644 0000000 ccccccc A\0")},
+        {"raw": (0, RAW + ":000000 A\0b.txt\0"), "check-attr": (0, TWO_PATHS)},
+        {
+            "raw": (0, RAW + "000000 100644 0000000 ccccccc M\0b.txt\0"),
+            "check-attr": (0, TWO_PATHS),
+        },
+        {"raw": (128, "")},
+        {"check-attr": (0, "a.txt\0diff\0python\0")},
+        {"check-attr": (0, "")},
+        {"check-attr": (128, "")},
         {"range-diff": (128, "")},
         {"range-diff": (0, SAME.replace(" = 2:", " ! 2:"))},
         {"range-diff": (0, SAME.splitlines()[0] + "\n")},
@@ -308,6 +379,16 @@ class FakeGit:
         "no-merge-base",
         "a-binary-file",
         "numstat-fails",
+        "a-new-symlink",
+        "a-new-executable-file",
+        "a-file-made-a-symlink",
+        "a-raw-entry-without-a-path",
+        "a-short-raw-entry",
+        "a-raw-entry-without-its-colon",
+        "raw-fails",
+        "a-named-diff-driver",
+        "no-attribute-for-a-path",
+        "check-attr-fails",
         "range-diff-fails",
         "a-changed-commit",
         "a-commit-unpaired",
