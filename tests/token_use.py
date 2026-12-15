@@ -27,6 +27,7 @@ class Counts:
     cache_write: int = 0
     cache_read: int = 0
     output: int = 0
+    cache_write_1h: int = 0  # the part of cache_write kept for one hour
 
 
 def folder_name(repo_root: Path) -> str:
@@ -35,10 +36,14 @@ def folder_name(repo_root: Path) -> str:
 
 
 def weighted(counts: Counts) -> float:
-    """Input-equivalent tokens: each count weighted by its price relative to fresh input."""
+    """Input-equivalent tokens: each count weighted by its price relative to fresh input.
+
+    Cache writes cost 1.25 times fresh input, or 2 times when kept for one hour.
+    """
     return (
         counts.input
-        + 1.25 * counts.cache_write
+        + 1.25 * (counts.cache_write - counts.cache_write_1h)
+        + 2 * counts.cache_write_1h
         + 0.1 * counts.cache_read
         + 5 * counts.output
     )
@@ -78,11 +83,13 @@ def _read_file(
             message = line["message"]
             usage = message["usage"]
             when = _parse_time(line["timestamp"])
+            detail = usage.get("cache_creation") or {}
             counts = Counts(
                 int(usage.get("input_tokens", 0)),
                 int(usage.get("cache_creation_input_tokens", 0)),
                 int(usage.get("cache_read_input_tokens", 0)),
                 int(usage.get("output_tokens", 0)),
+                int(detail.get("ephemeral_1h_input_tokens", 0)),
             )
             key = str(message["id"])
         except (ValueError, KeyError, TypeError, AttributeError):
@@ -110,12 +117,24 @@ def read_usage(
             total.cache_write += counts.cache_write
             total.cache_read += counts.cache_read
             total.output += counts.output
+            total.cache_write_1h += counts.cache_write_1h
     return {role: c for role, c in totals.items() if weighted(c) > 0}, skipped
 
 
 def _fail(message: str) -> int:
     print(f"token_use: {message}", file=sys.stderr)
     return 2
+
+
+def _join_folder(argv: list[str]) -> list[str]:
+    """Turn `--folder -home-x` into `--folder=-home-x`: folder names start with `-`."""
+    out: list[str] = []
+    for i, arg in enumerate(argv):
+        if i > 0 and argv[i - 1] == "--folder":
+            out[-1] = f"--folder={arg}"
+        else:
+            out.append(arg)
+    return out
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -130,9 +149,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--projects-dir", type=Path, default=Path.home() / ".claude" / "projects"
     )
-    parser.add_argument("--folder", default=None)
+    parser.add_argument(
+        "--folder", default=None, help="transcript folder name, such as -home-me-repo"
+    )
     parser.add_argument("--json", action="store_true")
-    args = parser.parse_args(argv)
+    args = parser.parse_args(_join_folder(sys.argv[1:] if argv is None else argv))
     try:
         start, end = _parse_time(args.start), _parse_time(args.until)
     except ValueError:

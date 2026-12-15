@@ -14,13 +14,15 @@ START = datetime(2026, 12, 1, tzinfo=UTC)
 END = datetime(2026, 12, 2, tzinfo=UTC)
 
 
-def line(mid: str, ts: str, i=0, w=0, r=0, o=0) -> str:
+def line(mid: str, ts: str, i=0, w=0, r=0, o=0, h=0) -> str:
     usage = {
         "input_tokens": i,
         "cache_creation_input_tokens": w,
         "cache_read_input_tokens": r,
         "output_tokens": o,
     }
+    if h:
+        usage["cache_creation"] = {"ephemeral_1h_input_tokens": h}
     return json.dumps(
         {"type": "assistant", "timestamp": ts, "message": {"id": mid, "usage": usage}}
     )
@@ -149,3 +151,50 @@ def test_bad_arguments_exit_2(tmp_path: Path, capsys, extra: list[str]) -> None:
 
 def test_folder_name() -> None:
     assert token_use.folder_name(Path("/home/user/repo/x")) == "-home-user-repo-x"
+
+
+def test_one_hour_cache_writes_weigh_two() -> None:
+    counts = token_use.Counts(cache_write=400, cache_write_1h=100)
+    assert token_use.weighted(counts) == 1.25 * 300 + 2 * 100
+
+
+def test_one_hour_cache_writes_are_read(tmp_path: Path) -> None:
+    write(tmp_path / "s.jsonl", line("a", IN, w=400, h=100))
+    roles, _ = token_use.read_usage(tmp_path, START, END)
+    assert roles["lead"].cache_write_1h == 100
+    assert token_use.weighted(roles["lead"]) == 575
+
+
+def test_folder_value_starting_with_dash(tmp_path: Path, capsys) -> None:
+    write(tmp_path / "-home-me-repo/s.jsonl", line("a", IN, o=1))
+    code = token_use.main(
+        ["--from", "2026-12-01", "--until", "2026-12-02", "--merged", "1",
+         "--projects-dir", str(tmp_path), "--folder", "-home-me-repo"]
+    )  # fmt: skip
+    assert code == 0
+    assert "per merged PR: 5" in capsys.readouterr().out
+
+
+def test_other_agent_type_goes_under_other(tmp_path: Path) -> None:
+    write(
+        tmp_path / "s/subagents/agent-1.jsonl",
+        line("a", IN, i=3),
+        meta={"agentType": "Explore"},
+    )
+    roles, _ = token_use.read_usage(tmp_path, START, END)
+    assert roles == {"other": token_use.Counts(input=3)}
+
+
+def test_two_messages_in_one_role_are_summed(tmp_path: Path) -> None:
+    write(tmp_path / "s.jsonl", line("a", IN, i=1, o=2), line("b", IN, i=10, o=20))
+    roles, _ = token_use.read_usage(tmp_path, START, END)
+    assert roles["lead"] == token_use.Counts(input=11, output=22)
+
+
+def test_from_equal_to_until_exits_2(tmp_path: Path, capsys) -> None:
+    (tmp_path / "p").mkdir()
+    code = token_use.main(
+        ["--from", "2026-12-01", "--until", "2026-12-01", "--merged", "1",
+         "--projects-dir", str(tmp_path), "--folder", "p"]
+    )  # fmt: skip
+    assert code == 2
