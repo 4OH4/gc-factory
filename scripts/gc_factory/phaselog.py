@@ -19,6 +19,10 @@ copies these notes into the known-risks document.
 
 The log is one issue titled "Phase N log" (N is a phase name such as 4 or 4B). The body is the
 summary, the comments are the notes. Updates need no PR and can't conflict with other work.
+
+A note posts as the account `gh` is logged in to, usually the owner's, so `log note` ends it
+with a hidden marker line: the lead's waiter (`gc-factory status --wait`) skips a comment that
+carries it, and `log show` leaves it out.
 """
 
 from __future__ import annotations
@@ -45,6 +49,9 @@ DONE_RE = re.compile(
     r"^[^\S\n]*[-*]?[^\S\n]*\*\*Status\b[^:\n]*:(?:\*\*)?[^\S\n]*(?:\*\*)?done\b",
     re.IGNORECASE | re.MULTILINE,
 )
+# Ends every note `log note` posts. Hidden when GitHub renders the comment; the lead's waiter
+# skips the owner's comments that carry it (gc_factory.status).
+NOTE_MARKER = "<!-- gc-factory: log note -->"
 # The six parts of an accepted risk, as the known-risks document's entries give them.
 RISK_PARTS = ("Risk", "How", "Limit", "Accepted because", "Decided", "Would close it")
 SKELETON = """# Phase {n} log
@@ -242,7 +249,16 @@ def cmd_show(config: Config, phase: str) -> None:
     owner = config.owner.lower()
     for c in comments:
         if ((c.get("user") or {}).get("login") or "").lower() == owner:
-            print(f"\n--- note, {c['created_at']}\n{c.get('body') or ''}")
+            print(f"\n--- note, {c['created_at']}\n{unmarked(c.get('body') or '')}")
+
+
+def is_log_note(body: str) -> bool:
+    """True if a comment was posted by `log note`."""
+    return NOTE_MARKER in body
+
+
+def unmarked(body: str) -> str:
+    return body.replace(NOTE_MARKER, "").rstrip()
 
 
 def cmd_note(config: Config, phase: str, text: str) -> None:
@@ -253,7 +269,7 @@ def cmd_note(config: Config, phase: str, text: str) -> None:
         "-X",
         "POST",
         "-f",
-        f"body={text}",
+        f"body={text}\n\n{NOTE_MARKER}",
     )
     print(f"noted on {issue['html_url']}")
 

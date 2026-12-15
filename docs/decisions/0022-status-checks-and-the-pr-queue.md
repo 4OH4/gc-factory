@@ -1,6 +1,6 @@
 # 0022: A recurring status check, and a queue of open PRs
 
-- **Status:** Accepted
+- **Status:** Accepted; the recurring check and the three quiet checks superseded by [0057](0057-the-lead-waits-on-a-local-poller.md)
 - **Date:** 2026-11-07
 - **Related:** [0012](0012-fixed-batches-with-overlap-at-closing.md), [0013](0013-pace-against-usage-limits.md), [0018](0018-tier-c-drafts-and-owner-comment-checks.md); [case study: missed merges and idle PRs](../case-studies/news-bot.md#missed-merges-and-idle-prs); [`skills/lead-start/SKILL.md`](../../skills/lead-start/SKILL.md); issues [213](https://github.com/4OH4/news-bot/issues/213) and [228](https://github.com/4OH4/news-bot/issues/228)
 

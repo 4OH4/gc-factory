@@ -1,6 +1,9 @@
-"""What changed on GitHub since a time, for the lead's status check (read-only).
+"""What changed on GitHub since a time, for the lead, and with --wait the poller that wakes it
+when there is news (read-only).
 
   gc-factory status --since 2026-11-30T12:00:00Z
+  gc-factory status --since 2026-11-30T12:00:00Z --wait [--every 5] [--idle-after 45m]
+                    [--stall-minutes 20] [--batch 30,31]
 
 Prints, since that time:
 
@@ -19,21 +22,52 @@ input: nothing here prints it. The owner is the login in `[project] owner`, comp
 
 Uses the REST API only. This command replaces the raw `gh api` reads the briefs used, so the
 settings snippet needs no `gh api` allow rule.
+
+With --wait it polls GitHub every --every minutes (decision record 0057), prints nothing while
+nothing has changed that the lead acts on, and exits:
+* 0, with `news:` lines saying why, the report above, and a `next:` line: the command to
+  start it again from the start of its last poll. Only the owner's account's activity is
+  news: a merge of its PR, its comment or review without an agent heading (or with a
+  **Needs human:** item) and without the marker `gc-factory log note` adds, its PR turning `dirty` or waiting in `ready-for-delivery-review` or
+  `ready-to-merge` for over --stall-minutes, its open `triage` issue, a nightly change, and
+  every --batch task closed or closed by its open PR. Each is news once (a stalled PR up to
+  three times for each head commit and stage, the last at three times --stall-minutes): the
+  waiter's record keeps what it reported for 7 days;
+* 4 after --idle-after with no news; 3 after three failed polls in a row; 2 for a usage error
+  or when another waiter is running; 5 once the Claude Code session that started it
+  (CLAUDE_PID) has ended, since nobody is left to wake.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
+import os
+import subprocess
 import sys
-from datetime import UTC, datetime
+import tempfile
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
-from . import nightly, tasks, tier
+from . import nightly, phaselog, tasks, tier, watch
 from .config import Config
+
+# relies on CC-03 and CC-16 (docs/DEPENDENCY_ASSUMPTIONS.md)
 
 PER_PAGE = 100
 MAX_PAGES = 10  # closed PRs, newest first: stop well before reading the whole history
 FIRST_LINE_MAX = 200
+AGENT_HEADINGS = ("independent review", "delivery review", "evaluation scores")
+WAITING_STAGES = ("ready-for-delivery-review", "ready-to-merge")
+STALL_REPORTS = 3  # a stalled PR's lines per head commit and stage
+FAILURES_ALLOWED = 3
+SEEN_FOR = timedelta(days=7)
+# gh.api exits on a failed call or a timeout; a cut-off answer isn't JSON.
+READ_ERRORS = (SystemExit, OSError, subprocess.TimeoutExpired, json.JSONDecodeError)
 
 
 def first_line(text: str | None) -> str:
@@ -158,6 +192,274 @@ def parse_since(raw: str) -> tuple[datetime, str]:
         )
 
 
+# --- --wait: the lead's waiter -------------------------------------------------
+
+
+@dataclass
+class Snapshot:
+    """One poll's reads, all of them the owner's account's, or about its PRs."""
+
+    merged: list[tuple[int, str]]  # PRs merged after --since: number, title
+    # new comments, review comments and reviews: kind, url, time, heading, Needs human
+    items: list[tuple[str, str, str, str, bool]]
+    open_prs: list[tuple[int, str, str]]  # number, head SHA, mergeable_state
+    stages: list[tuple[int, str, int]]  # PR, queue stage, minutes in it
+    triage: list[tuple[int, str]]  # open issues labelled `triage`: number, title
+    nightly: str = ""  # the nightly line, when it is news
+    # the batch's task IDs, once every one is closed or closed by an open PR
+    closing: list[int] = field(default_factory=list)
+    stall_minutes: int = 20
+
+
+def news(snapshot: Snapshot, seen: set[str]) -> list[str]:
+    """The `news:` lines (without the prefix) whose keys aren't in `seen`, adding them."""
+    found: list[str] = []
+
+    def add(key: str, line: str) -> None:
+        if key not in seen:
+            seen.add(key)
+            found.append(line)
+
+    for number, title in snapshot.merged:
+        add(f"merged:{number}", f"merged: PR #{number} {title}")
+    for kind, url, when, heading, flagged in snapshot.items:
+        if flagged or not heading.lower().startswith(AGENT_HEADINGS):
+            flag = "  [Needs human]" if flagged else ""
+            add(f"owner:{url}@{when}", f"owner: {kind} {url}{flag}")
+    for number, head, state in snapshot.open_prs:
+        if state == "dirty":
+            add(f"conflict:{number}:{head}", f"conflict: PR #{number}")
+    heads = {number: head for number, head, _state in snapshot.open_prs}
+    for number, stage, minutes in snapshot.stages:
+        if stage in WAITING_STAGES and minutes > snapshot.stall_minutes:
+            # Again at twice and three times --stall-minutes (40 and 60 by default), so
+            # the lead's take-over at 50 minutes has a line to act on, then no more. A
+            # new head commit is a new stall.
+            count = min(minutes // snapshot.stall_minutes, STALL_REPORTS)
+            add(
+                f"stalled:{number}:{heads.get(number, '')}:{stage}:{count}",
+                f"stalled: PR #{number} {stage} for {minutes} min",
+            )
+    for number, title in snapshot.triage:
+        add(f"triage:{number}", f"triage: #{number} {title}")
+    if snapshot.nightly:
+        add(f"nightly:{snapshot.nightly}", snapshot.nightly)
+    if snapshot.closing:
+        ids = ", ".join(str(n) for n in snapshot.closing)
+        add(f"closing:{ids}", f"closing: batch {ids}")
+    return found
+
+
+def batch_closing(batch: list[int], open_mine: list[dict[str, Any]]) -> bool:
+    """Every task is closed, or an open PR of the owner's says `Closes #<ID>`."""
+    covered = {
+        int(n) for pr in open_mine for n in tier.closed_tasks(pr.get("body") or "")
+    }
+    return all(
+        n in covered or tier.gh_api(f"issues/{n}").get("state") == "closed"
+        for n in batch
+    )
+
+
+def read_snapshot(
+    since: datetime, iso: str, *, batch: list[int], stall_minutes: int, when: datetime
+) -> Snapshot:
+    merged = [
+        (pr["number"], pr["title"]) for pr in merged_since(since) if tier.is_owner(pr)
+    ]
+    open_mine, _others = tier.open_prs()
+    items = []
+    for f in new_items(since, open_mine, iso):
+        item = f["item"]
+        body = item.get("body") or ""
+        # The lead's own Phase Log note posts as the owner's account: never news.
+        if tier.is_owner(item) and not phaselog.is_log_note(body):
+            items.append(
+                (
+                    f["kind"],
+                    item.get("html_url", ""),
+                    f["when"].strftime(watch.TIME_FORMAT),
+                    tier.heading(body),
+                    bool(tier.NEEDS_HUMAN_RE.search(body)),
+                )
+            )
+    states = [
+        (
+            pr["number"],
+            (pr.get("head") or {}).get("sha", ""),
+            tier.fetch_pr(pr["number"]).get("mergeable_state") or "unknown",
+        )
+        for pr in open_mine
+    ]
+    mine = {pr["number"] for pr in open_mine}  # the queue lists only these; be sure
+    stages = [
+        (r["pr"], r["stage"], r["age_minutes"])
+        for r in tier.queue_records()
+        if r["pr"] in mine
+    ]
+    # The issues list includes PRs; a read only, unlike `gc-factory task triage`.
+    listed = tier.gh_api(
+        f"issues?labels=triage&state=open&per_page={PER_PAGE}", paginate=True
+    )
+    triage = [
+        (i["number"], i.get("title") or "")
+        for i in listed
+        if tier.is_owner(i) and "pull_request" not in i
+    ]
+    result, text = nightly.line_for(tier.cfg())
+    night = text if text and nightly.is_news(result, since, when) else ""
+    closing = batch if batch and batch_closing(batch, open_mine) else []
+    return Snapshot(
+        merged, items, states, stages, triage, night, closing, stall_minutes
+    )
+
+
+def waiter_record_path(cwd: Path | None = None) -> Path:
+    """`<git common dir>/gc-factory/status-wait.json`: one waiter per checkout's repo."""
+    return watch.record_dir(cwd).parent / "status-wait.json"
+
+
+def read_waiter(path: Path) -> dict[str, Any]:
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return record if isinstance(record, dict) else {}
+
+
+def write_waiter(path: Path, record: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # Atomic: an old waiter and the one taking over from it may both write it.
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".status-wait.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(json.dumps(record, indent=2) + "\n")
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def session_pid() -> int | None:
+    """The Claude Code process this waiter reports to (relies on CC-16)."""
+    raw = os.environ.get("CLAUDE_PID", "")
+    return int(raw) if raw.isdigit() else None
+
+
+def running(record: dict[str, Any]) -> bool:
+    """A live waiter whose session is still open. One whose session has ended wakes nobody,
+    so it is taken over (and ends itself at its next poll)."""
+    session = record.get("session_pid")
+    return watch.pid_alive(record.get("pid")) and (
+        session is None or watch.pid_alive(session)
+    )
+
+
+def kept_seen(raw: object, moment: datetime) -> dict[str, str]:
+    seen: dict[str, str] = {}
+    for key, stamp in (raw if isinstance(raw, dict) else {}).items():
+        try:
+            if moment - tier.parse_time(str(stamp)) < SEEN_FOR:
+                seen[str(key)] = str(stamp)
+        except ValueError:
+            continue
+    return seen
+
+
+def minutes_text(seconds: float) -> str:
+    minutes = round(seconds / 60)
+    hours, rest = divmod(minutes, 60)
+    return (f"{hours}h" if hours else "") + (f"{rest}m" if rest or not hours else "")
+
+
+def next_line(
+    moment: datetime,
+    every_s: float,
+    idle_s: float | None,
+    batch: list[int],
+    stall_minutes: int,
+) -> str:
+    words = ["--every", f"{every_s / 60:g}"]
+    if idle_s is not None:
+        words += ["--idle-after", minutes_text(idle_s)]
+    words += ["--stall-minutes", str(stall_minutes)]
+    if batch:
+        words += ["--batch", ",".join(str(n) for n in batch)]
+    since = moment.strftime(watch.TIME_FORMAT)
+    return f"next: gc-factory status --since {since} --wait {' '.join(words)}"
+
+
+def first_error_line(err: BaseException) -> str:
+    lines = str(err).strip().splitlines()
+    return lines[0] if lines else type(err).__name__
+
+
+def wait_loop(
+    since: datetime,
+    iso: str,
+    *,
+    every_s: float,
+    idle_s: float | None,
+    batch: list[int],
+    stall_minutes: int,
+    read: Callable[..., Snapshot] = read_snapshot,
+    sleep: Callable[[float], None] = time.sleep,
+    now: Callable[[], datetime] = lambda: datetime.now(UTC),
+) -> tuple[int, list[str]]:
+    """Poll until there is news; the exit code and the lines to print."""
+    path = waiter_record_path()
+    record = read_waiter(path)
+    if running(record):
+        return 2, [
+            f"another waiter is running (pid {record['pid']}): don't start a second"
+        ]
+    me, session = os.getpid(), session_pid()
+    seen = kept_seen(record.get("seen"), now())
+    write_waiter(path, {"pid": me, "session_pid": session, "seen": seen})
+    try:
+        started, failures = now(), 0
+        while True:
+            if session is not None and not watch.pid_alive(session):
+                return 5, ["ended: the session that started this waiter has closed"]
+            poll = now()
+            try:
+                keys = set(seen)
+                lines = news(
+                    read(
+                        since, iso, batch=batch, stall_minutes=stall_minutes, when=poll
+                    ),
+                    keys,
+                )
+                body = report(since, iso) if lines else []
+            except READ_ERRORS as err:
+                failures += 1
+                if failures >= FAILURES_ALLOWED:
+                    return 3, [f"unreachable: {first_error_line(err)}"]
+            else:
+                failures = 0
+                if lines:
+                    stamp = poll.strftime(watch.TIME_FORMAT)
+                    seen.update({key: stamp for key in keys - seen.keys()})
+                    return 0, [
+                        *(f"news: {line}" for line in lines),
+                        *body,
+                        next_line(poll, every_s, idle_s, batch, stall_minutes),
+                    ]
+            if idle_s is not None and (now() - started).total_seconds() >= idle_s:
+                return 4, [f"idle: nothing for {minutes_text(idle_s)}"]
+            sleep(every_s)
+    finally:
+        if read_waiter(path).get("pid") == me:  # not taken over meanwhile
+            write_waiter(path, {"pid": None, "session_pid": None, "seen": seen})
+
+
+def parse_batch(raw: str) -> list[int]:
+    ids = [word.strip().lstrip("#") for word in raw.split(",") if word.strip()]
+    if not ids or not all(word.isdigit() for word in ids):
+        raise ValueError(raw)
+    return list(dict.fromkeys(int(word) for word in ids))
+
+
 def main(argv: list[str] | None = None, config: Config | None = None) -> None:
     parser = argparse.ArgumentParser(
         prog="gc-factory status",
@@ -167,10 +469,47 @@ def main(argv: list[str] | None = None, config: Config | None = None) -> None:
     parser.add_argument(
         "--since", required=True, help="an ISO-8601 UTC time: 2026-11-30T12:00:00Z"
     )
+    parser.add_argument("--wait", action="store_true", help="poll until there is news")
+    parser.add_argument("--every", type=int, help="minutes between polls (default 5)")
+    parser.add_argument("--idle-after", help="exit 4 after this long with no news: 45m")
+    parser.add_argument("--stall-minutes", type=int, help="default 20")
+    parser.add_argument("--batch", help="the running batch's task IDs: 30,31")
     args = parser.parse_args(argv)
+    options = (args.every, args.idle_after, args.stall_minutes, args.batch)
+    if not args.wait and any(o is not None for o in options):
+        parser.error("--every, --idle-after, --stall-minutes and --batch need --wait")
+    every = 5 if args.every is None else args.every
+    if every < 1:
+        parser.error("--every must be at least 1 (minute)")
+    stall = 20 if args.stall_minutes is None else args.stall_minutes
+    if stall < 1:
+        parser.error("--stall-minutes must be at least 1")
+    idle: float | None = None
+    if args.idle_after is not None:
+        try:
+            idle = watch.parse_duration(args.idle_after).total_seconds()
+        except SystemExit as err:
+            parser.error(str(err))
+        if not idle:
+            parser.error("--idle-after must be longer than 0m")
+    batch: list[int] = []
+    if args.batch is not None:
+        try:
+            batch = parse_batch(args.batch)
+        except ValueError:
+            parser.error(
+                f"--batch takes task IDs separated by commas, not {args.batch!r}"
+            )
     since, iso = parse_since(args.since)
     if config is not None:
         tier.use_config(config)
     if not tier.cfg().owner:
         sys.exit("no owner login: set [project] owner in .factory/config.toml")
-    print("\n".join(report(since, iso)))
+    if not args.wait:
+        print("\n".join(report(since, iso)))
+        return
+    code, lines = wait_loop(
+        since, iso, every_s=every * 60, idle_s=idle, batch=batch, stall_minutes=stall
+    )
+    print("\n".join(lines), flush=True)
+    sys.exit(code)

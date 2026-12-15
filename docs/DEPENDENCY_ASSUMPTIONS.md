@@ -39,14 +39,14 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 
 **CC-03. When a background shell command exits, it wakes an idle session, and such a command may run for hours.**
 - How solid: undocumented, and confirmed by a real run (task 108).
-- Relied on by: `gc-factory watch run`, which the lead starts as a background command so that a finished or failed job wakes it (decision record 0055).
-- If wrong: silent. A session that waits for a wake-up never gets one, and nothing says so. The scheduled late look after the expected finish is the backstop.
+- Relied on by: `gc-factory watch run`, which the lead starts as a background command so that a finished or failed job wakes it (decision record 0055); `gc-factory status --wait`, the lead's waiter, which `skills/lead-start/SKILL.md` and `skills/lead-finish/SKILL.md` start and stop, and whose exit is the only thing that wakes an idle lead for GitHub activity (decision record 0057).
+- If wrong: silent. A session that waits for a wake-up never gets one, and nothing says so. For a long job, the scheduled late look after the expected finish is the backstop; for the waiter there is none, and the lead sleeps until the owner prompts it.
 - How to check: in a session, start a background command that sleeps for ten minutes then writes a line, go idle, and see whether the session resumes when it exits; repeat after `/compact`, and with a command that runs for hours.
 - Last confirmed: holds on Claude Code 2.1.334, VS Code extension (2026-12-12 to 2026-12-14). An idle session woke about 1 second after a command exited; one woke about 5 seconds after an exit that came after `/compact`; and a command that ran 8 h 20 min (30,000 s) ran to the end, with the session idle for most of it and nothing else scheduled, and woke it about 4 seconds after it exited.
 
 **CC-04. `CronCreate` schedules use the session's local time, and last only as long as the session; a recurring job expires after seven days.**
 - How solid: documented in the tool's own description; not checked against a documentation page.
-- Relied on by: `skills/lead-start/SKILL.md` (the status check and usage-reset checks), `skills/lead-finish/SKILL.md`, `gc-factory watch plan` (the two looks it prints).
+- Relied on by: `skills/lead-start/SKILL.md` (the one-shot usage-reset checks), `skills/lead-finish/SKILL.md` (deleting them), `gc-factory watch plan` (the two looks it prints). No recurring job is used.
 - If wrong: silent. A usage-reset check fires at the wrong hour or not at all, so a paused batch is not resumed.
 - How to check: create a one-shot job a few minutes ahead from `date` output in local time and see when it fires; read the tool description for the expiry.
 - Last confirmed: not yet confirmed.
@@ -127,6 +127,13 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - If wrong: loud, except one case. If the file is missing, has no entry for the plugin, or points at a folder that is gone, the launcher prints one line naming the problem and `claude plugin install`, and exits 1; doctor's line warns. If the record points at an older install folder that still exists, the launcher runs that old copy without a word.
 - How to check: after `claude plugin update`, run `gc-factory version` in a terminal outside Claude Code and compare it with the version `/plugin` shows.
 - Last confirmed: holds on Claude Code 2.1.334 (2026-12-15): the record had the shape described, and a launcher installed into a scratch folder ran `gc-factory version` (0.3.0) with only `/usr/bin:/bin` on PATH.
+
+**CC-16. Claude Code sets `CLAUDE_PID` in the environment of the shell commands it runs, to the process id of the Claude Code process that runs the session, and that process ends when the session does.**
+- How solid: undocumented; observed.
+- Relied on by: `scripts/gc_factory/status.py` (`gc-factory status --wait` records the session's process, ends itself once that process has gone, and lets a new waiter take over from one whose session has ended, so a waiter left behind by a closed session neither holds the record nor reports news to nobody).
+- If wrong: silent, in one case. If the variable is missing, the guard is off and a waiter left running by a closed session keeps the record until it exits, so the next session's lead is told another waiter is running and waits for a wake-up that never comes; if Claude Code stops background commands when a session ends, nothing is left behind and the guard is never needed. If the variable named another process, a waiter could end early (exit 5) and the lead would not be woken.
+- How to check: in a session, run `echo $CLAUDE_PID $PPID` and `ps -o pid,comm -p $CLAUDE_PID`; the first should be the `claude` process. Then start `gc-factory status --since <now> --wait` in the background, quit Claude Code, and check with `ps` whether the waiter is still running a few minutes later.
+- Last confirmed: the variable holds on Claude Code 2.1.334 (2026-12-15): `CLAUDE_PID` equalled the shell's parent process, named `claude`, in a subagent's shell. Whether background commands outlive a session is not yet confirmed.
 
 ## GitHub
 

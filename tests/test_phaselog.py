@@ -230,6 +230,7 @@ def test_gc_factory_phase_prints_the_lettered_name(
 # --- accepted risks: `log note --risk` --------------------------------------------------
 
 PARTS = ("Risk", "How", "Limit", "Accepted because", "Decided", "Would close it")
+MARKER = "<!-- gc-factory: log note -->"
 
 
 def risk_text(skip: str = "", bullet: str = "") -> str:
@@ -266,7 +267,8 @@ def test_a_complete_risk_note_is_posted_with_its_title(
     argv = ["note", "--risk", "Setup runs here", "--file", str(note), "--phase", "4B"]
     phaselog.main(argv)
     body = f"**Accepted risk:** Setup runs here\n\n{risk_text()}"
-    assert posted == [("issues/7/comments", "-X", "POST", "-f", f"body={body}")]
+    sent = f"body={body}\n\n{MARKER}"
+    assert posted == [("issues/7/comments", "-X", "POST", "-f", sent)]
     assert phaselog.risk_note("  Setup runs here ", risk_text()) == body
     assert "noted on https://example/7" in capsys.readouterr().out
 
@@ -330,8 +332,35 @@ def test_missing_risk_parts_come_back_in_order() -> None:
     assert phaselog.missing_risk_parts(risk_text()) == []
 
 
-def test_a_note_without_risk_is_posted_unchanged(
+def test_a_note_without_risk_is_posted_with_only_the_marker_added(
     posted: list[tuple[str, ...]],
 ) -> None:
     phaselog.main(["note", "plain text", "--phase", "4B"])
-    assert posted == [("issues/7/comments", "-X", "POST", "-f", "body=plain text")]
+    sent = f"body=plain text\n\n{MARKER}"
+    assert posted == [("issues/7/comments", "-X", "POST", "-f", sent)]
+
+
+# --- the marker: the lead's waiter skips its own notes ----------------------------------
+
+
+def test_the_marker_is_a_hidden_line_the_waiter_knows() -> None:
+    assert phaselog.NOTE_MARKER == MARKER
+    assert phaselog.is_log_note(f"Batch 7 started.\n\n{MARKER}")
+    assert not phaselog.is_log_note("Batch 7 started.")
+
+
+def test_log_show_prints_each_note_without_the_marker(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    issue = {"number": 7, "html_url": "https://example/7", "body": "# Phase 4B log"}
+    note = {
+        "user": {"login": fixture_config().owner},
+        "created_at": "2026-12-15T10:00:00Z",
+        "body": f"Batch 7 started.\n\n{MARKER}",
+    }
+    monkeypatch.setattr(phaselog, "find_issue", lambda config, phase: issue)
+    monkeypatch.setattr(phaselog.gh, "api", lambda *a, **k: [note])
+    phaselog.cmd_show(fixture_config(), "4B")
+    out = capsys.readouterr().out
+    assert "Batch 7 started." in out
+    assert MARKER not in out

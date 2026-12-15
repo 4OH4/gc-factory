@@ -426,7 +426,10 @@ def test_run_records_the_pid_then_the_final_state_and_exits_with_its_code(
         "failed oom",
     )
     assert "watch job1: failed after" in capsys.readouterr().out
-    assert clock.sleeps == [300]
+    # The record's `git rev-parse` runs with a timeout, and when git hasn't exited by the
+    # time its output closes, subprocess's own wait polls time.sleep in steps from 1 ms
+    # (seen on CI): only the watcher's own interval counts here.
+    assert [s for s in clock.sleeps if s >= 1] == [300]
 
 
 def test_run_keeps_a_replan_made_while_it_ran(
