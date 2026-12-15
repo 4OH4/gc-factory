@@ -431,7 +431,7 @@ The numbers below are defaults. Those the scripts read are set in `[limits]` in 
 
 The plugin ships two hooks for compaction, in its `hooks/hooks.json`. The plugin's `docs/LEAD_CONTEXT.md` has the code. Each prints one block of plain text.
 
-A `PreCompact` hook (no matcher, so it covers automatic compaction and `/compact`) runs just before compaction. Claude Code passes what it prints to the model that writes the summary, as instructions, and doesn't add it to the conversation. It says that if the conversation ran `/gc-factory:lead-start`, the summary must keep the phase and batch in progress, each running delivery manager and its batch, questions from agents not yet answered, scheduled checks and any usage pause with its reset time, PRs waiting on the lead, and decisions made since the handoff note was last written. Otherwise the summary is written as usual.
+A `PreCompact` hook (no matcher, so it covers automatic compaction and `/compact`) runs just before compaction. Claude Code passes what it prints to the model that writes the summary, as instructions, and doesn't add it to the conversation. It says that if the conversation ran `/gc-factory:lead-start`, the summary must keep the phase and batch in progress, each running delivery manager and its batch, questions from agents not yet answered, scheduled checks (the waiter and its `--since` time, and any usage check), and any usage pause with its reset time, PRs waiting on the lead, and decisions made since the handoff note was last written. Otherwise the summary is written as usual.
 
 A `SessionStart` hook with the `compact` matcher runs when the session restarts from compaction. It prints one line, which is added to the new context:
 

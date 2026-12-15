@@ -136,7 +136,7 @@ Read PRs and issues through `gc-factory` (`gc-factory status --since <time>` for
 
 ## Lead checks
 
-<!-- project, optional: checks the lead runs at session start and in each status check, for example "an open issue titled 'Deploy failed' means the last deploy failed: handle it before the next batch". -->
+<!-- project, optional: checks the lead runs at session start and each time the waiter wakes it, for example "an open issue titled 'Deploy failed' means the last deploy failed: handle it before the next batch". -->
 
 <!-- gc-factory:begin must-not -->
 ## Things agents must not do
