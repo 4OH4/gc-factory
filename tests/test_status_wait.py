@@ -487,3 +487,152 @@ def test_every_below_one_minute_is_a_usage_error(
     github = Repo()
     run = wait(monkeypatch, capsys, github, "--every", "0", polls=1)
     assert run.code == 2 and github.calls == []
+
+
+# --- The worker's tests: usage errors, other accounts' look-alikes, the record --------
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--idle-after", "soon"],
+        ["--idle-after", "0m"],
+        ["--stall-minutes", "0"],
+        ["--batch", "30,next"],
+    ],
+)
+def test_a_bad_option_is_a_usage_error(
+    args: list[str],
+    repo: Path,
+    records: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    github = Repo()
+    run = wait(monkeypatch, capsys, github, *args, polls=1)
+    assert run.code == 2 and github.calls == []
+    assert not status.waiter_record_path().exists()
+
+
+def test_a_wait_option_without_wait_is_a_usage_error(
+    repo: Path,
+    records: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    github = Repo()
+    argv = ["--since", SINCE, "--batch", "30"]
+    run = wait(monkeypatch, capsys, github, argv=argv, polls=1)
+    assert run.code == 2 and github.calls == []
+
+
+def test_another_accounts_needs_human_text_and_conflicting_pr_never_wake_the_lead(
+    repo: Path,
+    records: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    theirs = stranger_pr(302, mergeable="dirty")
+    flagged = f"## Independent review\n**Needs human:** {STRANGER_TEXT}"
+    github = Repo(
+        [owner_pr(301, "feat: parse dates"), theirs],
+        [posted(STRANGER, flagged, 2), posted(STRANGER, "Plain words.", 3)],
+        reviews={301: [posted(STRANGER, flagged, 4)]},
+    )
+    records.append(queued(302, "ready-to-merge", 90))  # even if a record named it
+
+    run = wait(monkeypatch, capsys, github, polls=3)
+
+    assert (run.code, run.out) == (None, "")
+    assert not [path for path, _ in github.calls if path.startswith("pulls/302")]
+
+
+def test_the_next_line_keeps_every_option_and_idle_names_the_duration(
+    repo: Path,
+    records: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    github = Repo(issues=[issue(40, "Dates come out in the wrong zone", OWNER)])
+    run = wait(
+        monkeypatch, capsys, github, "--every", "2", "--idle-after", "1h30m", polls=1
+    )
+    assert run.out.splitlines()[-1] == (
+        "next: gc-factory status --since 2026-11-30T12:01:00Z --wait --every 2 "
+        "--idle-after 1h30m --stall-minutes 20"
+    )
+    end_process()
+    quiet = wait(monkeypatch, capsys, Repo(), argv=run.next_argv(), polls=100)
+    assert quiet.code == 4 and "idle: nothing for 1h30m" in quiet.out.splitlines()
+    assert quiet.clock.sleeps == [120] * 45
+
+
+def test_the_record_keeps_what_was_reported_for_seven_days(
+    repo: Path,
+    records: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    github = Repo(issues=[issue(40, "Dates come out in the wrong zone", OWNER)])
+    first = wait(monkeypatch, capsys, github)
+    assert first.news() == ["news: triage: #40 Dates come out in the wrong zone"]
+    record = json.loads(status.waiter_record_path().read_text(encoding="utf-8"))
+    assert record["pid"] is None and record["seen"] == {
+        "triage:40": "2026-11-30T12:01:00Z"
+    }
+
+    end_process()
+    later = wait(monkeypatch, capsys, github, polls=1, start=START + timedelta(days=6))
+    assert (later.code, later.out) == (None, "")
+    end_process()
+    week = wait(monkeypatch, capsys, github, start=START + timedelta(days=7))
+    assert week.news() == first.news()
+
+
+def test_report_failure_after_news_keeps_the_news_for_the_next_poll(
+    repo: Path,
+    records: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    github = Repo(issues=[issue(40, "Dates come out in the wrong zone", OWNER)])
+    real = status.report
+    failed: list[str] = []
+
+    def flaky(*a: Any) -> list[str]:
+        if not failed:
+            failed.append("once")
+            sys.exit("gh: Server Error (HTTP 502)")
+        return real(*a)
+
+    monkeypatch.setattr(status, "report", flaky)
+    run = wait(monkeypatch, capsys, github)
+    assert run.code == 0 and len(run.clock.sleeps) == 1
+    assert run.news() == ["news: triage: #40 Dates come out in the wrong zone"]
+
+
+def test_a_waiter_whose_session_has_ended_ends_without_reading(
+    repo: Path,
+    records: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("CLAUDE_PID", str(dead_pid()))  # nobody would read its news
+    github = Repo(issues=[issue(40, "Dates come out in the wrong zone", OWNER)])
+    run = wait(monkeypatch, capsys, github, polls=1)
+    assert run.code == 5 and github.calls == []
+
+
+def test_a_live_waiter_from_an_ended_session_is_taken_over(
+    repo: Path,
+    records: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    path = status.waiter_record_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    record = {"pid": os.getppid(), "session_pid": dead_pid()}
+    path.write_text(json.dumps(record), encoding="utf-8")
+    monkeypatch.delenv("CLAUDE_PID", raising=False)
+    run = wait(monkeypatch, capsys, Repo(), polls=1)
+    assert run.code is None and run.clock.sleeps == [300]
