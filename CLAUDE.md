@@ -29,7 +29,7 @@ These are hard rules. If a task seems to require breaking one, stop and say so.
 4. **Briefs stay complete by themselves, and short.** No agent needs `AUTOMATION.md` in context. A brief may leave an instruction that applies only in some projects or cases to the `gc-factory` command that prints it when it applies, naming the command at that step. A new option goes to a setup question in config, then a command, then a rarely run skill; prose in a brief or the `CLAUDE.md` template is the exception, and `tests/word_counts.py` shows its cost in each PR (decision records 0043 and 0052).
 5. **The human owns the limits.** Anything agents must not change themselves (the fixed Tier C list, the gate's conditions, the settings snippet, the cost-of-failure statement) stays human-owned in the projects the plugin serves. Don't add a way for agents to loosen them.
 6. **Credentials.** `usage` reads Claude Code's local login token: it must never print, log or save it, and must fail open when it can't read usage.
-7. **No third-party content.** Nothing from news-bot's live data, evaluation snapshots or article text goes into this repo. The source project's names (`news-bot`, `4OH4`, `newsfeed`) appear only in `docs/case-studies/news-bot.md` and links to it, decision records' evidence links, `README.md` credits, config examples (`docs/CONFIGURATION.md`, this repo's own `.factory/config.toml`), `docs/EXTRACTION_MAP.md`, and this repo's own GitHub URLs and author name (`4OH4/gc-factory`, the manifest).
+7. **No third-party content.** Nothing from news-bot's live data, evaluation snapshots or article text goes into this repo. The source project's names (`news-bot`, `4OH4`, `newsfeed`) appear only in `docs/case-studies/news-bot.md` and links to it, decision records' evidence links, `README.md` credits, config examples (`docs/CONFIGURATION.md`, this repo's own `.factory/config.toml`), `docs/EXTRACTION_MAP.md`, this repo's own GitHub URLs and author name (`4OH4/gc-factory`, the manifest in `.claude-plugin/`), this file, and `tests/test_source_names.py`. That test enforces the rule, so `uv run pytest -q` and CI fail on a name anywhere else.
 
 ## Cost of failure
 
@@ -50,8 +50,7 @@ Every document except `docs/PROJECT_NARRATIVE.md`, `docs/narrative/` and `docs/d
 Before opening a PR:
 
 - `uv run pytest -q`, `uv run ruff check scripts tests` and `uv run ruff format --check scripts tests` pass (CI runs all three);
-- `claude plugin validate .` passes, once the manifest exists;
-- `grep -rnE 'news-bot|4OH4|newsfeed' --exclude-dir=.git .` finds only the places rule 7 allows (and `factory-extraction-brief.md`, which is not committed);
+- `claude plugin validate .` passes, once the manifest exists.
 
 ## Workflow (this repo)
 
