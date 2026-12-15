@@ -1,0 +1,7 @@
+## 2026-12-15: Phase 5 scripts the batch loop and keeps the driver local
+
+Phase 5 was planned as two changes: the delivery manager's batch loop as a workflow script, and lead sessions started by GitHub events or schedules through cloud routines. On 2026-12-15 the owner kept the first and dropped the second. The repository is public, so any account could start an event-driven session, and the owner won't let outside accounts drive sessions that act with the owner's access ([0056](decisions/0056-the-driver-stays-on-the-owners-machine.md)).
+
+The design (`docs/phases/phase-5.md`) follows that direction. The lead runs each batch as a workflow script that takes every task through the same steps and calls a model only for the work and for the delivery manager's judgement calls, whose brief shrinks to those rules. Delivery becomes one command, `gc-factory deliver`. The lead's 15-minute check gives way to `gc-factory status --wait`, a local poller that wakes the lead only when the owner's account acts. A live run of the Workflow tool comes first, because the design rests on behaviour nobody has seen. Success is measured in tokens: the exit batch should cost a third fewer orchestration tokens per merged PR than Phase 4B's last batches, read from session transcripts.
+
+The plan's Phase 5 entry, its risk line about cloud sessions, the findings document and the deferred-work entry that waited on routines were updated to match.

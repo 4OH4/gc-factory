@@ -94,15 +94,22 @@ Phases 0 to 3 follow the owner's extraction brief: extract faithfully first, the
 
 ### Phase 5: Automate the loop
 
-- **Why:** the delivery manager's batch loop is a brief the model follows, and the lead polls GitHub every 15 minutes from a long-running session. A workflow script would make every task follow the same steps in order, and sessions started by GitHub events would react at once and keep each lead session short.
-- **Epics:** first, an investigation of what Claude Code's dynamic workflows and routines support today (PR #13). Then the delivery manager's loop as a workflow script, and lead sessions started by GitHub events. Those tasks are planned from the investigation's findings.
-- **Exit and milestone demo:** set when the tasks are planned.
-- **Findings so far:** `docs/PHASE_5_FINDINGS.md` (PR #13) answers what could be checked offline and proposes the tasks.
-- **Status:** the investigation (PR #13) is done; the tasks are not yet written. Before they are, re-read the findings against what Phase 4B changed in the loop: rounds with no long waits (#105), `gc-factory watch` (#109) and `gc-factory checks` (#99).
+- **Why:** the delivery manager's batch loop is a 2,700-word brief a model follows through every step of every task, and the lead wakes every 15 minutes whether or not anything changed. Most of those tokens go on steps that need no judgement. A workflow script would take each task through the same steps in order and call a model only for the work and the judgement calls, which keep work moving and catch the edge cases; a local poller would wake the lead only when the owner acts.
+- **Design constraint:** the driver stays on the owner's machine. No session is started by a GitHub event, a schedule, a routine or a GitHub Action, and only the owner's account's activity wakes a model ([0056](decisions/0056-the-driver-stays-on-the-owners-machine.md), the owner's direction of 2026-12-15). Phase 4B's constraint holds: no instruction bloat.
+- **Epics and order:**
+  1. The first batch, from the Phase 4B milestone report: the PR queue keeps its review stage after a rebase (#219); the size before a push (#220); `gc-factory watch` follow-ups (#221); the reviewers' failure patterns (#222); the rule 7 name check as a test (#223); a launcher so the owner can run `gc-factory` in their own terminal (#224).
+  2. Scripted delivery: a live run of the Workflow tool from the lead's session (#217), beside the first batch; `gc-factory deliver`, delivery as one command (#225); the batch workflow script (#229); then the switch-over, where the lead runs each batch with it and the delivery manager's brief keeps only its judgement calls (#230).
+  3. A local driver: `gc-factory status --wait` replaces the recurring status check (#226).
+  4. Measuring: orchestration tokens per merged PR from session transcripts (#218).
+  5. Carried: #107, revised against the workflow once the owner releases #28; #24, the owner's decision; #88, a review of the setup's handover to the first lead session, after #224.
+- **Design:** `docs/phases/phase-5.md`. Findings: `docs/PHASE_5_FINDINGS.md`.
+- **Exit:** the tasks above are merged or closed by an investigation's result, except #107 and #28 while the owner holds #28, and #24; on the owner's machine, with the plugin updated to the release that carries #230, one batch of at least three tasks runs end to end as the batch workflow the lead starts, each task merged through `gc-factory tier merge`, marked ready for the owner, or escalated with its reason; the lead runs no recurring status check during it and is woken only by the poller, the workflow's end or the owner; `tests/token_use.py` reports that batch's orchestration tokens per merged PR beside Phase 4B's batches 25 to 33, with a target of a third fewer; the tests and CI pass.
+- **Milestone demo:** in this repo: `gc-factory version` prints the release; in the owner's terminal, `gc-factory status --since <an hour ago> --wait --every 1 --idle-after 3m` exits idle, and started again, exits within about a minute of the owner's comment on a PR; `gc-factory deliver <a reviewed PR> --dry-run` shows what it would do; `/gc-factory:lead-start` starts the batch workflow, `/workflows` shows its stages, and `CronList` shows no recurring check; the batch report comes from the workflow's result; `tests/token_use.py` prints the figures against the baseline; `wc -w agents/delivery-manager.md` is well under 2,739. The steps are in the design.
+- **Status:** designed (2026-12-15); the first batch is building.
 
 ## Risks and open questions
 
 - Plugin features changed a lot during 2026; each one is checked against the current docs before it is relied on.
 - From #27 until it is reworked, the eval suite doesn't run: its fixture uses the `backlog` mode.
-- Phase 5 rests on Claude Code features that are new and may not fit: whether a plugin loads in a cloud session, and how an evaluation that needs local data would run there, are open (PR #13).
+- Phase 5 rests on the Workflow tool, which is new: whether it starts the plugin's agents in worktrees, whether the lead stays free while it runs, and whether an unattended start needs a standing permission are open until the live run (#217). If the lead isn't free, a background delivery-manager session runs the workflow instead.
 - Open questions for the owner are listed at the end of `docs/EXTRACTION_MAP.md`.
