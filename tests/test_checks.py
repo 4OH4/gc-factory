@@ -806,6 +806,80 @@ def test_a_sigterm_while_the_step_is_starting_still_stops_the_step(
     assert started[0].poll() is not None  # the step was stopped, not left running
 
 
+class _Hung(Exception):
+    pass
+
+
+class _SigtermAfterAcquire:
+    """Stands in for `Popen._waitpid_lock`: the first non-blocking acquire that succeeds
+    is followed at once by SIGTERM, so the handler runs with the lock held, before the
+    caller's `try` can release it. The real race is a few bytecodes wide."""
+
+    def __init__(self, lock: Any) -> None:
+        self.lock = lock
+        self.sent = False
+
+    def acquire(self, *args: Any, **kwargs: Any) -> bool:
+        got = self.lock.acquire(*args, **kwargs)
+        if got and not self.sent:
+            self.sent = True
+            os.kill(os.getpid(), signal.SIGTERM)
+        return got
+
+    def release(self) -> None:
+        self.lock.release()
+
+    def __enter__(self) -> Any:
+        return self.lock.__enter__()
+
+    def __exit__(self, *exc: object) -> Any:
+        return self.lock.__exit__(*exc)
+
+
+def test_a_sigterm_inside_the_steps_wait_doesnt_leave_stop_waiting_for_ever(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real_popen = subprocess.Popen
+    started: list[Any] = []
+
+    def popen_with_wrapped_lock(*args: Any, **kwargs: Any) -> Any:
+        proc = real_popen(*args, **kwargs)
+        proc._waitpid_lock = _SigtermAfterAcquire(proc._waitpid_lock)
+        started.append(proc)
+        return proc
+
+    def watchdog(signum: int, frame: Any) -> None:
+        raise _Hung
+
+    monkeypatch.setattr(subprocess, "Popen", popen_with_wrapped_lock)
+    previous = signal.signal(signal.SIGTERM, checks._interrupt)
+    previous_alarm = signal.signal(signal.SIGALRM, watchdog)
+    outcome: Any = None
+    problem = ""
+    signal.setitimer(signal.ITIMER_REAL, 10)  # a hang fails the test, not the suite
+    try:
+        outcome = checks._run(["sh", "-c", "sleep 30"], tmp_path, 60)
+    except _Hung:
+        problem = "_run hung waiting for the step's process"
+    except KeyboardInterrupt:
+        problem = "the interrupt escaped _run"
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous_alarm)
+        signal.signal(signal.SIGTERM, previous)
+        for proc in started:  # don't leave the step or a held lock behind
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            if proc._waitpid_lock.lock.locked():
+                proc._waitpid_lock.release()
+            proc.wait()
+
+    assert not problem, problem
+    assert outcome == ("interrupted", "")
+
+
 def test_the_checkouts_git_hooks_dont_run_on_the_throwaway_merge(
     project: Project, capfd: pytest.CaptureFixture[str]
 ) -> None:
