@@ -21,6 +21,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -193,9 +194,15 @@ def read_record(job: str, cwd: Path | None = None) -> dict[str, Any] | None:
 def write_record(job: str, record: dict[str, Any], cwd: Path | None = None) -> None:
     directory = record_dir(cwd)
     directory.mkdir(parents=True, exist_ok=True)
-    (directory / f"{job}.json").write_text(
-        json.dumps(record, indent=2) + "\n", encoding="utf-8"
-    )
+    # Atomic: the lead and its watcher both write this file.
+    fd, tmp = tempfile.mkstemp(dir=directory, prefix=f".{job}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(json.dumps(record, indent=2) + "\n")
+        os.replace(tmp, directory / f"{job}.json")
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
 
 
 def pid_alive(pid: object) -> bool:
@@ -256,12 +263,21 @@ def cmd_plan(args: argparse.Namespace) -> None:
     elif old and "first_look_minutes" in old:
         cfg.first_look_minutes = old["first_look_minutes"]
     if args.expect:
-        started = parse_time(args.started) if args.started else now
-        expected = started + parse_duration(args.expect)
+        replan = False
+        running_job = old if old and old.get("state") is None else None
+        if args.started:
+            started = parse_time(args.started)
+        elif running_job and "started" in running_job:
+            started = parse_time(running_job["started"])  # re-plan of an overrun
+            replan = True
+        else:
+            started = now
+        base = running_job or {}  # a finished job's new run starts clean
+        expected = (now if replan else started) + parse_duration(args.expect)
         write_record(
             job,
             {
-                **(old or {}),
+                **base,
                 "job": job,
                 "started": started.strftime(TIME_FORMAT),
                 "expected": expected.strftime(TIME_FORMAT),
@@ -270,6 +286,8 @@ def cmd_plan(args: argparse.Namespace) -> None:
         )
     elif old:
         started, expected = parse_time(old["started"]), parse_time(old["expected"])
+        if args.first_look is not None:
+            write_record(job, {**old, "first_look_minutes": cfg.first_look_minutes})
     else:
         sys.exit(f"no recorded job {job}: give --expect <duration>, such as 24h")
     print(
