@@ -7,7 +7,7 @@ description: End a factory lead development session cleanly. Accounts for a runn
 
 ## 1. Account for agents
 
-First delete the recurring status check (`CronList`, then `CronDelete`) so that it can't fire during the finish. Delete any usage-reset check too, unless the handoff records a pause it serves.
+First stop the waiter (`gc-factory status --wait`) by stopping its background command, unless it has already exited, so that it can't wake you during the finish. Delete any usage-reset check too (`CronList`, then `CronDelete`), unless the handoff records a pause it serves.
 
 List any delivery manager or architect still running. For each one, either:
 - wait for it to report, then handle the report as in `/gc-factory:lead-start`; or
@@ -28,7 +28,7 @@ Anything with uncommitted or unmerged work is **kept and listed**. Never force-d
 
 ## 3. Reconcile the Phase Log
 
-First read the comments on PRs merged since the last check (`/gc-factory:lead-start` "Status check"), because the owner may have merged one during this session. Turn any unactioned comment into a follow-up task, and record the last PR checked in the handoff note.
+First read the comments on PRs merged since the last check (`/gc-factory:lead-start` step 1), because the owner may have merged one during this session. Turn any unactioned comment into a follow-up task, and record the last PR checked in the handoff note.
 
 Before you replace the handoff note, go through this session's reports to the human. Anything you said would be recorded, any decision or friction you raised, and any correction from the human must be in the Phase Log (`/gc-factory:lead-start` step 5, `gc-factory log note`). Add what's missing now, because the handoff note isn't a record and the next finish overwrites it.
 
@@ -39,7 +39,7 @@ Update the `lead-handoff` memory file, replacing its contents. Use absolute date
 - what the last batch merged and what is parked, and the merge queue (tasks in "Human review") with what each merge unlocks;
 - what is In progress, in Agent review or kept back, and why;
 - any usage pause: which limit and when it resets. A scheduled check dies with the session, so the next `/gc-factory:lead-start` picks the work up;
-- the start time of the last status check, in UTC, which the next session uses as `SINCE`;
+- the time in the waiter's last `next:` line, in UTC, which the next session uses as `SINCE`;
 - the next steps, including the next batch and any decision waiting on the user.
 
 Don't copy information the board, git history or the Phase Log already holds. Record only what the next session needs to act.
@@ -51,9 +51,9 @@ Tell the user, briefly:
 - anything only they can do;
 - how to resume: start a new conversation in this folder with `/gc-factory:lead-start`.
 
-If the three quiet status checks in `/gc-factory:lead-start` started this finish, no agents are running and the human isn't watching. Don't wait for or ask them anything. Open the report with a banner that can't be missed when they come back:
+If the waiter's idle exit in `/gc-factory:lead-start` started this finish, no agents are running and the human isn't watching. Don't wait for or ask them anything. Open the report with a banner that can't be missed when they come back:
 
 ```
-## ✅ Lead session finished at <HH:MM, date> (first quiet check at <HH:MM>)
+## ✅ Lead session finished at <HH:MM, date> (idle since <HH:MM>)
 Nothing more can be done until you review. Start a new conversation in this folder with /gc-factory:lead-start to resume.
 ```
