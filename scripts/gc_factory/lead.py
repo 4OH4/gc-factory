@@ -466,16 +466,21 @@ def watched_jobs(root: Path) -> list[str]:
 
     lines: list[str] = []
     for path in sorted(watch.record_dir(root).glob("*.json")):
+        if not watch.JOB_NAME.fullmatch(path.stem):
+            continue
         try:
             record = json.loads(path.read_text(encoding="utf-8"))
             expected = watch.describe(watch.parse_time(record["expected"]))
         except (OSError, ValueError, KeyError, SystemExit):
             continue
-        watcher = (
-            "watcher running"
-            if watch.pid_alive(record.get("pid"))
-            else f"no watcher: run gc-factory watch plan {path.stem}"
-        )
+        if watch.pid_alive(record.get("pid")):
+            watcher = "watcher running"
+        elif record.get("state") in ("finished", "failed", "stale", "unreachable"):
+            watcher = (
+                f"no watcher: once acted on, run gc-factory watch done {path.stem}"
+            )
+        else:
+            watcher = f"no watcher: run gc-factory watch plan {path.stem}"
         lines.append(
             f"  {path.stem}: expected finish {expected}, last state "
             f"{record.get('state', 'unknown')}, {watcher}"

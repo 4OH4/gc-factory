@@ -447,7 +447,9 @@ def test_run_keeps_a_replan_made_while_it_ran(
     record = watch.read_record("job1", repo)
     assert record is not None
     started = datetime.fromisoformat(record["started"])
-    assert datetime.fromisoformat(record["expected"]) - started == timedelta(hours=48)
+    # A re-plan keeps the start and measures the new expectation from now.
+    gap = datetime.fromisoformat(record["expected"]) - started
+    assert abs(gap - timedelta(hours=48)) <= timedelta(minutes=2)
 
 
 def test_the_stale_heartbeat_setting_is_converted_to_seconds() -> None:
