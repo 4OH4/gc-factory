@@ -4,6 +4,7 @@
 every file git tracks, so CI fails when a forbidden name is committed.
 """
 
+import os
 import re
 import subprocess
 from pathlib import PurePosixPath
@@ -93,6 +94,33 @@ def test_link_target_outside_decisions_forbidden():
     assert forbidden_lines("docs/PROJECT_PLAN.md", line) != []
 
 
+def test_decision_record_prose_in_brackets_not_after_link_forbidden():
+    line = "taken (from news-bot)"
+    assert forbidden_lines("docs/decisions/0001-x.md", line) == [
+        f"docs/decisions/0001-x.md:1: {line}"
+    ]
+
+
+def test_other_4oh4_repo_forbidden():
+    line = "see 4OH4/other-repo"
+    assert forbidden_lines("docs/PROJECT_PLAN.md", line) == [
+        f"docs/PROJECT_PLAN.md:1: {line}"
+    ]
+
+
+def test_repository_test_fails_in_ci_without_git(monkeypatch):
+    def no_git(*args, **kwargs):
+        raise FileNotFoundError("git")
+
+    monkeypatch.setattr(subprocess, "run", no_git)
+    monkeypatch.setenv("CI", "true")
+    with pytest.raises(pytest.fail.Exception):
+        test_repository_names_only_where_rule_7_allows()
+    monkeypatch.delenv("CI")
+    with pytest.raises(pytest.skip.Exception):
+        test_repository_names_only_where_rule_7_allows()
+
+
 @pytest.mark.parametrize("name", ["news-bot", "4OH4", "newsfeed"])
 def test_allowed_whole_files(name):
     for path in (
@@ -128,11 +156,14 @@ def test_repository_names_only_where_rule_7_allows():
             ["git", "ls-files", "-z"], capture_output=True, check=True, cwd=top
         ).stdout
     except (OSError, subprocess.CalledProcessError) as error:
-        pytest.skip(f"git is not available or this is not a git checkout: {error}")
+        message = f"git is not available or this is not a git checkout: {error}"
+        if os.environ.get("CI"):
+            pytest.fail(message)
+        pytest.skip(message)
+    names = [name for name in listing.decode("utf-8").split("\0") if name]
+    assert "CLAUDE.md" in names, "git ls-files listed no CLAUDE.md: nothing was read"
     found = []
-    for name in listing.decode("utf-8").split("\0"):
-        if not name:
-            continue
+    for name in names:
         try:
             with open(f"{top}/{name}", "rb") as handle:
                 text = handle.read().decode("utf-8")
