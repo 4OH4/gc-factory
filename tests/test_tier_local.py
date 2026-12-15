@@ -191,9 +191,14 @@ def test_only_the_branchs_own_changes_count_when_origin_has_moved_on(
     git("checkout", "--quiet", "-B", BRANCH, "origin/main", cwd=repo)
     git("branch", "--quiet", "-f", "main", "HEAD~1", cwd=repo)  # local main left behind
     commit(repo, {SRC: lines(10)})
+    git("checkout", "--quiet", "-b", "other", base, cwd=repo)
+    commit(repo, {"backend/src/app/c.py": lines(300)})
+    git("push", "--quiet", "origin", "HEAD:main", cwd=repo)
+    git("checkout", "--quiet", BRANCH, cwd=repo)
     result, sha = tier.classify_local("HEAD", cwd=repo)
     assert result.size == tier.SizeCount(10, 10)
     assert sha == base
+    assert sha != git("rev-parse", "origin/main", cwd=repo)
 
 
 def test_the_base_follows_origin_after_a_fetch_not_the_last_one_fetched(
@@ -201,10 +206,10 @@ def test_the_base_follows_origin_after_a_fetch_not_the_last_one_fetched(
 ) -> None:
     commit(repo, {SRC: lines(10)})
     head = git("rev-parse", "HEAD", cwd=repo)
-    url = git("remote", "get-url", "origin", cwd=repo)
-    git(
-        "push", "--quiet", url, "HEAD:main", cwd=repo
-    )  # by URL: origin/main stays stale
+    stale = git("rev-parse", "origin/main", cwd=repo)
+    git("push", "--quiet", "origin", "HEAD:main", cwd=repo)
+    # some gits update the tracking ref on a push, some don't: make it stale either way
+    git("update-ref", "refs/remotes/origin/main", stale, cwd=repo)
     assert git("rev-parse", "origin/main", cwd=repo) != head
     result, sha = tier.classify_local("HEAD", cwd=repo)
     assert sha == head
