@@ -155,3 +155,116 @@ def test_no_rebase_or_a_commit_that_exists_nowhere_is_false_and_says_nothing(
     )
     assert result is False
     assert capsys.readouterr() == ("", "")
+
+
+def reorder(root: Path) -> None:
+    """Rebase with the branch's two commits swapped: each patch stays the same."""
+    base = git("merge-base", "HEAD", "main", cwd=root)
+    first, second = git("rev-list", "--reverse", f"{base}..HEAD", cwd=root).split()
+    git("checkout", "--quiet", "-B", BRANCH, "main", cwd=root)
+    git("cherry-pick", second, first, cwd=root)
+
+
+def test_a_rebase_that_reorders_the_commits_is_a_change(
+    repo: tuple[Path, str],
+) -> None:
+    """range-diff pairs each commit with `=`, but out of order: it goes to review."""
+    root, reviewed = repo
+    advance_main(root, "c.txt", "other\n")
+    reorder(root)
+    assert tier.rebase_unchanged(reviewed, push_branch(root), cwd=root) is False
+
+
+# --- each guard, with git's answers faked at `subprocess.run` -----------------------------
+
+OLD, NEW = "a" * 40, "b" * 40  # the reviewed head and the head
+OLD_BASE, NEW_BASE = "c" * 40, "d" * 40
+SAME = "1:  aaaaaaa = 1:  bbbbbbb feat: one\n2:  aaaaaab = 2:  bbbbbbc feat: two\n"
+
+
+class FakeGit:
+    """git's answers for an unchanged rebase of two commits, each one replaceable: `count`
+    is the number of commits under the reviewed head, `new-count` under the head."""
+
+    def __init__(self, **answers: tuple[int, str] | Exception) -> None:
+        self.answers: dict[str, tuple[int, str] | Exception] = {
+            "cat-file": (0, ""),
+            "merge-base": (0, ""),
+            "merges": (0, ""),
+            "count": (0, "2\n"),
+            "new-count": (0, "2\n"),
+            "range-diff": (0, SAME),
+            **answers,
+        }
+        self.asked: list[str] = []
+
+    def __call__(
+        self, args: list[str], **_: object
+    ) -> subprocess.CompletedProcess[str]:
+        words = args[args.index("core.useReplaceRefs=false") + 1 :]
+        key = words[0]
+        if key == "rev-list":
+            key = "merges" if "--merges" in words else "count"
+            key = f"new-{key}" if key == "count" and words[-1].endswith(NEW) else key
+        self.asked.append(key)
+        answer = self.answers[key]
+        if isinstance(answer, Exception):
+            raise answer
+        code, out = answer
+        if key == "merge-base":
+            out = out or f"{OLD_BASE if words[1] == OLD else NEW_BASE}\n"
+        return subprocess.CompletedProcess(args, code, out, "")
+
+
+@pytest.mark.parametrize(
+    "answers",
+    [
+        {"merges": (0, "e" * 40 + "\n")},
+        {"count": (0, "0\n")},
+        {"merge-base": (1, "")},
+        {"range-diff": (128, "")},
+        {"range-diff": (0, SAME.replace(" = 2:", " ! 2:"))},
+        {"range-diff": (0, SAME.splitlines()[0] + "\n")},
+        {
+            "range-diff": (
+                0,
+                "2:  aaaaaab = 1:  bbbbbbb x\n1:  aaaaaaa = 2:  bbbbbbc y\n",
+            )
+        },
+        {"range-diff": (0, SAME + "3:  aaaaaac = 3:  bbbbbbd feat: three\n")},
+        {"range-diff": subprocess.TimeoutExpired(["git"], 60)},
+    ],
+    ids=[
+        "a-merge-commit",
+        "no-commits",
+        "no-merge-base",
+        "range-diff-fails",
+        "a-changed-commit",
+        "a-commit-unpaired",
+        "out-of-order",
+        "more-pairs-than-commits",
+        "a-timeout",
+    ],
+)
+def test_each_doubt_about_the_commits_is_false(
+    monkeypatch: pytest.MonkeyPatch, answers: dict[str, tuple[int, str] | Exception]
+) -> None:
+    monkeypatch.setattr(subprocess, "run", FakeGit(**answers))
+    assert tier.rebase_unchanged(OLD, NEW) is False
+
+
+def test_different_numbers_of_commits_is_false(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = FakeGit(**{"new-count": (0, "3\n")})
+    monkeypatch.setattr(subprocess, "run", fake)
+    assert tier.rebase_unchanged(OLD, NEW) is False
+    assert "range-diff" not in fake.asked
+
+
+def test_the_faked_unchanged_rebase_is_true(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The fake reaches every guard: with no answer replaced, the rebase is unchanged."""
+    fake = FakeGit()
+    monkeypatch.setattr(subprocess, "run", fake)
+    assert tier.rebase_unchanged(OLD, NEW) is True
+    assert fake.asked[-1] == "range-diff"
