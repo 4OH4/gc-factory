@@ -586,19 +586,28 @@ def sigterm_guard() -> Any:
 
 
 def gone(pid: int, within: float = 5.0) -> bool:
-    """Whether the process has ended (or is a zombie waiting to be reaped) in time."""
+    """Whether the process has ended (or is a zombie, or being reaped) in time."""
     deadline = time.monotonic() + within
     while True:
         try:
             os.kill(pid, 0)
             stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
-            if stat.rsplit(")", 1)[1].split()[0] == "Z":
+            if stat.rsplit(")", 1)[1].split()[0] in ("Z", "X"):
                 return True
         except (ProcessLookupError, FileNotFoundError):
             return True
         if time.monotonic() >= deadline:
             return False
         time.sleep(0.05)
+
+
+def kill_if_running(pid: int) -> None:
+    """SIGKILL the process unless it has ended; one that goes in between is fine."""
+    if not gone(pid, 0):
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
 
 
 @pytest.mark.parametrize(
@@ -791,8 +800,7 @@ def test_a_step_ends_with_everything_it_left_running(tmp_path: Path) -> None:
         assert ended == ("passed", "")
         assert gone(pid)
     finally:
-        if not gone(pid, 0):
-            os.kill(pid, signal.SIGKILL)
+        kill_if_running(pid)
 
 
 def test_sigterm_to_checks_here_stops_the_step_and_what_it_started(
@@ -816,8 +824,7 @@ def test_sigterm_to_checks_here_stops_the_step_and_what_it_started(
         assert gone(pid)
         assert signal.getsignal(signal.SIGTERM) is sigterm_guard
     finally:
-        if not gone(pid, 0):
-            os.kill(pid, signal.SIGKILL)
+        kill_if_running(pid)
 
 
 def test_a_sigterm_while_the_step_is_starting_still_stops_the_step(
