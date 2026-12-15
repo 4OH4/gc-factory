@@ -781,6 +781,31 @@ def test_sigterm_to_checks_here_stops_the_step_and_what_it_started(
             os.kill(pid, signal.SIGKILL)
 
 
+def test_a_sigterm_while_the_step_is_starting_still_stops_the_step(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The window between the step starting and its wait beginning is a few instructions
+    # wide, so the signal is sent from inside it here instead of left to chance.
+    real_popen = subprocess.Popen
+    started: list[Any] = []
+
+    def popen_then_sigterm(*args: Any, **kwargs: Any) -> Any:
+        proc = real_popen(*args, **kwargs)
+        started.append(proc)
+        os.kill(os.getpid(), signal.SIGTERM)
+        return proc
+
+    monkeypatch.setattr(subprocess, "Popen", popen_then_sigterm)
+    previous = signal.signal(signal.SIGTERM, checks._interrupt)
+    try:
+        outcome = checks._run(["sh", "-c", "sleep 30"], tmp_path, 60)
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+
+    assert outcome == ("interrupted", "")
+    assert started[0].poll() is not None  # the step was stopped, not left running
+
+
 def test_the_checkouts_git_hooks_dont_run_on_the_throwaway_merge(
     project: Project, capfd: pytest.CaptureFixture[str]
 ) -> None:

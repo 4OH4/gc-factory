@@ -57,6 +57,10 @@ def command_argv(command: str, wrapper: str) -> list[str]:
     return [*shlex.split(wrapper), "sh", "-c", command]
 
 
+_starting = False  # a step is being started, so SIGTERM waits for `_run` to be ready
+_held = False  # a SIGTERM arrived while it was
+
+
 def _stop(proc: subprocess.Popen[Any]) -> None:
     """End the step's process group: the step and anything it left running."""
     try:
@@ -69,13 +73,23 @@ def _stop(proc: subprocess.Popen[Any]) -> None:
 def _run(argv: list[str], cwd: Path, timeout_s: float) -> tuple[str, str]:
     """Run one step, streaming its output: its outcome and a detail for the step's line."""
     started = time.monotonic()
+    # A SIGTERM that lands while the step is starting would raise before the `try` below
+    # and leave the step running, so `_interrupt` holds it until the `try` is reached.
+    global _starting, _held
+    _starting, _held = True, False
     try:
         proc = subprocess.Popen(
             argv, cwd=cwd, stdin=subprocess.DEVNULL, start_new_session=True
         )
     except OSError as err:
+        _starting = False
+        if _held:
+            raise KeyboardInterrupt from err
         return "couldn't start", f"({err})"
     try:
+        _starting = False
+        if _held:
+            raise KeyboardInterrupt
         code = proc.wait(timeout=timeout_s)
     except subprocess.TimeoutExpired:
         return "timed out", f"after {timeout_s / 60:g} minutes"
@@ -223,6 +237,10 @@ def _ending(
 
 
 def _interrupt(signum: int, frame: Any) -> None:
+    global _held
+    if _starting:  # a step is starting: `_run` raises this once it can stop the step
+        _held = True
+        return
     raise KeyboardInterrupt
 
 
