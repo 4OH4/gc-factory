@@ -54,7 +54,11 @@ class Unreadable(Exception):
 
 
 def parse(stamp: str) -> datetime:
-    return datetime.strptime(stamp, STAMP).replace(tzinfo=UTC)
+    """Any ISO 8601 timestamp GitHub returns, as an aware UTC datetime."""
+    when = datetime.fromisoformat(stamp)
+    if when.tzinfo is None:
+        return when.replace(tzinfo=UTC)
+    return when.astimezone(UTC)
 
 
 def show(when: datetime) -> str:
@@ -88,6 +92,8 @@ def read_nightly(config: Config, now: datetime | None = None) -> Nightly:
         return _read(config, now)
     except Unreadable as err:
         return Nightly("unreadable", reason=str(err))
+    except ValueError as err:
+        return Nightly("unreadable", reason=f"a timestamp wasn't readable ({err})")
 
 
 def _read(config: Config, now: datetime) -> Nightly:
