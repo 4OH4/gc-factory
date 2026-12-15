@@ -175,6 +175,69 @@ def test_a_rebase_that_reorders_the_commits_is_a_change(
     assert tier.rebase_unchanged(reviewed, push_branch(root), cwd=root) is False
 
 
+@pytest.mark.parametrize(
+    ("path", "before", "after"),
+    [
+        ("img.bin", b"\x00\x01image", b"\x00\x02other image"),
+        ("deps.lock", b"pkg==1.0\n", b"pkg==6.6.6 # unreviewed\n"),
+    ],
+    ids=["binary", "marked-minus-diff"],
+)
+def test_a_file_amended_during_the_rebase_that_git_shows_as_binary_is_a_change(
+    repo: tuple[Path, str], path: str, before: bytes, after: bytes
+) -> None:
+    """range-diff reads both versions as "Binary files differ" and pairs them with `=`."""
+    root, _ = repo
+    (root / ".gitattributes").write_text("*.lock -diff\n", encoding="utf-8")
+    (root / path).write_bytes(before)
+    git("add", ".gitattributes", path, cwd=root)
+    git("commit", "--quiet", "-m", f"feat: add {path}", cwd=root)
+    reviewed = push_branch(root)
+    advance_main(root, "c.txt", "other\n")
+    git("rebase", "--quiet", "main", cwd=root)
+    (root / path).write_bytes(after)
+    git("commit", "--quiet", "--amend", "--all", "--no-edit", cwd=root)
+    head = push_branch(root)
+    pairs = git(
+        "range-diff", "--no-color", f"main~1..{reviewed}", f"main..{head}", cwd=root
+    )
+    assert "3:" in pairs and " ! " not in pairs  # what the binary check stands in for
+    assert tier.rebase_unchanged(reviewed, head, cwd=root) is False
+
+
+def test_a_rebase_with_no_commits_of_its_own_is_false(repo: tuple[Path, str]) -> None:
+    """Two heads already on main give two empty ranges, which range-diff calls equal."""
+    root, _ = repo
+    before = git("rev-parse", "main", cwd=root)
+    advance_main(root, "c.txt", "other\n")
+    after = git("rev-parse", "main", cwd=root)
+    assert tier.rebase_unchanged(before, after, cwd=root) is False
+
+
+def test_a_sha_that_is_not_a_full_lower_case_sha_is_false(
+    repo: tuple[Path, str],
+) -> None:
+    """The unchanged rebase is True by its full SHAs, and False by any other name."""
+    root, reviewed = repo
+    advance_main(root, "c.txt", "other\n")
+    git("rebase", "--quiet", "main", cwd=root)
+    head = push_branch(root)
+    assert tier.rebase_unchanged(reviewed, head, cwd=root) is True
+    for old, new in [(reviewed[:12], head), (reviewed, head[:12]), (reviewed, "HEAD")]:
+        assert tier.rebase_unchanged(old, new, cwd=root) is False
+
+
+def test_a_local_branch_named_like_the_remote_default_branch_is_ignored(
+    repo: tuple[Path, str],
+) -> None:
+    """`origin/main` would mean refs/heads/origin/main, here main before it advanced."""
+    root, reviewed = repo
+    git("branch", "origin/main", "main", cwd=root)
+    advance_main(root, "c.txt", "other\n")
+    git("rebase", "--quiet", "main", cwd=root)
+    assert tier.rebase_unchanged(reviewed, push_branch(root), cwd=root) is True
+
+
 # --- each guard, with git's answers faked at `subprocess.run` -----------------------------
 
 OLD, NEW = "a" * 40, "b" * 40  # the reviewed head and the head
@@ -193,6 +256,7 @@ class FakeGit:
             "merges": (0, ""),
             "count": (0, "2\n"),
             "new-count": (0, "2\n"),
+            "log": (0, "1\t1\ta.txt\n"),
             "range-diff": (0, SAME),
             **answers,
         }
@@ -221,7 +285,10 @@ class FakeGit:
     [
         {"merges": (0, "e" * 40 + "\n")},
         {"count": (0, "0\n")},
+        {"count": (0, "0\n"), "new-count": (0, "0\n"), "range-diff": (0, "")},
         {"merge-base": (1, "")},
+        {"log": (0, "1\t1\ta.txt\n-\t-\timg.bin\n")},
+        {"log": (128, "")},
         {"range-diff": (128, "")},
         {"range-diff": (0, SAME.replace(" = 2:", " ! 2:"))},
         {"range-diff": (0, SAME.splitlines()[0] + "\n")},
@@ -237,7 +304,10 @@ class FakeGit:
     ids=[
         "a-merge-commit",
         "no-commits",
+        "no-commits-in-either-range",
         "no-merge-base",
+        "a-binary-file",
+        "numstat-fails",
         "range-diff-fails",
         "a-changed-commit",
         "a-commit-unpaired",

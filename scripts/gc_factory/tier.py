@@ -1449,8 +1449,10 @@ def _git_out(*args: str, cwd: Path | None) -> str | None:
 
 def _pr_range(sha: str, cwd: Path | None) -> tuple[str, int] | None:
     """`<merge base with the default branch>..<sha>` and its number of commits, or None if
-    it can't be read, is empty or holds a merge commit."""
-    base = _git_out("merge-base", sha, f"origin/{cfg().default_branch}", cwd=cwd)
+    it can't be read, is empty, holds a merge commit or changes a file git shows as binary
+    (range-diff reads every such change as "Binary files differ", whatever the content)."""
+    remote = f"refs/remotes/origin/{cfg().default_branch}"
+    base = _git_out("merge-base", sha, remote, cwd=cwd)
     if base is None or not SHA_RE.fullmatch(base.strip()):
         return None
     span = f"{base.strip()}..{sha}"
@@ -1458,14 +1460,18 @@ def _pr_range(sha: str, cwd: Path | None) -> tuple[str, int] | None:
     count = _git_out("rev-list", "--count", span, cwd=cwd)
     if merges is None or merges.strip() or count is None or not count.strip().isdigit():
         return None
+    stats = _git_out("log", "--numstat", "--no-textconv", "--format=", span, cwd=cwd)
+    if stats is None or any(ln.startswith("-\t") for ln in stats.splitlines()):
+        return None
     return (span, int(count)) if int(count) > 0 else None
 
 
 def rebase_unchanged(reviewed: str, head: str, cwd: Path | None = None) -> bool:
     """True only if `head` is `reviewed` rebased with each of the PR's own commits unchanged:
     `git range-diff` pairs every commit, in order, with `=`. Any doubt gives False: the same
-    SHA, a commit that can't be found, a merge commit, a different number of commits, any
-    changed, added or dropped commit, or a git error or timeout. Never raises or prints."""
+    SHA, a commit that can't be found, a merge commit, a change to a file git shows as binary,
+    a different number of commits, any changed, added or dropped commit, or a git error or
+    timeout. Never raises or prints."""
     if reviewed == head or not (SHA_RE.fullmatch(reviewed) and SHA_RE.fullmatch(head)):
         return False
     try:

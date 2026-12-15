@@ -1361,3 +1361,25 @@ def test_queue_compares_the_commits_with_rebase_unchanged(
     rec = Recorded(comments=[checked_review(50)], commits=[commit(HEAD_SHA, 20)])
     assert stage_of(monkeypatch, capsys, rec) == "ready-for-delivery-review"
     assert fake.calls == [(REVIEWED, HEAD_SHA)]
+
+
+def test_a_quoted_checked_at_line_does_not_count() -> None:
+    """A review quoting an earlier one's `Checked at` line names only its own line's SHA."""
+    quoted = f"> Checked at {REVIEWED}"
+    assert (
+        tier.reviewed_head(f"## Independent review\n\n{quoted}\n\n{CHECKS_LINE}")
+        is None
+    )
+    own = "0" * 40
+    review = f"## Independent review\n\n{quoted}\nChecked at {own}\n\n{CHECKS_LINE}"
+    assert tier.reviewed_head(review) == own
+
+
+def test_a_checked_at_line_naming_the_head_in_upper_case_is_not_a_rebase() -> None:
+    """The second rule finds the head SHA only in lower case, so this review reaches the
+    fourth: the head is not a rebase of itself, and the commits aren't compared."""
+    head = "c0ffee" + "1" * 34
+    fake = Unchanged(True)
+    review = checked_review(50, sha=head.upper())
+    assert tier.review_covers(review, head, [commit(head, 20)], None, fake) is False
+    assert fake.calls == []
