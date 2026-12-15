@@ -781,6 +781,166 @@ def test_sigterm_to_checks_here_stops_the_step_and_what_it_started(
             os.kill(pid, signal.SIGKILL)
 
 
+def test_a_sigterm_while_the_step_is_starting_still_stops_the_step(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The window between the step starting and its wait beginning is a few instructions
+    # wide, so the signal is sent from inside it here instead of left to chance.
+    real_popen = subprocess.Popen
+    started: list[Any] = []
+
+    def popen_then_sigterm(*args: Any, **kwargs: Any) -> Any:
+        proc = real_popen(*args, **kwargs)
+        started.append(proc)
+        os.kill(os.getpid(), signal.SIGTERM)
+        return proc
+
+    monkeypatch.setattr(subprocess, "Popen", popen_then_sigterm)
+    previous = signal.signal(signal.SIGTERM, checks._interrupt)
+    try:
+        outcome = checks._run(["sh", "-c", "sleep 30"], tmp_path, 60)
+    except KeyboardInterrupt:
+        pytest.fail("the interrupt escaped _run")
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+        for proc in started:
+            if proc.poll() is None:
+                os.killpg(proc.pid, signal.SIGKILL)
+                proc.wait()
+        checks._running = checks._held = False
+
+    assert outcome == ("interrupted", "")
+    assert started[0].poll() is not None  # the step was stopped, not left running
+
+
+def test_a_sigterm_as_the_step_exits_is_still_an_interrupt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # SIGTERM reaches the command and the step together, and the step exits within the
+    # same 0.1 s slice of the wait. The signal is sent here, after the step has ended
+    # and before its exit is read, so the test doesn't depend on timing.
+    real_popen = subprocess.Popen
+
+    def popen_whose_wait_is_signalled(*args: Any, **kwargs: Any) -> Any:
+        proc = real_popen(*args, **kwargs)
+        real_wait = proc.wait
+        signalled: list[bool] = []
+
+        def wait(timeout: float | None = None) -> int:
+            if not signalled:
+                signalled.append(True)
+                os.waitid(os.P_PID, proc.pid, os.WEXITED | os.WNOWAIT)  # it has exited
+                os.kill(os.getpid(), signal.SIGTERM)
+            return real_wait(timeout)
+
+        proc.wait = wait  # type: ignore[method-assign]
+        return proc
+
+    monkeypatch.setattr(subprocess, "Popen", popen_whose_wait_is_signalled)
+    previous = signal.signal(signal.SIGTERM, checks._interrupt)
+    try:
+        outcome = checks._run(["sh", "-c", "exit 0"], tmp_path, 60)
+    except KeyboardInterrupt:
+        pytest.fail("the interrupt escaped _run")
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+        checks._running = checks._held = False
+
+    assert outcome == ("interrupted", "")
+
+
+def test_a_command_that_signals_itself_and_exits_is_an_interrupt(
+    tmp_path: Path,
+) -> None:
+    previous = signal.signal(signal.SIGTERM, checks._interrupt)
+    try:
+        outcomes = {
+            checks._run(["sh", "-c", "kill -TERM $PPID; exit 0"], tmp_path, 60)
+            for _ in range(20)
+        }
+    except KeyboardInterrupt:
+        pytest.fail("the interrupt escaped _run")
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+        checks._running = checks._held = False
+
+    assert outcomes == {("interrupted", "")}
+
+
+class _Hung(Exception):
+    pass
+
+
+class _SigtermAfterAcquire:
+    """Stands in for `Popen._waitpid_lock`: the first non-blocking acquire that succeeds
+    is followed at once by SIGTERM, so the handler runs with the lock held, before the
+    caller's `try` can release it. The real race is a few bytecodes wide."""
+
+    def __init__(self, lock: Any) -> None:
+        self.lock = lock
+        self.sent = False
+
+    def acquire(self, *args: Any, **kwargs: Any) -> bool:
+        got = self.lock.acquire(*args, **kwargs)
+        if got and not self.sent:
+            self.sent = True
+            os.kill(os.getpid(), signal.SIGTERM)
+        return got
+
+    def release(self) -> None:
+        self.lock.release()
+
+    def __enter__(self) -> Any:
+        return self.lock.__enter__()
+
+    def __exit__(self, *exc: object) -> Any:
+        return self.lock.__exit__(*exc)
+
+
+def test_a_sigterm_inside_the_steps_wait_doesnt_leave_stop_waiting_for_ever(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real_popen = subprocess.Popen
+    started: list[Any] = []
+
+    def popen_with_wrapped_lock(*args: Any, **kwargs: Any) -> Any:
+        proc = real_popen(*args, **kwargs)
+        proc._waitpid_lock = _SigtermAfterAcquire(proc._waitpid_lock)
+        started.append(proc)
+        return proc
+
+    def watchdog(signum: int, frame: Any) -> None:
+        raise _Hung
+
+    monkeypatch.setattr(subprocess, "Popen", popen_with_wrapped_lock)
+    previous = signal.signal(signal.SIGTERM, checks._interrupt)
+    previous_alarm = signal.signal(signal.SIGALRM, watchdog)
+    outcome: Any = None
+    problem = ""
+    signal.setitimer(signal.ITIMER_REAL, 10)  # a hang fails the test, not the suite
+    try:
+        outcome = checks._run(["sh", "-c", "sleep 30"], tmp_path, 60)
+    except _Hung:
+        problem = "_run hung waiting for the step's process"
+    except KeyboardInterrupt:
+        problem = "the interrupt escaped _run"
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous_alarm)
+        signal.signal(signal.SIGTERM, previous)
+        for proc in started:  # don't leave the step or a held lock behind
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            if proc._waitpid_lock.lock.locked():
+                proc._waitpid_lock.release()
+            proc.wait()
+
+    assert not problem, problem
+    assert outcome == ("interrupted", "")
+
+
 def test_the_checkouts_git_hooks_dont_run_on_the_throwaway_merge(
     project: Project, capfd: pytest.CaptureFixture[str]
 ) -> None:
@@ -849,3 +1009,40 @@ def test_a_rewritten_origin_main_is_fetched_over_the_stale_local_copy(
     monkeypatch.chdir(project.root)
 
     assert checks._fetch(PR, head, "main") == new_main
+
+
+@pytest.mark.parametrize(
+    "error", [FileNotFoundError("no such file"), ValueError("nul")]
+)
+def test_a_step_that_cant_start_leaves_sigterm_interrupting_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: Exception
+) -> None:
+    def fails(*args: Any, **kwargs: Any) -> Any:
+        raise error
+
+    monkeypatch.setattr(subprocess, "Popen", fails)
+    try:
+        outcome = checks._run(["nothing"], tmp_path, 60)
+        assert outcome[0] == "couldn't start"
+        assert checks._running is False  # outside a step SIGTERM raises, as before
+        with pytest.raises(KeyboardInterrupt):
+            checks._interrupt(signal.SIGTERM, None)
+    finally:
+        checks._running = checks._held = False
+
+
+def test_a_sigterm_while_the_step_cant_start_is_an_interrupt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fails_after_sigterm(*args: Any, **kwargs: Any) -> Any:
+        checks._interrupt(signal.SIGTERM, None)  # as the handler would, mid-start
+        raise FileNotFoundError("no such file")
+
+    monkeypatch.setattr(subprocess, "Popen", fails_after_sigterm)
+    try:
+        outcome = checks._run(["nothing"], tmp_path, 60)
+    except KeyboardInterrupt:
+        pytest.fail("the interrupt escaped _run")
+    finally:
+        checks._running = checks._held = False
+    assert outcome == ("interrupted", "")
