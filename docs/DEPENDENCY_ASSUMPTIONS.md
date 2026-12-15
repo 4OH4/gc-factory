@@ -121,6 +121,13 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - How to check: after an update, run `gc-factory version` in the open session, again after `/clear`, then run `/reload-plugins` and `gc-factory version` again, and finally quit Claude Code, start it and run `gc-factory version` once more. The entry is wrong, and fails, if the `/clear` check prints the new version or the restart check prints the old one. It holds if the first two print the old version and the last prints the new one. Record what `/reload-plugins` printed, but it neither confirms nor fails the entry: if it loads the new version, add it to the entry as a lighter way to update.
 - Last confirmed: holds on Claude Code 2.1.334 (2026-12-12), the version CC-13 records for the same update, in the VS Code extension: after the 11:33 UTC update to 0.3.0, a lead restarted with `/clear` still ran 0.2.0, and only a full quit and start loaded 0.3.0.
 
+**CC-15. Claude Code records each installed plugin in `<config folder>/plugins/installed_plugins.json`, under `plugins["<name>@<marketplace>"]`, as a list of entries with `scope` and `installPath`, where the install path holds the plugin's files at that version; and it adds a plugin's `bin/` to PATH only in its own shell.**
+- How solid: observed on Claude Code 2.1.334; not documented as a stable interface. CC-13 already reads the same file.
+- Relied on by: `scripts/gc_factory/launcher.py` (the owner's launcher and its status check) and `gc-factory doctor`'s `owner's terminal` line.
+- If wrong: loud. The launcher prints one line naming the problem and `claude plugin install`, and exits 1; doctor's line warns.
+- How to check: after `claude plugin update`, run `gc-factory version` in a terminal outside Claude Code and compare it with the version `/plugin` shows.
+- Last confirmed: not yet confirmed.
+
 ## GitHub
 
 **GH-01. A required status check is satisfied by a commit status posted with any token that has write access. GitHub does not check what produced it.**

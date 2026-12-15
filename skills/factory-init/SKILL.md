@@ -135,4 +135,6 @@ Show the fragment it printed and ask whether to add it to `~/.claude/settings.js
 
 Run `gc-factory automode` again: its last line should say the file has the entry.
 
+Then offer the owner's own-terminal launcher: Claude Code puts `gc-factory` on the PATH only in its own shell, so the commands you've told the owner to run themselves fail with "command not found" elsewhere. Run `gc-factory launcher`, and if it says `missing`, ask whether to run `gc-factory launcher --install` (it writes only `~/.local/bin/gc-factory`, never over another file); run it only if the owner agrees.
+
 Finish with a short summary: the files written, the documents mapped, the PR link, whether the bootstrap ran, which GitHub settings are on (branch protection, with or without the bypass, and deleting merged branches), whether the auto-mode exception was added, and the settings step left to the owner.

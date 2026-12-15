@@ -97,7 +97,7 @@ The hard rules for working on this repo are in `CLAUDE.md`.
 agents/           role briefs
 skills/           skills, one folder each
 hooks/            hooks.json
-bin/              gc-factory launcher
+bin/              gc-factory launcher (the plugin's own; `gc-factory launcher --install` writes the owner's, for their own terminal)
 scripts/          gc_factory package and its entry point
 templates/        what factory-init installs in a project
 tests/            script tests

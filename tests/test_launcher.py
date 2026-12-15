@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 from gc_factory import cli, doctor, launcher
+from support import git
 
 STUB = "#!/usr/bin/env bash\necho stub\n"
 
@@ -205,12 +206,20 @@ def test_doctor_line_for_the_owners_terminal_is_never_a_fail(
 
 @pytest.mark.parametrize("offline", [True, False])
 def test_doctor_run_has_the_line_without_changing_the_exit_status(
-    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, offline: bool
+    world: World,
+    tmp_path: Path,
+    git_env: None,
+    monkeypatch: pytest.MonkeyPatch,
+    offline: bool,
 ) -> None:
     root = tmp_path / "project"
-    root.mkdir()
+    monkeypatch.setenv("PATH", "/usr/bin" + os.pathsep + "/bin")  # git, for set-up
+    git("init", "-q", "-b", "main", str(root), cwd=tmp_path)
+    git("remote", "add", "origin", "https://github.com/example-owner/r.git", cwd=root)
     monkeypatch.chdir(root)
     cli.main(["init", "--owner", "example-owner", "--name", "R"])
+    for key, value in world.env(str(world.plugin_bin)).items():
+        monkeypatch.setenv(key, value)
     monkeypatch.setattr(doctor, "check_github", lambda config: [])
     checks = doctor.run_checks(root, offline=offline)
     lines = [c for c in checks if c.name == "owner's terminal"]
