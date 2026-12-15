@@ -183,18 +183,64 @@ def test_a_branch_with_no_task_id_reads_no_task(
 def test_only_the_branchs_own_changes_count_when_origin_has_moved_on(
     repo: Path,
 ) -> None:
-    git("checkout", "--quiet", "-b", "other", "origin/main", cwd=repo)
+    git("checkout", "--quiet", "main", cwd=repo)
     commit(repo, {"backend/src/app/b.py": lines(500)})
     git("push", "--quiet", "origin", "HEAD:main", cwd=repo)
     git("fetch", "--quiet", "origin", cwd=repo)
-    git("checkout", "--quiet", BRANCH, cwd=repo)  # made before origin moved
+    base = git("rev-parse", "origin/main", cwd=repo)
+    git("checkout", "--quiet", "-B", BRANCH, "origin/main", cwd=repo)
+    git("branch", "--quiet", "-f", "main", "HEAD~1", cwd=repo)  # local main left behind
     commit(repo, {SRC: lines(10)})
-    base = git("merge-base", BRANCH, "main", cwd=repo)
-    git("checkout", "--quiet", "-B", "main", base, cwd=repo)  # a stale local main
-    git("checkout", "--quiet", BRANCH, cwd=repo)
     result, sha = tier.classify_local("HEAD", cwd=repo)
     assert result.size == tier.SizeCount(10, 10)
     assert sha == base
+
+
+def test_the_base_follows_origin_after_a_fetch_not_the_last_one_fetched(
+    repo: Path,
+) -> None:
+    commit(repo, {SRC: lines(10)})
+    head = git("rev-parse", "HEAD", cwd=repo)
+    url = git("remote", "get-url", "origin", cwd=repo)
+    git(
+        "push", "--quiet", url, "HEAD:main", cwd=repo
+    )  # by URL: origin/main stays stale
+    assert git("rev-parse", "origin/main", cwd=repo) != head
+    result, sha = tier.classify_local("HEAD", cwd=repo)
+    assert sha == head
+    assert result.size == tier.SizeCount(0, 0)
+
+
+def test_a_fetch_that_times_out_warns_and_uses_the_last_fetch(
+    repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    real = tier.config_mod.git
+
+    def git_with_hung_fetch(*args: str, **kw: Any) -> Any:
+        if args[0] == "fetch":
+            raise tier.subprocess.TimeoutExpired(["git", *args], 1)
+        return real(*args, **kw)
+
+    monkeypatch.setattr(tier.config_mod, "git", git_with_hung_fetch)
+    commit(repo, {SRC: lines(10)})
+    result, _ = tier.classify_local("HEAD", cwd=repo)
+    assert result.size == tier.SizeCount(10, 10)
+    assert "could not fetch origin/main" in capsys.readouterr().err
+
+
+def test_a_change_outside_the_tool_tables_of_a_split_toml_file_is_not_tier_c(
+    repo: Path,
+) -> None:
+    before = "[tool.ruff]\nline-length = 99\n\n[project]\nversion = '1'\n"
+    commit(repo, {PYPROJECT: before})
+    git("push", "--quiet", "origin", "HEAD:main", cwd=repo)
+    git("fetch", "--quiet", "origin", cwd=repo)
+    commit(repo, {PYPROJECT: before.replace("'1'", "'2'")})
+    result, _ = tier.classify_local("HEAD", cwd=repo)
+    assert not any("[tool.*]" in reason for reason in result.reasons)
+    assert result.tier != "C"
 
 
 def test_the_local_result_equals_classify_on_the_files_github_would_give(

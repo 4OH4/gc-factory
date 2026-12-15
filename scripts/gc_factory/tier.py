@@ -1069,8 +1069,13 @@ def local_changed_files(
     """The files changed from `base` to `ref` in local git, as GitHub would list them.
     Paths are relative to the repository's top folder, whatever the current folder."""
     top = config_mod.repo_root(cwd) or cwd
-    numstat = _git_out(["diff", "-M", "--numstat", "-z", base, ref], top).split("\0")
-    status = _git_out(["diff", "-M", "--name-status", "-z", base, ref], top).split("\0")
+    numstat = _git_out(
+        ["diff", "--no-color", "--no-ext-diff", "-M", "--numstat", "-z", base, ref], top
+    ).split("\0")
+    status = _git_out(
+        ["diff", "--no-color", "--no-ext-diff", "-M", "--name-status", "-z", base, ref],
+        top,
+    ).split("\0")
     counts: list[tuple[str, str, str | None]] = []  # (added, deleted, previous path)
     paths: list[str] = []
     i = 0
@@ -1103,7 +1108,11 @@ def local_changed_files(
             deletions=0 if binary else int(deleted),
         )
         if path in split_toml_paths() and not f.removed:
-            f.patch = _git_out(["diff", base, ref, "--", path], top)
+            diff = _git_out(
+                ["diff", "--no-color", "--no-ext-diff", base, ref, "--", path], top
+            )
+            # GitHub's patch starts at the first hunk, with no file header lines.
+            f.patch = diff[diff.find("@@") :] if "@@" in diff else ""
             f.text = _git_out(["show", f"{ref}:{path}"], top)
         files.append(f)
     return files
@@ -1120,7 +1129,17 @@ def classify_local(ref: str, cwd: Path | None = None) -> tuple[Classification, s
     A reformat is never left out: a local count can't see a review."""
     top = config_mod.repo_root(cwd) or cwd
     branch = cfg().default_branch
-    if config_mod.git("fetch", "--quiet", "origin", branch, cwd=top).returncode != 0:
+    remote = f"refs/remotes/origin/{branch}"
+    try:
+        fetched = (
+            config_mod.git(
+                "fetch", "--quiet", "origin", f"+refs/heads/{branch}:{remote}", cwd=top
+            ).returncode
+            == 0
+        )
+    except subprocess.TimeoutExpired:
+        fetched = False
+    if not fetched:
         print(
             f"warning: could not fetch origin/{branch}; using the last fetch",
             file=sys.stderr,
@@ -1130,7 +1149,7 @@ def classify_local(ref: str, cwd: Path | None = None) -> tuple[Classification, s
     )
     if resolved.returncode != 0:
         sys.exit(f"{ref}: not a git ref")
-    merged = config_mod.git("merge-base", ref, f"refs/remotes/origin/{branch}", cwd=top)
+    merged = config_mod.git("merge-base", ref, remote, cwd=top)
     if merged.returncode != 0:
         sys.exit(f"{ref}: no merge base with origin/{branch}")
     base = merged.stdout.strip()
