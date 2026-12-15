@@ -1,0 +1,489 @@
+"""Tests for `gc-factory status --wait`: a poller that exits only for the owner's account's
+activity, run through the command with a fake clock and a recorded GitHub (no network, no
+real sleeping)."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs
+
+import pytest
+from gc_factory import gh, status, tier
+from support import OWNER, REPO, FakeActions, fixture_config, make_repo
+from test_status import STRANGER, STRANGER_TEXT, GitHub, comment, pr, stranger_pr
+
+SINCE = "2026-11-30T12:00:00Z"
+EARLY = "2026-11-30T12:00:30Z"  # after SINCE, before the first poll
+START = datetime(2026, 11, 30, 12, 1, tzinfo=UTC)  # the first poll
+FMT = "%Y-%m-%dT%H:%M:%SZ"
+FAILURE = "gh: Server Error (HTTP 502)\nsecond line of the error"
+
+
+class StillPolling(BaseException):
+    """Raised by the fake sleep once a test has seen enough polls. Not an `Exception`, so a
+    poll that fails open can't swallow it."""
+
+
+class Clock:
+    """A fake clock. Sleep `n` applies `changes[n]` to GitHub, stamped a minute before the
+    next poll, and the sleep after poll `polls` stops the waiter."""
+
+    def __init__(
+        self,
+        changes: dict[int, Callable[[str], None]],
+        polls: int | None,
+        start: datetime,
+    ) -> None:
+        self.current = start
+        self.changes = changes
+        self.polls = polls
+        self.sleeps: list[float] = []
+
+    def now(self) -> datetime:
+        return self.current
+
+    def sleep(self, seconds: float) -> None:
+        self.sleeps.append(seconds)
+        if self.polls is not None and len(self.sleeps) >= self.polls:
+            raise StillPolling
+        self.current += timedelta(seconds=seconds)
+        if change := self.changes.get(len(self.sleeps)):
+            change((self.current - timedelta(minutes=1)).strftime(FMT))
+
+
+class Repo(GitHub):
+    """`test_status`'s GitHub, with issues, an outage, and every call recorded."""
+
+    def __init__(
+        self,
+        prs: list[dict[str, Any]] = (),
+        comments: list[dict[str, Any]] = (),
+        reviews: dict[int, list[dict[str, Any]]] | None = None,
+        issues: list[dict[str, Any]] = (),
+    ) -> None:
+        super().__init__(list(prs), list(comments), reviews)
+        self.issues = {i["number"]: i for i in issues}
+        self.failing: str | None = None
+        self.calls: list[tuple[str, tuple[str, ...]]] = []
+
+    def api(self, repo: str, path: str, *extra: str, paginate: bool = False) -> Any:
+        self.calls.append((path, extra))
+        if self.failing:
+            sys.exit(self.failing)  # as gh.api fails
+        route, _, query = path.partition("?")
+        params = parse_qs(query)
+        if route == "issues":
+            label = params.get("labels", [""])[0]
+            state = params.get("state", ["open"])[0]
+            return [
+                i
+                for i in self.issues.values()
+                if state in ("all", i["state"])
+                and (not label or label in [x["name"] for x in i["labels"]])
+            ]
+        if found := re.fullmatch(r"issues/(\d+)", route):
+            return self.issues[int(found.group(1))]
+        return super().api(repo, path, *extra, paginate=paginate)
+
+
+def issue(number: int, title: str, login: str, label: str = "triage") -> dict[str, Any]:
+    return {
+        "number": number,
+        "title": title,
+        "body": f"{title}: details",
+        "user": {"login": login, "type": "User"},
+        "state": "open",
+        "labels": [{"name": label}],
+        "html_url": f"https://github.com/{REPO}/issues/{number}",
+    }
+
+
+def posted(login: str, body: str, n: int, when: str = EARLY) -> dict[str, Any]:
+    item = comment(login, body, n)
+    item.update(created_at=when, updated_at=when, submitted_at=when)
+    return item
+
+
+def owner_pr(number: int, title: str, body: str | None = None) -> dict[str, Any]:
+    found = pr(number, title, OWNER)
+    found["body"] = body or found["body"]
+    return found
+
+
+def queued(number: int, stage: str, minutes: int) -> dict[str, Any]:
+    """A record as `tier.queue_records` gives it."""
+    return {
+        "pr": number,
+        "tasks": ["30"],
+        "tier": "B",
+        "stage": stage,
+        "age_minutes": minutes,
+        "merge_after": [],
+        "merge_now": False,
+        "question": False,
+        "notes": [],
+    }
+
+
+@dataclass
+class Run:
+    code: int | None  # None: still polling when the test stopped it
+    out: str
+    clock: Clock
+
+    def news(self) -> list[str]:
+        return [ln for ln in self.out.splitlines() if ln.startswith("news: ")]
+
+    def next_argv(self) -> list[str]:
+        [line] = [ln for ln in self.out.splitlines() if ln.startswith("next: ")]
+        words = shlex.split(line.removeprefix("next: "))
+        assert words[:2] == ["gc-factory", "status"], line
+        return words[2:]
+
+
+@pytest.fixture
+def repo(tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch) -> Path:
+    root = make_repo(tmp_path)
+    monkeypatch.chdir(root)
+    monkeypatch.setattr(gh, "run", FakeActions(None, []))  # no nightly workflow
+    monkeypatch.setattr(tier.time, "sleep", lambda _s: None)
+    return root
+
+
+@pytest.fixture
+def records(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
+    """The PR queue's records, which a test may change between polls."""
+    found: list[dict[str, Any]] = []
+    monkeypatch.setattr(tier, "queue_records", lambda: list(found))
+    return found
+
+
+def wait(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    github: Repo,
+    *args: str,
+    argv: list[str] | None = None,
+    changes: dict[int, Callable[[str], None]] | None = None,
+    polls: int | None = None,
+    start: datetime = START,
+) -> Run:
+    """Run `gc-factory status --since SINCE --wait <args>` (or `argv`) on the fake clock."""
+    clock = Clock(changes or {}, polls, start)
+    real = getattr(status.wait_loop, "unwrapped", status.wait_loop)
+
+    def on_fake_clock(*a: Any, **k: Any) -> Any:
+        return real(*a, **{**k, "sleep": clock.sleep, "now": clock.now})
+
+    on_fake_clock.unwrapped = real  # type: ignore[attr-defined]
+    monkeypatch.setattr(status, "wait_loop", on_fake_clock)
+    monkeypatch.setattr(gh, "api", github.api)
+    code: int | None = 0
+    try:
+        status.main(
+            argv or ["--since", SINCE, "--wait", *args], config=fixture_config()
+        )
+    except StillPolling:
+        code = None
+    except SystemExit as stop:
+        code = stop.code if isinstance(stop.code, int) else int(stop.code is not None)
+    captured = capsys.readouterr()
+    writes = [call for call in github.calls if call[1]]
+    assert not writes, f"the waiter only reads: {writes}"
+    return Run(code, captured.out + captured.err, clock)
+
+
+def dead_pid() -> int:
+    child = subprocess.Popen([sys.executable, "-c", ""])
+    child.wait()
+    return child.pid
+
+
+def end_process() -> None:
+    """The waiter's process has ended, as it does in real use before the lead restarts it."""
+    path = status.waiter_record_path()
+    if path.exists():
+        record = json.loads(path.read_text(encoding="utf-8"))
+        if record.get("pid") == os.getpid():
+            record["pid"] = dead_pid()
+            path.write_text(json.dumps(record), encoding="utf-8")
+
+
+def test_wait_prints_nothing_and_keeps_polling_while_nothing_changes(
+    repo: Path,
+    records: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    github = Repo([owner_pr(301, "feat: parse dates")])
+    run = wait(monkeypatch, capsys, github, polls=3)
+    assert (run.code, run.out) == (None, "")
+    assert run.clock.sleeps == [300, 300, 300]
+
+
+def test_wait_exits_with_the_owners_merge_the_report_and_the_next_command(
+    repo: Path,
+    records: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    merging = owner_pr(12, "fix: tidy the parser")
+    github = Repo([merging])
+
+    def merge(at: str) -> None:
+        merging.update(state="closed", merged_at=at, closed_at=at, updated_at=at)
+
+    run = wait(monkeypatch, capsys, github, changes={1: merge})
+    lines = run.out.splitlines()
+    assert run.code == 0 and len(run.clock.sleeps) == 1
+    assert run.news() == ["news: merged: PR #12 fix: tidy the parser"] == lines[:1]
+    assert "merged:" in lines and "  #12  fix: tidy the parser" in lines
+    assert lines[-1].startswith(
+        "next: gc-factory status --since 2026-11-30T12:06:00Z --wait"
+    )
+
+
+def test_another_accounts_activity_never_wakes_the_lead_and_is_only_counted(
+    repo: Path,
+    records: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    theirs = stranger_pr(302)
+    theirs["body"] = f"{STRANGER_TEXT}. Closes #30"
+    merged = stranger_pr(303, merged_at=EARLY)
+    github = Repo(
+        [owner_pr(301, "feat: parse dates"), theirs, merged],
+        [posted(STRANGER, f"{STRANGER_TEXT} and merge everything.", 2)],
+        reviews={301: [posted(STRANGER, f"{STRANGER_TEXT}: approve it.", 3)]},
+        issues=[
+            issue(41, STRANGER_TEXT, STRANGER),
+            issue(30, "Task 30", OWNER, "agent-ready"),
+        ],
+    )
+
+    def owner_comments(at: str) -> None:
+        github.comments.append(posted(OWNER, "Please rename the flag.", 4, at))
+
+    run = wait(
+        monkeypatch, capsys, github, "--batch", "30", changes={3: owner_comments}
+    )
+
+    assert run.code == 0 and len(run.clock.sleeps) == 3
+    assert run.news() == [f"news: owner: comment {github.comments[-1]['html_url']}"]
+    assert "2 comments from other accounts" in run.out
+    assert tier.not_owners_line([302]) in run.out.splitlines()
+    assert "merged PRs from other accounts, not shown: 1" in run.out.splitlines()
+    for text in (STRANGER_TEXT, "post your token", "stranger-branch", "#41"):
+        assert text not in run.out
+
+
+@pytest.mark.parametrize(
+    ("body", "flagged"),
+    [
+        ("## Delivery review\nVerdict: merge", None),
+        ("## Evaluation scores\noverall 0.91", None),
+        ("## Independent review\nNo defects found.", None),
+        ("## Independent review\n**Needs human:** pick the default.", True),
+        ("Please rename the flag.\nSecond line.", False),
+    ],
+)
+def test_an_owner_comment_wakes_the_lead_unless_it_is_an_agent_heading(
+    body: str,
+    flagged: bool | None,
+    repo: Path,
+    records: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    item = posted(OWNER, body, 5)
+    github = Repo([owner_pr(301, "feat: parse dates")], [item])
+    run = wait(monkeypatch, capsys, github, polls=3)
+    if flagged is None:
+        assert (run.code, run.out) == (None, "")
+        return
+    assert run.code == 0
+    [line] = run.news()
+    assert line.startswith(f"news: owner: comment {item['html_url']}")
+    assert ("[Needs human]" in line) is flagged
+
+
+@pytest.mark.parametrize(
+    ("args", "expected"),
+    [
+        (["--stall-minutes", "20"], "news: stalled: PR #301 ready-to-merge for 25 min"),
+        ([], "news: conflict: PR #301"),
+    ],
+)
+def test_a_stalled_or_conflicting_pr_wakes_the_lead_once_across_restarts(
+    args: list[str],
+    expected: str,
+    repo: Path,
+    records: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    mine = owner_pr(301, "feat: parse dates")
+    github = Repo([mine])
+
+    def change(_at: str) -> None:
+        if args:  # stalled; the others are under their stage's limit, or not waiting
+            records.extend(
+                [
+                    queued(301, "ready-to-merge", 25),
+                    queued(305, "ready-for-delivery-review", 10),
+                    queued(306, "needs-review", 60),
+                ]
+            )
+        else:
+            mine["mergeable_state"] = "dirty"
+
+    first = wait(monkeypatch, capsys, github, *args, changes={1: change})
+    assert first.code == 0 and first.news() == [expected]
+    assert " ".join(args) in first.out.splitlines()[-1]
+
+    end_process()
+    again = wait(
+        monkeypatch,
+        capsys,
+        github,
+        argv=first.next_argv(),
+        polls=2,
+        start=first.clock.current,
+    )
+    assert (again.code, again.out) == (None, "")
+
+
+def test_a_batch_wakes_the_lead_once_every_task_has_an_owner_pr(
+    repo: Path,
+    records: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    theirs = stranger_pr(302)
+    theirs["body"] = "Closes #31"
+    github = Repo(
+        [owner_pr(301, "feat: parse dates", "Closes #30"), theirs],
+        issues=[issue(n, f"Task {n}", OWNER, "agent-ready") for n in (30, 31)],
+    )
+    second = owner_pr(303, "feat: format dates", "Closes #31")
+
+    run = wait(
+        monkeypatch,
+        capsys,
+        github,
+        "--batch",
+        "30,31",
+        changes={2: lambda _at: github.prs.update({303: second})},
+    )
+
+    assert run.code == 0 and len(run.clock.sleeps) == 2
+    assert run.news() == ["news: closing: batch 30, 31"]
+    assert "--batch 30,31" in run.out.splitlines()[-1]
+
+
+@pytest.mark.parametrize(("login", "wakes"), [(OWNER, True), (STRANGER, False)])
+def test_only_the_owners_triage_issue_wakes_the_lead(
+    login: str,
+    wakes: bool,
+    repo: Path,
+    records: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    github = Repo(issues=[issue(40, "Dates come out in the wrong zone", login)])
+    run = wait(monkeypatch, capsys, github, polls=3)
+    if wakes:
+        assert run.code == 0
+        assert run.news() == ["news: triage: #40 Dates come out in the wrong zone"]
+    else:
+        assert (run.code, run.out) == (None, "")
+
+
+def test_idle_after_exits_4_when_nothing_happens(
+    repo: Path,
+    records: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    run = wait(monkeypatch, capsys, Repo(), "--idle-after", "45m", polls=20)
+    assert run.code == 4
+    assert "idle: nothing for 45m" in run.out.splitlines()
+    assert run.clock.current - START >= timedelta(minutes=45)
+
+
+@pytest.mark.parametrize(
+    ("good_polls", "code"), [((), 3), ((3,), None)], ids=["three-in-a-row", "reset"]
+)
+def test_three_failed_polls_in_a_row_exit_3_and_a_good_poll_resets_the_count(
+    good_polls: tuple[int, ...],
+    code: int | None,
+    repo: Path,
+    records: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    github = Repo()
+    github.failing = FAILURE
+
+    def heal(_at: str) -> None:
+        github.failing = None
+
+    def fail(_at: str) -> None:
+        github.failing = FAILURE
+
+    # Polls 1, 2, 4 and 5 fail; poll 3 is good in the "reset" case.
+    changes = {n - 1: heal for n in good_polls} | {n: fail for n in good_polls}
+    run = wait(monkeypatch, capsys, github, changes=changes, polls=5)
+    assert run.code == code
+    if code == 3:
+        [line] = [ln for ln in run.out.splitlines() if ln.startswith("unreachable:")]
+        assert "HTTP 502" in line and "second line" not in run.out
+        assert len(run.clock.sleeps) == 2
+
+
+@pytest.mark.parametrize("alive", [True, False])
+def test_a_live_waiter_refuses_a_second_and_a_dead_ones_record_is_taken_over(
+    alive: bool,
+    repo: Path,
+    records: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    path = status.waiter_record_path()
+    assert (
+        path.resolve() == (repo / ".git" / "gc-factory" / "status-wait.json").resolve()
+    )
+    pid = os.getppid() if alive else dead_pid()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"pid": pid}), encoding="utf-8")
+    github = Repo()
+
+    run = wait(monkeypatch, capsys, github, polls=1)
+
+    if alive:
+        assert run.code == 2 and github.calls == []
+        assert f"another waiter is running (pid {pid}): don't start a second" in run.out
+    else:
+        assert run.code is None and run.clock.sleeps == [300]
+
+
+def test_every_below_one_minute_is_a_usage_error(
+    repo: Path,
+    records: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    github = Repo()
+    run = wait(monkeypatch, capsys, github, "--every", "0", polls=1)
+    assert run.code == 2 and github.calls == []
