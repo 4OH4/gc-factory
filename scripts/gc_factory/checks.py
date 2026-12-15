@@ -109,6 +109,8 @@ def _run(argv: list[str], cwd: Path, timeout_s: float) -> tuple[str, str]:
             _stop(proc)
     finally:
         _running = False
+    if _held:  # a SIGTERM that came as the step ended is still an interrupt
+        return "interrupted", ""
     if code == 0:
         return "passed", f"({time.monotonic() - started:.0f}s)"
     return "failed", f"(exit {code})"

@@ -799,11 +799,72 @@ def test_a_sigterm_while_the_step_is_starting_still_stops_the_step(
     previous = signal.signal(signal.SIGTERM, checks._interrupt)
     try:
         outcome = checks._run(["sh", "-c", "sleep 30"], tmp_path, 60)
+    except KeyboardInterrupt:
+        pytest.fail("the interrupt escaped _run")
     finally:
         signal.signal(signal.SIGTERM, previous)
+        for proc in started:
+            if proc.poll() is None:
+                os.killpg(proc.pid, signal.SIGKILL)
+                proc.wait()
+        checks._running = checks._held = False
 
     assert outcome == ("interrupted", "")
     assert started[0].poll() is not None  # the step was stopped, not left running
+
+
+def test_a_sigterm_as_the_step_exits_is_still_an_interrupt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # SIGTERM reaches the command and the step together, and the step exits within the
+    # same 0.1 s slice of the wait. The signal is sent here, after the step has ended
+    # and before its exit is read, so the test doesn't depend on timing.
+    real_popen = subprocess.Popen
+
+    def popen_whose_wait_is_signalled(*args: Any, **kwargs: Any) -> Any:
+        proc = real_popen(*args, **kwargs)
+        real_wait = proc.wait
+        signalled: list[bool] = []
+
+        def wait(timeout: float | None = None) -> int:
+            if not signalled:
+                signalled.append(True)
+                os.waitid(os.P_PID, proc.pid, os.WEXITED | os.WNOWAIT)  # it has exited
+                os.kill(os.getpid(), signal.SIGTERM)
+            return real_wait(timeout)
+
+        proc.wait = wait  # type: ignore[method-assign]
+        return proc
+
+    monkeypatch.setattr(subprocess, "Popen", popen_whose_wait_is_signalled)
+    previous = signal.signal(signal.SIGTERM, checks._interrupt)
+    try:
+        outcome = checks._run(["sh", "-c", "exit 0"], tmp_path, 60)
+    except KeyboardInterrupt:
+        pytest.fail("the interrupt escaped _run")
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+        checks._running = checks._held = False
+
+    assert outcome == ("interrupted", "")
+
+
+def test_a_command_that_signals_itself_and_exits_is_an_interrupt(
+    tmp_path: Path,
+) -> None:
+    previous = signal.signal(signal.SIGTERM, checks._interrupt)
+    try:
+        outcomes = {
+            checks._run(["sh", "-c", "kill -TERM $PPID; exit 0"], tmp_path, 60)
+            for _ in range(20)
+        }
+    except KeyboardInterrupt:
+        pytest.fail("the interrupt escaped _run")
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+        checks._running = checks._held = False
+
+    assert outcomes == {("interrupted", "")}
 
 
 class _Hung(Exception):
@@ -978,5 +1039,10 @@ def test_a_sigterm_while_the_step_cant_start_is_an_interrupt(
         raise FileNotFoundError("no such file")
 
     monkeypatch.setattr(subprocess, "Popen", fails_after_sigterm)
-    assert checks._run(["nothing"], tmp_path, 60) == ("interrupted", "")
-    assert checks._running is False
+    try:
+        outcome = checks._run(["nothing"], tmp_path, 60)
+    except KeyboardInterrupt:
+        pytest.fail("the interrupt escaped _run")
+    finally:
+        checks._running = checks._held = False
+    assert outcome == ("interrupted", "")
