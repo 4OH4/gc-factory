@@ -256,6 +256,13 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - How to check: on a PR with two or more commits, compare `gh api repos/<owner>/<repo>/compare/<first commit>...<head>` with `git diff --numstat <first commit> <head>`, and check that `gh api repos/<owner>/<repo>/pulls/<n>/commits` lists the commits in `git log --reverse` order, each with its parent.
 - Last confirmed: not yet confirmed.
 
+**GH-19. GitHub serves a commit to `git fetch origin <full sha>` after a force push has removed it from every branch, for long enough after a rebase for the queue to read it.**
+- How solid: undocumented. GitHub doesn't say whether, or for how long, a commit that no branch holds can still be fetched by its SHA.
+- Relied on by: `scripts/gc_factory/tier.py` (`rebase_unchanged`, which fetches the head an independent review checked when the checkout doesn't have it).
+- If wrong: harmless. The fetch fails, the review isn't kept, and the PR goes to `needs-review` as it did before.
+- How to check: after a task branch is rebased and force-pushed, run `git fetch origin <old head sha>` in a fresh clone, then `git cat-file -e <old head sha>^{commit}`.
+- Last confirmed: not yet confirmed.
+
 ## Anthropic account
 
 **AN-01. Usage is limited by a five-hour window and a weekly window, which reset at the times the usage endpoint reports.**
