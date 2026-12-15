@@ -47,12 +47,14 @@ import argparse
 import base64
 import json
 import re
+import subprocess
 import sys
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from itertools import takewhile
+from pathlib import Path
 from typing import Any, NoReturn
 
 from . import config as config_mod
@@ -201,6 +203,18 @@ FORMATTING_RE = re.compile(
     re.IGNORECASE | re.MULTILINE,
 )
 SHORT_SHA_RE = re.compile(r"[0-9a-f]{7,40}", re.IGNORECASE)  # main's SHA_RE takes 40
+
+# The review's `Checked at <sha>` line: the full head SHA the reviewer checked, on the same
+# line (bold or backticks around it allowed). A quoted line doesn't count.
+CHECKED_AT_RE = re.compile(
+    r"^(?![^\S\n]*>)[^\w\n]*checked[^\S\n]+at[^\w\n]*([0-9a-f]{40})(?!\w)",
+    re.IGNORECASE | re.MULTILINE,
+)
+# One `git range-diff` line pairing two commits whose patches are the same:
+# `1:  abc1234 = 1:  def5678 subject`.
+RANGE_DIFF_SAME_RE = re.compile(
+    r"^[^\S\n]*(\d+):[^\S\n]+[0-9a-f]+[^\S\n]+=[^\S\n]+(\d+):[^\S\n]+[0-9a-f]+(?:[^\S\n].*)?$"
+)
 
 EVAL_BEFORE_RE = re.compile(
     r"^[^\w\n]*before[^\w\n]+(\d+(?:\.\d+)?)", re.IGNORECASE | re.MULTILINE
@@ -625,6 +639,13 @@ def formatting_shas(review: str) -> list[str]:
     if not shas or not all(SHORT_SHA_RE.fullmatch(s) for s in shas):
         return []
     return list(dict.fromkeys(shas))
+
+
+def reviewed_head(review: str) -> str | None:
+    """The full head SHA, in lower case, on the review's first unquoted `Checked at <sha>`
+    line, or None when no such line holds a 40-character SHA on the same line."""
+    found = CHECKED_AT_RE.search(review)
+    return found.group(1).lower() if found else None
 
 
 def first_commit_reformat(
@@ -1420,18 +1441,77 @@ def ci_state(
     return "running" if any(v in CI_PENDING for v in values) else "green"
 
 
+def _git_out(*args: str, cwd: Path | None) -> str | None:
+    """git's output, reading as if the checkout had no replace refs, or None if it failed."""
+    result = config_mod.git(*config_mod.IGNORE_REPLACE_REFS, *args, cwd=cwd)
+    return result.stdout if result.returncode == 0 else None
+
+
+def _pr_range(sha: str, cwd: Path | None) -> tuple[str, int] | None:
+    """`<merge base with the default branch>..<sha>` and its number of commits, or None if
+    it can't be read, is empty or holds a merge commit."""
+    base = _git_out("merge-base", sha, f"origin/{cfg().default_branch}", cwd=cwd)
+    if base is None or not SHA_RE.fullmatch(base.strip()):
+        return None
+    span = f"{base.strip()}..{sha}"
+    merges = _git_out("rev-list", "--merges", span, cwd=cwd)
+    count = _git_out("rev-list", "--count", span, cwd=cwd)
+    if merges is None or merges.strip() or count is None or not count.strip().isdigit():
+        return None
+    return (span, int(count)) if int(count) > 0 else None
+
+
+def rebase_unchanged(reviewed: str, head: str, cwd: Path | None = None) -> bool:
+    """True only if `head` is `reviewed` rebased with each of the PR's own commits unchanged:
+    `git range-diff` pairs every commit, in order, with `=`. Any doubt gives False: the same
+    SHA, a commit that can't be found, a merge commit, a different number of commits, any
+    changed, added or dropped commit, or a git error or timeout. Never raises or prints."""
+    if reviewed == head or not (SHA_RE.fullmatch(reviewed) and SHA_RE.fullmatch(head)):
+        return False
+    try:
+        return _rebase_unchanged(reviewed, head, cwd)
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def _rebase_unchanged(reviewed: str, head: str, cwd: Path | None) -> bool:
+    def present(sha: str) -> bool:
+        return _git_out("cat-file", "-e", f"{sha}^{{commit}}", cwd=cwd) is not None
+
+    missing = [sha for sha in (reviewed, head) if not present(sha)]
+    if missing:
+        # relies on GH-19 (GitHub serves a commit a force push removed, fetched by its SHA)
+        _git_out("fetch", "--quiet", "--no-tags", "origin", *missing, cwd=cwd)
+        if not all(present(sha) for sha in missing):
+            return False
+    old, new = _pr_range(reviewed, cwd), _pr_range(head, cwd)
+    if old is None or new is None or old[1] != new[1]:
+        return False
+    out = _git_out("range-diff", "--no-color", old[0], new[0], cwd=cwd)
+    if out is None:
+        return False
+    lines = [ln for ln in out.splitlines() if ln.strip()]
+    pairs = [RANGE_DIFF_SAME_RE.match(ln) for ln in lines]
+    return len(pairs) == new[1] and all(
+        m is not None and m.group(1) == m.group(2) == str(i)
+        for i, m in enumerate(pairs, start=1)
+    )
+
+
 def review_covers(
     review: dict[str, Any],
     head: str,
     commits: list[dict[str, Any]],
     section: str | None,
+    unchanged: Callable[[str, str], bool] | None = None,
 ) -> bool:
     """True if this review comment covers the head commit.
 
     It was posted after the head commit (real reviews rarely name a SHA, and a rebase sets a
-    new committer date, so a rebased head is reviewed again), or it names the head SHA, or it
-    names an earlier commit and the commits after that are only rework whose notes are marked
-    Resolved at the head.
+    new committer date), or it names the head SHA, or it names an earlier commit and the
+    commits after that are only rework whose notes are marked Resolved at the head. Failing
+    those, its `Checked at` line names an earlier head and `unchanged` (`rebase_unchanged`)
+    says the head is that head rebased with each of the PR's commits unchanged.
     """
     text = review["body"]
     if commits and parse_time(review["created_at"]) >= parse_time(
@@ -1441,15 +1521,21 @@ def review_covers(
     if head[:SHA_LEN] in text:
         return True
     named = [i for i, c in enumerate(commits) if c["sha"][:SHA_LEN] in text]
-    if not named:
+    if named:
+        later = commits[max(named) + 1 :]
+        resolved_at_head = any(
+            head[:SHA_LEN] in ln and RESOLVED_RE.search(ln)
+            for ln in (section or "").splitlines()
+        )
+        if resolved_at_head and not any(
+            c["commit"]["message"].startswith("feat") for c in later
+        ):
+            return True
+    if unchanged is None:
         return False
-    later = commits[max(named) + 1 :]
-    resolved_at_head = any(
-        head[:SHA_LEN] in ln and RESOLVED_RE.search(ln)
-        for ln in (section or "").splitlines()
-    )
-    return resolved_at_head and not any(
-        c["commit"]["message"].startswith("feat") for c in later
+    reviewed = reviewed_head(text)
+    return (
+        reviewed is not None and reviewed != head.lower() and unchanged(reviewed, head)
     )
 
 
@@ -1463,12 +1549,13 @@ def queue_stage(
     notes: list[str] | None = None,
     statuses: dict[str, CommitStatus] | None = None,
     tip: str | None = None,
+    unchanged: Callable[[str, str], bool] | None = None,
 ) -> tuple[str, datetime]:
     """A PR's stage and when it entered it, using the merge gate's own functions.
 
     The list endpoint omits `mergeable_state`, so `merge_view` fetches the full PR (once
     per PR, for the conflict check and the gate). `statuses` and `tip` are as for
-    `gate_failures`. Into `notes` go the gate's reasons when they hold the PR: the CI
+    `gate_failures`; `unchanged` is as for `review_covers`. Into `notes` go the gate's reasons when they hold the PR: the CI
     reasons at `ci-failing` and `ci-running`, a covering review's `Checks done:` problem at
     `needs-review`, every gate failure of a Tier A or B PR whose Delivery review names the
     head, the local run's state for a ready Tier C PR in local mode, and the merge block
@@ -1508,7 +1595,9 @@ def queue_stage(
         notes += check_failures(checks, statuses, tip, pr["number"])
         return entered(f"ci-{ci}")
     latest = reviews[-1] if reviews else None
-    covered = latest is not None and review_covers(latest, head, commits, section)
+    covered = latest is not None and review_covers(
+        latest, head, commits, section, unchanged
+    )
     checks_problem = checks_statement_failure(latest["body"]) if latest else None
     if latest is not None and covered:
         since.append(parse_time(latest["created_at"]))
@@ -1637,6 +1726,7 @@ def records_for(prs: list[dict[str, Any]]) -> list[dict[str, Any]]:
             notes,
             statuses=statuses,
             tip=tip,
+            unchanged=rebase_unchanged,
         )
         after = merge_after(pr.get("body") or "")
         # merge-now waits for every named PR to merge, and for a field it can read.
