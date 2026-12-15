@@ -601,6 +601,45 @@ def gone(pid: int, within: float = 5.0) -> bool:
         time.sleep(0.05)
 
 
+@pytest.mark.parametrize(
+    ("state", "ended"),
+    [("X", True), ("Z", True), ("S", False)],
+    ids=["reaping", "zombie", "sleeping"],
+)
+def test_gone_reads_the_process_state(
+    monkeypatch: pytest.MonkeyPatch, state: str, ended: bool
+) -> None:
+    monkeypatch.setattr(os, "kill", lambda pid, sig: None)
+    monkeypatch.setattr(
+        Path, "read_text", lambda self, **kw: f"123 (sleep) {state} 1 2 3\n"
+    )
+
+    assert gone(123, 0) is ended
+
+
+def test_kill_if_running_ignores_a_process_that_exits_before_the_signal(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fake_kill(pid: int, sig: int) -> None:
+        if sig == signal.SIGKILL:
+            raise ProcessLookupError
+
+    monkeypatch.setattr(os, "kill", fake_kill)
+    monkeypatch.setattr(Path, "read_text", lambda self, **kw: "123 (sleep) S 1 2 3\n")
+
+    kill_if_running(123)
+
+
+def test_kill_if_running_ends_a_running_child() -> None:
+    proc = subprocess.Popen(["sleep", "30"])
+    try:
+        kill_if_running(proc.pid)
+        assert gone(proc.pid)
+    finally:
+        proc.kill()
+        proc.wait()
+
+
 def test_a_failing_setup_posts_failure_and_runs_no_lint_or_test(
     project: Project, capfd: pytest.CaptureFixture[str]
 ) -> None:
