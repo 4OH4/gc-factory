@@ -948,3 +948,35 @@ def test_a_rewritten_origin_main_is_fetched_over_the_stale_local_copy(
     monkeypatch.chdir(project.root)
 
     assert checks._fetch(PR, head, "main") == new_main
+
+
+@pytest.mark.parametrize(
+    "error", [FileNotFoundError("no such file"), ValueError("nul")]
+)
+def test_a_step_that_cant_start_leaves_sigterm_interrupting_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: Exception
+) -> None:
+    def fails(*args: Any, **kwargs: Any) -> Any:
+        raise error
+
+    monkeypatch.setattr(subprocess, "Popen", fails)
+    try:
+        outcome = checks._run(["nothing"], tmp_path, 60)
+        assert outcome[0] == "couldn't start"
+        assert checks._running is False  # outside a step SIGTERM raises, as before
+        with pytest.raises(KeyboardInterrupt):
+            checks._interrupt(signal.SIGTERM, None)
+    finally:
+        checks._running = checks._held = False
+
+
+def test_a_sigterm_while_the_step_cant_start_is_an_interrupt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fails_after_sigterm(*args: Any, **kwargs: Any) -> Any:
+        checks._interrupt(signal.SIGTERM, None)  # as the handler would, mid-start
+        raise FileNotFoundError("no such file")
+
+    monkeypatch.setattr(subprocess, "Popen", fails_after_sigterm)
+    assert checks._run(["nothing"], tmp_path, 60) == ("interrupted", "")
+    assert checks._running is False

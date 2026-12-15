@@ -57,7 +57,9 @@ def command_argv(command: str, wrapper: str) -> list[str]:
     return [*shlex.split(wrapper), "sh", "-c", command]
 
 
-_starting = False  # a step is being started, so SIGTERM waits for `_run` to be ready
+_running = (
+    False  # a step is running, so SIGTERM only sets `_held` and `_run` stops the step
+)
 _held = False  # a SIGTERM arrived while it was
 
 
@@ -72,31 +74,41 @@ def _stop(proc: subprocess.Popen[Any]) -> None:
 
 def _run(argv: list[str], cwd: Path, timeout_s: float) -> tuple[str, str]:
     """Run one step, streaming its output: its outcome and a detail for the step's line."""
+    # A SIGTERM that raised inside `subprocess` code could leave its internal lock held
+    # and `_stop` waiting for ever, or land before the `try` and leave the step running.
+    # So while a step runs `_interrupt` only sets `_held`, and `_run` polls for it.
+    global _running, _held
     started = time.monotonic()
-    # A SIGTERM that lands while the step is starting would raise before the `try` below
-    # and leave the step running, so `_interrupt` holds it until the `try` is reached.
-    global _starting, _held
-    _starting, _held = True, False
+    _running, _held = True, False
     try:
-        proc = subprocess.Popen(
-            argv, cwd=cwd, stdin=subprocess.DEVNULL, start_new_session=True
-        )
-    except OSError as err:
-        _starting = False
-        if _held:
-            raise KeyboardInterrupt from err
-        return "couldn't start", f"({err})"
-    try:
-        _starting = False
-        if _held:
-            raise KeyboardInterrupt
-        code = proc.wait(timeout=timeout_s)
-    except subprocess.TimeoutExpired:
-        return "timed out", f"after {timeout_s / 60:g} minutes"
-    except KeyboardInterrupt:
-        return "interrupted", ""
+        try:
+            proc = subprocess.Popen(
+                argv, cwd=cwd, stdin=subprocess.DEVNULL, start_new_session=True
+            )
+        except (
+            OSError,
+            ValueError,
+        ) as err:  # ValueError: e.g. a null byte in the command
+            if _held:
+                return "interrupted", ""
+            return "couldn't start", f"({err})"
+        try:
+            deadline = started + timeout_s
+            while True:
+                if _held:
+                    return "interrupted", ""
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    return "timed out", f"after {timeout_s / 60:g} minutes"
+                try:
+                    code = proc.wait(timeout=min(left, 0.1))
+                    break
+                except subprocess.TimeoutExpired:
+                    continue
+        finally:
+            _stop(proc)
     finally:
-        _stop(proc)
+        _running = False
     if code == 0:
         return "passed", f"({time.monotonic() - started:.0f}s)"
     return "failed", f"(exit {code})"
@@ -238,7 +250,7 @@ def _ending(
 
 def _interrupt(signum: int, frame: Any) -> None:
     global _held
-    if _starting:  # a step is starting: `_run` raises this once it can stop the step
+    if _running:  # `_run` notices this within 0.1 s and stops the step
         _held = True
         return
     raise KeyboardInterrupt
