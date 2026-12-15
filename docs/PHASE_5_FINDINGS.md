@@ -95,6 +95,10 @@ The investigation proposed five tasks, T-A to T-E. The workflow half went ahead,
 - **T-C and T-D** are dropped ([0056](decisions/0056-the-driver-stays-on-the-owners-machine.md)).
 - **T-E, measuring,** is #218: tokens by role from this repo's session transcripts, rather than a comparison on the eval fixture, which still doesn't run.
 
+## Measuring
+
+The phase's exit criterion is the orchestration tokens spent per merged PR, counted from session transcripts by `tests/token_use.py` (a development script, not shipped). The baseline window is Phase 4B's batches 25 to 33, 2026-12-12 12:38 UTC to 2026-12-14 21:50 UTC, in which agents merged 14 PRs (counted from the `agent-merged` label's merge times, which matches the architect's count from the Phase 4B log). Count merged PRs the same way for every window: only those labelled `agent-merged`, not PRs the owner merged. The script weights tokens by price relative to fresh input: output 5, cache write 1.25 (2 for one-hour cache writes, which Claude Code reports separately), cache read 0.1. The lead runs the script over that window after #218 merges, records the figure with `gc-factory log note`, and runs it again over Phase 5's first batch driven by the batch workflow, for the milestone report. Lower is better.
+
 ## What needs the owner
 
 - Being at hand for #217's live run, in case an unattended workflow start raises a prompt.
