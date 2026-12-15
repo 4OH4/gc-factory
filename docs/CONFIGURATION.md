@@ -164,7 +164,7 @@ For jobs that run for hours outside any agent, such as a long training run a wor
 
 | Key | Default | Meaning |
 |---|---|---|
-| `status_command` | `""` | The project's status command, run through the shell, with any wrapper, for example `ssh trainer '~/proj/scripts/run-status {job}'`. `{job}` is replaced by the job name. Empty: `gc-factory watch` refuses, saying to set it. Put it here and not in `CLAUDE.md` "Lead checks", which run at every 15-minute status check |
+| `status_command` | `""` | The project's status command, run through the shell, with any wrapper, for example `ssh trainer '~/proj/scripts/run-status {job}'`. `{job}` is replaced by the job name. Empty: `gc-factory watch` refuses, saying to set it. Put it here and not in `CLAUDE.md` "Lead checks", which run each time the lead's waiter (`gc-factory status --wait`) wakes it |
 | `interval_minutes` | `5` | Minutes between status calls |
 | `failures_allowed` | `3` | Status-command failures in a row before the watcher exits as `unreachable` |
 | `heartbeat_stale_minutes` | `30` | A running job whose heartbeat is older than this is `stale` |
