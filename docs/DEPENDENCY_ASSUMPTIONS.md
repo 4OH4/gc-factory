@@ -124,9 +124,9 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 **CC-15. Claude Code records each installed plugin in `<config folder>/plugins/installed_plugins.json`, under `plugins["<name>@<marketplace>"]`, as a list of entries with `scope` and `installPath`, where the install path holds the plugin's files at that version; and it adds a plugin's `bin/` to PATH only in its own shell.**
 - How solid: observed on Claude Code 2.1.334; not documented as a stable interface. CC-13 already reads the same file.
 - Relied on by: `scripts/gc_factory/launcher.py` (the owner's launcher and its status check) and `gc-factory doctor`'s `owner's terminal` line.
-- If wrong: loud. The launcher prints one line naming the problem and `claude plugin install`, and exits 1; doctor's line warns.
+- If wrong: loud, except one case. If the file is missing, has no entry for the plugin, or points at a folder that is gone, the launcher prints one line naming the problem and `claude plugin install`, and exits 1; doctor's line warns. If the record points at an older install folder that still exists, the launcher runs that old copy without a word.
 - How to check: after `claude plugin update`, run `gc-factory version` in a terminal outside Claude Code and compare it with the version `/plugin` shows.
-- Last confirmed: not yet confirmed.
+- Last confirmed: holds on Claude Code 2.1.334 (2026-12-15): the record had the shape described, and a launcher installed into a scratch folder ran `gc-factory version` (0.3.0) with only `/usr/bin:/bin` on PATH.
 
 ## GitHub
 

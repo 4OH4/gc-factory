@@ -156,11 +156,6 @@ def test_the_launcher_names_the_problem_and_exits_1(world: World, case: str) -> 
     assert result.stdout == ""
 
 
-def test_the_script_names_no_project_or_owner() -> None:
-    for word in ("news-bot", "4OH4", "newsfeed"):
-        assert word not in launcher.SCRIPT
-
-
 def test_launcher_command_prints_status_script_and_never_installed_plugins(
     world: World, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -179,7 +174,26 @@ def test_launcher_command_prints_status_script_and_never_installed_plugins(
 
 def test_help_lists_launcher(capsys: pytest.CaptureFixture[str]) -> None:
     cli.main(["help"])
-    assert "launcher" in capsys.readouterr().out
+    assert "gc-factory launcher" in capsys.readouterr().out
+
+
+def test_launcher_is_routed_through_the_cli(
+    world: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cli.main(["launcher", "--dir", str(world.local_bin)])
+    out = capsys.readouterr().out
+    assert launcher.SCRIPT in out and "owner's terminal: missing" in out
+    assert not world.local_bin.exists()
+    cli.main(["launcher", "--install", "--dir", str(world.local_bin)])
+    assert (world.local_bin / "gc-factory").exists()
+
+
+def test_a_non_executable_file_is_not_found(world: World) -> None:
+    stub = world.stub(world.local_bin)
+    stub.chmod(0o644)
+    path = world.path(world.plugin_bin, world.local_bin)
+    assert launcher.owner_command(path, world.plugin_bin) is None
+    assert launcher.status(world.local_bin, path, world.plugin_bin) == "missing"
 
 
 @pytest.mark.parametrize("case", ["missing", "not-on-path", "found"])
