@@ -309,6 +309,10 @@ def test_another_accounts_activity_never_wakes_the_lead_and_is_only_counted(
         ("## Independent review\nNo defects found.", None),
         ("## Independent review\n**Needs human:** pick the default.", True),
         ("Please rename the flag.\nSecond line.", False),
+        ("**Triage:** became task #300, agent-ready in Phase 5.", None),
+        ("Triage: became task #300", None),
+        ("Triage looks wrong here", False),
+        ("**Triage:** became task #300.\n\n**Needs human:** pick the phase.", True),
     ],
 )
 def test_an_owner_comment_wakes_the_lead_unless_it_is_an_agent_heading(
@@ -740,6 +744,32 @@ def test_a_pr_still_stalled_is_reported_again_after_each_further_limit(
     )
     assert len(again.clock.sleeps) == 2
     assert again.news() == ["news: stalled: PR #301 ready-to-merge for 41 min"]
+
+
+def test_a_pr_still_stalled_gets_its_third_line_at_three_times_the_limit(
+    repo: Path,
+    records: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    github = Repo([owner_pr(301, "feat: parse dates")])
+    run = None
+    for minutes in (25, 41, 61):
+        end_process()
+        records[:] = [queued(301, "ready-to-merge", minutes)]
+        run = wait(
+            monkeypatch,
+            capsys,
+            github,
+            **(
+                {}
+                if run is None
+                else {"argv": run.next_argv(), "start": run.clock.current}
+            ),
+        )
+        assert run.news() == [
+            f"news: stalled: PR #301 ready-to-merge for {minutes} min"
+        ]
 
 
 @pytest.mark.parametrize("first", [61, 85], ids=["third-line", "first-seen-late"])
