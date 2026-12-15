@@ -34,7 +34,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-from . import automode, gh, protect, setup
+from . import automode, gh, launcher, protect, setup
 from . import config as config_mod
 from .config import Config
 
@@ -276,6 +276,39 @@ def check_automode(path: Path | None = None) -> list[Check]:
             "auto mode exception",
             OK if found == "present" else WARN,
             AUTOMODE_DETAIL[found],
+        )
+    ]
+
+
+def check_launcher(
+    path: str | None = None,
+    plugin_bin: Path | None = None,
+    folder: Path | None = None,
+) -> list[Check]:
+    """One line on whether the owner's own terminal can run `gc-factory`. Never a FAIL."""
+    # relies on CC-15 (Claude Code adds a plugin's bin/ to PATH only in its own shell)
+    folder = folder or launcher.default_folder()
+    found = launcher.status(folder, path, plugin_bin)
+    name = "owner's terminal"
+    if found == "found":
+        where = launcher.owner_command(path, plugin_bin)
+        return [Check(name, OK, f"gc-factory found at {where}")]
+    if found == "not-on-path":
+        return [
+            Check(
+                name,
+                WARN,
+                f"{folder} holds the launcher but isn't on PATH: add it in your shell's "
+                "startup file",
+            )
+        ]
+    return [
+        Check(
+            name,
+            WARN,
+            "your own terminal can't run gc-factory (Claude Code adds it to PATH only in "
+            "its own shell): run `gc-factory launcher --install`, or re-run that step of "
+            "/gc-factory:factory-init",
         )
     ]
 
@@ -574,6 +607,7 @@ def run_checks(root: Path, offline: bool) -> list[Check]:
     checks += check_autonomy(config)
     checks += check_merge_check(config)
     checks += check_automode()
+    checks += check_launcher()
     if not offline:
         checks += check_github(config)
     return checks
