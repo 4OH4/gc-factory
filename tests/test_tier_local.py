@@ -314,3 +314,15 @@ def test_a_ref_git_cannot_resolve_is_one_error_line(
     message = f"{caught.value.code}{capsys.readouterr().err}".strip()
     assert "no-such-ref" in message
     assert len(message.splitlines()) == 1
+
+
+def test_tier_module_defines_each_function_once():
+    """A second top-level def of the same name silently shadows the first."""
+    import ast
+    from pathlib import Path
+
+    from gc_factory import tier
+
+    tree = ast.parse(Path(tier.__file__).read_text())
+    names = [n.name for n in tree.body if isinstance(n, ast.FunctionDef)]
+    assert sorted({n for n in names if names.count(n) > 1}) == []

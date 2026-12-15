@@ -1069,10 +1069,10 @@ def local_changed_files(
     """The files changed from `base` to `ref` in local git, as GitHub would list them.
     Paths are relative to the repository's top folder, whatever the current folder."""
     top = config_mod.repo_root(cwd) or cwd
-    numstat = _git_out(
+    numstat = _local_git(
         ["diff", "--no-color", "--no-ext-diff", "-M", "--numstat", "-z", base, ref], top
     ).split("\0")
-    status = _git_out(
+    status = _local_git(
         ["diff", "--no-color", "--no-ext-diff", "-M", "--name-status", "-z", base, ref],
         top,
     ).split("\0")
@@ -1108,17 +1108,17 @@ def local_changed_files(
             deletions=0 if binary else int(deleted),
         )
         if path in split_toml_paths() and not f.removed:
-            diff = _git_out(
+            diff = _local_git(
                 ["diff", "--no-color", "--no-ext-diff", base, ref, "--", path], top
             )
             # GitHub's patch starts at the first hunk, with no file header lines.
             f.patch = diff[diff.find("@@") :] if "@@" in diff else ""
-            f.text = _git_out(["show", f"{ref}:{path}"], top)
+            f.text = _local_git(["show", f"{ref}:{path}"], top)
         files.append(f)
     return files
 
 
-def _git_out(args: list[str], cwd: Path | None) -> str:
+def _local_git(args: list[str], cwd: Path | None) -> str:
     result = config_mod.git(*args, cwd=cwd)
     return result.stdout if result.returncode == 0 else ""
 
@@ -1153,7 +1153,7 @@ def classify_local(ref: str, cwd: Path | None = None) -> tuple[Classification, s
     if merged.returncode != 0:
         sys.exit(f"{ref}: no merge base with origin/{branch}")
     base = merged.stdout.strip()
-    name = _git_out(["rev-parse", "--abbrev-ref", ref], top).strip()
+    name = _local_git(["rev-parse", "--abbrev-ref", ref], top).strip()
     task = re.match(r"task-(\d+)-", name)
     needs_human = False
     if task:
@@ -1447,8 +1447,8 @@ def print_classification(result: Classification) -> None:
 
 def cmd_classify_local(ref: str) -> None:
     result, base = classify_local(ref)
-    name = _git_out(["rev-parse", "--abbrev-ref", ref], None).strip()
-    short = _git_out(["rev-parse", "--short", base], None).strip()
+    name = _local_git(["rev-parse", "--abbrev-ref", ref], None).strip()
+    short = _local_git(["rev-parse", "--short", base], None).strip()
     shown = ref if name in ("", "HEAD") else name
     branch = cfg().default_branch
     print(f"{shown} (local, against origin/{branch} at {short}): Tier {result.tier}")
