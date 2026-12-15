@@ -176,7 +176,7 @@ Keep it short, in this order, and omit a section with nothing in it:
 
 The waiter (step 1) runs while the session is open, also during 5-hour pauses. Only the owner's account's activity makes it exit; other accounts' is only counted. Keep each wake cheap: don't re-read files or the Phase Log.
 
-- **Exit 0:** `news:` lines say why, then the report `gc-factory status --since <SINCE>` prints, then a `next:` line. Act on the news, and do steps 1 to 6 below with the report. Then start it again from its `next:` line, whose time is the new `SINCE`, with `--batch` and `--idle-after` as they now apply. A `closing:` line is a delivery manager's `Closing:` message (step 4). A `stalled:` line triggers step 5's nudge and take-over rules; the waiter repeats it every 20 minutes while the PR stays in that stage.
+- **Exit 0:** `news:` lines say why, then the report `gc-factory status --since <SINCE>` prints, then a `next:` line. Act on the news, and do steps 1 to 6 below with the report. Then start it again from its `next:` line, whose time is the new `SINCE`, with `--batch` and `--idle-after` as they now apply. A `closing:` line is a delivery manager's `Closing:` message (step 4). A `stalled:` line triggers step 5's nudge and take-over rules; the waiter repeats it at 40 and 60 minutes while the PR stays in that stage, then stops.
 - **Exit 3** (`unreachable:`): start it again once. If that exits 3 too, tell the owner GitHub can't be read.
 - **Exit 4** (`idle:`): see "Idle shutdown".
 
@@ -210,7 +210,7 @@ The session often runs unattended, and once the agents have finished it can only
 - no human request is unanswered, in the chat or on GitHub;
 - no usage pause is under way. **Waiting for a usage reset isn't idle**, so the work isn't stranded.
 
-**The idle exit.** Whenever you are idle, run the waiter with `--idle-after 45m`; whenever you are not, without it. When it exits 4 (`idle:`), 45 minutes after the work ran out with nothing new, run `/gc-factory:lead-finish` unattended. Don't wait for, or ask, the human anything. The waiter has ended: start nothing more.
+**The idle exit.** Whenever you are idle, run the waiter with `--idle-after 45m`; whenever you are not, without it. When you become idle, or stop being idle, while a waiter runs, stop its background command first, then start it again (step 1). When it exits 4 (`idle:`), 45 minutes after the work ran out with nothing new, run `/gc-factory:lead-finish` unattended. Don't wait for, or ask, the human anything. The waiter has ended: start nothing more.
 
 ## Task messages
 

@@ -15,7 +15,7 @@ Task #108 showed that a background command's exit wakes an idle session within s
 The lead runs `gc-factory status --since <T> --wait` as one background command, in place of the recurring check. It reads GitHub every 5 minutes with the same REST reads as `gc-factory status`, prints nothing while nothing has changed, and exits, which wakes the lead, only for news from the owner's account:
 
 - a PR it opened merged; its comment, review comment or review whose first line isn't an agent heading (`Independent review`, `Delivery review`, `Evaluation scores`), or any that holds a **Needs human:** item, unless it carries the hidden marker line `gc-factory log note` ends each Phase Log note with (`<!-- gc-factory: log note -->`), since those are the lead's own;
-- its open PR turning `dirty`; its PR in `ready-for-delivery-review` or `ready-to-merge` for over 20 minutes (from `gc-factory tier queue`'s records), and again after each further 20 minutes while it stays there, so the 50-minute take-over still has a line to act on;
+- its open PR turning `dirty`; its PR in `ready-for-delivery-review` or `ready-to-merge` for over 20 minutes (from `gc-factory tier queue`'s records), and again at 40 and 60 minutes while it stays there, so the 50-minute take-over still has a line to act on, then no more for that head commit and stage;
 - its open issue labelled `triage` (read only; no label is removed); a change in the nightly run; and, with `--batch`, every task of the batch closed or closed by an open PR of its own.
 
 Each exit prints `news:` lines, the usual report since `<T>`, and a `next:` line that starts it again from the start of its last poll, so nothing falls in a gap. A record in the git directory keeps the running waiter's pid and what it reported, for 7 days, so a restart doesn't report the same thing again; a second waiter is refused. Other exits: 4 after `--idle-after` with no news (the lead uses 45 minutes when idle, then finishes itself), 3 after three failed polls in a row, 2 for a usage error or a second waiter. A waiter records the Claude Code process that started it (`CLAUDE_PID`, CC-16) and ends (exit 5) once that process has gone; a new waiter takes over from one whose session has ended, so a waiter left behind can't block the next session's.
@@ -27,6 +27,7 @@ Alternatives considered:
 - *Keep the recurring check, less often.* Every check is still a model turn, and the delay grows.
 - *Wake on any account's activity and filter in the lead.* Another account could then wake the lead at will, and its text would reach a model (0056).
 - *Report a stalled PR only once.* Simpler, but nothing would wake the lead for the take-over at 50 minutes while the delivery manager stays silent.
+- *Report it every 20 minutes for as long as it waits.* A PR can wait in `ready-to-merge` for a good reason, such as a "Merge after" PR held for the owner; it would then wake the lead every 20 minutes and keep restarting the idle clock. After the take-over the PR is the lead's, and `gc-factory tier queue` shows it at every wake.
 
 ## Consequences
 

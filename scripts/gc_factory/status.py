@@ -1,4 +1,5 @@
-"""What changed on GitHub since a time, for the lead's status check (read-only).
+"""What changed on GitHub since a time, for the lead, and with --wait the poller that wakes it
+when there is news (read-only).
 
   gc-factory status --since 2026-11-30T12:00:00Z
   gc-factory status --since 2026-11-30T12:00:00Z --wait [--every 5] [--idle-after 45m]
@@ -29,8 +30,9 @@ nothing has changed that the lead acts on, and exits:
   news: a merge of its PR, its comment or review without an agent heading (or with a
   **Needs human:** item) and without the marker `gc-factory log note` adds, its PR turning `dirty` or waiting in `ready-for-delivery-review` or
   `ready-to-merge` for over --stall-minutes, its open `triage` issue, a nightly change, and
-  every --batch task closed or closed by its open PR. Each is news once (a stalled PR again
-  after each further --stall-minutes): the waiter's record keeps what it reported for 7 days;
+  every --batch task closed or closed by its open PR. Each is news once (a stalled PR up to
+  three times for each head commit and stage, the last at three times --stall-minutes): the
+  waiter's record keeps what it reported for 7 days;
 * 4 after --idle-after with no news; 3 after three failed polls in a row; 2 for a usage error
   or when another waiter is running; 5 once the Claude Code session that started it
   (CLAUDE_PID) has ended, since nobody is left to wake.
@@ -61,6 +63,7 @@ MAX_PAGES = 10  # closed PRs, newest first: stop well before reading the whole h
 FIRST_LINE_MAX = 200
 AGENT_HEADINGS = ("independent review", "delivery review", "evaluation scores")
 WAITING_STAGES = ("ready-for-delivery-review", "ready-to-merge")
+STALL_REPORTS = 3  # a stalled PR's lines per head commit and stage
 FAILURES_ALLOWED = 3
 SEEN_FOR = timedelta(days=7)
 # gh.api exits on a failed call or a timeout; a cut-off answer isn't JSON.
@@ -226,12 +229,15 @@ def news(snapshot: Snapshot, seen: set[str]) -> list[str]:
     for number, head, state in snapshot.open_prs:
         if state == "dirty":
             add(f"conflict:{number}:{head}", f"conflict: PR #{number}")
+    heads = {number: head for number, head, _state in snapshot.open_prs}
     for number, stage, minutes in snapshot.stages:
         if stage in WAITING_STAGES and minutes > snapshot.stall_minutes:
-            # Again after each further --stall-minutes, so the lead's take-over at 50
-            # minutes has a line to act on.
+            # Again at twice and three times --stall-minutes (40 and 60 by default), so
+            # the lead's take-over at 50 minutes has a line to act on, then no more. A
+            # new head commit is a new stall.
+            count = min(minutes // snapshot.stall_minutes, STALL_REPORTS)
             add(
-                f"stalled:{number}:{stage}:{minutes // snapshot.stall_minutes}",
+                f"stalled:{number}:{heads.get(number, '')}:{stage}:{count}",
                 f"stalled: PR #{number} {stage} for {minutes} min",
             )
     for number, title in snapshot.triage:
