@@ -363,6 +363,7 @@ class FakeGit:
         }
         self.asked: list[str] = []
         self.folders: dict[str, object] = {}
+        self.unflagged: list[str] = []
 
     def __call__(
         self, args: list[str], cwd: object = None, **_: object
@@ -370,6 +371,8 @@ class FakeGit:
         ignored = "core.useReplaceRefs=false"
         words = args[args.index(ignored) + 1 :] if ignored in args else args[1:]
         key = words[0]
+        if ignored not in args:
+            self.unflagged.append(key)
         self.folders[key] = cwd
         if key == "rev-list":
             key = "merges" if "--merges" in words else "count"
@@ -469,3 +472,4 @@ def test_the_faked_unchanged_rebase_is_true(monkeypatch: pytest.MonkeyPatch) -> 
     assert tier.rebase_unchanged(OLD, NEW) is True
     assert fake.asked[-1] == "range-diff"
     assert fake.folders["check-attr"] == Path(TOP)
+    assert set(fake.unflagged) == {"rev-parse"}
