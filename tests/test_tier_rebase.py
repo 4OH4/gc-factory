@@ -1,0 +1,157 @@
+"""Tests for `tier.rebase_unchanged`: whether a PR's head is the head its review checked,
+rebased with each of the PR's own commits unchanged. Each test builds a real temporary git
+repository with a bare `origin` (no network)."""
+
+from __future__ import annotations
+
+import subprocess
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+from gc_factory import tier
+from support import git, make_repo
+
+BRANCH = "task-1-x"
+LINES = "".join(f"line {n}\n" for n in range(1, 21))
+CHANGED = LINES.replace("line 5\n", "branch 5\n")  # the branch's first commit
+NOWHERE = "0123456789abcdef0123456789abcdef01234567"  # in no repository
+
+
+def commit_file(root: Path, path: str, text: str, message: str) -> str:
+    (root / path).write_text(text, encoding="utf-8")
+    git("add", path, cwd=root)
+    git("commit", "--quiet", "-m", message, cwd=root)
+    return git("rev-parse", "HEAD", cwd=root)
+
+
+def advance_main(root: Path, path: str, text: str) -> None:
+    """Push one more commit to origin's main, and go back to the branch."""
+    git("checkout", "--quiet", "main", cwd=root)
+    commit_file(root, path, text, f"chore: {path} on main")
+    git("push", "--quiet", "origin", "main", cwd=root)
+    git("checkout", "--quiet", BRANCH, cwd=root)
+
+
+def push_branch(root: Path) -> str:
+    git("push", "--quiet", "--force", "origin", BRANCH, cwd=root)
+    git("fetch", "--quiet", "origin", cwd=root)
+    return git("rev-parse", "HEAD", cwd=root)
+
+
+@pytest.fixture
+def repo(tmp_path: Path, git_env: None) -> tuple[Path, str]:
+    """A clone whose branch has two commits on main, pushed, and the head R its review
+    checked: the first commit changes line 5 of a.txt, the second adds b.txt."""
+    root = make_repo(tmp_path)
+    commit_file(root, "a.txt", LINES, "chore: a.txt")
+    git("push", "--quiet", "origin", "main", cwd=root)
+    git("checkout", "--quiet", "-b", BRANCH, cwd=root)
+    commit_file(root, "a.txt", CHANGED, "feat: change line 5")
+    commit_file(root, "b.txt", "new\n", "feat: add b.txt")
+    return root, push_branch(root)
+
+
+def test_a_rebase_onto_a_change_to_another_file_is_unchanged(
+    repo: tuple[Path, str],
+) -> None:
+    root, reviewed = repo
+    advance_main(root, "c.txt", "other\n")
+    git("rebase", "--quiet", "main", cwd=root)
+    assert tier.rebase_unchanged(reviewed, push_branch(root), cwd=root) is True
+
+
+def test_a_conflict_resolved_inside_the_branchs_hunk_is_a_change(
+    repo: tuple[Path, str],
+) -> None:
+    root, reviewed = repo
+    advance_main(root, "a.txt", LINES.replace("line 5\n", "main 5\n"))
+    with pytest.raises(subprocess.CalledProcessError):
+        git("rebase", "--quiet", "main", cwd=root)
+    (root / "a.txt").write_text(CHANGED, encoding="utf-8")
+    git("add", "a.txt", cwd=root)
+    git("-c", "core.editor=true", "rebase", "--continue", cwd=root)
+    assert tier.rebase_unchanged(reviewed, push_branch(root), cwd=root) is False
+
+
+def test_a_clean_rebase_onto_a_change_in_the_hunks_context_is_a_change(
+    repo: tuple[Path, str],
+) -> None:
+    """range-diff compares context lines too: a rebase onto nearby lines goes to review."""
+    root, reviewed = repo
+    advance_main(root, "a.txt", LINES.replace("line 7\n", "main 7\n"))
+    git("rebase", "--quiet", "main", cwd=root)
+    assert tier.rebase_unchanged(reviewed, push_branch(root), cwd=root) is False
+
+
+def add_a_commit(root: Path) -> None:
+    git("rebase", "--quiet", "main", cwd=root)
+    commit_file(root, "d.txt", "more\n", "feat: add d.txt")
+
+
+def squash(root: Path) -> None:
+    git("rebase", "--quiet", "main", cwd=root)
+    git("reset", "--quiet", "--soft", "main", cwd=root)
+    git("commit", "--quiet", "-m", "feat: change line 5 and add b.txt", cwd=root)
+
+
+def merge_main(root: Path) -> None:
+    git("merge", "--quiet", "--no-edit", "main", cwd=root)
+
+
+@pytest.mark.parametrize(
+    "update",
+    [add_a_commit, squash, merge_main],
+    ids=["rebased-then-one-more-commit", "squashed", "main-merged-in"],
+)
+def test_any_other_update_of_the_branch_is_a_change(
+    repo: tuple[Path, str], update: Callable[[Path], None]
+) -> None:
+    root, reviewed = repo
+    advance_main(root, "c.txt", "other\n")
+    update(root)
+    assert tier.rebase_unchanged(reviewed, push_branch(root), cwd=root) is False
+
+
+def test_a_reviewed_head_only_origin_holds_is_fetched(
+    repo: tuple[Path, str], tmp_path: Path
+) -> None:
+    """After the force push, origin holds the reviewed head only by a ref that a clone
+    doesn't fetch, as GitHub keeps a commit a force push removed from every branch."""
+    root, reviewed = repo
+    git("push", "--quiet", "origin", f"{reviewed}:refs/reviews/1", cwd=root)
+    advance_main(root, "c.txt", "other\n")
+    git("rebase", "--quiet", "main", cwd=root)
+    head = push_branch(root)
+    fresh = tmp_path / "fresh"
+    origin = str(tmp_path / "origin.git")
+    git("clone", "--quiet", "--no-local", origin, str(fresh), cwd=tmp_path)
+    git("checkout", "--quiet", BRANCH, cwd=fresh)
+    missing = subprocess.run(
+        ["git", "cat-file", "-e", f"{reviewed}^{{commit}}"],
+        cwd=fresh,
+        capture_output=True,
+        check=False,
+    )
+    assert missing.returncode != 0  # the clone doesn't have it yet
+    assert tier.rebase_unchanged(reviewed, head, cwd=fresh) is True
+
+
+@pytest.mark.parametrize(
+    ("reviewed", "head"),
+    [("R", "R"), (NOWHERE, "R"), ("R", NOWHERE)],
+    ids=["no-rebase", "reviewed-head-nowhere", "head-nowhere"],
+)
+def test_no_rebase_or_a_commit_that_exists_nowhere_is_false_and_says_nothing(
+    repo: tuple[Path, str],
+    capsys: pytest.CaptureFixture[str],
+    reviewed: str,
+    head: str,
+) -> None:
+    root, sha = repo
+    named = {"R": sha}
+    result = tier.rebase_unchanged(
+        named.get(reviewed, reviewed), named.get(head, head), cwd=root
+    )
+    assert result is False
+    assert capsys.readouterr() == ("", "")

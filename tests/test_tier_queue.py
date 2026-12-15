@@ -1234,3 +1234,130 @@ def test_queue_reads_each_prs_statuses_once_and_the_tip_once_in_local_mode(
         p for p in asked if (m := CHECKS_PATH_RE.match(p)) and m[2] == "status"
     ]
     assert len(status_reads) == 2
+
+
+# --- a rebase that leaves the PR's own commits unchanged keeps the review ----------------
+
+REVIEWED = (
+    "f00dfeed" + "9" * 32
+)  # the full head SHA a review was checked at, before a rebase
+
+
+def checked_review(minutes: float, sha: str = REVIEWED) -> dict[str, Any]:
+    """A review in the reviewer's form: a blank line under the heading, then `Checked at`
+    and the full head SHA it reviewed."""
+    return {
+        "body": f"## Independent review\n\nChecked at {sha}\n\nNo defects.\n{CHECKS_LINE}",
+        "user": {"login": OWNER},
+        "created_at": ago(minutes),
+    }
+
+
+class Unchanged:
+    """A fake `rebase_unchanged` that answers `result` and records what it was asked."""
+
+    def __init__(self, result: bool) -> None:
+        self.result = result
+        self.calls: list[tuple[str, str]] = []
+
+    def __call__(self, reviewed: str, head: str) -> bool:
+        self.calls.append((reviewed, head))
+        return self.result
+
+
+GREEN = {n: "success" for n in tier.cfg().get("checks", "required")}
+TIER_A = tier.Classification(tier="A")
+
+
+def stage_after_rebase(
+    comments: list[dict[str, Any]], unchanged: Unchanged
+) -> tuple[str, dict[str, Any]]:
+    """`queue_stage` for a Tier A PR with green CI and a clear "For human review" section,
+    whose head commit was rebased 20 minutes ago; also the PR."""
+    pr = Recorded().pr
+    stage, _ = tier.queue_stage(
+        pr,
+        TIER_A,
+        GREEN,
+        comments,
+        [commit(HEAD_SHA, 20)],
+        lambda: pr,
+        unchanged=unchanged,
+    )
+    return stage, pr
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        f"Checked at {REVIEWED.upper()}",
+        f"Checked at **{REVIEWED}**",
+        f"Checked at `{REVIEWED}`",
+    ],
+)
+def test_reviewed_head_reads_the_full_sha_on_the_checked_at_line_in_lower_case(
+    line: str,
+) -> None:
+    review = f"## Independent review\n\n{line}\n\nNo defects.\n{CHECKS_LINE}"
+    assert tier.reviewed_head(review) == REVIEWED
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "Checked at abc1234",
+        "No defects.",
+        f"Checked at\n{REVIEWED}",
+    ],
+    ids=["short-sha", "no-line", "sha-on-the-next-line"],
+)
+def test_reviewed_head_is_none_without_a_full_sha_on_the_checked_at_line(
+    body: str,
+) -> None:
+    review = f"## Independent review\n\n{body}\n\n{CHECKS_LINE}"
+    assert tier.reviewed_head(review) is None
+
+
+@pytest.mark.parametrize(
+    ("unchanged", "stage"),
+    [(True, "ready-for-delivery-review"), (False, "needs-review")],
+)
+def test_a_review_of_the_head_before_a_rebase_counts_only_when_the_commits_are_unchanged(
+    unchanged: bool, stage: str
+) -> None:
+    fake = Unchanged(unchanged)
+    assert stage_after_rebase([checked_review(50)], fake)[0] == stage
+    assert fake.calls == [(REVIEWED, HEAD_SHA)]
+
+
+def test_a_review_that_already_covers_the_head_does_not_compare_the_commits() -> None:
+    fake = Unchanged(False)
+    stage, _ = stage_after_rebase([checked_review(10)], fake)
+    assert stage == "ready-for-delivery-review"
+    assert fake.calls == []
+
+
+def test_a_review_with_no_checked_at_line_after_a_rebase_is_needs_review() -> None:
+    fake = Unchanged(True)
+    assert stage_after_rebase([unnamed_review(50)], fake)[0] == "needs-review"
+    assert fake.calls == []
+
+
+def test_a_kept_review_still_needs_a_delivery_review_naming_the_new_head() -> None:
+    comments = [checked_review(50), delivery(REVIEWED, 40)]
+    stage, pr = stage_after_rebase(comments, Unchanged(True))
+    assert stage == "ready-for-delivery-review"
+    assert (
+        f"no 'Delivery review' with 'Verdict: merge' naming the head SHA {HEAD_SHA[:7]}"
+        in tier.gate_failures(pr, TIER_A, GREEN, comments)
+    )
+
+
+def test_queue_compares_the_commits_with_rebase_unchanged(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake = Unchanged(True)
+    monkeypatch.setattr(tier, "rebase_unchanged", fake)
+    rec = Recorded(comments=[checked_review(50)], commits=[commit(HEAD_SHA, 20)])
+    assert stage_of(monkeypatch, capsys, rec) == "ready-for-delivery-review"
+    assert fake.calls == [(REVIEWED, HEAD_SHA)]
