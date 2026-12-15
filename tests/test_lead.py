@@ -1038,3 +1038,54 @@ def test_start_lists_watched_jobs_under_their_own_heading(
     out = capsys.readouterr().out
     assert "Watched jobs:\n  train-7: expected finish" in out
     assert "no watcher: run gc-factory watch plan train-7" in out
+
+
+@pytest.fixture
+def watch_records(plain: Path) -> Path:
+    from gc_factory import watch
+
+    return watch.record_dir(plain)
+
+
+def test_watched_jobs_skips_record_files_with_a_bad_job_name(
+    plain: Path, watch_records: Path
+) -> None:
+    from gc_factory import watch
+
+    stamp = (datetime.now(UTC) + timedelta(hours=5)).strftime(watch.TIME_FORMAT)
+    watch_records.mkdir(parents=True)
+    for name in ("good-job", "bad name", "x;y"):
+        (watch_records / f"{name}.json").write_text(
+            json.dumps({"expected": stamp}), encoding="utf-8"
+        )
+
+    lines = lead.watched_jobs(plain)
+
+    assert len(lines) == 1
+    assert lines[0].startswith("  good-job:")
+
+
+@pytest.mark.parametrize("state", ["finished", "failed", "stale", "unreachable"])
+def test_a_job_that_ended_with_no_watcher_suggests_done_not_plan(
+    plain: Path, state: str
+) -> None:
+    from gc_factory import watch
+
+    stamp = (datetime.now(UTC) - timedelta(hours=1)).strftime(watch.TIME_FORMAT)
+    watch.write_record("train-7", {"expected": stamp, "state": state}, plain)
+
+    (line,) = lead.watched_jobs(plain)
+
+    assert "gc-factory watch done train-7" in line
+    assert "watch plan" not in line
+
+
+def test_a_job_with_no_state_and_no_watcher_still_suggests_plan(plain: Path) -> None:
+    from gc_factory import watch
+
+    stamp = (datetime.now(UTC) + timedelta(hours=5)).strftime(watch.TIME_FORMAT)
+    watch.write_record("train-7", {"expected": stamp}, plain)
+
+    (line,) = lead.watched_jobs(plain)
+
+    assert "gc-factory watch plan train-7" in line

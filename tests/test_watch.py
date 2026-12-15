@@ -3,6 +3,7 @@ looks and the job records (no network, no real sleeping, no ssh)."""
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import subprocess
@@ -483,3 +484,131 @@ def test_plan_says_a_watcher_is_running_instead_of_starting_a_second(
     assert "watcher running" in printed
     assert "gc-factory watch run job1" not in printed
     assert "--expect <time remaining>" in printed
+
+
+# Task 221: re-planning keeps the start, the first look is saved, records are written whole.
+
+
+def stamp(moment: datetime) -> str:
+    return moment.strftime(watch.TIME_FORMAT)
+
+
+def record_of(job: str, repo: Path) -> dict[str, Any]:
+    record = watch.read_record(job, repo)
+    assert record is not None
+    return record
+
+
+def test_replanning_an_overrun_job_keeps_its_start_and_drops_the_first_look(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    use_gate_config(monkeypatch, project_config())
+    started = stamp(datetime.now(UTC) - timedelta(hours=25))
+    plan("job1", "--expect", "24h", "--started", started)
+    capsys.readouterr()
+
+    plan("job1", "--expect", "2h")
+
+    record = record_of("job1", repo)
+    printed = capsys.readouterr().out
+    assert record["started"] == started
+    left = datetime.fromisoformat(record["expected"]) - datetime.now(UTC)
+    assert timedelta(hours=2) - timedelta(minutes=1) < left <= timedelta(hours=2)
+    assert printed.count("CronCreate") == 1
+    assert "after the expected finish" in printed
+    assert "first health check" not in printed
+
+
+def test_the_final_line_of_a_replanned_job_counts_from_the_original_start(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    use_gate_config(monkeypatch, project_config())
+    plan(
+        "job1",
+        "--expect",
+        "24h",
+        "--started",
+        stamp(datetime.now(UTC) - timedelta(hours=26)),
+    )
+    plan("job1", "--expect", "2h")
+    monkeypatch.setattr(watch, "call_status", lambda cfg, job: answer("finished"))
+    capsys.readouterr()
+
+    with pytest.raises(SystemExit):
+        watch.main(["run", "job1"])
+
+    assert "watch job1: finished after 26h" in capsys.readouterr().out
+
+
+def test_planning_a_job_whose_last_run_ended_starts_a_new_run(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    use_gate_config(monkeypatch, project_config())
+    old_start = stamp(datetime.now(UTC) - timedelta(hours=30))
+    plan("job1", "--expect", "24h", "--started", old_start)
+    watch.write_record("job1", {**record_of("job1", repo), "state": "finished"}, repo)
+
+    plan("job1", "--expect", "1h")
+
+    began = datetime.fromisoformat(record_of("job1", repo)["started"])
+    assert abs(datetime.now(UTC) - began) < timedelta(minutes=1)
+
+
+def test_the_recorded_first_look_is_used_when_a_later_plan_gives_none(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    use_gate_config(monkeypatch, project_config())  # its default first look is 50
+    started = stamp(datetime.now(UTC) - timedelta(minutes=10))
+    plan("job1", "--expect", "24h", "--started", started, "--first-look", "90")
+    capsys.readouterr()
+
+    plan("job1", "--expect", "24h", "--started", started)
+
+    begun = watch.parse_time(started)
+    first = watch.looks(
+        begun,
+        begun + timedelta(hours=24),
+        settings(first_look_minutes=90),
+        datetime.now(UTC),
+    )[0][0]
+    assert f'cron "{first}"' in capsys.readouterr().out
+
+
+def test_a_first_look_without_expect_is_saved_to_the_record(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    use_gate_config(monkeypatch, project_config())
+    plan("job1", "--expect", "24h", "--started", started_now())
+
+    plan("job1", "--first-look", "45")
+
+    assert record_of("job1", repo)["first_look_minutes"] == 45
+
+
+def test_pid_alive_is_false_for_an_exited_process_and_true_for_this_one() -> None:
+    child = subprocess.Popen(["true"])
+    child.wait()
+
+    assert watch.pid_alive(child.pid) is False
+    assert watch.pid_alive(os.getpid()) is True
+
+
+@pytest.mark.parametrize("pid", [0, -1, None, "1"])
+def test_pid_alive_is_false_for_a_value_that_is_not_a_process_id(pid: object) -> None:
+    assert watch.pid_alive(pid) is False
+
+
+def test_a_failed_write_leaves_the_old_record_whole_and_no_temporary_file(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    watch.write_record("job1", {"job": "job1", "n": 1}, repo)
+
+    def refuse(*args: Any, **kwargs: Any) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(os, "replace", refuse)
+    with contextlib.suppress(OSError):
+        watch.write_record("job1", {"job": "job1", "n": 2}, repo)
+
+    assert watch.read_record("job1", repo) == {"job": "job1", "n": 1}
+    assert [p.name for p in watch.record_dir(repo).iterdir()] == ["job1.json"]
