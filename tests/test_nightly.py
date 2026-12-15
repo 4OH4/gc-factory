@@ -449,3 +449,38 @@ def test_a_never_ran_workflow_in_local_mode_gives_the_check_runs_and_billing_fix
     text = line(monkeypatch, fake, "local")
     assert WORKFLOW_URL in text and BILLING in text
     assert "install" not in text
+
+
+@pytest.mark.parametrize(
+    "stamp",
+    [
+        "2026-11-30T22:24:08Z",
+        "2026-11-30T22:24:08.000+00:00",
+        "2026-11-30T23:24:08+01:00",
+    ],
+)
+def test_parse_reads_every_iso_layout_githubs_api_returns_as_utc(stamp: str) -> None:
+    assert nightly.parse(stamp) == datetime(2026, 11, 30, 22, 24, 8, tzinfo=UTC)
+    assert nightly.parse(stamp).utcoffset() == timedelta(0)
+
+
+def test_a_run_with_millisecond_offset_timestamps_is_read_as_usual(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run = scheduled_run(7, NOW - 2 * HOURS)
+    run["created_at"] = (NOW - 2 * HOURS).strftime("%Y-%m-%dT%H:%M:%S.000+00:00")
+    run["updated_at"] = run["created_at"]
+    flow = workflow(LONG_AGO)
+    flow["created_at"] = LONG_AGO.strftime("%Y-%m-%dT%H:%M:%S.000+00:00")
+    text = line(monkeypatch, FakeActions(flow, [run]))
+    assert text == "nightly: passed at 2026-12-05 10:00 UTC on abc1234"
+
+
+def test_a_timestamp_that_cannot_be_read_makes_the_nightly_unreadable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run = scheduled_run(7, NOW - 2 * HOURS)
+    run["created_at"] = "not a time"
+    result = read(monkeypatch, FakeActions(workflow(LONG_AGO), [run]))
+    assert result.kind == "unreadable"
+    assert nightly.nightly_line(result, "local").startswith("nightly: can't read")

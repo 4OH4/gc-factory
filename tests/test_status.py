@@ -331,3 +331,14 @@ def test_status_reports_an_unreadable_nightly_and_the_rest_as_usual(
     out = nightly_status(monkeypatch, capsys, fake, timedelta(hours=1))
     assert out.count("nightly: can't read: gh: Server Error (HTTP 502)") == 1
     assert "merged:" in out
+
+
+@pytest.mark.parametrize("stamp", ["2026-11-30T22:24:08.000+00:00", "not a time"])
+def test_status_carries_on_when_the_nightly_timestamp_is_not_the_plain_layout(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], stamp: str
+) -> None:
+    fake = failed_nightly(timedelta(hours=1))
+    fake.runs[0]["created_at"] = stamp
+    out = nightly_status(monkeypatch, capsys, fake, timedelta(hours=2))
+    assert "merged:" in out and "nightly:" in out
+    assert ("can't read" in out) == (stamp == "not a time")
