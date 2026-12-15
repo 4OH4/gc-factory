@@ -19,7 +19,15 @@ from urllib.parse import parse_qs
 
 import pytest
 from gc_factory import gh, status, tier
-from support import OWNER, REPO, FakeActions, fixture_config, make_repo
+from support import (
+    OWNER,
+    REPO,
+    FakeActions,
+    fixture_config,
+    make_repo,
+    scheduled_run,
+    workflow,
+)
 from test_status import STRANGER, STRANGER_TEXT, GitHub, comment, pr, stranger_pr
 
 SINCE = "2026-11-30T12:00:00Z"
@@ -27,6 +35,7 @@ EARLY = "2026-11-30T12:00:30Z"  # after SINCE, before the first poll
 START = datetime(2026, 11, 30, 12, 1, tzinfo=UTC)  # the first poll
 FMT = "%Y-%m-%dT%H:%M:%SZ"
 FAILURE = "gh: Server Error (HTTP 502)\nsecond line of the error"
+MAX_POLLS = 200  # a waiter that never exits fails the test instead of hanging the suite
 
 
 class StillPolling(BaseException):
@@ -56,6 +65,10 @@ class Clock:
         self.sleeps.append(seconds)
         if self.polls is not None and len(self.sleeps) >= self.polls:
             raise StillPolling
+        if len(self.sleeps) >= MAX_POLLS:
+            raise AssertionError(
+                f"the waiter was still polling after {MAX_POLLS} polls"
+            )
         self.current += timedelta(seconds=seconds)
         if change := self.changes.get(len(self.sleeps)):
             change((self.current - timedelta(minutes=1)).strftime(FMT))
@@ -727,3 +740,142 @@ def test_a_pr_still_stalled_is_reported_again_after_each_further_limit(
     )
     assert len(again.clock.sleeps) == 2
     assert again.news() == ["news: stalled: PR #301 ready-to-merge for 41 min"]
+
+
+@pytest.mark.parametrize("first", [61, 85], ids=["third-line", "first-seen-late"])
+def test_a_stalled_pr_is_reported_no_more_after_three_times_the_limit(
+    first: int,
+    repo: Path,
+    records: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A PR held for a good reason (a "Merge after" PR waiting for the owner) mustn't wake
+    the lead every --stall-minutes once the 50-minute take-over has had its line."""
+    github = Repo([owner_pr(301, "feat: parse dates")])
+    records.append(queued(301, "ready-to-merge", first))
+    run = wait(monkeypatch, capsys, github)
+    assert run.news() == [f"news: stalled: PR #301 ready-to-merge for {first} min"]
+
+    end_process()
+    records[0] = queued(301, "ready-to-merge", 105)
+    later = wait(
+        monkeypatch,
+        capsys,
+        github,
+        argv=run.next_argv(),
+        polls=3,
+        start=run.clock.current,
+    )
+    assert (later.code, later.out) == (None, "")
+
+
+@pytest.mark.parametrize(
+    "kind", ["stalled", "conflict"], ids=["stalled-again", "conflict-again"]
+)
+def test_a_new_head_commit_reports_a_stalled_or_conflicting_pr_again(
+    kind: str,
+    repo: Path,
+    records: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Reworked, the PR is a new occurrence: the 7-day record mustn't silence it."""
+    mine = owner_pr(301, "feat: parse dates")
+    if kind == "conflict":
+        mine["mergeable_state"] = "dirty"
+        expected = "news: conflict: PR #301"
+    else:
+        records.append(queued(301, "ready-to-merge", 25))
+        expected = "news: stalled: PR #301 ready-to-merge for 25 min"
+    github = Repo([mine])
+    first = wait(monkeypatch, capsys, github)
+    assert first.news() == [expected]
+
+    end_process()
+    again = wait(
+        monkeypatch,
+        capsys,
+        github,
+        argv=first.next_argv(),
+        changes={1: lambda _at: mine["head"].update(sha="301def")},
+        start=first.clock.current,
+    )
+    assert len(again.clock.sleeps) == 1 and again.news() == [expected]
+
+
+@pytest.mark.parametrize(
+    ("completed", "wakes"),
+    [(datetime(2026, 11, 30, 11, 0, tzinfo=UTC), False), (START, True)],
+    ids=["before-since", "after-since"],
+)
+def test_only_a_nightly_result_new_since_the_time_wakes_the_lead(
+    completed: datetime,
+    wakes: bool,
+    repo: Path,
+    records: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    fake = FakeActions(workflow(START - timedelta(days=40)), [])
+    fake.runs.append(scheduled_run(7, completed - timedelta(minutes=1), "failure"))
+    fake.runs[0]["updated_at"] = completed.strftime(FMT)
+    fake.jobs[7] = [{"steps": [{"name": "test"}]}]
+    monkeypatch.setattr(gh, "run", fake)
+    run = wait(monkeypatch, capsys, Repo(), polls=3)
+    if not wakes:
+        assert (run.code, run.out) == (None, "")
+        return
+    assert run.code == 0 and len(run.clock.sleeps) == 0
+    [line] = run.news()
+    assert line.startswith("news: nightly: FAILED at 2026-11-30 12:01 UTC")
+
+
+def test_a_batch_task_already_closed_counts_towards_closing(
+    repo: Path,
+    records: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    done = issue(30, "Task 30", OWNER, "agent-ready")
+    done["state"] = "closed"
+    github = Repo(
+        [owner_pr(301, "feat: format dates", "Closes #31")],
+        issues=[done, issue(31, "Task 31", OWNER, "agent-ready")],
+    )
+    run = wait(monkeypatch, capsys, github, "--batch", "30,31", polls=2)
+    assert run.code == 0
+    assert run.news() == ["news: closing: batch 30, 31"]
+
+
+def test_a_pr_with_the_triage_label_is_not_a_triage_request(
+    repo: Path,
+    records: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """GitHub's issues list includes PRs; only an issue is a triage request."""
+    labelled = issue(301, "feat: parse dates", OWNER)
+    labelled["pull_request"] = {"url": f"https://api.github.com/repos/{REPO}/pulls/301"}
+    github = Repo([owner_pr(301, "feat: parse dates")], issues=[labelled])
+    run = wait(monkeypatch, capsys, github, polls=3)
+    assert (run.code, run.out) == (None, "")
+
+
+def test_a_waiter_taken_over_while_it_ran_leaves_the_new_record_alone(
+    repo: Path,
+    records: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    path = status.waiter_record_path()
+    github = Repo()
+    newer = {"pid": os.getppid(), "session_pid": None, "seen": {"triage:9": EARLY}}
+
+    def take_over(_at: str) -> None:
+        path.write_text(json.dumps(newer), encoding="utf-8")
+        github.issues[40] = issue(40, "Dates come out in the wrong zone", OWNER)
+
+    run = wait(monkeypatch, capsys, github, changes={1: take_over})
+    assert run.code == 0 and len(run.clock.sleeps) == 1
+    assert json.loads(path.read_text(encoding="utf-8")) == newer
