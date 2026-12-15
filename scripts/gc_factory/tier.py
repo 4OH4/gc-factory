@@ -2,6 +2,7 @@
 
   gc-factory tier classify 70            # print the tier and why
   gc-factory tier classify 70 --label    # ...and set the tier:A/B/C label
+  gc-factory tier classify HEAD     # the local branch, before it is pushed
   gc-factory tier tests 70               # print the test change report
   gc-factory tier merge 70 --dry-run     # check the merge gate only
   gc-factory tier merge 70               # check the gate, then merge
@@ -1062,6 +1063,86 @@ def linked_task_labels(body: str) -> list[set[str]]:
     return [{label["name"] for label in gh_api(f"issues/{n}")["labels"]} for n in ids]
 
 
+def local_changed_files(
+    base: str, ref: str, cwd: Path | None = None
+) -> list[ChangedFile]:
+    """The files changed from `base` to `ref` in local git, as GitHub would list them.
+    Paths are relative to the repository's top folder, whatever the current folder."""
+    top = config_mod.repo_root(cwd) or cwd
+    numstat = _git_out(["diff", "-M", "--numstat", "-z", base, ref], top).split("\0")
+    status = _git_out(["diff", "-M", "--name-status", "-z", base, ref], top).split("\0")
+    counts: list[tuple[str, str, str | None]] = []  # (added, deleted, previous path)
+    paths: list[str] = []
+    i = 0
+    while i < len(numstat) and numstat[i]:
+        added, deleted, path = numstat[i].split("\t", 2)
+        if path:
+            counts.append((added, deleted, None))
+            paths.append(path)
+            i += 1
+        else:  # a rename: the old and the new path follow as their own fields
+            counts.append((added, deleted, numstat[i + 1]))
+            paths.append(numstat[i + 2])
+            i += 3
+    kinds: dict[str, str] = {}
+    i = 0
+    while i < len(status) and status[i]:
+        code = status[i][0]
+        step = 3 if code in "RC" else 2
+        kinds[status[i + step - 1]] = code
+        i += step
+    files = []
+    for path, (added, deleted, previous) in zip(paths, counts, strict=True):
+        binary = added == "-"
+        f = ChangedFile(
+            path,
+            0 if binary else int(added) + int(deleted),
+            previous,
+            removed=kinds.get(path) == "D",
+            added=kinds.get(path) == "A",
+            deletions=0 if binary else int(deleted),
+        )
+        if path in split_toml_paths() and not f.removed:
+            f.patch = _git_out(["diff", base, ref, "--", path], top)
+            f.text = _git_out(["show", f"{ref}:{path}"], top)
+        files.append(f)
+    return files
+
+
+def _git_out(args: list[str], cwd: Path | None) -> str:
+    result = config_mod.git(*args, cwd=cwd)
+    return result.stdout if result.returncode == 0 else ""
+
+
+def classify_local(ref: str, cwd: Path | None = None) -> tuple[Classification, str]:
+    """Classify the changes on `ref` since its merge base with the default branch on
+    origin, as `classify_pr` would for the PR, and return the base SHA with the result.
+    A reformat is never left out: a local count can't see a review."""
+    top = config_mod.repo_root(cwd) or cwd
+    branch = cfg().default_branch
+    if config_mod.git("fetch", "--quiet", "origin", branch, cwd=top).returncode != 0:
+        print(
+            f"warning: could not fetch origin/{branch}; using the last fetch",
+            file=sys.stderr,
+        )
+    resolved = config_mod.git(
+        "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}", cwd=top
+    )
+    if resolved.returncode != 0:
+        sys.exit(f"{ref}: not a git ref")
+    merged = config_mod.git("merge-base", ref, f"refs/remotes/origin/{branch}", cwd=top)
+    if merged.returncode != 0:
+        sys.exit(f"{ref}: no merge base with origin/{branch}")
+    base = merged.stdout.strip()
+    name = _git_out(["rev-parse", "--abbrev-ref", ref], top).strip()
+    task = re.match(r"task-(\d+)-", name)
+    needs_human = False
+    if task:
+        labels = gh_api(f"issues/{task.group(1)}")["labels"]
+        needs_human = NEEDS_HUMAN_LABEL in {label["name"] for label in labels}
+    return classify(local_changed_files(base, ref, top), needs_human), base
+
+
 def fetch_comments(number: int) -> list[dict[str, Any]]:
     """The PR's issue comments, oldest first."""
     result: list[dict[str, Any]] = gh_api(
@@ -1314,10 +1395,7 @@ def print_warnings() -> None:
         print(f"warning: {warning}", file=sys.stderr)
 
 
-def cmd_classify(number: int, label: bool) -> None:
-    pr = fetch_pr(number)
-    result = classify_pr(pr)
-    print(f"PR #{number}: Tier {result.tier}")
+def print_classification(result: Classification) -> None:
     if result.size:
         size = cfg().data["size"]
         left_out = (
@@ -1346,6 +1424,34 @@ def cmd_classify(number: int, label: bool) -> None:
         )
     for block in result.blocks:
         print(f"  ! merge blocked: {block}")
+
+
+def cmd_classify_local(ref: str) -> None:
+    result, base = classify_local(ref)
+    name = _git_out(["rev-parse", "--abbrev-ref", ref], None).strip()
+    short = _git_out(["rev-parse", "--short", base], None).strip()
+    shown = ref if name in ("", "HEAD") else name
+    branch = cfg().default_branch
+    print(f"{shown} (local, against origin/{branch} at {short}): Tier {result.tier}")
+    print_classification(result)
+    print(
+        "  - local count: the gate counts the PR on GitHub, where a review can leave "
+        "out a confirmed reformat"
+    )
+
+
+def cmd_classify(target: str | int, label: bool) -> None:
+    target = str(target)  # callers of the old form pass the PR number as an int
+    if not target.isdigit():
+        if label:
+            sys.exit("--label needs a PR number, not a git ref")
+        cmd_classify_local(target)
+        return
+    number = int(target)
+    pr = fetch_pr(number)
+    result = classify_pr(pr)
+    print(f"PR #{number}: Tier {result.tier}")
+    print_classification(result)
     if label:
         set_tier_label(number, result.tier, {lb["name"] for lb in pr["labels"]})
         print(f"label tier:{result.tier} set")
@@ -1829,8 +1935,10 @@ def build_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     sub = parser.add_subparsers(dest="command", required=True)
-    p_classify = sub.add_parser("classify", help="print a PR's tier and the reasons")
-    p_classify.add_argument("pr", type=int)
+    p_classify = sub.add_parser("classify", help="print a PR's or a local ref's tier")
+    p_classify.add_argument(
+        "target", help="a PR number, or a git ref such as HEAD (counted before a push)"
+    )
     p_classify.add_argument("--label", action="store_true", help="set the tier:X label")
     p_tests = sub.add_parser("tests", help="print the test change report")
     p_tests.add_argument("pr", type=int)
@@ -1851,7 +1959,7 @@ def main(argv: list[str] | None = None) -> None:
     args = build_parser().parse_args(argv)
     print_warnings()
     if args.command == "classify":
-        cmd_classify(args.pr, args.label)
+        cmd_classify(args.target, args.label)
     elif args.command == "tests":
         cmd_tests(args.pr)
     elif args.command == "queue":
