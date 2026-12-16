@@ -1089,3 +1089,42 @@ def test_a_job_with_no_state_and_no_watcher_still_suggests_plan(plain: Path) -> 
     (line,) = lead.watched_jobs(plain)
 
     assert "gc-factory watch plan train-7" in line
+
+
+def test_wf_placeholder_branches_are_tidied_only_when_merged(repo: Path) -> None:
+    git("branch", "worktree-wf_abc-1", "origin/main", cwd=repo)
+    git("checkout", "--quiet", "-b", "worktree-wf_abc-2", cwd=repo)
+    (repo / "w.txt").write_text("w\n", encoding="utf-8")
+    git("add", "w.txt", cwd=repo)
+    git("commit", "--quiet", "-m", "unmerged", cwd=repo)
+    git("checkout", "--quiet", "main", cwd=repo)
+
+    kept = lead.tidy_branches(repo, set())
+
+    assert "worktree-wf_abc-1" not in branches(repo)
+    assert not [k for k in kept if "wf_abc-1" in k]
+    assert "worktree-wf_abc-2" in branches(repo)
+    assert [k for k in kept if "wf_abc-2" in k and "not merged" in k]
+
+
+def test_start_deletes_leftover_refs_of_removed_worktrees_only(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    head = git("rev-parse", "HEAD", cwd=repo)
+    git(
+        "worktree",
+        "add",
+        "--quiet",
+        "--detach",
+        str(repo / ".claude/worktrees/wf_abc-4"),
+        cwd=repo,
+    )
+    for name in ("wf_abc-3", "wf_abc-4"):
+        git("update-ref", f"refs/gc-factory/leftover/{name}", head, cwd=repo)
+    fake_session(repo, monkeypatch)
+
+    lead.cmd("start")
+
+    refs = git("for-each-ref", "--format=%(refname)", "refs/gc-factory", cwd=repo)
+    assert refs.splitlines() == ["refs/gc-factory/leftover/wf_abc-4"]
+    assert [ln for ln in capsys.readouterr().out.splitlines() if "wf_abc-3" in ln]

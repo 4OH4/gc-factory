@@ -1,0 +1,385 @@
+"""Tests for `gc-factory workflow path|release|step` (gc_factory.workflow): real repositories
+and worktrees in tmp_path with a bare origin; only GitHub and the usage reading are faked."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+from gc_factory import deliver, tier, usage, workflow
+from support import git, make_repo
+
+LEFTOVER = "refs/gc-factory/leftover"
+
+
+@pytest.fixture
+def root(tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A main checkout (with origin) that the tests run from."""
+    checkout = make_repo(tmp_path)
+    (checkout / "scripts").mkdir()
+    (checkout / "scripts" / "a.py").write_text("a = 1\n", encoding="utf-8")
+    git("add", "scripts/a.py", cwd=checkout)
+    git("commit", "--quiet", "-m", "add a", cwd=checkout)
+    git("push", "--quiet", "origin", "HEAD:main", cwd=checkout)
+    git("fetch", "--quiet", "origin", cwd=checkout)
+    monkeypatch.chdir(checkout)
+    return checkout
+
+
+def add_worktree(
+    root: Path, name: str, branch: str | None = None, pushed: bool = True
+) -> Path:
+    """`.claude/worktrees/<name>` on `branch` (default `worktree-<name>`) at origin/main.
+    A task branch (not the placeholder) is pushed, so that it is clean."""
+    branch = branch or f"worktree-{name}"
+    path = root / ".claude" / "worktrees" / name
+    git("worktree", "add", "--quiet", "-b", branch, str(path), "origin/main", cwd=root)
+    if pushed and not branch.startswith("worktree-"):
+        git("push", "--quiet", "origin", branch, cwd=path)
+        git("fetch", "--quiet", "origin", cwd=root)
+    return path
+
+
+def run(argv: list[str], capsys: pytest.CaptureFixture[str]) -> tuple[int, str]:
+    """`workflow.main(argv)`: the exit code and what it printed."""
+    capsys.readouterr()
+    code = 0
+    try:
+        workflow.main(argv)
+    except SystemExit as exc:
+        code = exc.code if isinstance(exc.code, int) else 0
+    return code, capsys.readouterr().out
+
+
+def release(
+    path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> tuple[int, dict[str, Any]]:
+    monkeypatch.chdir(path)
+    code, printed = run(["release"], capsys)
+    return code, json.loads(printed) if printed.strip() else {}
+
+
+def step(argv: list[str], capsys: pytest.CaptureFixture[str]) -> dict[str, Any]:
+    code, printed = run(["step", *argv], capsys)
+    assert code == 0
+    return json.loads(printed)
+
+
+def settle(path: Path, capsys: pytest.CaptureFixture[str]) -> dict[str, Any]:
+    return step(["--settle", str(path)], capsys)["settled"][0]
+
+
+def detached(path: Path) -> bool:
+    probe = subprocess.run(
+        ["git", "symbolic-ref", "-q", "HEAD"],
+        cwd=path,
+        capture_output=True,
+        check=False,
+    )
+    return probe.returncode != 0
+
+
+def status(path: Path) -> str:
+    return git("status", "--porcelain", cwd=path)
+
+
+def make_dirty(path: Path) -> None:
+    (path / "scratch.txt").write_text("scratch\n", encoding="utf-8")
+    (path / "scripts" / "a.py").write_text("a = 2\n", encoding="utf-8")
+
+
+def leftover_files(root: Path, ref: str) -> dict[str, str]:
+    names = git("ls-tree", "-r", "--name-only", ref, cwd=root).splitlines()
+    return {n: git("show", f"{ref}:{n}", cwd=root) for n in names}
+
+
+# release
+
+
+def test_release_of_a_clean_pushed_tree_frees_the_branch(
+    root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = add_worktree(root, "wf_abc-1", "task-7-x")
+
+    code, result = release(path, monkeypatch, capsys)
+
+    assert code == 0
+    assert result["clean"] is True
+    assert result["leftover"] is None
+    assert result["branch"] == "task-7-x"
+    assert detached(path)
+    git("checkout", "-B", "task-7-x", "origin/task-7-x", cwd=root)
+
+
+def test_release_saves_dirty_files_as_a_leftover_and_changes_none(
+    root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = add_worktree(root, "wf_abc-1", "task-7-x")
+    make_dirty(path)
+    before = status(path)
+
+    code, result = release(path, monkeypatch, capsys)
+
+    assert code == 0
+    assert result["clean"] is False
+    assert sorted(result["files"]) == ["scratch.txt", "scripts/a.py"]
+    ref = f"{LEFTOVER}/wf_abc-1"
+    assert git("rev-parse", ref, cwd=root) == result["leftover"]
+    assert leftover_files(root, ref)["scratch.txt"] == "scratch\n"
+    assert leftover_files(root, ref)["scripts/a.py"] == "a = 2\n"
+    assert (path / "scratch.txt").read_text(encoding="utf-8") == "scratch\n"
+    assert status(path) == before
+    assert detached(path)
+    git("checkout", "-B", "task-7-x", "origin/task-7-x", cwd=root)
+
+
+def test_release_names_an_unpushed_commit_and_keeps_it_in_the_leftover(
+    root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = add_worktree(root, "wf_abc-1", "task-7-x")
+    (path / "new.txt").write_text("new\n", encoding="utf-8")
+    git("add", "new.txt", cwd=path)
+    git("commit", "--quiet", "-m", "unpushed work", cwd=path)
+    sha = git("rev-parse", "HEAD", cwd=path)
+
+    code, result = release(path, monkeypatch, capsys)
+
+    assert code == 0
+    assert result["clean"] is False
+    assert [sha.startswith(s) for s in result["unpushed"]] == [True]
+    assert sha in git("rev-list", result["leftover"], cwd=root).splitlines()
+
+
+def test_release_refuses_the_main_checkout_and_a_locked_worktree(
+    root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    locked = add_worktree(root, "wf_abc-1", "task-7-x")
+    make_dirty(locked)
+    git("worktree", "lock", "--reason", "agent running", str(locked), cwd=root)
+
+    code_locked, _ = release(locked, monkeypatch, capsys)
+    code_main, _ = release(root, monkeypatch, capsys)
+
+    assert (code_locked, code_main) == (2, 2)
+    assert not detached(locked)
+    assert git("symbolic-ref", "--short", "HEAD", cwd=root) == "main"
+    assert git("for-each-ref", LEFTOVER, cwd=root) == ""
+
+
+# step --settle and --free
+
+
+def test_settle_removes_a_clean_worktree_and_its_merged_placeholder_branch(
+    root: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = add_worktree(root, "wf_abc-1")
+
+    entry = settle(path, capsys)
+
+    assert entry["state"] == "removed"
+    assert not path.exists()
+    assert "worktree-wf_abc-1" not in git("branch", cwd=root)
+
+
+def test_settle_keeps_and_detaches_a_dirty_worktree_without_force(
+    root: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = add_worktree(root, "wf_abc-1", "task-7-x")
+    make_dirty(path)
+
+    entry = settle(path, capsys)
+
+    assert entry["state"] == "left"
+    assert sorted(entry["files"]) == ["scratch.txt", "scripts/a.py"]
+    assert git("rev-parse", f"{LEFTOVER}/wf_abc-1", cwd=root) == entry["leftover"]
+    assert path.exists()
+    assert detached(path)
+    assert (path / "scratch.txt").exists()
+
+
+def test_settle_reports_a_locked_worktree_and_leaves_it_alone(
+    root: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = add_worktree(root, "wf_abc-1", "task-7-x")
+    git("worktree", "lock", "--reason", "agent running", str(path), cwd=root)
+
+    entry = settle(path, capsys)
+
+    assert entry["state"] == "locked"
+    assert path.exists()
+    assert not detached(path)
+
+
+def test_settle_refuses_paths_outside_the_agent_worktrees(
+    root: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    outside = tmp_path / "elsewhere"
+    git(
+        "worktree",
+        "add",
+        "--quiet",
+        "-b",
+        "other",
+        str(outside),
+        "origin/main",
+        cwd=root,
+    )
+
+    result = step(
+        ["--settle", str(root), "--settle", str(outside), "--settle", "/no/such"],
+        capsys,
+    )
+
+    assert [e["state"] for e in result["settled"]] == ["refused"] * 3
+    assert outside.exists()
+    assert not detached(outside)
+    assert git("symbolic-ref", "--short", "HEAD", cwd=root) == "main"
+
+
+def test_settle_of_an_unregistered_worktree_path_is_missing(
+    root: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    entry = settle(root / ".claude" / "worktrees" / "wf_gone-1", capsys)
+
+    assert entry["state"] == "missing"
+
+
+def test_free_settles_the_worktree_holding_a_branch(
+    root: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = add_worktree(root, "wf_dead-1", "task-9-y")
+    make_dirty(path)
+
+    result = step(["--free", "task-9-y"], capsys)
+
+    assert [e["state"] for e in result["settled"]] == ["left"]
+    assert detached(path)
+    git("checkout", "-B", "task-9-y", "origin/task-9-y", cwd=root)
+
+
+# step --deliver
+
+
+@pytest.fixture
+def delivery(monkeypatch: pytest.MonkeyPatch) -> Callable[..., list[Any]]:
+    """Fake the PR's queue stage and `deliver.deliver`; return the calls it gets."""
+
+    def install(stage: str, lines: list[str] = (), code: int = 0) -> list[Any]:  # type: ignore[assignment]
+        calls: list[Any] = []
+        monkeypatch.setattr(tier, "fetch_pr", lambda n: {"number": n})
+        monkeypatch.setattr(
+            tier, "records_for", lambda prs: [{"pr": prs[0]["number"], "stage": stage}]
+        )
+
+        def fake_deliver(
+            number: int, *, out: Callable[[str], None] = print, **options: Any
+        ) -> int:
+            calls.append((number, options.get("mark_ready", False)))
+            for line in lines:
+                out(line)
+            return code
+
+        monkeypatch.setattr(deliver, "deliver", fake_deliver)
+        return calls
+
+    return install
+
+
+def test_deliver_waits_for_a_pr_not_yet_ready(
+    delivery: Callable[..., list[Any]], capsys: pytest.CaptureFixture[str]
+) -> None:
+    calls = delivery("needs-review")
+
+    result = step(["--deliver", "40"], capsys)["deliver"]
+
+    assert calls == []
+    assert result["ran"] is False
+    assert result["outcome"] is None
+    assert "needs-review" in result["lastLine"]
+    assert result["stage"] == "needs-review"
+
+
+@pytest.mark.parametrize(
+    ("stage", "lines", "code", "outcome"),
+    [
+        (
+            "ready-for-delivery-review",
+            ["confirm later: keep the alias", "merged PR #40 (Tier B)"],
+            0,
+            "merged",
+        ),
+        ("ready-to-merge", ["ready for the owner: PR #40"], 0, "ready"),
+        ("ready-to-merge", ["stopped at the merge check"], 1, "stopped"),
+    ],
+)
+def test_deliver_runs_at_a_ready_stage_and_reports_the_outcome(
+    delivery: Callable[..., list[Any]],
+    capsys: pytest.CaptureFixture[str],
+    stage: str,
+    lines: list[str],
+    code: int,
+    outcome: str,
+) -> None:
+    calls = delivery(stage, lines, code)
+
+    result = step(["--deliver", "40", "--mark-ready"], capsys)["deliver"]
+
+    assert calls == [(40, True)]
+    assert result["ran"] is True
+    assert result["outcome"] == outcome
+    assert result["lastLine"] == lines[-1]
+    assert result["confirmLater"] == (
+        ["keep the alias"] if "confirm later: keep the alias" in lines else []
+    )
+
+
+# step --usage
+
+
+@pytest.mark.parametrize(
+    ("lines", "expected"),
+    [
+        (
+            ["5-hour: 95%", "pause: 5-hour at or above 90%", "parallel: 0"],
+            {"pause": True, "unavailable": False, "parallel": 0},
+        ),
+        (
+            ["usage unavailable (OSError)", "parallel: 3"],
+            {"pause": False, "unavailable": True, "parallel": 3},
+        ),
+    ],
+)
+def test_usage_reading_reports_pause_and_unreadable_as_fields(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    lines: list[str],
+    expected: dict[str, Any],
+) -> None:
+    monkeypatch.setattr(usage, "gate_limits", lambda: ({}, None))
+    monkeypatch.setattr(usage, "apply_limits", lambda limits: None)
+    monkeypatch.setattr(usage, "read_limits", lambda *a, **k: lines)
+
+    result = step(["--usage"], capsys)["usage"]
+
+    assert {k: result[k] for k in expected} == expected
+    assert result["line"] == next(
+        (ln for ln in lines if ln.startswith("pause:")), lines[0]
+    )
+
+
+# command line
+
+
+def test_a_usage_error_exits_2(root: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert run(["step"], capsys)[0] == 2
+    assert run(["step", "--deliver", "abc"], capsys)[0] == 2
+
+
+def test_path_of_an_unknown_workflow_exits_2(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert run(["path", "nope"], capsys)[0] == 2
