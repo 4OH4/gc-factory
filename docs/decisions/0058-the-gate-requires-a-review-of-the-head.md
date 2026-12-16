@@ -1,6 +1,6 @@
 # 0058: The merge gate requires the latest review to cover the head
 
-- **Status:** Accepted; that `review_covers` accepts any later commits that aren't `feat`, and the wording-only exemption, superseded in part by [0059](0059-a-rework-skips-a-second-review-only-when-it-is-test-commits.md)
+- **Status:** Accepted; that `review_covers` accepts any later commits that aren't `feat`, and the wording-only exemption, superseded in part by [0061](0061-a-rework-skips-a-second-review-only-when-it-is-test-commits.md)
 - **Date:** 2026-12-16
 - **Related:** task #252; PR #251 (`gc-factory deliver`) and its reviews; PR #234 (a rebase that keeps the review); [0057](0057-the-lead-waits-on-a-local-poller.md) (the waiter and its agent headings); [`scripts/gc_factory/tier.py`](../../scripts/gc_factory/tier.py) (`review_failure`, `gate_failures`, `review_covers`); [`scripts/gc_factory/deliver.py`](../../scripts/gc_factory/deliver.py)
 

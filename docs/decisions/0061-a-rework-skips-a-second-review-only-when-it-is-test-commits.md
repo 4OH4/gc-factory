@@ -1,4 +1,4 @@
-# 0059: A rework skips a second review only when it is test commits
+# 0061: A rework skips a second review only when it is test commits
 
 - **Status:** Accepted. Supersedes in part [0058](0058-the-gate-requires-a-review-of-the-head.md) (that `review_covers` accepts any later commits that aren't `feat`)
 - **Date:** 2026-12-16
