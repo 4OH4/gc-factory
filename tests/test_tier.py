@@ -1315,9 +1315,16 @@ def timed(sha: str, message: str, at: str, parent: str = BASE_SHA) -> dict[str, 
     }
 
 
-def reworked(message: str) -> list[dict[str, Any]]:
-    """EARLIER at 09:00, then HEAD, with this message, at 11:00."""
-    return [timed(EARLIER, "feat: x", "09:00"), timed(HEAD, message, "11:00", EARLIER)]
+def reworked(*messages: str) -> list[dict[str, Any]]:
+    """EARLIER at 09:00, then a commit for each message after 10:00, the last being HEAD
+    at 11:00."""
+    commits = [timed(EARLIER, "feat: x", "09:00")]
+    for i, message in enumerate(messages, 1):
+        last = i == len(messages)
+        sha = HEAD if last else f"{i:07d}" + "6" * 33
+        at = "11:00" if last else f"10:{10 * i:02d}"
+        commits.append(timed(sha, message, at, commits[-1]["sha"]))
+    return commits
 
 
 def reviewed_at(line: str, posted: str = "10:00") -> list[dict[str, Any]]:
@@ -1333,31 +1340,107 @@ def with_resolved(item: str) -> str:
 
 
 @pytest.mark.parametrize(
-    ("message", "item", "expected"),
+    ("messages", "item", "expected"),
     [
-        ("fix: address review", None, [UNCOVERED]),  # PR #251 before its second review
-        ("test: cover empty input", TEST_ONLY, []),
-        ("docs: reword the help", WORDING, []),
-        ("fix: address review", ACCEPTED, []),  # the lead accepts what a review left
-        ("feat: more", TEST_ONLY, [UNCOVERED]),  # new behaviour needs a second review
+        (["fix: address review"], None, [UNCOVERED]),  # PR #251 before its 2nd review
+        (["test: cover the empty case", "test(tier): another"], TEST_ONLY, []),
+        (["test!: drop a stale case"], TEST_ONLY, []),
+        (["test(tier)!: drop a stale case"], TEST_ONLY, []),
+        (["fix: handle the empty case"], TEST_ONLY, [UNCOVERED]),
+        (["docs: reword the note"], WORDING, [UNCOVERED]),  # no wording-only route
+        (["fix: address review"], ACCEPTED, [UNCOVERED]),
+        (["test: cover the guard", "refactor: tidy"], TEST_ONLY, [UNCOVERED]),
+        (["refactor: tidy", "test: cover the guard"], TEST_ONLY, [UNCOVERED]),
+        (["tests: add cases"], TEST_ONLY, [UNCOVERED]),
+        (["testing: x"], TEST_ONLY, [UNCOVERED]),
+        (["Merge branch 'main' into task-9-x"], TEST_ONLY, [UNCOVERED]),
+        (['Revert "test: cover the guard"'], TEST_ONLY, [UNCOVERED]),
+        (["wip test: cover the guard"], TEST_ONLY, [UNCOVERED]),
+        (["fix: x\n\ntest: cover the guard"], TEST_ONLY, [UNCOVERED]),
+        (["test(tier: unclosed scope"], TEST_ONLY, [UNCOVERED]),
+        (["feat: more"], TEST_ONLY, [UNCOVERED]),  # new behaviour needs a 2nd review
+        (["test: cover the guard"], None, [UNCOVERED]),  # no Resolved line at the head
+        (["Test: cover the guard"], TEST_ONLY, [UNCOVERED]),
+        (["test(a\nb): cover the guard"], TEST_ONLY, [UNCOVERED]),
     ],
     ids=[
         "fix-not-resolved",
-        "test-only",
-        "wording-only",
-        "lead-accepted",
+        "test-commits",
+        "test-bang",
+        "test-scope-bang",
+        "fix-resolved",
+        "docs-resolved",
+        "fix-accepted",
+        "test-then-refactor",
+        "refactor-then-test",
+        "tests-prefix",
+        "testing-prefix",
+        "merge-commit",
+        "revert-of-a-test-commit",
+        "leading-text",
+        "test-on-a-later-line",
+        "unclosed-scope",
         "feat-after",
+        "test-not-resolved",
+        "capitalised-type",
+        "newline-in-scope",
     ],
 )
-def test_a_review_of_an_earlier_commit_covers_only_rework_resolved_at_the_head(
-    message: str, item: str | None, expected: list[str]
+def test_a_review_of_an_earlier_commit_covers_only_test_commits_resolved_at_the_head(
+    messages: list[str], item: str | None, expected: list[str]
 ) -> None:
+    """The rework route holds only when every commit after the reviewed one is typed
+    `test` (decision record 0058, narrowed by #257); "no `feat` commit" is not enough."""
     data = pr(body=with_resolved(item) if item else CLEAN_BODY)
     comments = reviewed_at(f"Checked at {EARLIER}")
     failures = tier.gate_failures(
-        data, TIER_A, GREEN, comments, commits=reworked(message)
+        data, TIER_A, GREEN, comments, commits=reworked(*messages)
     )
     assert failures == expected
+
+
+@pytest.mark.parametrize(
+    ("line", "posted"),
+    [(f"Checked at {HEAD}", "10:00"), ("", "12:00")],
+    ids=["names-the-head", "posted-after-the-head"],
+)
+@pytest.mark.parametrize(
+    "message", ["fix: x", "docs: reword", "feat: more", "Merge branch 'main'"]
+)
+def test_a_review_of_the_head_covers_it_whatever_the_commit_types(
+    line: str, posted: str, message: str
+) -> None:
+    comments = reviewed_at(line, posted)
+    commits = reworked(message)
+    assert tier.gate_failures(pr(), TIER_A, GREEN, comments, commits=commits) == []
+
+
+def test_the_lead_accepting_what_a_second_review_left_adds_no_commit_and_covers() -> (
+    None
+):
+    """The second review names the head and no commit follows it, so the lead's
+    "**Resolved** in <head>: accepted" after it passes the gate."""
+    data = pr(body=with_resolved(ACCEPTED))
+    comments = reviewed_at(f"Checked at {HEAD}")
+    commits = reworked("fix: address the first review")
+    assert tier.gate_failures(data, TIER_A, GREEN, comments, commits=commits) == []
+
+
+def test_no_brief_skill_or_template_offers_the_wording_only_exemption() -> None:
+    """The gate now refuses a `docs:` rework, so no text may still offer that route."""
+    root = Path(__file__).resolve().parents[1]
+    texts = [
+        p
+        for d in ("agents", "skills", "templates")
+        for p in root.joinpath(d).rglob("*")
+    ]
+    hits = [
+        str(p.relative_to(root))
+        for p in texts
+        if p.is_file()
+        and "wording-only" in p.read_text(encoding="utf-8", errors="ignore")
+    ]
+    assert hits == []
 
 
 @pytest.mark.parametrize(("result", "expected"), [(True, []), (False, [UNCOVERED])])

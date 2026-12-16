@@ -335,15 +335,21 @@ def test_an_owner_comment_wakes_the_lead_unless_it_is_an_agent_heading(
     assert ("[Needs human]" in line) is flagged
 
 
-@pytest.mark.parametrize("kind", ["test-only", "wording-only"])
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "**No second review:** test-only rework",
+        "**No second review:** test-only rework, two `test:` commits since 1234567",
+    ],
+)
 def test_the_delivery_managers_no_second_review_statement_does_not_wake_the_lead(
-    kind: str,
+    statement: str,
     repo: Path,
     records: list[dict[str, Any]],
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    item = posted(OWNER, f"**No second review:** {kind} rework", 5)
+    item = posted(OWNER, statement, 5)
     github = Repo([owner_pr(301, "feat: parse dates")], [item])
     run = wait(monkeypatch, capsys, github, polls=3)
     assert (run.code, run.out) == (None, "")

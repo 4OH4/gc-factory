@@ -882,7 +882,7 @@ def test_a_failed_gh_pr_ready_stops_and_sets_no_merge_now(
     "statement",
     [
         "**No second review:** test-only rework",
-        "**No second review:** wording-only rework",
+        "**No second review:** test-only rework, two `test:` commits since 1234567",
     ],
 )
 def test_a_rework_statement_wakes_no_lead_and_is_read_by_no_gate_check(
