@@ -6,16 +6,18 @@ Phase 5 makes the delivery manager's batch loop a script and takes the lead's 15
 
 **What runs a batch today.** The lead starts a delivery manager, a background model session, with a list of tasks. That session follows a 2,700-word brief through every step of every task: it starts the test author, worker and reviewer, reads each result, decides, runs the merge check, writes the Delivery review and merges. Meanwhile the lead wakes every 15 minutes on a recurring check, whether or not anything changed. Most of the delivery manager's tokens go on steps that need no judgement, and every one of its turns re-reads its brief and its growing context.
 
-**What runs a batch at the end of this phase.** The lead runs Claude Code's Workflow tool with the plugin's batch workflow (`scripts/workflows/batch.js`) and the batch as its arguments. The script takes each task through its stages in a fixed order: a usage check, the test author for test-first work, the worker, the reviewer, rework, and delivery. A stage that comes back clean moves straight on. Where it doesn't (review defects, a failed merge check, a "For human review" item, a rework that may need a second review) the script asks the delivery-manager agent for one judgement call, with a short brief that holds only the rules for those calls. Delivery itself is a command, `gc-factory deliver`, that runs the merge check, the classification, the Delivery review and the merge as one step and stops at the first point that needs judgement. The lead no longer polls: it runs `gc-factory status --wait` as a background command, a local poller that reads GitHub every few minutes and exits, waking the lead, only when the owner's account did something the lead acts on.
+**What runs a batch at the end of this phase.** The lead runs Claude Code's Workflow tool with the plugin's batch workflow (`scripts/workflows/batch.js`) and the batch as its arguments. The script takes each task through its stages in a fixed order: a usage check, the test author for test-first work, the worker, the reviewer, rework, and delivery. A script has no shell, so a cheap agent runs the commands between stages (`gc-factory workflow step`), the usage check and delivery, two step agents per task when nothing needs rework, and one more for a rework or a `mark-ready`. Each test author and worker ends by running `gc-factory workflow release`, which reports whether it left anything in its worktree and frees its branch for the next agent; the script restarts one that left work behind, because in a workflow the plugin's clean-tree hook can't send an agent given a schema back (#217). A stage that comes back clean moves straight on. Where it doesn't (review defects, a failed merge check, a "For human review" item, a rework that may need a second review) the script asks the delivery-manager agent for one judgement call, with a short brief that holds only the rules for those calls. Delivery itself is a command, `gc-factory deliver`, that runs the merge check, the classification, the Delivery review and the merge as one step and stops at the first point that needs judgement. The lead no longer polls: it runs `gc-factory status --wait` as a background command, a local poller that reads GitHub every few minutes and exits, waking the lead, only when the owner's account did something the lead acts on.
 
 **Order.**
 
 1. *The first batch, from the Phase 4B milestone report* (#219 to #224), runs first, as the lead's instruction and the report's follow-ups require. #219 and #220 both change `tier.py` and don't run at the same time; their bodies say so.
-2. *The live run (#217), beside the first batch.* The lead runs it from its own session, with the owner at hand for one permission prompt. It answers what the reference text couldn't: whether the Workflow tool can start the plugin's agents in worktrees, whether the lead stays free while a workflow runs, and whether an unattended start needs a standing permission. Its answers can change #229 and #230, so they wait for it; nothing else does.
-3. *The two commands* (#225 `deliver`, #226 `status --wait`), which help on their own: `deliver` shortens the delivery manager's brief before any workflow exists, and the waiter replaces the recurring check at once. #226 can start in the overlap at the first batch's Closing, since it shares no code file with it. #225 starts once #219, #220 and #224 have merged, because it may move `cmd_merge`'s body in `tier.py` and adds a line to `cli.py`.
-4. *The batch workflow (#229)*, after #217 and #225. It ships the script and its tests and changes nothing in how batches run.
-5. *The switch-over (#230)*, after #226 and #229: the lead runs batches with the workflow, and the delivery manager's brief is cut to its judgement calls. The owner merges it.
-6. *A release, then the exit batch.* This repo runs the plugin installed in the owner's user scope, so the exit batch can use the workflow only after a release and the owner's update (CC-13: the version must change; CC-14: a full restart).
+2. *The live run (#217), beside the first batch.* The lead ran it from its own session with the owner at hand. The route holds: the plugin's agents run in a workflow, in worktrees, with structured answers; the lead stays free and is woken at the end; a start in auto mode needs no prompt or rule (`docs/PHASE_5_FINDINGS.md`, "What a live run showed", added by PR #255). Three results changed #229 and #230 and added #256: the clean-tree hook can't send an agent given a schema back; a workflow agent's worktree is kept, holding its branch, when the agent commits or leaves files; and each agent start costs about 35,000 to 40,000 tokens of context. A workflow also stops when its session ends, and a background subagent has no Workflow tool.
+3. *The two commands* (#225 `deliver`, #226 `status --wait`), which help on their own: `deliver` shortens the delivery manager's brief before any workflow exists, and the waiter replaces the recurring check at once. Both have merged.
+4. *The workflow commands (#256)*, after #217: `gc-factory workflow release`, `step` and `path`, and `lead start` treating `worktree-wf_*` branches as the agent tooling's placeholders. They help at once: `lead start` stops calling a merged workflow branch "not merged".
+5. *The gate's rework route (#257)*, at any time: the owner's decision of 2026-12-16 that a rework skips a second review only when every commit since the review is a `test:` commit. The owner merges it.
+6. *The batch workflow (#229)*, after #217, #225 and #256. It ships the script and its tests, and extends `CLAUDE.md` rule 1 to a JavaScript file under `scripts/`, so the owner merges it. It changes nothing in how batches run.
+7. *The switch-over (#230)*, after #226, #229, #256 and #257: the lead runs batches with the workflow, and the delivery manager's brief is cut to its judgement calls. The owner merges it.
+8. *A release, then the exit batch.* This repo runs the plugin installed in the owner's user scope, so the exit batch can use the workflow only after a release and the owner's update (CC-13: the version must change; CC-14: a full restart).
 
 **Measuring (#218)** can run at any time. It is a development script in `tests/` that adds up tokens by role from this repo's session transcripts, so the milestone can show the saving against Phase 4B's last batches.
 
@@ -32,13 +34,13 @@ On the owner's machine, in this repo, with the plugin updated to the release tha
 3. `gc-factory deliver <a reviewed PR> --dry-run` prints the steps it would take and the line it would end on, and changes nothing.
 4. `/gc-factory:lead-start`. The lead starts the batch workflow for a batch of at least three tasks; `/workflows` shows each task's stage; `CronList` shows no recurring status check.
 5. At the end, the lead's batch report comes from the workflow's result: each task merged through `gc-factory tier merge`, marked ready for the owner, or escalated with its reason.
-6. `uv run python tests/token_use.py --from <batch start> --until <batch end> --merged <PRs merged>` prints the orchestration tokens per merged PR (the lead, the delivery-manager calls, and the agents with no `gc-factory:` type, such as the workflow's usage check and delivery step), beside the Phase 4B baseline the lead recorded.
+6. `uv run python tests/token_use.py --from <batch start> --until <batch end> --merged <PRs merged>` prints the orchestration tokens per merged PR (the lead, the delivery-manager calls, and the agents with no `gc-factory:` type, such as the workflow's step agents), beside the Phase 4B baseline the lead recorded.
 7. `wc -w agents/delivery-manager.md` prints well under 2,739, the count at this design.
 
 ## Epics
 
 1. **The first batch, from the Phase 4B milestone report.** #219 the PR queue keeps the independent review after a rebase that leaves the PR's commits unchanged (`needs-human`); #220 `tier classify` counts a local branch before it is pushed, and the worker checks a trim against the commit before it (`needs-human`); #221 `gc-factory watch`'s re-plan and record handling, and tests for guards reviews found untested; #222 the Phase 4B reviewers' failure patterns in `docs/REVIEW.md`; #224 an installable launcher so the owner can run `gc-factory` in their own terminal. *Demo:* each task's own; #224's is step 2 above.
-2. **Scripted delivery.** #217 the live run of the Workflow tool (`needs-human`, run by the lead); #225 `gc-factory deliver`; #229 the batch workflow; #230 the switch-over (`needs-human`). *Demo:* steps 3 to 5 and 7.
+2. **Scripted delivery.** #217 the live run of the Workflow tool (`needs-human`, run by the lead); #225 `gc-factory deliver`; #256 the `gc-factory workflow` commands and workflow worktrees in `lead start`; #257 the gate's rework route narrowed to `test:` commits (`needs-human`); #229 the batch workflow; #230 the switch-over (`needs-human`). *Demo:* steps 3 to 5 and 7.
 3. **A local driver.** #226 `gc-factory status --wait`, which replaces the recurring check and the three quiet checks before an idle shutdown. *Demo:* step 2, and `CronList` in step 4.
 4. **Measuring.** #218 `tests/token_use.py`. *Demo:* step 6.
 5. **Carried.** #107 (held behind #28), #28 (held by the owner), #24 (the owner's decision), #88 (a review, after #224).
@@ -52,30 +54,35 @@ On the owner's machine, in this repo, with the plugin updated to the release tha
  ├─ #221 watch follow-ups      ├─ #222 REVIEW.md lines
  ├─ #224 owner-terminal launcher ── #88 setup handover review
  ├─ #218 token measurement (any time)
- ├─ #217 live run of the Workflow tool (lead, owner at hand) ─────────┐
- ├─ #225 gc-factory deliver (after #219, #220, #224 merge) ───────────┴─ #229 batch workflow ─┐
- ├─ #226 gc-factory status --wait (from the first batch's Closing) ────────────────────────────┤
- └─ #252 the gate requires a review of the head (after #225) ─────────────────────────────────┴─ #230 switch-over (needs-human)
-                                                                       ── release, owner's update and restart ── exit batch
+ ├─ #217 live run of the Workflow tool ── #256 workflow commands ─┐
+ ├─ #225 gc-factory deliver (after #219, #220, #224) ──────────────┴─ #229 batch workflow ─┐
+ ├─ #226 gc-factory status --wait ─────────────────────────────────────────────────────────┤
+ ├─ #252 the gate requires a review of the head (after #225)                              │
+ └─ #257 rework route: test commits only (needs-human, any time) ──────────────────────────┴─ #230 switch-over (needs-human, also after #256)
+                                                     ── release, owner's update and restart ── exit batch
 #28 (owner holds) ── #107 parallel work, revised against the workflow
 ```
 
 **Shared files.** No two tasks in progress change the same script, skill or brief, except where a body says the second to merge rebases:
 
-- `scripts/gc_factory/tier.py`: #219, #220, #225 only if it extracts `cmd_merge`'s body, and #252 (the gate's review check). Never two at once.
-- `scripts/gc_factory/cli.py`: one dispatch line each in #224, #225 and #229. The second to merge rebases.
-- `agents/delivery-manager.md`: #225 (steps 7 and 8), #252 (step 5), then #230. `skills/lead-start/SKILL.md`: #226, #252 (one heading), then #230. Ordered by their dependencies: #230 waits for #252.
-- `templates/docs/AUTOMATION.md`: #219 (one sentence), #225, #226, #252 (§8 steps 5 and 6, §9's gate list) and #230, each in its own section.
+- `scripts/gc_factory/tier.py`: #219, #220, #225 only if it extracts `cmd_merge`'s body, #252 (the gate's review check) and #257 (`review_covers`). Never two at once.
+- `scripts/gc_factory/cli.py`: one dispatch line each in #224, #225 and #256. The second to merge rebases.
+- `scripts/gc_factory/lead.py`: #256 only.
+- `agents/delivery-manager.md`: #225 (steps 7 and 8), #252 (step 5), #257 (step 5's exemptions), then #230. `skills/lead-start/SKILL.md`: #226, #252 (one heading), #257 (one sentence), then #230. `agents/worker.md`: #257 (one rework line). Ordered by their dependencies: #230 waits for #257.
+- `templates/docs/AUTOMATION.md`: #219 (one sentence), #225, #226, #252 (§8 steps 5 and 6, §9's gate list), #257 (§8 step 6, §9) and #230, each in its own section.
+- `CLAUDE.md`: #229 (rule 1 and "Commands").
+- `docs/decisions/`: #229, #257 and #230 each add a record and take the next free number, checked against open PRs.
 - `docs/PHASE_5_FINDINGS.md`: #217 (a new section) and #218 (one paragraph).
 - `docs/ARCHITECTURE.md`, `docs/DEPENDENCY_ASSUMPTIONS.md`, `README.md`: several tasks, each its own rows; the second to merge rebases.
 
 ## Contract changes and decision records
 
-- **New commands:** `gc-factory deliver <P> [--dry-run] [--mark-ready]` (#225); `gc-factory status --wait` with `--every`, `--idle-after`, `--stall-minutes` and `--batch` (#226), with exit codes 0 news, 2 usage error or another waiter running, 3 GitHub unreachable, 4 idle; `gc-factory workflow path <name>` (#229).
+- **New commands:** `gc-factory deliver <P> [--dry-run] [--mark-ready]` (#225); `gc-factory status --wait` with `--every`, `--idle-after`, `--stall-minutes` and `--batch` (#226), with exit codes 0 news, 2 usage error or another waiter running, 3 GitHub unreachable, 4 idle; `gc-factory workflow path <name>`, `gc-factory workflow release` and `gc-factory workflow step [--usage] [--settle <path>]... [--free <branch>]... [--deliver <P> [--mark-ready]]`, each printing one JSON object (#256), and the ref namespace `refs/gc-factory/leftover/` for what an agent left in its worktree (#256).
 - **New shipped file:** `scripts/workflows/batch.js`, whose `args` and result shape #229 defines. Its tests run a JavaScript harness under `node`; they skip where `node` is missing, except in CI, where they fail.
 - **Changed roles:** the delivery manager becomes the judgement calls of the batch workflow (#230); the lead no longer creates a recurring check (#226).
-- **Decision records:** 0056, the driver stays on the owner's machine (this PR). #226 adds one that replaces record 0022's recurring check and three quiet checks with the waiter. #252 adds one: the merge gate requires the latest review to cover the head. #230 adds one that supersedes, in part, records 0005 (the delivery manager as a background session running a batch), 0012 (the `Closing:`, `Yours now:` and `Not yours:` messages) and 0048's rounds. Each takes the next free number when its PR opens.
-- **Dependency register:** #217 adds an entry for each Workflow-tool behaviour the script relies on; #224 adds CC-15; #226 adds one for the poller's reads if any is new.
+- **Changed gate condition:** a rework skips a second review only when every commit since the review is a `test:` commit, and the wording-only exemption goes (#257, the owner's decision of 2026-12-16).
+- **Decision records:** 0056, the driver stays on the owner's machine (this PR). 0057 replaces record 0022's recurring check and three quiet checks with the waiter (#226), and 0058 has the merge gate require the latest review to cover the head (#252). #257 adds one that supersedes record 0058 in part: the rework route holds only for test commits. #229 adds one: the batch workflow is JavaScript under `scripts/`, and rule 1 says so. #230 adds one that supersedes, in part, records 0005 (the delivery manager as a background session running a batch), 0012 (the `Closing:`, `Yours now:` and `Not yours:` messages) and 0048's rounds. Each takes the next free number when its PR opens.
+- **Dependency register:** #217 adds CC-17 to CC-21 for the Workflow-tool behaviours the script relies on, and #256 names its commands under CC-19; #224 adds CC-15; #226 adds one for the poller's reads if any is new.
 
 ## Check against later phases
 
@@ -87,8 +94,9 @@ Phase 5 is the last phase in the plan. Three things outlast it:
 
 ## What the human and agents need first
 
-- **The owner at hand for #217**: about an hour of a lead session, with one possible permission prompt for an unattended workflow start. If an unattended start needs a standing permission rule, #230 adds it to the settings snippet and `gc-factory doctor`, and the owner re-applies `gc-factory settings` (a human step: agents may not edit `.claude/settings.json`).
-- **Tier C merges by the owner:** #219, #220 and #230 (`needs-human`), and #217 if its PR touches a Tier C file.
+- **`type -a gc-factory` in a workflow agent**, at the first live run of #256's commands: whether the plugin's `bin/` is on a workflow agent's PATH is still open (the owner's own launcher was found first), and every build and step agent runs `gc-factory workflow`.
+- **No permission rule for the Workflow tool:** a start in auto mode, the mode this repo's lead runs in, raises no prompt (#217, CC-18). Whether a lead in the default permission mode is prompted is still open; #230's PR says so for projects that run that way.
+- **Tier C merges by the owner:** #217 (PR #255), #219, #220, #257 and #230 (`needs-human`), and #229, whose change to `CLAUDE.md` rule 1 is on the fixed Tier C list.
 - **Releases**, which the owner calls. Suggested: one after #225 and #226 merge, so the waiter and `deliver` reach both projects early, and one after #230, which the exit batch needs. Each is followed by `claude plugin marketplace update gc-factory`, `claude plugin update gc-factory@gc-factory` and a full restart of Claude Code.
 - **Node.js** on the machine that runs the tests, for #229's harness. CI's runner has it.
 - **The owner's decisions** on #24 and #28, at any time; nothing in this phase waits for them.
@@ -97,24 +105,34 @@ Phase 5 is the last phase in the plan. Three things outlast it:
 
 - **#218** works from a checkout as soon as it merges: `uv run python tests/token_use.py --from <time> --until <time> --merged <n>` shows where a batch's tokens went.
 - **#224**, after the next release and update: `gc-factory` in the owner's own terminal.
+- **#256**, after its release: `gc-factory lead start` removes merged workflow branches instead of listing them as "not merged".
 - **#226 and #225**, after the first suggested release: the lead stops waking every 15 minutes, and the owner can watch it wake only when they act; `gc-factory deliver <P> --dry-run` shows what delivery would do to any reviewed PR.
 
 ## Cost of failure
 
-The statement in `CLAUDE.md` holds unchanged. Four tasks sit on what "Matters" covers and carry `**Risk:** high`:
+The statement in `CLAUDE.md` holds unchanged. Five tasks sit on what "Matters" covers and carry `**Risk:** high`:
 
 - **#225 `deliver`** merges PRs. It must use the gate's own functions and stop, never merge, when anything is unclear; a Tier C PR is only marked ready for the owner.
 - **#226 `status --wait`** decides what wakes a model session. Only the owner's account's activity may wake it; another account's text is never printed or acted on.
 - **#229 the batch workflow** decides which steps a task skips: a wrong branch could deliver a PR without its review.
+- **#257 the gate's rework route** changes a merge gate condition: a pattern that matches too much would let an unreviewed rework merge.
 - **#230 the switch-over** changes how every batch runs and what every judgement call reads.
+
+#256 is not high risk: its `step --deliver` runs `deliver` only at a stage the queue says is ready, and the gate still checks the head's review after it; its worktree commands never remove a dirty or locked worktree and never force.
 
 None of these can loosen a limit: merges still go through `gc-factory tier merge`, Tier C still waits for the owner, and nothing in this phase starts a session from outside the owner's machine.
 
 ## Decisions to confirm later
 
 - **No session started by a GitHub event, a schedule, a routine or a GitHub Action** (record 0056; the owner's direction, recorded as a decision). Undo: a new record superseding 0056, and new tasks for findings T-C and T-D.
-- **The lead runs the workflow; the delivery manager becomes its judgement calls.** The alternative, a background delivery-manager session that runs the workflow, is ruled out: a background subagent has no Workflow tool (#217, question 6). Undo: revise #230.
-- **The script ships as a file the lead runs by path** (`scripts/workflows/batch.js`, found with `gc-factory workflow path batch`), one route. A plugin can't register a named workflow (#217, question 7). Undo: #229's PR can run the script another way if one appears.
+- **The lead runs the workflow; the delivery manager becomes its judgement calls.** #217 showed the lead stays free while a workflow runs. A background delivery manager that runs the workflow is no longer a fallback, because a background subagent has no Workflow tool. Undo: revise #230.
+- **The script ships as a file the lead runs by path** (`scripts/workflows/batch.js`, found with `gc-factory workflow path batch`): a plugin's `workflows/` folder registers nothing (#217). The plugin's own folder as a `scriptPath` is confirmed at the first live run (CC-21); if it is refused, the lead passes the script inline. Undo: a registered name, if Claude Code adds one.
+- **Each test author and worker checks and releases its own worktree** (`gc-factory workflow release`, #256), and the delivery step settles the task's worktrees, rather than a checking agent after every agent. An agent start costs about 35,000 to 40,000 tokens of context, so a checker after each build agent would add two or three starts per task, a large share of the exit target. The script restarts an agent whose release reports work left, once. Undo: add a step agent after each build agent in #229.
+- **What an agent left is saved as a commit** under `refs/gc-factory/leftover/`, because a restarted agent in a new worktree can't run git in, and may not be able to read, its predecessor's worktree. Undo: #256's `release` and `settle`.
+- **The step agent runs on Haiku at low effort**, since it only runs a command and returns its JSON; with no `model`, a workflow agent with no type runs the lead's own model. Undo: one option in #229.
+- **A workflow cut off by the end of its session is not resumed**: the next session starts a new run with the open PRs and branches as carried items, and the workflow frees each branch first (`step --free`). `resumeFromRunId` restarts a cut-off agent from the beginning while its worktree may still hold the branch. Undo: #230's lead rule.
+- **The workflow commands are a task of their own (#256)**, not part of #229, so `lead start` stops misreporting workflow branches before the script exists, and #229 stays one reviewable PR.
+- **The batch workflow stays under `scripts/`**, with rule 1 extended to it in #229, rather than a new top-level folder, which would also need the size rule's source list (in `.factory/config.toml`) and rule 2 changed. The owner asked that rule 1 not change for JavaScript until the live run showed it earns it; #217 showed the route works, and the owner merges #229. Undo: move the file and revert the rule's wording.
 - **An escalated task leaves the workflow and becomes the lead's**, handled by the rules for orphan PRs; it rejoins a later workflow run as an item with a starting stage. Undo: let the script wait for the lead, which costs a blocked pipeline.
 - **The waiter wakes the lead only on the owner's account's activity**, and agents' own headed comments don't count unless they hold a **Needs human:** item. Undo: a flag in #226's command.
 - **The poll interval defaults to 5 minutes**, a flag and not a config key (NFR-5: no option most projects don't need). Undo: a flag default.
