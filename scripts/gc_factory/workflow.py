@@ -16,12 +16,12 @@ from __future__ import annotations
 
 import argparse
 import contextlib
-import io
 import json
 import os
 import subprocess
 import sys
 import tempfile
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -175,20 +175,28 @@ def settle(path: Path, root: Path) -> dict[str, Any]:
     if "locked" in found:
         return {**entry, "state": "locked"}
     work = Path(found["worktree"])
-    state = inspect(work)
+    try:
+        state = inspect(work)
+    except SystemExit as err:
+        return {**entry, "state": "left", "note": str(err)}
     entry.update(
         branch=state["branch"], files=state["files"], unpushed=state["unpushed"]
     )
-    if state["clean"]:
-        removed = git("worktree", "remove", str(work), cwd=root, check=False)
-        if removed.returncode == 0:
-            entry["state"] = "removed"
-            drop_placeholder(work.name, root)
-            return entry
-        entry["note"] = removed.stderr.strip()
-    else:
-        entry["leftover"] = save_leftover(work)
-    git("switch", "--detach", cwd=work)
+    try:
+        if state["clean"]:
+            removed = git("worktree", "remove", str(work), cwd=root, check=False)
+            if removed.returncode == 0:
+                entry["state"] = "removed"
+                drop_placeholder(work.name, root)
+                return entry
+            entry["note"] = removed.stderr.strip()
+        else:
+            entry["leftover"] = save_leftover(work)
+        git("switch", "--detach", cwd=work)
+    except (
+        SystemExit
+    ) as err:  # a failed git step (for example mid-rebase) never stops delivery
+        entry["note"] = f"{entry.get('note', '')} {err}".strip()
     entry["state"] = "left"
     return entry
 
@@ -233,6 +241,27 @@ def usage_reading() -> dict[str, Any]:
     }
 
 
+@contextlib.contextmanager
+def silenced() -> Iterator[None]:
+    """Send file descriptors 1 and 2 to a temporary file, so that child processes (the
+    lint and test commands) cannot write to the JSON this command prints."""
+    sys.stdout.flush()
+    sys.stderr.flush()
+    saved = [os.dup(1), os.dup(2)]
+    with tempfile.TemporaryFile() as sink:
+        os.dup2(sink.fileno(), 1)
+        os.dup2(sink.fileno(), 2)
+        try:
+            yield
+        finally:
+            sys.stdout.flush()
+            sys.stderr.flush()
+            os.dup2(saved[0], 1)
+            os.dup2(saved[1], 2)
+            os.close(saved[0])
+            os.close(saved[1])
+
+
 def deliver_when_ready(number: int, mark_ready: bool) -> dict[str, Any]:
     """Run `gc-factory deliver` only when the queue puts the PR at a stage ready for it."""
     result: dict[str, Any] = {
@@ -253,7 +282,7 @@ def deliver_when_ready(number: int, mark_ready: bool) -> dict[str, Any]:
         return result
     lines: list[str] = []
     try:
-        with contextlib.redirect_stdout(io.StringIO()):
+        with silenced():
             code = deliver.deliver(number, mark_ready=mark_ready, out=lines.append)
     except SystemExit as err:
         code = 1

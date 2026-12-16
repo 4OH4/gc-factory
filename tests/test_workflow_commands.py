@@ -261,6 +261,60 @@ def test_free_settles_the_worktree_holding_a_branch(
     git("checkout", "-B", "task-9-y", "origin/task-9-y", cwd=root)
 
 
+def failing_git(
+    monkeypatch: pytest.MonkeyPatch, failing: str, stderr: str = "boom"
+) -> None:
+    """Make `workflow.git` fail the way a real failure does, for one subcommand."""
+    real = workflow.git
+
+    def fake(*args: str, **kwargs: Any) -> Any:
+        if " ".join(args).startswith(failing):
+            if kwargs.get("check", True):
+                raise SystemExit(f"failed: git {args[0]}\n{stderr}")
+            return subprocess.CompletedProcess(args, 1, "", stderr)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(workflow, "git", fake)
+
+
+def test_settle_reports_left_with_a_note_when_detaching_fails(
+    root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = add_worktree(root, "wf_abc-1", "task-7-x")
+    make_dirty(path)
+    failing_git(monkeypatch, "switch", "mid-rebase")
+
+    entry = settle(path, capsys)
+
+    assert entry["state"] == "left"
+    assert "mid-rebase" in entry["note"]
+    assert path.exists()
+
+
+def test_free_reports_a_worktree_it_cannot_detach(
+    root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    make_dirty(add_worktree(root, "wf_dead-1", "task-9-y"))
+    failing_git(monkeypatch, "switch")
+
+    result = step(["--free", "task-9-y"], capsys)
+
+    assert [e["state"] for e in result["settled"]] == ["left"]
+    assert "note" in result["settled"][0]
+
+
+def test_settle_keeps_a_clean_worktree_with_a_note_when_removal_fails(
+    root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = add_worktree(root, "wf_abc-1", "task-7-x")
+    failing_git(monkeypatch, "worktree remove", "cannot remove")
+
+    entry = settle(path, capsys)
+
+    assert entry["state"] == "left"
+    assert entry["note"] == "cannot remove"
+
+
 # step --deliver
 
 
@@ -308,12 +362,13 @@ def test_deliver_waits_for_a_pr_not_yet_ready(
     [
         (
             "ready-for-delivery-review",
-            ["confirm later: keep the alias", "merged PR #40 (Tier B)"],
+            ["merged PR #40 (Tier B)", "confirm later: keep the alias"],
             0,
             "merged",
         ),
         ("ready-to-merge", ["ready for the owner: PR #40"], 0, "ready"),
         ("ready-to-merge", ["stopped at the merge check"], 1, "stopped"),
+        ("ready-to-merge", ["merged PR #40 (Tier B)"], 1, "stopped"),
     ],
 )
 def test_deliver_runs_at_a_ready_stage_and_reports_the_outcome(
@@ -331,10 +386,35 @@ def test_deliver_runs_at_a_ready_stage_and_reports_the_outcome(
     assert calls == [(40, True)]
     assert result["ran"] is True
     assert result["outcome"] == outcome
-    assert result["lastLine"] == lines[-1]
+    assert result["lastLine"] == next(
+        ln for ln in reversed(lines) if not ln.startswith("confirm later:")
+    )
     assert result["confirmLater"] == (
         ["keep the alias"] if "confirm later: keep the alias" in lines else []
     )
+
+
+def test_deliver_output_from_child_processes_stays_out_of_the_json(
+    delivery: Callable[..., list[Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    delivery("ready-to-merge")
+
+    def noisy_deliver(
+        number: int, *, out: Callable[[str], None] = print, **options: Any
+    ) -> int:
+        subprocess.run(["sh", "-c", "echo child-out; echo child-err >&2"], check=False)
+        out("merged PR #40 (Tier B)")
+        return 0
+
+    monkeypatch.setattr(deliver, "deliver", noisy_deliver)
+
+    code, printed = run(["step", "--deliver", "40"], capfd)
+
+    assert code == 0
+    assert json.loads(printed)["deliver"]["outcome"] == "merged"
+    assert "child" not in printed
 
 
 # step --usage
@@ -369,6 +449,19 @@ def test_usage_reading_reports_pause_and_unreadable_as_fields(
     assert result["line"] == next(
         (ln for ln in lines if ln.startswith("pause:")), lines[0]
     )
+
+
+def test_usage_applies_the_configured_limits(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    applied: list[Any] = []
+    monkeypatch.setattr(usage, "gate_limits", lambda: ({"five_hour": 80}, None))
+    monkeypatch.setattr(usage, "apply_limits", applied.append)
+    monkeypatch.setattr(usage, "read_limits", lambda *a, **k: ["parallel: 2"])
+
+    step(["--usage"], capsys)
+
+    assert applied == [{"five_hour": 80}]
 
 
 # command line
