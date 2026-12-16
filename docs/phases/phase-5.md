@@ -141,4 +141,4 @@ None of these can loosen a limit: merges still go through `gc-factory tier merge
 - **#107 is revised later and excused from the exit**, and **#88 runs after #224**.
 - **No epic issues**, as in Phase 4B.
 - **#230 is `needs-human`**: it is the phase's main change to the method, so the owner reads it before it merges.
-- **Two suggested releases**, the owner's to call.
+- **Two suggested releases**, the owner's to call. The owner called the first, 0.4.0, on 2026-12-16, before #263, so that the installed copy carries `gc-factory deliver` before `gc-factory` refuses to merge from a checkout. After it merges the owner runs `claude plugin marketplace update gc-factory` and `claude plugin update gc-factory@gc-factory`, quits Claude Code fully and starts it again in both projects, and checks that `gc-factory version` prints `0.4.0`; the lead then opens this repo's method upgrade PR (`gc-factory upgrade`, Tier C), which the owner merges.
