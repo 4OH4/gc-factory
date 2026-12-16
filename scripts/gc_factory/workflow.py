@@ -187,7 +187,9 @@ def settle(path: Path, root: Path) -> dict[str, Any]:
             removed = git("worktree", "remove", str(work), cwd=root, check=False)
             if removed.returncode == 0:
                 entry["state"] = "removed"
-                drop_placeholder(work.name, root)
+                branch_error = drop_placeholder(work.name, root)
+                if branch_error:
+                    entry["branch_error"] = branch_error
                 return entry
             entry["note"] = removed.stderr.strip()
         else:
@@ -201,14 +203,18 @@ def settle(path: Path, root: Path) -> dict[str, Any]:
     return entry
 
 
-def drop_placeholder(name: str, root: Path) -> None:
-    """Delete the branch the Workflow tool started the worktree on, if that can lose nothing."""
+def drop_placeholder(name: str, root: Path) -> str:
+    """Delete the branch the Workflow tool started the worktree on, if that can lose
+    nothing. Returns git's error if the deletion failed, else an empty string."""
     branch = (
         f"worktree-{name}"  # relies on CC-19 (the branch is `worktree-<folder name>`)
     )
     default = config_mod.load(root).default_branch
     if lead.is_merged(branch, root, set(), default):
-        git("branch", "-D", branch, cwd=root, check=False)
+        result = git("branch", "-D", branch, cwd=root, check=False)
+        if result.returncode != 0:
+            return result.stderr.strip() or f"could not delete {branch}"
+    return ""
 
 
 def free(branch: str, root: Path) -> list[dict[str, Any]]:
@@ -217,8 +223,14 @@ def free(branch: str, root: Path) -> list[dict[str, Any]]:
     held = [
         Path(e["worktree"])
         for e in registered(root)
-        if e.get("branch") == f"refs/heads/{branch}"
-        and Path(e["worktree"]).resolve().is_relative_to(folder)
+        if Path(e["worktree"]).resolve().is_relative_to(folder)
+        and (
+            e.get("branch") == f"refs/heads/{branch}"
+            # git lists a worktree stopped mid-rebase as detached
+            or (
+                "detached" in e and lead.rebase_branch(Path(e["worktree"]))[1] == branch
+            )
+        )
     ]
     return [settle(path, root) for path in held]
 
