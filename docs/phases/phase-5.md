@@ -54,17 +54,18 @@ On the owner's machine, in this repo, with the plugin updated to the release tha
  ├─ #218 token measurement (any time)
  ├─ #217 live run of the Workflow tool (lead, owner at hand) ─────────┐
  ├─ #225 gc-factory deliver (after #219, #220, #224 merge) ───────────┴─ #229 batch workflow ─┐
- └─ #226 gc-factory status --wait (from the first batch's Closing) ────────────────────────────┴─ #230 switch-over (needs-human)
+ ├─ #226 gc-factory status --wait (from the first batch's Closing) ────────────────────────────┤
+ └─ #252 the gate requires a review of the head (after #225) ─────────────────────────────────┴─ #230 switch-over (needs-human)
                                                                        ── release, owner's update and restart ── exit batch
 #28 (owner holds) ── #107 parallel work, revised against the workflow
 ```
 
 **Shared files.** No two tasks in progress change the same script, skill or brief, except where a body says the second to merge rebases:
 
-- `scripts/gc_factory/tier.py`: #219, #220, and #225 only if it extracts `cmd_merge`'s body. Never two at once.
+- `scripts/gc_factory/tier.py`: #219, #220, #225 only if it extracts `cmd_merge`'s body, and #252 (the gate's review check). Never two at once.
 - `scripts/gc_factory/cli.py`: one dispatch line each in #224, #225 and #229. The second to merge rebases.
-- `agents/delivery-manager.md`: #225 (steps 7 and 8), then #230. `skills/lead-start/SKILL.md`: #226, then #230. Ordered by their dependencies.
-- `templates/docs/AUTOMATION.md`: #219 (one sentence), #225, #226 and #230, each in its own section.
+- `agents/delivery-manager.md`: #225 (steps 7 and 8), #252 (step 5), then #230. `skills/lead-start/SKILL.md`: #226, #252 (one heading), then #230. Ordered by their dependencies: #230 waits for #252.
+- `templates/docs/AUTOMATION.md`: #219 (one sentence), #225, #226, #252 (§8 steps 5 and 6, §9's gate list) and #230, each in its own section.
 - `docs/PHASE_5_FINDINGS.md`: #217 (a new section) and #218 (one paragraph).
 - `docs/ARCHITECTURE.md`, `docs/DEPENDENCY_ASSUMPTIONS.md`, `README.md`: several tasks, each its own rows; the second to merge rebases.
 
@@ -73,7 +74,7 @@ On the owner's machine, in this repo, with the plugin updated to the release tha
 - **New commands:** `gc-factory deliver <P> [--dry-run] [--mark-ready]` (#225); `gc-factory status --wait` with `--every`, `--idle-after`, `--stall-minutes` and `--batch` (#226), with exit codes 0 news, 2 usage error or another waiter running, 3 GitHub unreachable, 4 idle; `gc-factory workflow path <name>` (#229).
 - **New shipped file:** `scripts/workflows/batch.js`, whose `args` and result shape #229 defines. Its tests run a JavaScript harness under `node`; they skip where `node` is missing, except in CI, where they fail.
 - **Changed roles:** the delivery manager becomes the judgement calls of the batch workflow (#230); the lead no longer creates a recurring check (#226).
-- **Decision records:** 0056, the driver stays on the owner's machine (this PR). #226 adds one that replaces record 0022's recurring check and three quiet checks with the waiter. #230 adds one that supersedes, in part, records 0005 (the delivery manager as a background session running a batch), 0012 (the `Closing:`, `Yours now:` and `Not yours:` messages) and 0048's rounds. Each takes the next free number when its PR opens.
+- **Decision records:** 0056, the driver stays on the owner's machine (this PR). #226 adds one that replaces record 0022's recurring check and three quiet checks with the waiter. #252 adds one: the merge gate requires the latest review to cover the head. #230 adds one that supersedes, in part, records 0005 (the delivery manager as a background session running a batch), 0012 (the `Closing:`, `Yours now:` and `Not yours:` messages) and 0048's rounds. Each takes the next free number when its PR opens.
 - **Dependency register:** #217 adds an entry for each Workflow-tool behaviour the script relies on; #224 adds CC-15; #226 adds one for the poller's reads if any is new.
 
 ## Check against later phases
