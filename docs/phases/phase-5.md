@@ -113,8 +113,8 @@ None of these can loosen a limit: merges still go through `gc-factory tier merge
 ## Decisions to confirm later
 
 - **No session started by a GitHub event, a schedule, a routine or a GitHub Action** (record 0056; the owner's direction, recorded as a decision). Undo: a new record superseding 0056, and new tasks for findings T-C and T-D.
-- **The lead runs the workflow; the delivery manager becomes its judgement calls.** The alternative, a background delivery-manager session that runs the workflow, is the fallback if #217 finds the lead isn't free while a workflow runs. Undo: revise #230.
-- **The script ships as a file the lead runs by path** (`scripts/workflows/batch.js`, found with `gc-factory workflow path batch`), whether or not a plugin can register named workflows: one route. Undo: #229's PR can switch to a registered name if #217 finds that works unattended.
+- **The lead runs the workflow; the delivery manager becomes its judgement calls.** The alternative, a background delivery-manager session that runs the workflow, is ruled out: a background subagent has no Workflow tool (#217, question 6). Undo: revise #230.
+- **The script ships as a file the lead runs by path** (`scripts/workflows/batch.js`, found with `gc-factory workflow path batch`), one route. A plugin can't register a named workflow (#217, question 7). Undo: #229's PR can run the script another way if one appears.
 - **An escalated task leaves the workflow and becomes the lead's**, handled by the rules for orphan PRs; it rejoins a later workflow run as an item with a starting stage. Undo: let the script wait for the lead, which costs a blocked pipeline.
 - **The waiter wakes the lead only on the owner's account's activity**, and agents' own headed comments don't count unless they hold a **Needs human:** item. Undo: a flag in #226's command.
 - **The poll interval defaults to 5 minutes**, a flag and not a config key (NFR-5: no option most projects don't need). Undo: a flag default.
