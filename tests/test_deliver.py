@@ -634,3 +634,58 @@ def test_the_launcher_lists_deliver_and_hands_it_the_arguments(
     monkeypatch.setattr(deliver, "main", lambda argv: seen.append(argv))
     cli.main(["deliver", "70", "--mark-ready"])
     assert seen == [["70", "--mark-ready"]]
+
+
+# --- The worker's own cases ----------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("header", "entries"),
+    [
+        (
+            "**Confirm later:** A. Undo: x.\n\n**Confirm later:** B. Undo: y.\n",
+            ["A. Undo: x.", "B. Undo: y."],
+        ),
+        ("**Confirm later:** A · **Merge after:** any order\n", ["A"]),
+        ("**Confirm later:**\nA, which\nwraps.\n- B.\n\nC is not an entry.\n", None),
+        ("**Confirm later:** n/a\n", []),
+    ],
+    ids=["two-markers", "header-line", "wrapped-then-bullet", "placeholder"],
+)
+def test_confirm_later_entries_reads_each_form_past_prs_use(
+    header: str, entries: list[str] | None
+) -> None:
+    body = f"Closes #70 · Tier B\n{header}\n## Context\n**Confirm later:** below.\n"
+    expected = ["A, which wraps.", "B."] if entries is None else entries
+    assert deliver.confirm_later_entries(body) == expected
+
+
+def test_a_merge_check_that_exits_with_a_message_stops_with_that_message(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    merge_check: MergeCheck,
+) -> None:
+    def refuses(argv: list[str] | None = None) -> None:
+        raise SystemExit("PR #70 moved during the check: run it again")
+
+    monkeypatch.setattr(checks, "main", refuses)
+    fake = github(monkeypatch)
+    code, lines = run(capsys, 70)
+    assert code == 1
+    assert lines[-1] == (
+        "stopped at merge check: PR #70 moved during the check: run it again"
+    )
+    assert fake.writes == []
+
+
+def test_a_dry_run_of_mark_ready_on_tier_c_writes_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    merge_check: MergeCheck,
+) -> None:
+    fake = tier_c(monkeypatch)
+    code, lines = run(capsys, 70, "--dry-run", "--mark-ready")
+    assert code == 0
+    assert lines[-1] == "would mark PR #70 ready and refresh merge-now"
+    assert merge_check.argvs == []
+    assert fake.writes == []
