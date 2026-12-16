@@ -66,6 +66,7 @@ AGENT_HEADINGS = (
     "delivery review",
     "evaluation scores",
     "triage:",
+    "no second review:",
 )
 WAITING_STAGES = ("ready-for-delivery-review", "ready-to-merge")
 STALL_REPORTS = 3  # a stalled PR's lines per head commit and stage

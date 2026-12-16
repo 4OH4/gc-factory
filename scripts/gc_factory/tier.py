@@ -51,7 +51,7 @@ import re
 import subprocess
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from itertools import takewhile
@@ -618,12 +618,45 @@ def evaluation_failure(owned: list[str], head: str) -> str | None:
     return None
 
 
-def latest_review(comments: list[dict[str, Any]]) -> str | None:
-    """The body of the owner account's latest "Independent review" comment, the one the gate
-    reads, or None."""
-    owned = [c.get("body") or "" for c in comments if is_owner(c)]
-    reviews = [c for c in owned if heading(c).lower().startswith("independent review")]
+def latest_review_comment(comments: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The owner account's latest "Independent review" comment, the one the gate reads, with
+    its body as text, or None."""
+    reviews = [
+        {**c, "body": c.get("body") or ""}
+        for c in comments
+        if is_owner(c)
+        and heading(c.get("body") or "").lower().startswith("independent review")
+    ]
     return reviews[-1] if reviews else None
+
+
+def latest_review(comments: list[dict[str, Any]]) -> str | None:
+    """The body of the owner account's latest "Independent review" comment, or None."""
+    review = latest_review_comment(comments)
+    return review["body"] if review else None
+
+
+def review_failure(
+    comments: list[dict[str, Any]],
+    head: str,
+    commits: Sequence[dict[str, Any]],
+    section: str | None,
+    unchanged: Callable[[str, str], bool] | None = None,
+) -> str | None:
+    """Why the owner account's latest "Independent review" doesn't let the gate merge at
+    `head`, or None: there is none, or it doesn't cover the head as the queue reads it
+    (`review_covers`, with the PR's `commits`, oldest first, its "For human review"
+    `section` and `unchanged`). With no commits and no `unchanged`, only a review that names
+    the head covers it."""
+    review = latest_review_comment(comments)
+    if review is None:
+        return "no 'Independent review' comment from the owner account"
+    if review_covers(review, head, list(commits), section, unchanged):
+        return None
+    return (
+        f"the latest 'Independent review' doesn't cover the head {head[:SHA_LEN]}: "
+        "the commits since need a second review"
+    )
 
 
 def formatting_shas(review: str) -> list[str]:
@@ -814,13 +847,18 @@ def gate_failures(
     comments: list[dict[str, Any]],
     statuses: dict[str, CommitStatus] | None = None,
     tip: str | None = None,
+    *,
+    commits: Sequence[dict[str, Any]] = (),
+    unchanged: Callable[[str, str], bool] | None = None,
 ) -> list[str]:
     """Every reason an agent may not merge this PR. Empty means it may.
 
     `checks` and `statuses` are the head commit's check runs and commit statuses, and `tip`
     the default branch's current commit, read in local mode only (`check_failures`).
     `comments` are REST issue comments. Only the owner's count: agents post as the
-    owner, and anyone can comment on a public repo.
+    owner, and anyone can comment on a public repo. The latest review must cover the head
+    (`review_failure`), read with the PR's `commits` and `unchanged` (`rebase_unchanged`);
+    the defaults only make that stricter.
     """
     config = cfg()
     failures: list[str] = []
@@ -871,10 +909,10 @@ def gate_failures(
         failures.append(problem)
 
     owned = [c.get("body") or "" for c in comments if is_owner(c)]
+    if problem := review_failure(comments, head, commits, section, unchanged):
+        failures.append(problem)
     review = latest_review(comments)
-    if review is None:
-        failures.append("no 'Independent review' comment from the owner account")
-    elif problem := checks_statement_failure(review):
+    if review is not None and (problem := checks_statement_failure(review)):
         failures.append(problem)
     delivery = [c for c in owned if heading(c).lower().startswith("delivery review")]
     if not any(head[:7] in c and VERDICT_RE.search(c) for c in delivery):
@@ -1505,7 +1543,16 @@ def cmd_merge(number: int, dry_run: bool) -> None:
     sha = pr["head"]["sha"]
     checks, statuses = fetch_checks(sha), fetch_statuses(sha)
     tip = default_branch_tip() if local_checks() else None
-    failures = gate_failures(pr, result, checks, comments, statuses, tip)
+    failures = gate_failures(
+        pr,
+        result,
+        checks,
+        comments,
+        statuses,
+        tip,
+        commits=fetch_commits(number),
+        unchanged=rebase_unchanged,
+    )
     if failures:
         refuse(number, failures + result.size_notes)
     if dry_run:
@@ -1786,7 +1833,14 @@ def queue_stage(
             return entered("ready-for-delivery-review")
         return entered(owner_stage(statuses, tip, pr["number"], notes))
     failures = gate_failures(
-        merge_view(), classification, checks, comments, statuses, tip
+        merge_view(),
+        classification,
+        checks,
+        comments,
+        statuses,
+        tip,
+        commits=commits,
+        unchanged=unchanged,
     )
     if not failures:
         return entered("ready-to-merge")
