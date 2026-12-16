@@ -76,7 +76,8 @@ def open_review_items(body: str) -> list[str]:
         items.append("'For human review' is still pending")
     marked = tier.unresolved(section, tier.DEFECT_RE)
     marked += tier.unresolved(section, tier.NEEDS_HUMAN_RE)
-    return items + list(dict.fromkeys(ln.strip() for ln in marked))
+    lines = (tier.LIST_BULLET_RE.sub("", ln.strip()) for ln in marked)
+    return items + list(dict.fromkeys(lines))
 
 
 def has_delivery_review(comments: list[dict[str, Any]], head: str) -> bool:

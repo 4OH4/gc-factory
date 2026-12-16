@@ -834,6 +834,12 @@ def test_open_review_items_names_a_doubled_section() -> None:
     assert "more than one 'For human review' section" in deliver.open_review_items(body)
 
 
+def test_open_review_items_gives_each_item_without_its_list_bullet() -> None:
+    assert deliver.open_review_items(with_item(NEEDS_HUMAN)) == [
+        "**Needs human:** pick the retention period."
+    ]
+
+
 def test_a_failed_gh_pr_ready_stops_and_sets_no_merge_now(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
