@@ -2,11 +2,11 @@
 
 Task #217 ran Claude Code's Workflow tool from the lead's session, with no-op agents and the owner at hand, to test what the batch workflow (#229) and the switch-over (#230) assume before either is built. The results are in `docs/PHASE_5_FINDINGS.md`, "What a live run showed", and five new entries in `docs/DEPENDENCY_ASSUMPTIONS.md` (CC-17 to CC-21).
 
-The six assumptions held, with two limits: the first on a start without a prompt held in auto mode only, and the script path held for the session's scratch folder only. The list:
+The six assumptions held, with three limits: a start without a prompt held in auto mode only, `gc-factory` commands without a prompt held in auto mode only, and the script path held for the session's scratch folder only. The list:
 - the lead stays free and is woken when a workflow ends;
 - a start needs no prompt or rule in auto mode;
 - the plugin's agents run in worktrees and return structured results (for agents given a schema);
-- they run `gc-factory` without a prompt;
+- they run `gc-factory` without a prompt (in auto mode);
 - a script runs by path from outside the project;
 - a headless `claude -p` run can start a plugin agent.
 

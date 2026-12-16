@@ -140,7 +140,7 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - Relied on by: the switch-over (#230) and the batch workflow (#229), neither built yet, and `docs/phases/phase-5.md`.
 - If wrong: silent. A lead waiting for a batch that never wakes it sleeps until the owner prompts it.
 - How to check: run a workflow of two agents that each run `sleep 120`; note when the call returns, run a command, start a background `sleep 40` and go idle; note when its exit and the workflow's end each wake the session.
-- Last confirmed: holds on 2.1.347, VS Code extension (2026-12-16, task #217). The call returned 23 ms after it was made, and its agents ran for another 2 minutes. The background exit woke the session about 0.6 seconds after it ended, and the workflow's end woke it about 0.1 seconds after its last agent finished.
+- Last confirmed: holds on 2.1.347, VS Code extension (2026-12-16, task #217). The call returned 23 ms after it was made, and its agents ran for another 2 minutes. The background exit woke the session under 1 second after it ended, and the workflow's end woke it about 0.1 seconds after its last agent finished.
 
 **CC-18. Starting a workflow raises no prompt in a session in auto mode, with no permission rule for the Workflow tool; the opt-in the tool asks for is an instruction to the model, which a skill's instruction to call it satisfies.**
 - How solid: the opt-in rule is in the tool's description; that no dialog appears is observed.
@@ -156,7 +156,7 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - How to check: run the script quoted in `docs/PHASE_5_FINDINGS.md` ("What a live run showed"). Read each agent's `.meta.json` for `agentType`, `model` and `worktreePath`; run `git worktree list --porcelain` afterwards; and search the test author's transcript for `hook_blocking_error` after its structured result.
 - Last confirmed: holds on 2.1.347 (2026-12-16, task #217) for all four agent types, and for `model: 'haiku'` overriding the worker's `sonnet`. The clean-tree part was seen for agents given a schema; an agent with no schema returned through `SubagentHandback`, and whether the hand-back hook sends such an agent back was not tried.
 
-**CC-20. A workflow's agents run `gc-factory` commands without a prompt.**
+**CC-20. A workflow's agents run `gc-factory` commands without a prompt, in auto mode.**
 - How solid: undocumented. The project's `Bash(gc-factory:*)` allow rule covers the command, and a headless run in the default permission mode applied it.
 - Relied on by: the batch workflow (#229), not built yet, whose agents run `gc-factory` commands at every step.
 - If wrong: hard stop. Each agent stops at its first `gc-factory` command.
