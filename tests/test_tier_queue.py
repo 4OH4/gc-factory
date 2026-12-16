@@ -319,15 +319,25 @@ def test_review_of_an_older_commit_is_needs_review(
     assert stage_of(monkeypatch, capsys, rec) == "needs-review"
 
 
-def test_review_of_an_older_commit_covers_head_when_later_commits_are_resolved_rework(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize(
+    ("message", "stage"),
+    [
+        ("test: cover the empty case", "ready-for-delivery-review"),
+        ("fix: handle the empty case", "needs-review"),
+    ],
+)
+def test_review_of_an_older_commit_covers_head_only_when_later_commits_are_test_commits(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    message: str,
+    stage: str,
 ) -> None:
     rec = Recorded(
         body=RESOLVED_BODY,
         comments=[review(OLD, 50)],
-        commits=[commit(OLD, 60), commit(HEAD_SHA, 20, "fix: address review")],
+        commits=[commit(OLD, 60), commit(HEAD_SHA, 20, message)],
     )
-    assert stage_of(monkeypatch, capsys, rec) == "ready-for-delivery-review"
+    assert stage_of(monkeypatch, capsys, rec) == stage
 
 
 def test_unresolved_defect_is_rework(
