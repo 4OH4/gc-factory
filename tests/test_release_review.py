@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 
@@ -419,3 +420,55 @@ def test_run_from_a_subfolder_still_finds_prs_and_writes_the_diff(
     assert release_review.main(["--until", "HEAD", "--diff", str(out_file)]) == 0
     assert "#33 fix(tier): sub" in capsys.readouterr().out
     assert "scripts/gc_factory/tier.py" in out_file.read_text()
+
+
+def test_a_pr_merged_first_after_a_release_branch_was_cut_is_still_listed(
+    repo: Repo,
+) -> None:
+    """The release starts inside its branch, so the first main-line merge after the cut has a
+    first parent that is not that start; a path-limited log would drop it."""
+    base = repo.sha()
+    repo.git("checkout", "-q", "-b", "release-0-5-0")
+    repo.write(".claude-plugin/plugin.json", manifest("0.5.0"))
+    bump = repo.commit("release 0.5.0")
+    repo.git("checkout", "-q", "main")
+    repo.git("checkout", "-q", "-b", "task-40-x", base)
+    repo.write("scripts/gc_factory/tier.py", "A = 1\nA4 = 4\n")
+    repo.commit("work on 40")
+    repo.git("checkout", "-q", "main")
+    repo.git(
+        "merge",
+        "--no-ff",
+        "-q",
+        "-m",
+        "Merge pull request #40 from s/task-40-x",
+        "-m",
+        "fix(tier): first after the cut",
+        "task-40-x",
+    )
+    repo.git(
+        "merge",
+        "--no-ff",
+        "-q",
+        "-m",
+        "Merge pull request #41 from s/release-0-5-0",
+        "release-0-5-0",
+    )
+    assert release_review.last_release("HEAD", repo.path) == bump
+    out = run_report(repo, since=bump)
+    assert "#40 fix(tier): first after the cut" in section(
+        out, "The merge gate and tiers"
+    )
+    assert "1 PRs or commits" in out
+
+
+def test_a_latin_1_file_name_does_not_crash_the_report(repo: Repo) -> None:
+    repo.pr(42, "t", {"scripts/gc_factory/ok.py": "A = 1\n"})
+    name = b"scripts/gc_factory/t\xe9er.py"
+    target = os.path.join(os.fsencode(repo.path), name)
+    with open(target, "wb") as handle:
+        handle.write(b"A = 1\n")
+    repo.git("add", "-A")
+    repo.git("commit", "-q", "-m", "latin-1 name")
+    out = run_report(repo)
+    assert "scripts/gc_factory/t�er.py" in section(out, "Other plugin code")

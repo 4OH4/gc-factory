@@ -201,21 +201,28 @@ def first_parent_changes(
     """PR and commit lines on the first-parent line that change `paths`, oldest first."""
     if not paths:
         return []
+    wanted = set(paths)
+    # No pathspec: git's path simplification drops a main-line merge whose first parent is an
+    # ancestor of `since` but not `since` itself (a release branch's own commit). So list every
+    # first-parent commit with its files against the first parent, and filter here.
     out = git(
         cwd,
         "log",
         "--first-parent",
+        "--diff-merges=first-parent",
+        "--name-only",
+        "-z",
         "--reverse",
-        "--format=%h%x1f%s%x1f%b%x1e",
+        "--format=%x1e%h%x1f%s%x1f%b%x1f",
         f"{since}..{until}",
-        "--",
-        *paths,
     )
     lines = []
     for record in out.split("\x1e"):
-        if not record.strip():
+        if not record.strip("\0\n"):
             continue
-        short, subject, body = record.strip("\n").split("\x1f", 2)
+        short, subject, body, names = record.split("\x1f", 3)
+        if wanted.isdisjoint(n.strip("\n") for n in names.split("\0") if n.strip("\n")):
+            continue
         if subject.startswith("Merge pull request #"):
             number = subject.split("#", 1)[1].split(" ", 1)[0]
             title = body.strip().splitlines()[0] if body.strip() else subject

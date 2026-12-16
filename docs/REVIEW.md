@@ -114,6 +114,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A dedupe key for a condition that can recur includes what makes a new occurrence new, such as the head commit or the time it entered the stage. The waiter's `stalled:<PR>:<stage>:<n>` keys, kept for 7 days, left a PR that left a stage and came back to it silent (PR #236).
 - A local stand-in for a GitHub API field matches the field's shape, not git's: GitHub's `files[].patch` starts at the first `@@` hunk, while `git diff` adds `diff --git`, `---` and `+++` lines that a line-by-line parser reads as changes. A `pyproject.toml` that opens with `[tool.ruff]` and only bumped `version` classified as Tier C locally and Tier B from GitHub, and the test built its expected result from the same headed patch (PR #239).
 - Two runs of a command in one checkout share every file git rewrites on each command (`FETCH_HEAD`, `ORIG_HEAD`): read what you fetched from a ref of your own, fetched with a forced refspec (`+`) so that a rebased branch still updates it (PR #188).
+- A path-limited `git log --first-parent A..B -- <paths>` leaves out a merge whose first parent is an ancestor of A but not A itself (seemingly judged against its other parent). That happens when A is off the main line, such as a commit inside a release branch. To find which main-line commits touched some paths, list the commits with `--diff-merges=first-parent --name-only` and no pathspec, and filter the names (PR #273, third review).
 
 ## Tests that can fail
 
