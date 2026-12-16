@@ -36,6 +36,10 @@ from . import config as config_mod
 from . import nightly
 
 TIMEOUT = 180  # seconds; network calls must never hang a session
+# Where `gc-factory workflow` saves what a workflow agent left in a worktree.
+LEFTOVER = "refs/gc-factory/leftover"
+# relies on CC-19 (a workflow agent's worktree is `.claude/worktrees/wf_<run id>-<n>`)
+WORKTREES = Path(".claude") / "worktrees"
 CLI = Path(__file__).resolve().parent.parent / "gc_factory_cli.py"
 
 
@@ -232,7 +236,7 @@ def is_merged(
 
     The branch must be fully contained in the remote default branch, and either be the
     head of a merged PR or a placeholder branch created by the agent tooling
-    (`worktree-agent-*`). A brand-new branch with no commits is also contained in the
+    (`worktree-agent-*`, or `worktree-wf_*` from a workflow). A brand-new branch with no commits is also contained in the
     default branch, so containment alone isn't enough: a worker may be about to use it.
     """
     probe = run(
@@ -246,7 +250,9 @@ def is_merged(
     )
     if probe.returncode != 0:
         return False
-    return branch in merged_heads or branch.startswith("worktree-agent-")
+    # relies on CC-19 (a workflow agent's branch is `worktree-wf_<run id>-<n>`)
+    placeholder = branch.startswith(("worktree-agent-", "worktree-wf_"))
+    return branch in merged_heads or placeholder
 
 
 def rebase_branch(path: Path) -> tuple[bool, str]:
@@ -392,6 +398,16 @@ def tidy_branches(
     return kept
 
 
+def tidy_leftover_refs(root: Path) -> None:
+    """Delete each `refs/gc-factory/leftover/<name>` whose worktree folder is gone."""
+    refs = out("git", "for-each-ref", "--format=%(refname)", LEFTOVER, cwd=root)
+    for ref in refs.splitlines():
+        name = ref.removeprefix(f"{LEFTOVER}/")
+        if not (root / WORKTREES / name).exists():
+            run("git", "update-ref", "-d", ref, cwd=root)
+            print(f"deleted leftover ref {name} (its worktree is gone)")
+
+
 # The exit code of the last failed `board show`, for `status_board(None)` to name.
 board_exit_code = 0
 
@@ -505,6 +521,7 @@ def cmd(kind: str) -> None:
 
     step("Tidy worktrees and branches")
     merged_heads = merged_pr_heads(config.repo)
+    tidy_leftover_refs(root)
     safe: list[Path] = []
     warnings += tidy_worktrees(root, merged_heads, default, safe)
     warnings += tidy_branches(root, merged_heads, default)
