@@ -82,7 +82,7 @@ def repo(tmp_path: Path) -> Repo:
     r = Repo(tmp_path)
     r.write(".claude-plugin/plugin.json", manifest("0.3.0"))
     r.write("scripts/gc_factory/tier.py", "A = 1\n")
-    r.write("scripts/gc_factory/board.py", "B = 1\n")
+    r.write("scripts/gc_factory/narrative.py", "B = 1\n")
     r.write("scripts/gc_factory/usage.py", "U = 1\n")
     r.write("tests/test_tier.py", TIER_TESTS)
     r.write("tests/test_tier_queue.py", QUEUE_TESTS)
@@ -161,12 +161,12 @@ def test_removed_method_is_named_with_its_class(repo: Repo) -> None:
 def test_non_area_plugin_code_is_listed_by_path_in_other_plugin_code_only(
     repo: Repo,
 ) -> None:
-    repo.pr(14, "t", {"scripts/gc_factory/board.py": "B = 2\n"})
+    repo.pr(14, "t", {"scripts/gc_factory/narrative.py": "B = 2\n"})
     out = run_report(repo)
     other = section(out, "Other plugin code")
-    assert "scripts/gc_factory/board.py" in other
+    assert "scripts/gc_factory/narrative.py" in other
     assert "(+" not in other
-    assert out.count("board.py") == 1
+    assert out.count("narrative.py") == 1
 
 
 def test_this_reviews_own_list_comes_first(repo: Repo) -> None:
@@ -212,7 +212,7 @@ def test_diff_option_writes_code_diff_only(
         {
             "scripts/gc_factory/tier.py": "A = 5\n",
             "tests/test_tier.py": "def test_z():\n    pass\n",
-            "scripts/gc_factory/board.py": "B = 9\n",
+            "scripts/gc_factory/narrative.py": "B = 9\n",
         },
     )
     out_file = tmp_path / "out.patch"
@@ -221,5 +221,5 @@ def test_diff_option_writes_code_diff_only(
     patch = out_file.read_text()
     assert "scripts/gc_factory/tier.py" in patch
     assert "tests/test_tier.py" not in patch
-    assert "board.py" not in patch
+    assert "narrative.py" not in patch
     assert str(out_file) in capsys.readouterr().out
