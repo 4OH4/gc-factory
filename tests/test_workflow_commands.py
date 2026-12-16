@@ -4,6 +4,7 @@ and worktrees in tmp_path with a bare origin; only GitHub and the usage reading 
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
@@ -495,25 +496,70 @@ def test_path_prints_the_script_in_the_workflows_folder(
 # follow-ups from the reviews of the first version (task 271)
 
 
-def test_free_finds_a_worktree_stopped_mid_rebase(
-    root: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    path = add_worktree(root, "wf_dead-1", "task-9-x")
-    (path / "scripts" / "a.py").write_text("a = 2\n", encoding="utf-8")
+def stop_mid_rebase(root: Path, name: str, branch: str) -> Path:
+    """A worktree on `branch` stopped by a conflicting `git rebase origin/main`."""
+    path = add_worktree(root, name, branch)
+    (path / "scripts" / "a.py").write_text(f"a = '{name}'\n", encoding="utf-8")
     git("commit", "--quiet", "-am", "theirs", cwd=path)
-    git("push", "--quiet", "origin", "task-9-x", cwd=path)
+    git("push", "--quiet", "origin", branch, cwd=path)
+    return path
+
+
+def conflict_on_main(root: Path) -> None:
     (root / "scripts" / "a.py").write_text("a = 3\n", encoding="utf-8")
     git("commit", "--quiet", "-am", "ours", cwd=root)
     git("push", "--quiet", "origin", "HEAD:main", cwd=root)
     git("fetch", "--quiet", "origin", cwd=root)
+
+
+def start_rebase(path: Path) -> None:
     stopped = subprocess.run(
         ["git", "rebase", "origin/main"], cwd=path, capture_output=True, check=False
     )
     assert stopped.returncode != 0 and detached(path)  # git lists it as detached
 
+
+def test_free_finds_a_worktree_stopped_mid_rebase_and_frees_its_branch(
+    root: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = stop_mid_rebase(root, "wf_dead-1", "task-9-x")
+    conflict_on_main(root)
+    start_rebase(path)
+    conflicted = (path / "scripts" / "a.py").read_text(encoding="utf-8")
+
     result = step(["--free", "task-9-x"], capsys)
 
     assert [e["worktree"] for e in result["settled"]] == [str(path)]
+    assert result["settled"][0]["state"] == "left"
+    assert result["settled"][0]["leftover"]
+    assert (path / "scripts" / "a.py").read_text(encoding="utf-8") == conflicted
+    other = root.parent / "elsewhere"
+    git("worktree", "add", "--quiet", str(other), "task-9-x", cwd=root)  # not held now
+
+
+def test_free_leaves_a_mid_rebase_worktree_on_another_branch_alone(
+    root: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = stop_mid_rebase(root, "wf_dead-1", "task-9-z")
+    conflict_on_main(root)
+    start_rebase(path)
+
+    result = step(["--free", "task-9-x"], capsys)
+
+    assert result["settled"] == []
+    assert detached(path)
+
+
+def test_free_skips_a_registered_worktree_whose_folder_is_gone(
+    root: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = add_worktree(root, "wf_abc-1", "task-8-y")
+    git("switch", "--detach", cwd=path)
+    shutil.rmtree(path)
+
+    result = step(["--free", "task-8-y"], capsys)
+
+    assert result["settled"] == []
 
 
 def test_settle_reports_a_removed_worktree_whose_placeholder_branch_stays(
@@ -527,6 +573,23 @@ def test_settle_reports_a_removed_worktree_whose_placeholder_branch_stays(
     assert not path.exists()
     assert entry["state"] == "removed"
     assert "branch is checked out elsewhere" in entry["branch_error"]
+
+
+def test_settle_reports_a_removed_worktree_when_the_placeholder_check_stops(
+    root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = add_worktree(root, "wf_abc-1")
+
+    def timed_out(*args: Any, **kwargs: Any) -> bool:
+        raise SystemExit("timed out after 120s: git merge-base")
+
+    monkeypatch.setattr(workflow.lead, "is_merged", timed_out)
+
+    entry = settle(path, capsys)
+
+    assert not path.exists()
+    assert entry["state"] == "removed"
+    assert "timed out" in entry["branch_error"]
 
 
 def test_deliver_json_is_last_when_a_child_writes_to_standard_error(
@@ -547,5 +610,9 @@ def test_deliver_json_is_last_when_a_child_writes_to_standard_error(
 
     code, printed = run(["step", "--deliver", "40"], capfd)
 
+    seen = capfd.readouterr()  # anything the child wrote after `run` collected output
+
     assert code == 0
-    assert json.loads(printed.strip().splitlines()[-1])["deliver"]["ran"] is True
+    assert json.loads(printed)["deliver"]["ran"] is True  # the whole output is the JSON
+    assert "child-err" not in printed
+    assert "child-err" not in seen.err

@@ -187,13 +187,19 @@ def settle(path: Path, root: Path) -> dict[str, Any]:
             removed = git("worktree", "remove", str(work), cwd=root, check=False)
             if removed.returncode == 0:
                 entry["state"] = "removed"
-                branch_error = drop_placeholder(work.name, root)
+                try:
+                    branch_error = drop_placeholder(work.name, root)
+                except SystemExit as err:  # a timed-out check reports, never hides, it
+                    branch_error = str(err)
                 if branch_error:
                     entry["branch_error"] = branch_error
                 return entry
             entry["note"] = removed.stderr.strip()
         else:
             entry["leftover"] = save_leftover(work)
+        if lead.rebase_branch(work)[0]:
+            # the leftover is saved; ending the rebase frees the branch (files stay as they are)
+            git("rebase", "--quit", cwd=work)
         git("switch", "--detach", cwd=work)
     except (
         SystemExit
@@ -224,6 +230,7 @@ def free(branch: str, root: Path) -> list[dict[str, Any]]:
         Path(e["worktree"])
         for e in registered(root)
         if Path(e["worktree"]).resolve().is_relative_to(folder)
+        and Path(e["worktree"]).exists()
         and (
             e.get("branch") == f"refs/heads/{branch}"
             # git lists a worktree stopped mid-rebase as detached
