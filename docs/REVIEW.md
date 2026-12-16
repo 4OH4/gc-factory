@@ -55,6 +55,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A count that drops only once a later step confirms it (a reviewer's `Formatting only:` line) must not be refused by an earlier step that reads the unconfirmed count, or the confirming step never runs (PR #150).
 - Every reason the merge gate holds a PR in the queue must show in `gc-factory tier queue` as a `!` note, or the agent sent to rework the PR has nothing to fix (PR #157).
 - A comparison of patches as text (`git range-diff`, `patch-id`) can't see a binary file's content, a text file marked `-diff`, a file whose `textconv` driver is lossy, or the mode of a file the commit creates (a symlink or an executable bit in place of a regular file): each pairs as unchanged (`=`), so a check built on it said a rebase was clean after the content changed (PR #234).
+- A gate check whose exemption is a marker agents write (a **Resolved** line naming the head) holds only as far as the brief that writes the marker: check whether the brief's routine output already satisfies the exemption (PR #254).
 - A new CI check counts only if the merge gate reads it.
 - An exemption that needs both sides of a word (a backtick on each side) can't be written as two negative lookarounds. Remove the whole exempt form first, then search what is left.
 - Moving a section of a template changes where a parser finds its end: test with the real template's shape, not a shortened body.

@@ -8,10 +8,11 @@ In order, stopping at the first step that doesn't pass: the PR (open, opened by 
 account), the evaluation (a PR that touches its trigger paths needs its scores), the merge
 check (`gc-factory checks <P>`, run here), the classification (`tier classify --label`), a
 second read of the PR (its head must not have moved), "For human review" and the
-independent review as the gate reads them, the Delivery review (never two for one head),
-then the gate's own merge for Tier A or B (`tier merge`), or for Tier C the `hold` label and
-the comment counts, then with --mark-ready `gh pr ready` and the `merge-now` label. A dry
-run of Tier A or B ends where the gate would stop, its CI results aside.
+independent review as the gate reads them (the latest must cover the head), the Delivery
+review (never two for one head), then the gate's own merge for Tier A or B (`tier merge`),
+or for Tier C the `hold` label and the comment counts, then with --mark-ready `gh pr ready`
+and the `merge-now` label. A dry run of Tier A or B ends where the gate would stop, its CI
+results aside.
 
 The last line says what it did, or where it stopped and why. Exit codes: 0 merged, marked
 ready or a dry run that reached the end; 1 stopped at a step; 2 refused or a usage error.
@@ -134,12 +135,24 @@ def comment_counts(number: int) -> tuple[int, int]:
 
 
 def dry_run_gate(
-    pr: dict[str, Any], result: tier.Classification, comments: list[dict[str, Any]]
+    pr: dict[str, Any],
+    result: tier.Classification,
+    comments: list[dict[str, Any]],
+    commits: list[dict[str, Any]],
 ) -> list[str]:
-    """What the gate would refuse with these comments: `tier.gate_failures`, less the CI
-    results, which the merge check a real run starts with decides."""
+    """What the gate would refuse with these comments and commits: `tier.gate_failures`,
+    less the CI results, which the merge check a real run starts with decides."""
     left_to_check = set(tier.check_failures({}, {}, None, pr["number"]))
-    failures = tier.gate_failures(pr, result, {}, comments, {}, None)
+    failures = tier.gate_failures(
+        pr,
+        result,
+        {},
+        comments,
+        {},
+        None,
+        commits=commits,
+        unchanged=tier.rebase_unchanged,
+    )
     return [f for f in failures if f not in left_to_check]
 
 
@@ -210,10 +223,12 @@ def deliver(
             f"tier {result.tier}: {len(items)} open item(s) in For human review"
         )
     comments = tier.fetch_comments(number)
-    if tier.latest_review(comments) is None:
-        return stop(
-            f"tier {result.tier}: no 'Independent review' comment from the owner account"
-        )
+    commits = tier.fetch_commits(number)
+    section = tier.human_review_section(pr.get("body") or "")
+    if problem := tier.review_failure(
+        comments, head, commits, section, tier.rebase_unchanged
+    ):
+        return stop(f"tier {result.tier}: {problem}")
 
     review = "\n".join(
         line
@@ -237,7 +252,7 @@ def deliver(
 
     if result.tier in ("A", "B"):
         if dry_run:
-            if failures := dry_run_gate(pr, result, comments):
+            if failures := dry_run_gate(pr, result, comments, commits):
                 return stop(f"gate: {'; '.join(failures + result.size_notes)}")
             out(f"would merge through the gate: gc-factory tier merge {number}")
             return 0

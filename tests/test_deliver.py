@@ -84,6 +84,15 @@ def comment(
 REVIEW = comment(f"## Independent review\nNo defects.\n{CHECKS_LINE}")
 
 
+def pr_commit(sha: str, message: str, when: str, parent: str) -> dict[str, Any]:
+    """A commit as `pulls/<n>/commits` and `commits/<sha>` give it."""
+    return {
+        "sha": sha,
+        "parents": [{"sha": parent}],
+        "commit": {"message": message, "committer": {"date": when}},
+    }
+
+
 def delivery_review(sha: str, verdict: str = "merge") -> str:
     return (
         f"## Delivery review\nVerdict: {verdict}\nPR #70: Tier A\nChecked at {sha[:7]}"
@@ -152,6 +161,7 @@ class FakeGitHub:
     comments: list[dict[str, Any]]
     review_comments: list[dict[str, Any]] = field(default_factory=list)
     move_to: str | None = None  # where a push moves the head when the tier label is set
+    commits: list[dict[str, Any]] | None = None  # the PR's commits; None: one, the head
     calls: list[tuple[str, ...]] = field(default_factory=list)
     posted: list[str] = field(default_factory=list)  # the bodies of posted comments
 
@@ -189,24 +199,22 @@ class FakeGitHub:
         if route == "pulls/70/reviews":
             return listed([])
         if route == "pulls/70/commits":
-            head = self.pr["head"]["sha"]
-            return listed(
-                [
-                    {
-                        "sha": head,
-                        "parents": [{"sha": "0" * 40}],
-                        "commit": {
-                            "message": "feat: x",
-                            "committer": {"date": COMMITTED},
-                        },
-                    }
-                ]
-            )
+            return listed(self.pr_commits())
+        if route.startswith("commits/") and route.count("/") == 1:
+            sha = route.split("/", 1)[1]
+            return next(c for c in self.pr_commits() if c["sha"] == sha)
         if found := CHECKS_PATH_RE.match(path):
             runs = [check_run(n) for n in tier.cfg().get("checks", "required")]
             items = runs if found.group(2) == "check-runs" else []
             return check_pages(found.group(2), items, paginate)
         return listed([]) if paginate else {}
+
+    def pr_commits(self) -> list[dict[str, Any]]:
+        """The PR's commits, oldest first: `commits` if set, else one commit at the head."""
+        if self.commits is not None:
+            return self.commits
+        head = self.pr["head"]["sha"]
+        return [pr_commit(head, "feat: x", COMMITTED, "0" * 40)]
 
     def write(self, path: str, extra: tuple[str, ...], input_text: str | None) -> Any:
         labels = self.pr["labels"]
@@ -322,6 +330,15 @@ def merge_check(monkeypatch: pytest.MonkeyPatch) -> MergeCheck:
     monkeypatch.setattr(config_mod, "load_for_gate", lambda *a, **k: tier.cfg())
     monkeypatch.setattr(config_mod, "load", lambda *a, **k: tier.cfg())
     return fake
+
+
+@pytest.fixture(autouse=True)
+def rebase_check(monkeypatch: pytest.MonkeyPatch) -> list[bool]:
+    """`tier.rebase_unchanged`, which runs git and may fetch: it answers the list's one value,
+    False unless a test sets it."""
+    answer = [False]
+    monkeypatch.setattr(tier, "rebase_unchanged", lambda *a, **k: answer[0])
+    return answer
 
 
 def run(capsys: pytest.CaptureFixture[str], *argv: str | int) -> tuple[Any, list[str]]:
@@ -864,8 +881,8 @@ def test_a_failed_gh_pr_ready_stops_and_sets_no_merge_now(
 @pytest.mark.parametrize(
     "statement",
     [
-        "**Triage:** test-only rework, no second review",
-        "**Triage:** wording-only rework, no second review",
+        "**No second review:** test-only rework",
+        "**No second review:** wording-only rework",
     ],
 )
 def test_a_rework_statement_wakes_no_lead_and_is_read_by_no_gate_check(
@@ -889,3 +906,119 @@ def test_a_rework_statement_wakes_no_lead_and_is_read_by_no_gate_check(
     assert not deliver.has_delivery_review(
         [comment(f"{statement} at {HEAD[:7]}")], HEAD
     )
+
+
+# --- The review must cover the head; the "No second review" statement -----------------
+
+EARLIER = "e4e4e4e" + "8" * 33  # the commit a review checked, before a rework
+OLD_HEAD = "01dbead" + "9" * 33  # the head a review checked, before a rebase
+REWORKED_AT = "2026-12-16T11:30:00Z"  # after the review
+UNCOVERED = (
+    f"the latest 'Independent review' doesn't cover the head {HEAD[:7]}: "
+    "the commits since need a second review"
+)
+
+
+def checked_at(sha: str) -> dict[str, Any]:
+    return comment(
+        f"## Independent review\nChecked at {sha}\nNo defects.\n{CHECKS_LINE}"
+    )
+
+
+@pytest.mark.parametrize("flags", [(), ("--dry-run",)], ids=["run", "dry-run"])
+def test_a_head_the_latest_review_does_not_cover_stops_before_the_delivery_review(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    flags: tuple[str, ...],
+) -> None:
+    """PR #251 before its second review: reviewed at an earlier commit, then a `fix:`
+    commit that no **Resolved** line names."""
+    body = tier_b_body(ONE_ENTRY)
+    fake = github(monkeypatch, TIER_B_FILE, body, comments=[checked_at(EARLIER)])
+    fake.commits = [
+        pr_commit(EARLIER, "feat: x", "2026-12-16T09:00:00Z", "0" * 40),
+        pr_commit(HEAD, "fix: address review", REWORKED_AT, EARLIER),
+    ]
+    code, lines = run(capsys, 70, *flags)
+    assert code == 1
+    assert lines[-1] == f"stopped at tier B: {UNCOVERED}"
+    assert fake.posted == []
+    assert fake.requests("pulls/70/merge") == []
+
+
+def test_a_review_a_rebase_kept_is_delivered_and_merged(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    rebase_check: list[bool],
+) -> None:
+    rebase_check[0] = (
+        True  # the head is the reviewed head rebased, its commits unchanged
+    )
+    body = tier_b_body(ONE_ENTRY)
+    fake = github(monkeypatch, TIER_B_FILE, body, comments=[checked_at(OLD_HEAD)])
+    fake.commits = [pr_commit(HEAD, "feat: x", REWORKED_AT, "0" * 40)]
+    code, lines = run(capsys, 70)
+    assert (code, lines[-2]) == (0, "merged PR #70 (Tier B)")
+    assert len(fake.posted) == 1
+    assert len(fake.requests("pulls/70/merge")) == 1
+
+
+def test_a_no_second_review_statement_is_not_read_as_a_review(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The delivery manager posts it, as the owner's account, before `deliver` runs."""
+    statement = comment("**No second review:** test-only rework", when=POSTED_AT)
+    fake = github(monkeypatch, comments=[REVIEW, statement])
+    tier_a = tier.Classification("A")
+    green = {n: "success" for n in tier.cfg().get("checks", "required")}
+    commits = fake.pr_commits()
+    stage, _ = tier.queue_stage(
+        fake.pr, tier_a, green, fake.comments, commits, lambda: fake.pr
+    )
+    assert stage == "ready-for-delivery-review"
+    missing = (
+        f"no 'Delivery review' with 'Verdict: merge' naming the head SHA {HEAD[:7]}"
+    )
+    gate = tier.gate_failures(fake.pr, tier_a, green, fake.comments, commits=commits)
+    assert missing in gate
+    code, _ = run(capsys, 70)
+    assert code == 0
+    assert [body.splitlines()[0] for body in fake.posted] == ["## Delivery review"]
+
+
+def test_a_review_a_rebase_kept_lets_a_dry_run_end_where_a_real_run_merges(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    rebase_check: list[bool],
+) -> None:
+    """The dry run's own gate check is given the rebase comparison too."""
+    rebase_check[0] = (
+        True  # the head is the reviewed head rebased, its commits unchanged
+    )
+    body = tier_b_body(ONE_ENTRY)
+    fake = github(monkeypatch, TIER_B_FILE, body, comments=[checked_at(OLD_HEAD)])
+    fake.commits = [pr_commit(HEAD, "feat: x", REWORKED_AT, "0" * 40)]
+    code, lines = run(capsys, 70, "--dry-run")
+    assert (code, lines[-1]) == (
+        0,
+        "would merge through the gate: gc-factory tier merge 70",
+    )
+    assert fake.writes == []
+
+
+def test_a_test_only_rework_resolved_at_the_head_is_delivered_on_the_first_review(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`deliver` reads the PR's "For human review" section for the **Resolved** line, as
+    the gate does."""
+    body = with_item(RESOLVED).replace(
+        "Closes #70 · Tier A\n", f"Closes #70 · Tier B\n{ONE_ENTRY}"
+    )
+    fake = github(monkeypatch, TIER_B_FILE, body, comments=[checked_at(EARLIER)])
+    fake.commits = [
+        pr_commit(EARLIER, "feat: x", "2026-12-16T09:00:00Z", "0" * 40),
+        pr_commit(HEAD, "test: cover the empty case", REWORKED_AT, EARLIER),
+    ]
+    code, lines = run(capsys, 70)
+    assert (code, lines[-2]) == (0, "merged PR #70 (Tier B)")
+    assert len(fake.requests("pulls/70/merge")) == 1
