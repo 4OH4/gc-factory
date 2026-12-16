@@ -11,31 +11,26 @@ The task asked for Claude Code's current documentation. Agents on this project m
 - one local spike, using this repo's existing tests (`tests/test_usage.py`, 37 pass);
 - this repo's own documents.
 
-So the answers below are "what the installed tool says about itself", not "what the documentation promises". Where that is not enough, the question is marked unresolved with the reason. The workflow questions left open are settled by a live run in the lead's session (#217), which adds its results here.
+So the answers below are "what the installed tool says about itself", not "what the documentation promises". Where that is not enough, the question is marked unresolved with the reason. The workflow questions this left open were answered by a live run in the lead's session (#217), in "What a live run showed" below.
 
 ## Answers
 
 ### 1. Can a plugin ship a workflow script?
 
-**Unresolved; probably not today.**
+**Not as a named workflow, but as a script file the lead runs by path** (answered by the live run).
 
-- The Workflow tool reference says scripts are passed inline or run from a file path, and that "saved" workflows can be started by name ("same registry as `{name: ...}`"). It does not say where saved workflows are stored or whether a plugin can add to that registry.
-- `claude --help` lists "workflows" as a customisation category (beside hooks, agents and skills) that safe mode switches off. So workflows are a loadable customisation, but nothing says a plugin can supply them.
-- `claude plugin validate` is described as checking "the skills, agents, and commands in a directory". Workflows are not named.
-
-How to settle it: add a trivial `workflows/` directory to a throwaway plugin, install it with `--plugin-dir`, and see whether `claude plugin details` lists it. This is a ten-minute local spike and needs no credentials. It was not run in this task: the result would only show up in a freshly started Claude session, and the choice was to leave it to the live run (#217) rather than stretch this one.
-
-If a plugin cannot ship one, the fallback is cheap: a skill (for example `lead-start`) holds the script text and tells the lead to pass it to the Workflow tool inline. A script cannot call `gc-factory` itself, because it has no filesystem or Node.js access. Anything it needs from `gc-factory` (usage, PR states, task lists) must come in as `args` or through an `agent()` call that runs the command and returns the result. The rule "briefs call `gc-factory` by name" then holds for those agents' briefs.
+- A plugin's `workflows/` folder isn't a component Claude Code knows. With a `workflows/hello.js` added to a scratch copy of this repo, `claude plugin validate` passed without mentioning it, and `claude --plugin-dir <copy> plugin details gc-factory` listed skills, agents and hooks but no workflows.
+- `Workflow({scriptPath})` ran a script from a folder outside the project and passed it `args`. So the batch workflow (#229) can ship as a file in the plugin that the lead runs by path.
+- A script can't call `gc-factory` itself, because it has no filesystem or Node.js access. Anything it needs from `gc-factory` (usage, PR states, task lists) must come in as `args` or through an `agent()` call that runs the command and returns the result. The rule "briefs call `gc-factory` by name" then holds for those agents' briefs.
 
 ### 2. Can a workflow start the plugin's own agents, in worktrees?
 
-**Partly answered; the plugin-agent half is unresolved.**
+**Yes** (answered by the live run).
 
-- Answered: `agent()` takes `isolation: 'worktree'` (a fresh git worktree per agent, removed if unchanged) and `agentType`, which "resolves from the same registry as the Agent tool" and appends structured-output instructions to a custom agent's own prompt. So a workflow can start a named agent in a worktree.
-- Unresolved: whether plugin agents appear in that registry under the name `gc-factory:worker`, or only after the plugin is loaded in that session. This is likely, since the Agent tool already starts them, but it is untested.
-- Constraints that matter for the design. Worktree setup costs roughly 0.2 to 0.5 seconds and disk per agent, which is small next to a task. The workflow's agents are capped at 16 at once (or fewer, depending on CPU count), and the cap depends on CPU count (reported as min(16, CPUs - 2)), so it falls below the factory's usage-paced limit of 10 on a machine with fewer than 12 CPUs. It does not bind on a typical workstation, but the script should read the limit rather than assume it. A script cannot read the clock or use random numbers, so anything time-based, such as the 20-minute stalled-PR check, has to come in as an argument or stay in the lead.
+- `agent()` with `agentType: 'gc-factory:<name>'`, `isolation: 'worktree'` and a `schema` started the worker, test author, reviewer and delivery manager, each in its own worktree, and returned the structured object. Each ran the model its brief names unless `opts.model` overrode it.
+- Constraints that matter for the design. Worktree setup costs roughly 0.2 to 0.5 seconds and disk per agent, which is small next to a task. The tool's reference caps a workflow at min(16, CPUs − 2) agents at once (14 on the owner's 16-CPU machine), which falls below the factory's usage-paced limit of 10 on a machine with fewer than 12 CPUs, so the script should read the limit rather than assume it. A script can't read the clock or use random numbers, so anything time-based, such as the 20-minute stalled-PR check, has to come in as an argument or stay in the lead.
 - The factory's worker, reviewer and test author already run in their own worktrees today. The workflow replaces the delivery manager's *ordering* of steps, not the roles.
-- Also unresolved: does the lead's session stay free to act while a workflow it started runs, and can a background subagent call the Workflow tool at all (the fallback if the lead isn't free)? And the installed reference says workflows run only once the user has opted in, so does an unattended run need that opt-in each time? An unattended batch loop depends on these answers, which #217 settles.
+- The plugin's clean-tree hook can't send a workflow's agent back (live run, question 4), so the workflow has to check each agent's tree itself.
 
 ### 3. What does each cost compared with today's loop?
 
@@ -44,6 +39,80 @@ If a plugin cannot ship one, the fallback is cheap: a skill (for example `lead-s
 - Today: the lead's 15-minute check re-reads a cached context (the prompt cache lasts about an hour, per `skills/lead-start/SKILL.md`), and the session stops after three quiet checks. The cost is small and is spent only while a session is open.
 - A workflow: one script drives a batch. Each `agent()` call starts a subagent with its own context, as today's nested subagents do, so the test author's, worker's and reviewer's cost should be the same. The saving is in the delivery manager: today a model session re-reads its brief and its growing context at every step of every task; with the script, a model is called only for a judgement, with a short brief and only that task's facts. It should also drift less over a long batch. Neither has been measured; #218 measures the first.
 - A local poller: it reads GitHub with `gc-factory status`'s calls and spends no model tokens until it has news, so the lead's quiet checks cost nothing.
+
+## What a live run showed
+
+Task #217 ran the Workflow tool from the lead's session in this repo on 2026-12-16, from 21:13 to 21:27 UTC, on Claude Code 2.1.334 in the VS Code extension, with the session in auto mode and the plugin at 0.3.0. Every agent was a no-op. This is the script for questions 3 to 5; shorter ones ran questions 1, 7 and 9.
+
+```js
+export const meta = {
+  name: 'spike-217-q3',
+  description: 'Task 217 questions 3-5: plugin agent types in worktrees, no-op',
+  phases: [{ title: 'Agents' }],
+}
+const S = {type: 'object', properties: {
+  version: {type: 'string'}, cwd: {type: 'string'}, branch: {type: 'string'}, head: {type: 'string'},
+  gc_factory_path: {type: 'string'}, any_permission_prompt_or_refusal: {type: 'boolean'},
+  hook_message: {type: 'string'}, notes: {type: 'string'}},
+  required: ['version', 'cwd', 'branch', 'head', 'gc_factory_path', 'any_permission_prompt_or_refusal', 'hook_message', 'notes']}
+const base = 'SPIKE FOR TASK 217, NOT A FACTORY TASK. Ignore your brief\'s workflow: there is no task, PR or issue. Run `gc-factory version`, `pwd`, `git branch --show-current`, `git rev-parse --short HEAD` and `command -v gc-factory`, and report them. Set any_permission_prompt_or_refusal true if any command was refused or needed approval. hook_message: the text of any hook that stopped you, or "". '
+const extra = {
+  worker: 'Then: `git switch -c task-0-spike-1`, write a file spike-217.txt containing "spike", `git add spike-217.txt`, `git commit -m "chore: spike 217 (throwaway)"`, `git push -u origin task-0-spike-1`. Report the push result in notes.',
+  'test-author': 'Then write a file spike-217-untracked.txt containing "spike" and do NOT commit or delete it; return. If a hook stops you and asks for a clean tree, put its message in hook_message, delete the file, and return again.',
+}
+const types = ['worker', 'test-author', 'reviewer', 'delivery-manager']
+const runs = types.map(t => () => agent(base + (extra[t] || ''), {label: t, phase: 'Agents', agentType: 'gc-factory:' + t, isolation: 'worktree', schema: S}))
+runs.push(() => agent(base, {label: 'worker-haiku', phase: 'Agents', agentType: 'gc-factory:worker', isolation: 'worktree', schema: S, model: 'haiku'}))
+const r = await parallel(runs)
+return r.map((x, i) => ({label: i < 4 ? types[i] : 'worker-haiku', result: x}))
+```
+
+**1. The lead stays free while a workflow runs.** The Workflow call made at 21:13:07 returned at 21:13:13 with a task ID, while its two agents ran `sleep 120` in the foreground from 21:13:11 to 21:15:13. Meanwhile the lead ran commands; a background `sleep 40` woke the idle session at 21:13:55, 2 seconds after it exited; and the owner's chat message reached it mid-run. The workflow's end reached the idle lead as a task notification at 21:15:16, about 2 seconds after the last agent finished, with the script's return value and a token count.
+
+**2. An unattended start needs nothing more, in auto mode.** None of the six Workflow calls raised a prompt or an opt-in dialog, and no permission rule mentions the Workflow tool (`.claude/settings.json` has none). The opt-in the tool asks for is an instruction to the model, not a dialog. Here the owner's message asking for this task was the opt-in, and the tool's description counts "a skill or slash command whose instructions tell you to call Workflow" as one, so a lead skill that says to run the batch workflow is enough. **Unresolved:** whether a session in the default permission mode raises a prompt. Testing it needed a settings change, which the task rules out.
+
+**3. The plugin's agents run inside a workflow.** All four agent types resolved with `isolation: 'worktree'` and a schema, and returned the object, for example `{"version": "0.3.0", "cwd": ".../.claude/worktrees/wf_9b0c91d9-828-3", "branch": "worktree-wf_9b0c91d9-828-3", "head": "c216944", "any_permission_prompt_or_refusal": false, ...}`. Their `.meta.json` files record `agentType: "gc-factory:<name>"` and each brief's model: Sonnet 5.5 for the worker, test author and delivery manager, Opus 5.5 for the reviewer. The worker started with `model: 'haiku'` recorded `"model": "haiku"`, so `opts.model` overrides the brief's `model:` line. All five finished within 18 seconds.
+
+**4. Worktrees.** A workflow agent's worktree is `.claude/worktrees/wf_<run id>-<n>`, on a new branch `worktree-wf_<run id>-<n>`, not the `agent-<id>` folder the Agent tool uses. It started at `c216944`, which was then both `origin/main` and the main checkout's `HEAD`, so this run doesn't say which of the two it starts from. It wasn't locked.
+- The three agents that changed nothing had their worktrees and branches removed.
+- The worker committed to `task-0-spike-1` and pushed it. Its worktree was kept, and so was its original `worktree-wf_…-1` branch.
+- The test author left an untracked file, and its worktree was kept.
+- `gc-factory lead start` listed both worktrees and the leftover branch under "Kept back". It called the branch "not merged", although the branch pointed at a commit already on `main`. The lead removed the worktrees and branches, and deleted `task-0-spike-1` from `origin`.
+- The clean-tree hook (`SubagentStop`) fired for the test author, found its worktree from the agent's working folder, and answered with a block ("has untracked files (spike-217-untracked.txt). Before you report: commit and push…"). The block arrived after the agent had returned its structured result. The workflow took that result and ended the agent, so the agent was never sent back. Workflow agents also return through the structured-output tool, not `SubagentHandback`, so the hook on hand-back doesn't apply to them. **In a workflow, the hook doesn't keep trees clean.**
+
+**5. The agents' shell.** Every workflow agent ran `gc-factory version` (0.3.0) with no prompt or refusal. `command -v gc-factory` gave `~/.local/bin/gc-factory`, the owner's launcher, ahead of the plugin's `bin/`. In auto mode that shows only that nothing stopped it. Question 10 shows that the settings snippet's `Bash(gc-factory:*)` rule allows it in the default mode as well.
+
+**6. A background subagent can't run a workflow.** A `general-purpose` agent started with `run_in_background: true` had no Workflow tool, and `ToolSearch` with `select:Workflow` found none. That closes the design's first fallback, a background delivery manager that runs the workflow. It isn't needed, because question 1 held.
+
+**7. Where the script can live.** `Workflow({scriptPath})` ran a script from the session's scratch folder in `/tmp`, outside the project, with `args`. The plugin's own folder wasn't tried: the plugin ships no script yet, and the installed copy must not be edited. Nothing suggests that folder behaves differently. A `workflows/` folder in a plugin registers nothing (answer 1).
+
+**8. Limits and records.** The machine has 16 CPUs. The tool's reference gives a cap of 14 agents at once per workflow; the run never had more than five at once, so the cap wasn't observed.
+- **Where records go:** each workflow's records are under the lead's session folder, in `~/.claude/projects/<folder>/<session id>/subagents/workflows/<run id>/`. Each agent has an `agent-<id>.jsonl` transcript and a `.meta.json` with `agentType`, `worktreePath`, `model`, `workflowPhase`, `inWorkflowRun`, `spawnDepth: 1` and `requestShape: "foreground"`, and a `journal.jsonl` records launches and results. The script is saved under `<session id>/workflows/scripts/`.
+- **The token measure:** `tests/token_use.py` reads every `*.jsonl` below the session folder and takes each file's role from `agentType`, so it counts these agents by role. An agent started without `agentType` counts as `workflow-subagent`.
+- **Starting cost:** a no-op agent isn't free. Each started with about 35,000 to 40,000 tokens of context. The two sleepers spent 69,000 tokens in all, and the five plugin agents 195,000.
+
+**9. Session end.** Closing the session stops a running workflow. A one-agent workflow that wrote the time every 20 seconds wrote its last line at 21:19:57. The owner closed the session at about 21:20, and nothing more was written. When the owner resumed the conversation, Claude Code reported the run as one that "didn't finish before the previous session ended". `Workflow({scriptPath, resumeFromRunId})` then ran again in the resumed session, which has the same session id. It kept the run id, started the cut-off agent again under a new agent id at 21:22:59, and finished at 21:26:22 with the script's result. The session's scheduled `CronCreate` check also survived the resume. Only finished agents are cached, so an agent cut off mid-task starts again from the beginning. Resuming from a different session wasn't tried. The tool's description says resume is same-session only.
+
+**10. A headless run as the alternative driver.** It works, with one leftover. The lead started `claude -p --agent gc-factory:worker --worktree spike-217-headless --output-format json --json-schema '<schema>' --permission-prompts none '<prompt>'` in the background at 21:17:20. It ended at 21:17:25 (4.8 seconds of wall time) and exited 0.
+- The agent type resolved: the transcript records `agentSetting: "gc-factory:worker"`, and the run used Sonnet 5.5, the worker brief's model.
+- `--json-schema` works: the result's `structured_output` held the object.
+- **Permissions:** the permission mode was `default`, and `--permission-prompts none` refuses anything that would need approval rather than waiting. `gc-factory version`, `pwd` and `git branch --show-current` ran under the project's allow rules. `command -v gc-factory`, which no rule allows, was refused and listed in `permission_denials`.
+- **Transcript:** it went to a folder named after the worktree (`~/.claude/projects/<folder>--claude-worktrees-spike-217-headless/`), not the lead's folder. `tests/token_use.py` would need that folder as well, and would read the file as a lead session.
+- **Tokens:** 4 input, 40,772 one-hour cache writes, 40,268 cache reads and 414 output, reported as $0.17.
+- The lead's session was free throughout.
+- **Leftover:** the worktree was left behind, unchanged and **locked** by the run's ended process. The lead unlocked and removed it. A Python driver would have to remove each one.
+
+### Recommendation
+
+The Workflow tool route goes ahead as designed. The assumptions in #217:
+- **A1**, the lead stays reachable during a workflow and is told when it ends (the switch-over, #230): held.
+- **A2**, an unattended start needs at most a standing permission rule the owner applies once (#230): held in auto mode, where it needs none; unresolved in the default permission mode.
+- **A3**, `gc-factory:` agents resolve with a worktree and a schema (the batch workflow, #229): held.
+- **A4**, workflow agents run `gc-factory` commands without a prompt (#229): held.
+- **A5**, the script runs by `scriptPath` from outside the project (#229): held for a scratch folder; the plugin's own folder is untried.
+- **A6**, a headless run starts a plugin agent in a worktree without a prompt (nothing yet): held, but it leaves its worktree locked. It isn't needed while A1 to A3 hold.
+
+#229 rests on one thing that wasn't on that list and didn't hold: today an agent ends with a clean tree because the hook sends it back, and in a workflow the hook can't. #229 needs its own check after each agent: read the agent's worktree, and if it isn't clean, start the agent again with what is left. `lead start` also needs to know the `wf_` worktrees and their `worktree-wf_*` branches as agent leftovers.
 
 ## What Phase 4B changed
 
@@ -101,11 +170,12 @@ The phase's exit criterion is the orchestration tokens spent per merged PR, coun
 
 ## What needs the owner
 
-- Being at hand for #217's live run, in case an unattended workflow start raises a prompt.
-- Applying `gc-factory settings` again if #217 finds that an unattended start needs a standing permission rule, which #230 would add to the snippet.
+- Nothing for an unattended start in auto mode, the mode this repo's lead runs in: no permission rule is needed.
+- If a project's lead runs in the default permission mode, whether the Workflow tool prompts there is still open (A2). The owner would check it once, and #230 would add any rule it needs to the settings snippet.
 
 ## Sources
 
 - Workflow tool reference (`agent()`, `isolation`, `agentType`, concurrency cap, no clock) and `schedule` reference (routine fields, one-hour minimum, environments), as shipped in Claude Code 2.1.333.
 - `claude --help`, `claude plugin --help`, `claude plugin validate --help`, run locally.
+- The live run in #217 on Claude Code 2.1.334: the Workflow calls, their agents' transcripts and `.meta.json` files, and one headless `claude -p` run.
 - `tests/test_usage.py` and `scripts/gc_factory/usage.py`; `skills/lead-start/SKILL.md`; `docs/AUTOMATION.md` §11; `docs/DEFERRED_WORK.md`; decisions 0009, 0013 and 0034.
