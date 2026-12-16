@@ -142,3 +142,6 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A marker that agents write in a task is parsed in every form past tasks use, including list items and indented lines, not only at the start of a line (PR #156).
 - A git command that takes paths (`ls-tree`, `diff`, `log --`) reads them relative to the current folder: a script meant to run from anywhere in a checkout passes `--full-tree` or runs from the top folder, and a test runs it from a subfolder (PR #168).
 - A test that polls `/proc` for a process's end treats every exiting state (`Z`, a zombie, and `X`, dead but not yet released) as ended, and a clean-up that signals a process it didn't start ignores `ProcessLookupError`: a process in state `X` is thought to still answer `kill(pid, 0)`, a cause reasoned but not reproduced (0 failures in 40 runs) (PR #249).
+- Narrowing one condition of a gate expression can leave an older guard's only test unable to fail. After narrowing, break each guard again and check that a test fails (PR #261).
+- `contextlib.redirect_stdout` captures only Python's own output: child processes still write to file descriptor 1. Redirect the descriptors, and give the fake a child that prints (PR #260).
+- pytest's `capfd` can't show whether a command restores descriptor 1. Check that with a real process (PR #260).

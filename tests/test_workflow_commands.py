@@ -490,3 +490,62 @@ def test_path_prints_the_script_in_the_workflows_folder(
 
     assert code == 0
     assert printed.strip() == str(tmp_path / "batch.js")
+
+
+# follow-ups from the reviews of the first version (task 271)
+
+
+def test_free_finds_a_worktree_stopped_mid_rebase(
+    root: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = add_worktree(root, "wf_dead-1", "task-9-x")
+    (path / "scripts" / "a.py").write_text("a = 2\n", encoding="utf-8")
+    git("commit", "--quiet", "-am", "theirs", cwd=path)
+    git("push", "--quiet", "origin", "task-9-x", cwd=path)
+    (root / "scripts" / "a.py").write_text("a = 3\n", encoding="utf-8")
+    git("commit", "--quiet", "-am", "ours", cwd=root)
+    git("push", "--quiet", "origin", "HEAD:main", cwd=root)
+    git("fetch", "--quiet", "origin", cwd=root)
+    stopped = subprocess.run(
+        ["git", "rebase", "origin/main"], cwd=path, capture_output=True, check=False
+    )
+    assert stopped.returncode != 0 and detached(path)  # git lists it as detached
+
+    result = step(["--free", "task-9-x"], capsys)
+
+    assert [e["worktree"] for e in result["settled"]] == [str(path)]
+
+
+def test_settle_reports_a_removed_worktree_whose_placeholder_branch_stays(
+    root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = add_worktree(root, "wf_abc-1")
+    failing_git(monkeypatch, "branch -D", "branch is checked out elsewhere")
+
+    entry = settle(path, capsys)
+
+    assert not path.exists()
+    assert entry["state"] == "removed"
+    assert "branch is checked out elsewhere" in entry["branch_error"]
+
+
+def test_deliver_json_is_last_when_a_child_writes_to_standard_error(
+    delivery: Callable[..., list[Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    delivery("ready-to-merge")
+
+    def noisy_deliver(
+        number: int, *, out: Callable[[str], None] = print, **options: Any
+    ) -> int:
+        subprocess.run(["sh", "-c", "echo child-err >&2"], check=False)
+        out("merged PR #40 (Tier B)")
+        return 0
+
+    monkeypatch.setattr(deliver, "deliver", noisy_deliver)
+
+    code, printed = run(["step", "--deliver", "40"], capfd)
+
+    assert code == 0
+    assert json.loads(printed.strip().splitlines()[-1])["deliver"]["ran"] is True
