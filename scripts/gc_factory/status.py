@@ -61,7 +61,12 @@ from .config import Config
 PER_PAGE = 100
 MAX_PAGES = 10  # closed PRs, newest first: stop well before reading the whole history
 FIRST_LINE_MAX = 200
-AGENT_HEADINGS = ("independent review", "delivery review", "evaluation scores")
+AGENT_HEADINGS = (
+    "independent review",
+    "delivery review",
+    "evaluation scores",
+    "triage:",
+)
 WAITING_STAGES = ("ready-for-delivery-review", "ready-to-merge")
 STALL_REPORTS = 3  # a stalled PR's lines per head commit and stage
 FAILURES_ALLOWED = 3
