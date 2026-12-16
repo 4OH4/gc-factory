@@ -18,7 +18,7 @@ from typing import Any
 from urllib.parse import unquote
 
 import pytest
-from gc_factory import checks, cli, deliver, gh, tier
+from gc_factory import checks, cli, deliver, gh, status, tier
 from gc_factory import config as config_mod
 from support import (
     CHECKS_LINE,
@@ -859,3 +859,33 @@ def test_a_failed_gh_pr_ready_stops_and_sets_no_merge_now(
     assert lines[-1] == "stopped at tier C: gh pr ready failed: not allowed"
     assert fake.pr["draft"] is True
     assert not any("labels[]=merge-now" in c for c in fake.calls)
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "**Triage:** test-only rework, no second review",
+        "**Triage:** wording-only rework, no second review",
+    ],
+)
+def test_a_rework_statement_wakes_no_lead_and_is_read_by_no_gate_check(
+    statement: str,
+) -> None:
+    """The delivery manager posts these, as the owner's account, before `deliver` runs."""
+    snapshot = status.Snapshot(
+        merged=[],
+        items=[
+            ("comment", "https://x/pr/70#c1", POSTED_AT, tier.heading(statement), False)
+        ],
+        open_prs=[],
+        stages=[],
+        triage=[],
+    )
+    assert status.news(snapshot, set()) == []
+    first = tier.heading(statement).lower()
+    assert not first.startswith(
+        ("delivery review", "independent review", "evaluation scores")
+    )
+    assert not deliver.has_delivery_review(
+        [comment(f"{statement} at {HEAD[:7]}")], HEAD
+    )
