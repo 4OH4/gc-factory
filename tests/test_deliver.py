@@ -984,3 +984,41 @@ def test_a_no_second_review_statement_is_not_read_as_a_review(
     code, _ = run(capsys, 70)
     assert code == 0
     assert [body.splitlines()[0] for body in fake.posted] == ["## Delivery review"]
+
+
+def test_a_review_a_rebase_kept_lets_a_dry_run_end_where_a_real_run_merges(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    rebase_check: list[bool],
+) -> None:
+    """The dry run's own gate check is given the rebase comparison too."""
+    rebase_check[0] = (
+        True  # the head is the reviewed head rebased, its commits unchanged
+    )
+    body = tier_b_body(ONE_ENTRY)
+    fake = github(monkeypatch, TIER_B_FILE, body, comments=[checked_at(OLD_HEAD)])
+    fake.commits = [pr_commit(HEAD, "feat: x", REWORKED_AT, "0" * 40)]
+    code, lines = run(capsys, 70, "--dry-run")
+    assert (code, lines[-1]) == (
+        0,
+        "would merge through the gate: gc-factory tier merge 70",
+    )
+    assert fake.writes == []
+
+
+def test_a_test_only_rework_resolved_at_the_head_is_delivered_on_the_first_review(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`deliver` reads the PR's "For human review" section for the **Resolved** line, as
+    the gate does."""
+    body = with_item(RESOLVED).replace(
+        "Closes #70 · Tier A\n", f"Closes #70 · Tier B\n{ONE_ENTRY}"
+    )
+    fake = github(monkeypatch, TIER_B_FILE, body, comments=[checked_at(EARLIER)])
+    fake.commits = [
+        pr_commit(EARLIER, "feat: x", "2026-12-16T09:00:00Z", "0" * 40),
+        pr_commit(HEAD, "test: cover the empty case", REWORKED_AT, EARLIER),
+    ]
+    code, lines = run(capsys, 70)
+    assert (code, lines[-2]) == (0, "merged PR #70 (Tier B)")
+    assert len(fake.requests("pulls/70/merge")) == 1
