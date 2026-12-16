@@ -1359,6 +1359,9 @@ def with_resolved(item: str) -> str:
         (["fix: x\n\ntest: cover the guard"], TEST_ONLY, [UNCOVERED]),
         (["test(tier: unclosed scope"], TEST_ONLY, [UNCOVERED]),
         (["feat: more"], TEST_ONLY, [UNCOVERED]),  # new behaviour needs a 2nd review
+        (["test: cover the guard"], None, [UNCOVERED]),  # no Resolved line at the head
+        (["Test: cover the guard"], TEST_ONLY, [UNCOVERED]),
+        (["test(a\nb): cover the guard"], TEST_ONLY, [UNCOVERED]),
     ],
     ids=[
         "fix-not-resolved",
@@ -1378,6 +1381,9 @@ def with_resolved(item: str) -> str:
         "test-on-a-later-line",
         "unclosed-scope",
         "feat-after",
+        "test-not-resolved",
+        "capitalised-type",
+        "newline-in-scope",
     ],
 )
 def test_a_review_of_an_earlier_commit_covers_only_test_commits_resolved_at_the_head(
