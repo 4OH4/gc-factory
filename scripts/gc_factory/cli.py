@@ -12,6 +12,7 @@ gc-factory watch     plan, run, status, done         (long-running jobs, watched
 gc-factory narrative fold                            (fold the narrative entries; milestone)
 gc-factory hook      clean-tree                      (the clean-worktree hook)
 gc-factory usage                                     (usage limits and parallelism)
+gc-factory workflow  path | release | step           (the batch workflow's worktree commands)
 gc-factory bootstrap                                 (labels, milestones)
 gc-factory protect   [--dry-run]                     (branch protection, delete merged branches)
 gc-factory config    show, get, check                (the merged project config)
@@ -142,6 +143,10 @@ def main(argv: list[str] | None = None) -> None:
             from . import usage
 
             usage.main(rest)
+        elif command == "workflow":
+            from . import workflow
+
+            workflow.main(rest)
         elif command == "bootstrap":
             from . import bootstrap
 

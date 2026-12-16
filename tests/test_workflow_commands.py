@@ -129,8 +129,8 @@ def test_release_saves_dirty_files_as_a_leftover_and_changes_none(
     assert sorted(result["files"]) == ["scratch.txt", "scripts/a.py"]
     ref = f"{LEFTOVER}/wf_abc-1"
     assert git("rev-parse", ref, cwd=root) == result["leftover"]
-    assert leftover_files(root, ref)["scratch.txt"] == "scratch\n"
-    assert leftover_files(root, ref)["scripts/a.py"] == "a = 2\n"
+    assert leftover_files(root, ref)["scratch.txt"] == "scratch"  # git() strips
+    assert leftover_files(root, ref)["scripts/a.py"] == "a = 2"
     assert (path / "scratch.txt").read_text(encoding="utf-8") == "scratch\n"
     assert status(path) == before
     assert detached(path)
@@ -383,3 +383,17 @@ def test_path_of_an_unknown_workflow_exits_2(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     assert run(["path", "nope"], capsys)[0] == 2
+
+
+def test_path_prints_the_script_in_the_workflows_folder(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    (tmp_path / "batch.js").write_text("// workflow\n", encoding="utf-8")
+    monkeypatch.setattr(workflow, "WORKFLOWS", tmp_path)
+
+    code, printed = run(["path", "batch"], capsys)
+
+    assert code == 0
+    assert printed.strip() == str(tmp_path / "batch.js")
