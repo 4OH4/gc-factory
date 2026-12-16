@@ -17,7 +17,7 @@ Phase 5 makes the delivery manager's batch loop a script and takes the lead's 15
 5. *The gate's rework route (#257)*, at any time: the owner's decision of 2026-12-16 that a rework skips a second review only when every commit since the review is a `test:` commit. The owner merges it.
 6. *The batch workflow (#229)*, after #217, #225 and #256. It ships the script and its tests, and extends `CLAUDE.md` rule 1 to a JavaScript file under `scripts/`, so the owner merges it. It changes nothing in how batches run.
 7. *The switch-over (#230)*, after #226, #229, #256 and #257: the lead runs batches with the workflow, and the delivery manager's brief is cut to its judgement calls. The owner merges it.
-8. *Fewer owner merges (#263 to #266)*, at any time beside the scripted-delivery work. #264 can start at once. #263 waits for no task, but shares `tier.py` with #257 and #265, so it runs when neither is in progress. #266 follows #263 and #264. #265 waits for #255 to merge. #263 stops `bin/gc-factory deliver` from the checkout, so the release suggested after #225 and #226 is best called before #263 merges.
+8. *Fewer owner merges (#263 to #266)*, at any time beside the scripted-delivery work. #264 can start at once. #263 waits for no task, but shares `tier.py` with #265 and #272, so it runs when neither is in progress. #266 follows #263 and #264. #263 stops `bin/gc-factory deliver` from the checkout, so a release that carries #225 and #226 comes first (0.4.0 does).
 9. *A release, then the exit batch.* This repo runs the plugin installed in the owner's user scope, so the exit batch can use the workflow only after a release and the owner's update (CC-13: the version must change; CC-14: a full restart).
 
 **Measuring (#218)** can run at any time. It is a development script in `tests/` that adds up tokens by role from this repo's session transcripts, so the milestone can show the saving against Phase 4B's last batches.
@@ -45,7 +45,7 @@ On the owner's machine, in this repo, with the plugin updated to the release tha
 3. **A local driver.** #226 `gc-factory status --wait`, which replaces the recurring check and the three quiet checks before an idle shutdown. *Demo:* step 2, and `CronList` in step 4.
 4. **Measuring.** #218 `tests/token_use.py`. *Demo:* step 6.
 5. **Carried.** #107 (held behind #28), #28 (held by the owner), #24 (the owner's decision), #88 (a review, after #224).
-6. **Fewer owner merges.** #263 `gc-factory` refuses to merge or post a status from a checkout of the repo it acts on (`needs-human`); #264 `tests/release_review.py`, a summary of every change to control code since the last release; #265 the operating notes, `docs/OPERATING.md`, Tier B and imported by `CLAUDE.md` (Tier C by its files); #266 this repo's cost of failure moves the review of control code to the release (Tier C). *Demo:* `bin/gc-factory tier merge 999999` from the main checkout refuses; `uv run python tests/release_review.py` prints the changes since the last release; after the release that carries #265 and the owner's update, `gc-factory upgrade --dry-run` says it would add `docs/OPERATING.md`.
+6. **Fewer owner merges.** #263 `gc-factory` refuses to merge or post a status from a checkout of the repo it acts on (`needs-human`); #264 `tests/release_review.py`, a summary of every change to control code since the last release; #265 the operating notes at the fixed path `docs/OPERATING.md`, Tier B and imported by `CLAUDE.md`, with `CLAUDE.local.md` and `.mcp.json` on the fixed Tier C list (Tier C by its files); #266 this repo's cost of failure moves the review of control code to the release (Tier C). *Demo:* `bin/gc-factory tier merge 999999` from the main checkout refuses; `uv run python tests/release_review.py` prints the changes since the last release; after the release that carries #265 and the owner's update, `gc-factory upgrade --dry-run` says it would add `docs/OPERATING.md`.
 
 ## Task graph
 
@@ -62,29 +62,31 @@ On the owner's machine, in this repo, with the plugin updated to the release tha
  ├─ #252 the gate requires a review of the head (after #225)                              │
  └─ #257 rework route: test commits only (needs-human, any time) ──────────────────────────┴─ #230 switch-over (needs-human, also after #256)
                                                      ── release, owner's update and restart ── exit batch
-#263 gateway refuses merge from a checkout (needs-human, not with #257 or #265) ┐
+#263 refuse merge from a checkout (needs-human, not with #265 or #272) ┐
 #264 release review summary (any time) ─────────────────────────────────────────┴─ #266 cost of failure: review at release (Tier C)
-#255 merged ── #265 operating notes (Tier C by its files)
+#265 operating notes (Tier C by its files)
 #28 (owner holds) ── #107 parallel work, revised against the workflow
 ```
 
 **Shared files.** No two tasks in progress change the same script, skill or brief, except where a body says the second to merge rebases:
 
-- `scripts/gc_factory/tier.py`: #219, #220, #225 only if it extracts `cmd_merge`'s body, #252 (the gate's review check), #257 (`review_covers`), #263 (`cmd_merge`) and #265 (`_classify`). Never two at once.
+- `scripts/gc_factory/tier.py`: #219, #220, #225 only if it extracts `cmd_merge`'s body, #252 (the gate's review check), #257 (`review_covers`), #263 (`cmd_merge`), #265 (`_classify`, `classify_pr`, `local_changed_files`) and #272 (the rework route). Never two at once.
 - `scripts/gc_factory/cli.py`: one dispatch line each in #224, #225 and #256. The second to merge rebases.
 - `scripts/gc_factory/lead.py`: #256 only.
-- `agents/delivery-manager.md`: #225 (steps 7 and 8), #252 (step 5), #257 (step 5's exemptions), then #230. `skills/lead-start/SKILL.md`: #226, #252 (one heading), #257 (one sentence), then #230. `agents/worker.md`: #257 (one rework line). Ordered by their dependencies: #230 waits for #257.
+- `agents/delivery-manager.md`: #225 (steps 7 and 8), #252 (step 5), #257 (step 5's exemptions), #277, then #230. `skills/lead-start/SKILL.md`: #226, #252 (one heading), #257 (one sentence), then #230. `agents/worker.md`: #257 (one rework line). Ordered by their dependencies: #230 waits for #257.
 - `templates/docs/AUTOMATION.md`: #219 (one sentence), #225, #226, #252 (§8 steps 5 and 6, §9's gate list), #257 (§8 step 6, §9), #265 (§9, §13) and #230, each in its own section.
 - `CLAUDE.md`: #229 (rule 1 and "Commands") and #266 (the cost of failure).
 - `docs/decisions/`: #229, #257 and #230 each add a record and take the next free number, checked against open PRs.
 - `docs/PHASE_5_FINDINGS.md`: #217 (a new section) and #218 (one paragraph).
-- `docs/ARCHITECTURE.md` (#263 and #265 among them), `docs/DEPENDENCY_ASSUMPTIONS.md` (#265, after #255), `README.md`: several tasks, each its own rows; the second to merge rebases.
+- `docs/ARCHITECTURE.md` (#263 and #265 among them), `docs/DEPENDENCY_ASSUMPTIONS.md` (#265 and #277, each with the next free CC number), `README.md`: several tasks, each its own rows; the second to merge rebases.
 
 ## Contract changes and decision records
 
 - **New commands:** `gc-factory deliver <P> [--dry-run] [--mark-ready]` (#225); `gc-factory status --wait` with `--every`, `--idle-after`, `--stall-minutes` and `--batch` (#226), with exit codes 0 news, 2 usage error or another waiter running, 3 GitHub unreachable, 4 idle; `gc-factory workflow path <name>`, `gc-factory workflow release` and `gc-factory workflow step [--usage] [--settle <path>]... [--free <branch>]... [--deliver <P> [--mark-ready]]`, each printing one JSON object (#256), and the ref namespace `refs/gc-factory/leftover/` for what an agent left in its worktree (#256).
 - **New shipped file:** `scripts/workflows/batch.js`, whose `args` and result shape #229 defines. Its tests run a JavaScript harness under `node`; they skip where `node` is missing, except in CI, where they fail.
-- **New setting:** `[docs] operating`, the path of the operating notes (#265).
+- **No new setting:** the operating notes have the fixed path `docs/OPERATING.md` (`config.OPERATING_NOTES_PATH`), never Tier A, and a change that imports, renames, deletes or symlinks it is Tier C. `CLAUDE.local.md` and `.mcp.json` join the fixed Tier C list (#265). `gc-factory upgrade` adds the file and the import (#265).
+- **New refusal:** `tier merge`, `deliver` and the merge check's status post exit 2 from a checkout of the repo they act on; dry runs and read-only commands still run (#263).
+- **Changed classification:** `docs/OPERATING.md` is Tier B, and a change that imports it elsewhere with an `@` line is Tier C (#265).
 - **Changed roles:** the delivery manager becomes the judgement calls of the batch workflow (#230); the lead no longer creates a recurring check (#226).
 - **Changed gate condition:** a rework skips a second review only when every commit since the review is a `test:` commit, and the wording-only exemption goes (#257, the owner's decision of 2026-12-16).
 - **Decision records:** 0056, the driver stays on the owner's machine (this PR). 0057 replaces record 0022's recurring check and three quiet checks with the waiter (#226), and 0058 has the merge gate require the latest review to cover the head (#252). #257 adds one that supersedes record 0058 in part: the rework route holds only for test commits. #229 adds one: the batch workflow is JavaScript under `scripts/`, and rule 1 says so. #230 adds one that supersedes, in part, records 0005 (the delivery manager as a background session running a batch), 0012 (the `Closing:`, `Yours now:` and `Not yours:` messages) and 0048's rounds. Records 0059 and 0060 (task #262) cover the fewer-owner-merges epic. Each takes the next free number when its PR opens.
@@ -117,19 +119,22 @@ Phase 5 is the last phase in the plan. Three things outlast it:
 
 ## Cost of failure
 
-The statement in `CLAUDE.md` holds unchanged. Five tasks sit on what "Matters" covers and carry `**Risk:** high`:
+The statement in `CLAUDE.md` holds until #266 changes it (record 0059). Eight tasks sit on what "Matters" covers and carry `**Risk:** high`:
 
 - **#225 `deliver`** merges PRs. It must use the gate's own functions and stop, never merge, when anything is unclear; a Tier C PR is only marked ready for the owner.
 - **#226 `status --wait`** decides what wakes a model session. Only the owner's account's activity may wake it; another account's text is never printed or acted on.
 - **#229 the batch workflow** decides which steps a task skips: a wrong branch could deliver a PR without its review.
 - **#257 the gate's rework route** changes a merge gate condition: a pattern that matches too much would let an unreviewed rework merge.
 - **#230 the switch-over** changes how every batch runs and what every judgement call reads.
+- **#263 the checkout check** is the control the release review rests on: one that fires on the installed plugin stops every merge (loud), one that never fires lets checkout code merge again unseen (silent).
+- **#265 the operating notes** change the gate's classification and what every agent reads; a gap that left the file Tier A, or let it pull in another file unseen (an import, a symlink, a rename), would put unreviewed instructions in every agent's context.
+- **#266 the cost of failure** lowers how closely the owner reviews the code that enforces the limits; a statement that let a widening change through would loosen a limit.
 
 #256 is not high risk: its `step --deliver` runs `deliver` only at a stage the queue says is ready, and the gate still checks the head's review after it; its worktree commands never remove a dirty or locked worktree and never force.
 
-Once #266 merges, gate tasks are `needs-human` only when they widen what agents may merge or decide (record 0059); the `**Risk:** high` lines above are unchanged.
+Once #266 merges, gate tasks are `needs-human` only when they widen what agents may merge or decide, or change code that does its harm when it runs from a checkout, before any release: the checkout check itself, how `gc-factory usage` handles the login token, and what `gc-factory protect` writes to GitHub without `--dry-run` (record 0059). Other control code is reviewed at the release. The `**Risk:** high` lines above stay on the tasks.
 
-None of these can loosen a limit: merges still go through `gc-factory tier merge`, Tier C still waits for the owner, and nothing in this phase starts a session from outside the owner's machine.
+None of these tasks loosens a limit on its own: merges still go through `gc-factory tier merge`, Tier C still waits for the owner, and nothing in this phase starts a session from outside the owner's machine. #266 moves where control code is reviewed, which the owner confirms by merging it, and #263 and #265 are Tier C or `needs-human` for the same reason.
 
 ## Decisions to confirm later
 
