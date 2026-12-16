@@ -266,7 +266,7 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 **GH-19. GitHub serves a commit to `git fetch origin <full sha>` after a force push has removed it from every branch, for long enough after a rebase for the queue to read it.**
 - How solid: undocumented. GitHub doesn't say whether, or for how long, a commit that no branch holds can still be fetched by its SHA.
 - Relied on by: `scripts/gc_factory/tier.py` (`rebase_unchanged`, which fetches the head an independent review checked when the checkout doesn't have it).
-- If wrong: harmless. The fetch fails, the review isn't kept, and the PR goes to `needs-review` as it did before.
+- If wrong: harmless. The fetch fails, the review isn't kept, the PR goes to `needs-review` as it did before, and `gc-factory tier merge` and `gc-factory deliver` refuse it until a second review.
 - How to check: after a task branch is rebased and force-pushed, run `git fetch origin <old head sha>` in a fresh clone, then `git cat-file -e <old head sha>^{commit}`.
 - Last confirmed: not yet confirmed.
 
