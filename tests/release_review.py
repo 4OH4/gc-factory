@@ -23,7 +23,15 @@ from fnmatch import fnmatch
 from pathlib import Path
 
 MANIFEST = ".claude-plugin/plugin.json"
-PLUGIN_DIRS = ("scripts/", "bin/", "hooks/", "agents/", "skills/", "templates/")
+PLUGIN_DIRS = (
+    ".claude-plugin/",
+    "scripts/",
+    "bin/",
+    "hooks/",
+    "agents/",
+    "skills/",
+    "templates/",
+)
 
 
 @dataclass(frozen=True)
@@ -74,6 +82,7 @@ AREAS: tuple[Area, ...] = (
             "scripts/gc_factory/setup.py",
             "scripts/gc_factory/automode.py",
             "scripts/gc_factory/hook.py",
+            "scripts/gc_factory/doctor.py",
             "templates/settings/*",
             "hooks/*",
         ),
@@ -83,6 +92,7 @@ AREAS: tuple[Area, ...] = (
             "tests/test_automode.py",
             "tests/test_hook.py",
             "tests/test_hooks.py",
+            "tests/test_doctor_*.py",
         ),
     ),
     Area(
@@ -92,12 +102,14 @@ AREAS: tuple[Area, ...] = (
             "scripts/gc_factory/status.py",
             "scripts/gc_factory/gh.py",
             "scripts/gc_factory/phaselog.py",
+            "scripts/gc_factory/board.py",
         ),
         (
             "tests/test_tasks.py",
             "tests/test_status*.py",
             "tests/test_gh.py",
             "tests/test_phaselog.py",
+            "tests/test_board_status.py",
         ),
     ),
     Area(
@@ -115,6 +127,7 @@ class TestChanges:
     added: list[str]
     removed: list[str]
     changed: list[str]
+    module_changed: bool = False
 
 
 def git(cwd: Path, *args: str, check: bool = True) -> str:
@@ -151,9 +164,11 @@ def last_release(until: str, cwd: Path) -> str | None:
 
 
 def changed_files(since: str, until: str, cwd: Path) -> dict[str, tuple[int, int]]:
-    out = git(cwd, "diff", "--numstat", "--no-renames", since, until)
+    out = git(cwd, "diff", "--numstat", "--no-renames", "-z", since, until)
     files: dict[str, tuple[int, int]] = {}
-    for line in out.splitlines():
+    for line in out.split("\0"):
+        if not line:
+            continue
         added, removed, path = line.split("\t", 2)
         files[path] = (
             int(added) if added.isdigit() else 0,
@@ -192,33 +207,61 @@ def first_parent_changes(
     return lines
 
 
-def test_functions(source: str) -> dict[str, str]:
-    """Test name (`Class.test_x` for methods) to its source text."""
+def _segment(source: str, node: ast.AST) -> str:
+    """The node's source with its decorators, which `ast.get_source_segment` leaves out."""
+    lines = source.splitlines()
+    first = min([node.lineno] + [d.lineno for d in getattr(node, "decorator_list", [])])
+    return "\n".join(lines[first - 1 : node.end_lineno])
+
+
+def parse_tests(source: str) -> tuple[dict[str, str], str]:
+    """Test name (`Class.test_x` for methods) to its text with decorators, and the rest.
+
+    The rest is the file's module-level code: imports, helpers, fixtures, `pytestmark`, class
+    decorators and anything else that is not a test function, so a skip mark added there shows.
+    """
     try:
         tree = ast.parse(source)
     except SyntaxError:
-        return {}
+        return {}, ""
     found: dict[str, str] = {}
+    rest: list[str] = []
     funcs = (ast.FunctionDef, ast.AsyncFunctionDef)
 
-    def add(prefix: str, node: ast.AST) -> None:
-        if isinstance(node, funcs) and node.name.startswith("test_"):
-            found[prefix + node.name] = ast.get_source_segment(source, node) or ""
+    def is_test(node: ast.AST) -> bool:
+        return isinstance(node, funcs) and node.name.startswith("test_")
 
     for node in tree.body:
-        add("", node)
-        if isinstance(node, ast.ClassDef):
-            for member in node.body:
-                add(f"{node.name}.", member)
-    return found
+        if is_test(node):
+            found[node.name] = _segment(source, node)
+        elif isinstance(node, ast.ClassDef):
+            members = [m for m in node.body if is_test(m)]
+            for member in members:
+                found[f"{node.name}.{member.name}"] = _segment(source, member)
+            if members:
+                heads = node.decorator_list + node.bases
+                rest.append(
+                    f"class {node.name}: " + "|".join(ast.unparse(h) for h in heads)
+                )
+                rest += [_segment(source, m) for m in node.body if m not in members]
+            else:
+                rest.append(_segment(source, node))
+        else:
+            rest.append(_segment(source, node))
+    return found, "\n".join(rest)
+
+
+def test_functions(source: str) -> dict[str, str]:
+    return parse_tests(source)[0]
 
 
 def test_changes(before: str, after: str) -> TestChanges:
-    old, new = test_functions(before), test_functions(after)
+    (old, old_rest), (new, new_rest) = parse_tests(before), parse_tests(after)
     return TestChanges(
         added=sorted(set(new) - set(old)),
         removed=sorted(set(old) - set(new)),
         changed=sorted(n for n in set(old) & set(new) if old[n] != new[n]),
+        module_changed=bool(before.strip()) and old_rest != new_rest,
     )
 
 
@@ -251,15 +294,18 @@ def report(since: str, until: str, cwd: Path) -> str:
                 (area, paths, first_parent_changes(since, until, paths, cwd))
             )
     other = [p for p in files if p.startswith(PLUGIN_DIRS) and _area_of(p) is None]
-    if not sections and not other:
+    other_tests = [p for p in files if p.startswith("tests/") and _area_of(p) is None]
+    if not sections and not other and not other_tests:
         return f"No control code changed since {short}."
 
     date = git(cwd, "log", "-1", "--format=%cs", since).strip()
+    version = _version_at(since, cwd)
+    release = f"release {version}, {date}" if version else date
     end = git(cwd, "rev-parse", "--short", until).strip()
     prs = {line for _, _, lines in sections for line in lines}
     count = sum(len(paths) for _, paths, _ in sections)
     out = [
-        f"# Control code changed since {short} ({date}), to {end}",
+        f"# Control code changed since {short} ({release}), to {end}",
         "",
         f"{count} files in {len(sections)} areas, {len(prs)} PRs or commits.",
     ]
@@ -278,12 +324,17 @@ def report(since: str, until: str, cwd: Path) -> str:
             ("Added:", "added"),
         ):
             for p, result in results.items():
-                names = getattr(result, attr)
+                names = list(getattr(result, attr))
+                if attr == "changed" and result.module_changed:
+                    names.append("(module-level code: imports, helpers, marks)")
                 if names:
                     out.append(f"- {label} {p}: {', '.join(names)}")
     if other:
         out += ["", "## Other plugin code", ""]
         out += [f"- `{p}`" for p in other]
+    if other_tests:
+        out += ["", "## Other test files (shared helpers and fixtures included)", ""]
+        out += [f"- `{p}` (+{files[p][0]} −{files[p][1]})" for p in other_tests]
     return "\n".join(out)
 
 
@@ -296,6 +347,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--diff", metavar="FILE", help="write the code diff to FILE")
     args = parser.parse_args(argv)
     cwd = Path.cwd()
+    # Git reads paths relative to the folder it runs in, so run it from the top.
+    top = git(cwd, "rev-parse", "--show-toplevel", check=False).strip()
+    cwd = Path(top) if top else cwd
     since = args.since or last_release(args.until, cwd)
     if since is None:
         print("no release found: pass --since <ref>", file=sys.stderr)

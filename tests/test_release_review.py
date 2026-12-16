@@ -223,3 +223,155 @@ def test_diff_option_writes_code_diff_only(
     assert "tests/test_tier.py" not in patch
     assert "narrative.py" not in patch
     assert str(out_file) in capsys.readouterr().out
+
+
+PARAM_TESTS = """\
+import pytest
+
+
+@pytest.mark.parametrize("tier", ["a", "b", "c"])
+def test_tiers(tier):
+    assert tier
+"""
+
+
+def tier_gate(repo: Repo) -> str:
+    return section(run_report(repo), "The merge gate and tiers")
+
+
+def test_removed_parametrize_case_names_the_test_as_changed(repo: Repo) -> None:
+    repo.pr(20, "t", {"tests/test_tier.py": PARAM_TESTS})
+    base = repo.sha()
+    repo.pr(
+        21,
+        "t",
+        {"tests/test_tier.py": PARAM_TESTS.replace('["a", "b", "c"]', '["a", "b"]')},
+    )
+    gate = section(run_report(repo, since=base), "The merge gate and tiers")
+    assert "**Changed:** tests/test_tier.py: test_tiers" in gate
+
+
+def test_added_skip_mark_names_the_test_as_changed(repo: Repo) -> None:
+    repo.pr(
+        22,
+        "t",
+        {
+            "tests/test_tier.py": TIER_TESTS.replace(
+                "def test_refuses", "@pytest.mark.skip\ndef test_refuses"
+            )
+        },
+    )
+    assert "test_refuses_tier_c" in tier_gate(repo)
+    assert "**Changed:** tests/test_tier.py: test_refuses_tier_c" in tier_gate(repo)
+
+
+def test_module_level_pytestmark_is_flagged_as_changed(repo: Repo) -> None:
+    repo.pr(
+        23,
+        "t",
+        {"tests/test_tier.py": "pytestmark = pytest.mark.skip\n\n" + TIER_TESTS},
+    )
+    gate = tier_gate(repo)
+    assert "**Changed:** tests/test_tier.py: (module-level code" in gate
+
+
+def test_class_level_skip_is_flagged_as_changed(repo: Repo) -> None:
+    repo.pr(
+        24,
+        "t",
+        {
+            "tests/test_tier_queue.py": QUEUE_TESTS.replace(
+                "class TestQueue", "@pytest.mark.skip\nclass TestQueue"
+            )
+        },
+    )
+    assert "(module-level code" in tier_gate(repo)
+
+
+def test_untouched_test_file_is_not_flagged_for_module_level_code(repo: Repo) -> None:
+    repo.pr(
+        25, "t", {"tests/test_tier.py": TIER_TESTS + "\n\ndef test_new():\n    pass\n"}
+    )
+    assert "module-level" not in tier_gate(repo)
+
+
+def test_changed_shared_helpers_and_other_test_files_are_listed_by_name(
+    repo: Repo,
+) -> None:
+    repo.pr(
+        26,
+        "t",
+        {
+            "tests/support.py": "S = 1\n",
+            "tests/conftest.py": "C = 1\n",
+            "tests/fixtures/project.toml": "x = 1\n",
+            "tests/test_narrative.py": "def test_n():\n    pass\n",
+        },
+    )
+    other = section(run_report(repo), "Other test files")
+    for name in (
+        "tests/support.py",
+        "tests/conftest.py",
+        "tests/fixtures/project.toml",
+        "tests/test_narrative.py",
+    ):
+        assert f"`{name}`" in other
+
+
+def test_only_a_shared_helper_changing_is_still_reported(repo: Repo) -> None:
+    repo.pr(27, "t", {"tests/support.py": "S = 1\n"})
+    assert "tests/support.py" in run_report(repo)
+
+
+@pytest.mark.parametrize(
+    ("path", "heading"),
+    [
+        ("scripts/gc_factory/board.py", "Whose text agents act on"),
+        ("tests/test_board_status.py", "Whose text agents act on"),
+        ("scripts/gc_factory/doctor.py", "Permissions, hooks and upgrades"),
+        ("tests/test_doctor_claude_size.py", "Permissions, hooks and upgrades"),
+    ],
+)
+def test_board_and_doctor_belong_to_their_areas(
+    repo: Repo, path: str, heading: str
+) -> None:
+    repo.pr(28, "t", {path: "x = 1\n"})
+    out = run_report(repo)
+    assert f"`{path}`" in section(out, heading)
+    assert "## Other" not in out
+
+
+def test_area_file_stays_out_of_other_plugin_code(repo: Repo) -> None:
+    repo.pr(29, "t", {"scripts/gc_factory/tier.py": "A = 9\n"})
+    assert "## Other plugin code" not in run_report(repo)
+
+
+def test_manifest_change_is_other_plugin_code(repo: Repo) -> None:
+    repo.pr(30, "t", {".claude-plugin/plugin.json": manifest("0.4.0", ', "hooks": 1')})
+    assert ".claude-plugin/plugin.json" in section(
+        run_report(repo), "Other plugin code"
+    )
+
+
+def test_non_ascii_module_name_is_listed(repo: Repo) -> None:
+    repo.pr(31, "t", {"scripts/gc_factory/tïer.py": "A = 1\n"})
+    assert "scripts/gc_factory/tïer.py" in section(
+        run_report(repo), "Other plugin code"
+    )
+
+
+def test_header_names_the_release_version(repo: Repo) -> None:
+    repo.pr(32, "t", {"scripts/gc_factory/tier.py": "A = 3\n"})
+    first = run_report(repo).splitlines()[0]
+    assert "release 0.4.0" in first
+
+
+def test_run_from_a_subfolder_still_finds_prs_and_writes_the_diff(
+    repo: Repo, monkeypatch, tmp_path: Path, capsys
+) -> None:
+    repo.pr(33, "fix(tier): sub", {"scripts/gc_factory/tier.py": "A = 7\n"})
+    monkeypatch.chdir(repo.path / "scripts")
+    out_file = tmp_path / "sub.patch"
+    assert release_review.main(["--until", "HEAD", "--diff", str(out_file)]) == 0
+    assert "#33 fix(tier): sub" in capsys.readouterr().out
+    assert "scripts/gc_factory/tier.py" in out_file.read_text()
