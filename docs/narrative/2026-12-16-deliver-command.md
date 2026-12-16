@@ -1,0 +1,5 @@
+## 2026-12-16: delivery becomes one command, `gc-factory deliver`
+
+Until now the delivery manager took each reviewed PR through about ten commands by hand: the merge check, the classification, writing and posting the Delivery review, the gate's dry run and merge, or for Tier C the comment read, the ready mark and the `merge-now` refresh. Nearly all of it was mechanical, and it cost the delivery manager tokens on every PR.
+
+`gc-factory deliver <P>` now does the mechanical part in order and stops, saying why, at each point that needs judgement: a failed merge check (the PR's code or the machine), a merge block or gate refusal, a missing evaluation, a head that moved, and for Tier C a `hold` label, an open "For human review" item or the owner's comments still to read. It merges only by calling the gate's own merge (`tier.cmd_merge`), and posts at most one Delivery review per head. The delivery manager's steps 7 and 8 became one step that runs it and acts on its last line, and its brief fell by 74 words. The judgement stays with a model, which is what the owner asked to keep; the batch workflow planned for this phase calls the same command.
