@@ -7,8 +7,9 @@ quiet way a rule gets loosened. Usage:
 
     uv run python tests/release_review.py [--since <ref>] [--until origin/main] [--diff <file>]
 
-The last release is the newest commit reachable from `--until` whose change to
-`.claude-plugin/plugin.json` alters its `"version"`.
+The last release is the newest commit on the main line (first parents) of `--until` whose change
+to `.claude-plugin/plugin.json` alters its `"version"`; for a merge, the commit inside it that
+made the change.
 """
 
 from __future__ import annotations
@@ -131,10 +132,8 @@ class TestChanges:
 
 
 def git(cwd: Path, *args: str, check: bool = True) -> str:
-    done = subprocess.run(
-        ["git", *args], cwd=cwd, capture_output=True, text=True, check=check
-    )
-    return done.stdout
+    done = subprocess.run(["git", *args], cwd=cwd, capture_output=True, check=check)
+    return done.stdout.decode("utf-8", errors="replace")
 
 
 def _version_at(rev: str, cwd: Path) -> str | None:
@@ -155,11 +154,28 @@ def _version_at(rev: str, cwd: Path) -> str | None:
 
 
 def last_release(until: str, cwd: Path) -> str | None:
-    """The full SHA of the newest commit reachable from `until` that changed the version."""
-    log = git(cwd, "log", "--format=%H", until, "--", MANIFEST, check=False)
+    """The commit that bumped the version, found on the main line of `until`.
+
+    Commits inside a merged PR branch are not releases, even if one of them changes the version
+    and a later one restores it. So find the newest first-parent commit whose version differs from
+    its first parent's. If that is a merge, the release starts at the newest commit inside it that
+    bumped the version, so the review also covers what the release branch itself changed.
+    """
+    log = git(
+        cwd, "log", "--first-parent", "--format=%H", until, "--", MANIFEST, check=False
+    )
     for sha in log.split():
-        if _version_at(sha, cwd) != _version_at(f"{sha}^", cwd):
-            return sha
+        if _version_at(sha, cwd) == _version_at(f"{sha}^", cwd):
+            continue
+        inside = git(
+            cwd, "log", "--format=%H", f"{sha}^1..{sha}", "--", MANIFEST, check=False
+        )
+        for member in inside.split():
+            if member != sha and _version_at(member, cwd) != _version_at(
+                f"{member}^", cwd
+            ):
+                return member
+        return sha
     return None
 
 
@@ -283,6 +299,15 @@ def _file_at(rev: str, path: str, cwd: Path) -> str:
     return git(cwd, "show", f"{rev}:{path}", check=False)
 
 
+def _release_note(since: str, cwd: Path, date: bool = False) -> str:
+    """` (release 0.4.0)`, or with `date` ` (release 0.4.0, 2026-12-16)`; empty if unknown."""
+    version = _version_at(since, cwd)
+    parts = [f"release {version}"] if version else []
+    if date:
+        parts.append(git(cwd, "log", "-1", "--format=%cs", since).strip())
+    return f" ({', '.join(parts)})" if parts else ""
+
+
 def report(since: str, until: str, cwd: Path) -> str:
     files = changed_files(since, until, cwd)
     short = git(cwd, "rev-parse", "--short", since).strip()
@@ -296,11 +321,9 @@ def report(since: str, until: str, cwd: Path) -> str:
     other = [p for p in files if p.startswith(PLUGIN_DIRS) and _area_of(p) is None]
     other_tests = [p for p in files if p.startswith("tests/") and _area_of(p) is None]
     if not sections and not other and not other_tests:
-        return f"No control code changed since {short}."
+        return f"No control code changed since {short}{_release_note(since, cwd)}."
 
-    date = git(cwd, "log", "-1", "--format=%cs", since).strip()
-    version = _version_at(since, cwd)
-    release = f"release {version}, {date}" if version else date
+    release = _release_note(since, cwd, date=True).strip(" ()")
     end = git(cwd, "rev-parse", "--short", until).strip()
     prs = {line for _, _, lines in sections for line in lines}
     count = sum(len(paths) for _, paths, _ in sections)

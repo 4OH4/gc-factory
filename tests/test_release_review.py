@@ -130,6 +130,45 @@ def test_last_release_is_the_version_change_not_a_later_manifest_edit(
     assert release_review.last_release("HEAD", repo.path) == release
 
 
+def test_last_release_ignores_version_changes_inside_a_pr_branch(repo: Repo) -> None:
+    release = release_sha(repo)
+    repo.git("checkout", "-q", "-b", "task-9-x")
+    repo.write(".claude-plugin/plugin.json", manifest("0.5.0"))
+    repo.commit("try a version")
+    repo.write(".claude-plugin/plugin.json", manifest("0.4.0", ', "description": "d"'))
+    repo.commit("restore it")
+    repo.git("checkout", "-q", "main")
+    repo.git(
+        "merge", "--no-ff", "-q", "-m", "Merge pull request #9 from s/x", "task-9-x"
+    )
+    repo.pr(10, "fix(tier): later", {"scripts/gc_factory/tier.py": "A = 1\nA3 = 3\n"})
+    assert release_review.last_release("HEAD", repo.path) == release
+    gate = section(run_report(repo), "The merge gate and tiers")
+    assert "#10 fix(tier): later" in gate
+
+
+def test_last_release_through_a_release_merge_is_the_bump_inside_it(
+    repo: Repo,
+) -> None:
+    repo.git("checkout", "-q", "-b", "release-0-5-0")
+    repo.write("scripts/gc_factory/usage.py", "U = 2\n")
+    repo.commit("prepare")
+    repo.write(".claude-plugin/plugin.json", manifest("0.5.0"))
+    bump = repo.commit("release 0.5.0")
+    repo.write("docs/x.md", "x\n")
+    repo.commit("notes")
+    repo.git("checkout", "-q", "main")
+    repo.git(
+        "merge",
+        "--no-ff",
+        "-q",
+        "-m",
+        "Merge pull request #11 from s/r",
+        "release-0-5-0",
+    )
+    assert release_review.last_release("HEAD", repo.path) == bump
+
+
 def test_removed_and_changed_tests_are_named_before_added(repo: Repo) -> None:
     changed = TIER_TESTS.replace("== 1", "== 2").replace(
         'def test_refuses_tier_c():\n    assert refuse("c")\n\n\n', ""
@@ -190,7 +229,10 @@ def test_direct_commit_shows_short_sha_and_subject(repo: Repo) -> None:
 
 def test_nothing_changed_says_so(repo: Repo) -> None:
     release = release_sha(repo)
-    assert run_report(repo) == f"No control code changed since {release[:7]}."
+    assert (
+        run_report(repo)
+        == f"No control code changed since {release[:7]} (release 0.4.0)."
+    )
 
 
 def test_no_release_exits_2_with_hint(tmp_path: Path, monkeypatch, capsys) -> None:
