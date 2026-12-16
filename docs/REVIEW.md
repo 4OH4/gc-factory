@@ -11,7 +11,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A pattern rule must say how it matches: by file name in any folder, or by whole path. In this repo, a pattern without `/` matches the name; with `/`, the whole path (`config.matches`).
 - Changing a default list means checking every shipped copy of it, such as an active key in the config template or a test fixture, because a list set in config replaces the default rather than adding to it (PR #48).
 - A rule that moves from code into config must still be judged by the default branch's copy, or a branch can loosen the rules it is judged by.
-- The same holds when a check moves from an owner-held document into a test: its list of exemptions (`ALLOWED_FILES` in PR #228's proposed `tests/test_source_names.py`, closed unmerged) moves to a plain Tier A file that a PR can change together with the content it judges, so one PR could add a forbidden name and exempt its own file. Make that file Tier C, or have the check read its list from the default branch (PR #228).
+- The same holds when a check moves from an owner-held document into a test: its list of exemptions (`ALLOWED_FILES` in PR #228's proposed `tests/test_source_names.py`, closed unmerged) would move to a plain Tier A file that a PR could change together with the content it judges, so one PR could then add a forbidden name and exempt its own file. Make that file Tier C, or have the check read its list from the default branch (PR #228).
 - A setting described as read the way the merge gate reads it must be read that way where it takes effect, not only where it is reported: the lead resumed on `gc-factory usage`'s read of the working tree, while only the milestone report used `config get --gate` (PR #86).
 - A read meant to come from the default branch must take the branch's name from somewhere a branch can't change (GitHub's `default_branch`), not from the working tree's config, which the branch controls (PR #72).
 - Letting agents merge a CI workflow lets them use every repository secret and the token's write permissions, not only the checks it runs, so a workflow change can merge or push around the merge gate. Keep workflows Tier C in any rule that releases files to agents (PR #87).
@@ -83,7 +83,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - When a step changes in a brief, search the method template for every paragraph that describes that agent's step, not only the sections the task names (PR #37).
 - When an edit removes a step or a reference from a document meant to stand alone, search the rest of it for passages that depend on what went: a guide kept "the comparison" and "the first project's case study" after the only link to them was cut (PR #93).
 - When a command takes over a comment an agent used to write (the Delivery review), search the briefs and the method for every rule about what goes in that comment: the command's fixed form silently drops them (PR #251).
-- A comment an agent posts as the owner's account needs an agent heading, or the waiter and the lead read it as the owner's (PR #251).
+- A comment an agent posts as the owner's account needs an agent heading, or the waiter and the lead read it as the owner's (PR #251, second review).
 
 ## Scripts
 
@@ -140,4 +140,4 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A new check inside a command that tests run whole (`doctor.run_checks`) must isolate every file outside the repo it reads: adding a `~/.claude` read made nine existing tests read the developer's real settings (PR #81).
 - A marker that agents write in a task is parsed in every form past tasks use, including list items and indented lines, not only at the start of a line (PR #156).
 - A git command that takes paths (`ls-tree`, `diff`, `log --`) reads them relative to the current folder: a script meant to run from anywhere in a checkout passes `--full-tree` or runs from the top folder, and a test runs it from a subfolder (PR #168).
-- A test that polls `/proc` for a process's end treats every exiting state (`Z`, a zombie, and `X`, dead but not yet released) as ended, and a clean-up that signals a process it didn't start ignores `ProcessLookupError`: a process in state `X` still answers `kill(pid, 0)` (PR #249).
+- A test that polls `/proc` for a process's end treats every exiting state (`Z`, a zombie, and `X`, dead but not yet released) as ended, and a clean-up that signals a process it didn't start ignores `ProcessLookupError`: a process in state `X` is thought to still answer `kill(pid, 0)`, a cause reasoned but not reproduced (0 failures in 40 runs) (PR #249).
