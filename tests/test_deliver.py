@@ -881,8 +881,8 @@ def test_a_failed_gh_pr_ready_stops_and_sets_no_merge_now(
 @pytest.mark.parametrize(
     "statement",
     [
-        "**Triage:** test-only rework, no second review",
-        "**Triage:** wording-only rework, no second review",
+        "**No second review:** test-only rework",
+        "**No second review:** wording-only rework",
     ],
 )
 def test_a_rework_statement_wakes_no_lead_and_is_read_by_no_gate_check(
