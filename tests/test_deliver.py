@@ -689,3 +689,167 @@ def test_a_dry_run_of_mark_ready_on_tier_c_writes_nothing(
     assert lines[-1] == "would mark PR #70 ready and refresh merge-now"
     assert merge_check.argvs == []
     assert fake.writes == []
+
+
+# --- Rework: reads after the merge check, nothing posted early, the dry run's gate --------
+
+ITEM = "- Judgement call: kept the old name as an alias. Recommend merging as is."
+
+
+def changes_during_the_merge_check(
+    monkeypatch: pytest.MonkeyPatch, fake: FakeGitHub, change: Any
+) -> None:
+    """A merge check that passes, while someone changes the PR on GitHub."""
+
+    def merge_check(argv: list[str] | None = None) -> None:
+        change(fake.pr)
+        print(f"merge check: GitHub checks green at {HEAD[:7]}")
+        raise SystemExit(0)
+
+    monkeypatch.setattr(checks, "main", merge_check)
+
+
+@pytest.mark.parametrize(
+    ("change", "stop", "posts"),
+    [
+        (lambda pr: pr["labels"].append({"name": "hold"}), "held", 1),
+        (
+            lambda pr: pr.update(body=with_item(NEEDS_HUMAN)),
+            "1 open item(s) in For human review",
+            0,
+        ),
+    ],
+    ids=["hold-added", "needs-human-added"],
+)
+def test_a_tier_c_pr_is_judged_as_it_stands_after_the_merge_check(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    change: Any,
+    stop: str,
+    posts: int,
+) -> None:
+    fake = tier_c(monkeypatch)
+    changes_during_the_merge_check(monkeypatch, fake, change)
+    code, lines = run(capsys, 70, "--mark-ready")
+    assert code == 1
+    assert lines[-1] == f"stopped at tier C: {stop}"
+    assert len(fake.posted) == posts
+    assert not fake.marked_ready
+    assert fake.pr["draft"] is True
+
+
+@pytest.mark.parametrize(
+    ("path", "body", "comments", "stop"),
+    [
+        (
+            TIER_B_FILE,
+            tier_b_body(ONE_ENTRY).replace(ITEM, "Pending independent review."),
+            [REVIEW],
+            "tier B: 1 open item(s) in For human review",
+        ),
+        (
+            TIER_A_FILE,
+            with_item("- **Defect:** the timeout is never read."),
+            [REVIEW],
+            "tier A: 1 open item(s) in For human review",
+        ),
+        (
+            TIER_A_FILE,
+            CLEAN_BODY,
+            [],
+            "tier A: no 'Independent review' comment from the owner account",
+        ),
+        (
+            TIER_C_FILE,
+            CLEAN_BODY,
+            [comment("## Independent review\nNo defects.", login=OTHER)],
+            "tier C: no 'Independent review' comment from the owner account",
+        ),
+    ],
+    ids=["pending-tier-b", "defect-tier-a", "no-review-tier-a", "others-review-tier-c"],
+)
+def test_no_delivery_review_is_posted_before_the_review_is_in_and_settled(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    path: str,
+    body: str,
+    comments: list[dict[str, Any]],
+    stop: str,
+) -> None:
+    fake = github(monkeypatch, path, body, comments=comments)
+    code, lines = run(capsys, 70, "--mark-ready")
+    assert code == 1
+    assert lines[-1] == f"stopped at {stop}"
+    assert fake.posted == []
+    assert fake.requests("pulls/70/merge") == []
+    assert not fake.marked_ready
+
+
+def test_a_dry_run_ends_where_the_gate_would_stop_and_writes_nothing(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake = github(monkeypatch, TIER_B_FILE, tier_b_body(""))  # no Confirm later entry
+    code, lines = run(capsys, 70, "--dry-run")
+    assert code == 1
+    assert lines[-1] == (
+        f"stopped at gate: {tier.confirm_later_failure(tier_b_body(''))}"
+    )
+    assert fake.writes == []
+
+
+def test_a_dry_run_counts_the_planned_delivery_review_and_leaves_ci_to_the_merge_check(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    merge_check: MergeCheck,
+) -> None:
+    from support import fixture_config
+
+    # In local mode no `gc-factory/checks` status is on the head until the merge check runs.
+    monkeypatch.setattr(tier, "_CONFIG", fixture_config(checks__where="local"))
+    fake = github(monkeypatch, TIER_B_FILE, tier_b_body(ONE_ENTRY))
+    code, lines = run(capsys, 70, "--dry-run")
+    assert code == 0
+    assert "would post the Delivery review at abc1234" in lines
+    assert lines[-1] == "would merge through the gate: gc-factory tier merge 70"
+    assert merge_check.argvs == []
+    assert fake.writes == []
+
+
+def test_a_pr_that_is_not_open_is_refused_before_anything_else(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    merge_check: MergeCheck,
+) -> None:
+    fake = github(monkeypatch)
+    fake.pr.update(state="closed", merged=True)
+    code, lines = run(capsys, 70)
+    assert code == 2
+    assert lines[-1] == "refused: PR #70 is not open"
+    assert merge_check.argvs == []
+    assert fake.writes == []
+
+
+def test_open_review_items_names_a_doubled_section() -> None:
+    body = f"{CLEAN_BODY}\n## For human review\n- Another note.\n"
+    assert "more than one 'For human review' section" in deliver.open_review_items(body)
+
+
+def test_a_failed_gh_pr_ready_stops_and_sets_no_merge_now(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake = tier_c(monkeypatch)
+
+    def refuses_ready(
+        *args: str, input_text: str | None = None
+    ) -> subprocess.CompletedProcess[str]:
+        if args[:2] == ("pr", "ready"):
+            fake.calls.append(args)
+            return subprocess.CompletedProcess(["gh"], 1, "", "not allowed\n")
+        return fake(*args, input_text=input_text)
+
+    monkeypatch.setattr(gh, "run", refuses_ready)
+    code, lines = run(capsys, 70, "--mark-ready")
+    assert code == 1
+    assert lines[-1] == "stopped at tier C: gh pr ready failed: not allowed"
+    assert fake.pr["draft"] is True
+    assert not any("labels[]=merge-now" in c for c in fake.calls)

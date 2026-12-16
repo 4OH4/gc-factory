@@ -7,9 +7,11 @@
 In order, stopping at the first step that doesn't pass: the PR (open, opened by the owner's
 account), the evaluation (a PR that touches its trigger paths needs its scores), the merge
 check (`gc-factory checks <P>`, run here), the classification (`tier classify --label`), a
-second read of the head, the Delivery review (never two for one head), then the gate's own
-merge for Tier A or B (`tier merge`), or for Tier C the `hold` label, "For human review" and
-the comment counts, then with --mark-ready `gh pr ready` and the `merge-now` label.
+second read of the PR (its head must not have moved), "For human review" and the
+independent review as the gate reads them, the Delivery review (never two for one head),
+then the gate's own merge for Tier A or B (`tier merge`), or for Tier C the `hold` label and
+the comment counts, then with --mark-ready `gh pr ready` and the `merge-now` label. A dry
+run of Tier A or B ends where the gate would stop, its CI results aside.
 
 The last line says what it did, or where it stopped and why. Exit codes: 0 merged, marked
 ready or a dry run that reached the end; 1 stopped at a step; 2 refused or a usage error.
@@ -130,6 +132,16 @@ def comment_counts(number: int) -> tuple[int, int]:
     return mine, theirs
 
 
+def dry_run_gate(
+    pr: dict[str, Any], result: tier.Classification, comments: list[dict[str, Any]]
+) -> list[str]:
+    """What the gate would refuse with these comments: `tier.gate_failures`, less the CI
+    results, which the merge check a real run starts with decides."""
+    left_to_check = set(tier.check_failures({}, {}, None, pr["number"]))
+    failures = tier.gate_failures(pr, result, {}, comments, {}, None)
+    return [f for f in failures if f not in left_to_check]
+
+
 def deliver(
     number: int,
     *,
@@ -181,30 +193,51 @@ def deliver(
         labels = {lb["name"] for lb in pr["labels"]}
         tier.set_tier_label(number, result.tier, labels)
         out(f"label tier:{result.tier} set")
-        now = tier.fetch_pr(number)["head"]["sha"]
-        if now != head:
+        # The merge check can take many minutes: the head, labels and body are read again.
+        pr = tier.fetch_pr(number)
+        if pr["head"]["sha"] != head:
+            now = pr["head"]["sha"]
             out(f"stopped: head moved from {head[:7]} to {now[:7]}; run again")
             return 1
 
-    if has_delivery_review(tier.fetch_comments(number), head):
+    # Nothing is posted until the review is in and "For human review" is settled, as the
+    # gate reads them, so a Delivery review never stands ahead of either.
+    if items := open_review_items(pr.get("body") or ""):
+        for item in items:
+            out(f"  - {item}")
+        return stop(
+            f"tier {result.tier}: {len(items)} open item(s) in For human review"
+        )
+    comments = tier.fetch_comments(number)
+    if tier.latest_review(comments) is None:
+        return stop(
+            f"tier {result.tier}: no 'Independent review' comment from the owner account"
+        )
+
+    review = "\n".join(
+        line
+        for line in (
+            "## Delivery review",
+            "Verdict: merge",
+            checked,
+            f"PR #{number}: Tier {result.tier}",
+            f"Checked at {head[:7]}",
+        )
+        if line
+    )
+    if has_delivery_review(comments, head):
         out(f"Delivery review: one already names {head[:7]}")
     elif dry_run:
         out(f"would post the Delivery review at {head[:7]}")
+        comments = [*comments, {"user": {"login": tier.cfg().owner}, "body": review}]
     else:
-        review = "\n".join(
-            [
-                "## Delivery review",
-                "Verdict: merge",
-                checked,
-                f"PR #{number}: Tier {result.tier}",
-                f"Checked at {head[:7]}",
-            ]
-        )
         tier.gh_api(f"issues/{number}/comments", "-X", "POST", "-f", f"body={review}")
         out(f"Delivery review posted at {head[:7]}")
 
     if result.tier in ("A", "B"):
         if dry_run:
+            if failures := dry_run_gate(pr, result, comments):
+                return stop(f"gate: {'; '.join(failures + result.size_notes)}")
             out(f"would merge through the gate: gc-factory tier merge {number}")
             return 0
         code, lines = _run_shown(lambda: tier.cmd_merge(number, dry_run=False))
@@ -219,10 +252,6 @@ def deliver(
 
     if tier.HOLD_LABEL in {lb["name"] for lb in pr["labels"]}:
         return stop("tier C: held")
-    if items := open_review_items(pr.get("body") or ""):
-        for item in items:
-            out(f"  - {item}")
-        return stop(f"tier C: {len(items)} open item(s) in For human review")
     mine, theirs = comment_counts(number)
     out(f"owner comments: {mine}; other accounts: {theirs}")
     if not mark_ready:
