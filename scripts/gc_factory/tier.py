@@ -1710,6 +1710,11 @@ def _rebase_unchanged(reviewed: str, head: str, cwd: Path | None) -> bool:
     )
 
 
+# A rework commit that may follow a review without a second one: a `test` type, with an
+# optional scope or `!`, at the very start of the message. Not `tests:`, a merge or a revert.
+REWORK_TEST_COMMIT_RE = re.compile(r"^test(\([^)\n]*\))?!?:")
+
+
 def review_covers(
     review: dict[str, Any],
     head: str,
@@ -1720,10 +1725,12 @@ def review_covers(
     """True if this review comment covers the head commit.
 
     It was posted after the head commit (real reviews rarely name a SHA, and a rebase sets a
-    new committer date), or it names the head SHA, or it names an earlier commit and the
-    commits after that are only rework whose notes are marked Resolved at the head. Failing
-    those, its `Checked at` line names an earlier head and `unchanged` (`rebase_unchanged`)
-    says the head is that head rebased with each of the PR's commits unchanged.
+    new committer date), or it names the head SHA, or it names an earlier commit, every
+    commit after that is a `test` commit (`REWORK_TEST_COMMIT_RE`), and a Resolved line
+    names the head. Any other later commit, even `docs:`, needs a review that covers the
+    head. Failing those, its `Checked at` line names an earlier head and `unchanged`
+    (`rebase_unchanged`) says the head is that head rebased with each of the PR's commits
+    unchanged.
     """
     text = review["body"]
     if commits and parse_time(review["created_at"]) >= parse_time(
@@ -1739,8 +1746,8 @@ def review_covers(
             head[:SHA_LEN] in ln and RESOLVED_RE.search(ln)
             for ln in (section or "").splitlines()
         )
-        if resolved_at_head and not any(
-            c["commit"]["message"].startswith("feat") for c in later
+        if resolved_at_head and all(
+            REWORK_TEST_COMMIT_RE.match(c["commit"]["message"]) for c in later
         ):
             return True
     if unchanged is None:
