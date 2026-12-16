@@ -472,3 +472,38 @@ def test_a_latin_1_file_name_does_not_crash_the_report(repo: Repo) -> None:
     repo.git("commit", "-q", "-m", "latin-1 name")
     out = run_report(repo)
     assert "scripts/gc_factory/t�er.py" in section(out, "Other plugin code")
+
+
+def test_a_pr_that_moves_an_area_file_out_of_its_area_is_still_listed(
+    repo: Repo,
+) -> None:
+    """Rename detection would show only the new path, which is in no area."""
+    repo.git("checkout", "-q", "-b", "task-50-x")
+    repo.git("mv", "scripts/gc_factory/usage.py", "scripts/gc_factory/token_usage.py")
+    repo.commit("move usage")
+    repo.git("checkout", "-q", "main")
+    repo.git(
+        "merge",
+        "--no-ff",
+        "-q",
+        "-m",
+        "Merge pull request #50 from s/task-50-x",
+        "-m",
+        "refactor: move usage",
+        "task-50-x",
+    )
+    out = run_report(repo)
+    assert "#50 refactor: move usage" in section(out, "The login token")
+
+
+def test_a_pr_changing_an_area_file_and_another_file_is_listed(repo: Repo) -> None:
+    repo.pr(
+        51,
+        "fix: two files",
+        {
+            "scripts/gc_factory/narrative.py": "B = 2\n",
+            "scripts/gc_factory/tier.py": "A = 1\nA5 = 5\n",
+        },
+    )
+    out = run_report(repo)
+    assert "#51 fix: two files" in section(out, "The merge gate and tiers")
