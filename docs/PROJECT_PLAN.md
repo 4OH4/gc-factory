@@ -111,5 +111,5 @@ Phases 0 to 3 follow the owner's extraction brief: extract faithfully first, the
 
 - Plugin features changed a lot during 2026; each one is checked against the current docs before it is relied on.
 - From #27 until it is reworked, the eval suite doesn't run: its fixture uses the `backlog` mode.
-- Phase 5 rests on the Workflow tool, which is new: whether it starts the plugin's agents in worktrees, whether the lead stays free while it runs, and whether an unattended start needs a standing permission are open until the live run (#217). If the lead isn't free, a background delivery-manager session runs the workflow instead.
+- Phase 5 rests on the Workflow tool, which is new. The live run (#217) showed that it starts the plugin's agents in worktrees, that the lead stays free while it runs, and that an unattended start needs no permission rule in auto mode. Still open: whether a start needs a rule in the default permission mode, whether the plugin's `bin/` is on a workflow agent's PATH, and whether the clean-tree hook can send back a workflow agent that has no schema (`docs/PHASE_5_FINDINGS.md`, "What a live run showed"). A background delivery-manager session can't run a workflow, so there is no such fallback.
 - Open questions for the owner are listed at the end of `docs/EXTRACTION_MAP.md`.

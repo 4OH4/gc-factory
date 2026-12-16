@@ -42,7 +42,7 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - Relied on by: `gc-factory watch run`, which the lead starts as a background command so that a finished or failed job wakes it (decision record 0055); `gc-factory status --wait`, the lead's waiter, which `skills/lead-start/SKILL.md` and `skills/lead-finish/SKILL.md` start and stop, and whose exit is the only thing that wakes an idle lead for GitHub activity (decision record 0057).
 - If wrong: silent. A session that waits for a wake-up never gets one, and nothing says so. For a long job, the scheduled late look after the expected finish is the backstop; for the waiter there is none, and the lead sleeps until the owner prompts it.
 - How to check: in a session, start a background command that sleeps for ten minutes then writes a line, go idle, and see whether the session resumes when it exits; repeat after `/compact`, and with a command that runs for hours.
-- Last confirmed: holds on Claude Code 2.1.334, VS Code extension (2026-12-12 to 2026-12-14). An idle session woke about 1 second after a command exited; one woke about 5 seconds after an exit that came after `/compact`; and a command that ran 8 h 20 min (30,000 s) ran to the end, with the session idle for most of it and nothing else scheduled, and woke it about 4 seconds after it exited.
+- Last confirmed: holds on Claude Code 2.1.345 and 2.1.346, VS Code extension (2026-12-12 to 2026-12-14). An idle session woke about 1 second after a command exited; one woke about 5 seconds after an exit that came after `/compact`; and a command that ran 8 h 20 min (30,000 s) ran to the end, with the session idle for most of it and nothing else scheduled, and woke it about 4 seconds after it exited.
 
 **CC-04. `CronCreate` schedules use the session's local time, and last only as long as the session; a recurring job expires after seven days.**
 - How solid: documented in the tool's own description; not checked against a documentation page.
@@ -77,7 +77,7 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - Relied on by: `agents/delivery-manager.md`, `skills/lead-start/SKILL.md`, `scripts/gc_factory/hook.py` (the name prefix), and every skill that starts an agent.
 - If wrong: fails loud. Starting an agent errors with an unknown type.
 - How to check: start a `gc-factory:reviewer` agent with a one-line task.
-- Last confirmed: holds on 2.1.334 (2026-12-16), as the Agent tool's `subagent_type` (in daily use) and as a workflow's `agentType` (task #217).
+- Last confirmed: holds on 2.1.347 (2026-12-16), as the Agent tool's `subagent_type` (in daily use) and as a workflow's `agentType` (task #217).
 
 **CC-09. A permission deny pattern matches the text of a command, and cannot stop a command that runs other commands.**
 - How solid: undocumented in detail; known from the Phase 4 review of the rules (PR #49) and from the push rules ending `:*`, which never matched although their tests passed.
@@ -91,14 +91,14 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - Relied on by: `docs/FACTORY_ANALYSIS.md`, the checks in `docs/ARCHITECTURE.md` (CC-01), and `scripts/gc_factory/context.py`, which reads the folder layout, `isSidechain` and the `message.usage` token counts.
 - If wrong: silent. An analysis could mislabel how agents ran or what they cost, and the context check could read a wrong size and restart the lead too early or too late.
 - How to check: list a recent session's `subagents/` folder and read a few `.meta.json` files and transcript lines before relying on the field names.
-- Last confirmed: `requestShape` and `spawnDepth` on 2.1.334 (2026-12-05); all the fields, and the workflow folder, on 2.1.334 (2026-12-16, task #217). A headless `claude -p` run with `--worktree` writes its transcript to a different folder, named after the worktree (`docs/PHASE_5_FINDINGS.md`, question 10).
+- Last confirmed: `requestShape` and `spawnDepth` on 2.1.334 (2026-12-05); all the fields, and the workflow folder, on 2.1.347 (2026-12-16, task #217). A headless `claude -p` run with `--worktree` writes its transcript to a different folder, named after the worktree (`docs/PHASE_5_FINDINGS.md`, question 10).
 
 **CC-11. The `SubagentStop` and `PreToolUse` (matcher `SubagentHandback`) hooks fire for the plugin's agents, with the event fields `hook_event_name`, `agent_type`, `agent_id`, `stop_hook_active` and `cwd`; a hook may answer `{"decision": "block"}` (stop event) or `hookSpecificOutput.permissionDecision: "deny"` (tool event) to send the agent back; the agent's worktree is `.claude/worktrees/agent-<id>`; and `CLAUDE_PROJECT_DIR` and `CLAUDE_PLUGIN_DATA` are set.**
 - How solid: documented (the hooks page of the Claude Code documentation, not re-read for this entry); the `agent-<id>` folder name is undocumented.
 - Relied on by: `hooks/hooks.json`, `scripts/gc_factory/hook.py` (`find_worktree` and the decision functions), `agents/worker.md` and the other briefs that end with a clean tree.
 - If wrong: silent. The hook fails open and swallows every error, so agents would simply stop being sent back for uncommitted work, and leftover changes would go unnoticed.
 - How to check: end a worker agent in a worktree with an uncommitted file and see it sent back; end one with a clean tree and see it finish.
-- Last confirmed: for the Agent tool, not yet confirmed. For a workflow's agents, part of it fails on 2.1.334 (2026-12-16, task #217). `SubagentStop` fired with a block for a `gc-factory:test-author` that left an untracked file, and `find_worktree` found its `wf_` worktree from `cwd`. But the block didn't send back an agent that had already returned its structured result (CC-19).
+- Last confirmed: for the Agent tool, not yet confirmed. For a workflow's agents, part of it fails on 2.1.347 (2026-12-16, task #217). `SubagentStop` fired with a block for a `gc-factory:test-author` that left an untracked file, and `find_worktree` found its `wf_` worktree from `cwd`. But the block didn't send back an agent that had already returned its structured result (CC-19).
 
 **CC-12. The `PreCompact` hook's output is added to the instructions Claude Code uses when it compacts a conversation.**
 - How solid: documented (the hooks page of the Claude Code documentation, not re-read for this entry).
@@ -140,35 +140,35 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - Relied on by: the switch-over (#230) and the batch workflow (#229), neither built yet, and `docs/phases/phase-5.md`.
 - If wrong: silent. A lead waiting for a batch that never wakes it sleeps until the owner prompts it.
 - How to check: run a workflow of two agents that each run `sleep 120`; note when the call returns, run a command, start a background `sleep 40` and go idle; note when its exit and the workflow's end each wake the session.
-- Last confirmed: holds on 2.1.334, VS Code extension (2026-12-16, task #217). The call returned 6 seconds after it was made, and its agents ran for another 2 minutes. The background exit woke the session 2 seconds after it ended, and the workflow's end woke it about 2 seconds after its last agent finished.
+- Last confirmed: holds on 2.1.347, VS Code extension (2026-12-16, task #217). The call returned 23 ms after it was made, and its agents ran for another 2 minutes. The background exit woke the session about 0.6 seconds after it ended, and the workflow's end woke it about 0.1 seconds after its last agent finished.
 
 **CC-18. Starting a workflow raises no prompt in a session in auto mode, with no permission rule for the Workflow tool; the opt-in the tool asks for is an instruction to the model, which a skill's instruction to call it satisfies.**
 - How solid: the opt-in rule is in the tool's description; that no dialog appears is observed.
 - Relied on by: the switch-over (#230), not built yet.
 - If wrong: hard stop. An unattended lead waits on a prompt nobody answers, and no batch runs.
 - How to check: from a lead session in auto mode, with no rule naming the Workflow tool, start a workflow and watch for a prompt; repeat in the default permission mode.
-- Last confirmed: holds in auto mode on 2.1.334 (2026-12-16, task #217), across six calls. The default permission mode is not yet confirmed.
+- Last confirmed: holds in auto mode on 2.1.347 (2026-12-16, task #217), across six calls. The default permission mode is not yet confirmed.
 
 **CC-19. In a workflow, `agent()` with `agentType: 'gc-factory:<name>'`, `isolation: 'worktree'` and a `schema` starts the plugin's agent in a new worktree `.claude/worktrees/wf_<run id>-<n>` on a branch `worktree-wf_<run id>-<n>`, and returns the validated object. The agent runs its brief's `model:` unless `opts.model` is given. The worktree isn't locked; it is removed with its branch if the agent changed nothing, and kept with that branch otherwise. A `SubagentStop` block doesn't send back an agent that has returned its result.**
 - How solid: `agentType`, `isolation` and `schema` are in the tool's description; the folder and branch names, the model rule and the hook behaviour are undocumented and observed.
 - Relied on by: the batch workflow (#229), not built yet; `scripts/gc_factory/lead.py` lists the kept worktrees under "Kept back".
 - If wrong: fails loud if the type doesn't resolve or no object comes back. Silent if the model differs (only the cost changes), or if kept worktrees pile up unnoticed.
 - How to check: run the script quoted in `docs/PHASE_5_FINDINGS.md` ("What a live run showed"). Read each agent's `.meta.json` for `agentType`, `model` and `worktreePath`; run `git worktree list --porcelain` afterwards; and search the test author's transcript for `hook_blocking_error` after its structured result.
-- Last confirmed: holds on 2.1.334 (2026-12-16, task #217) for all four agent types, and for `model: 'haiku'` overriding the worker's `sonnet`.
+- Last confirmed: holds on 2.1.347 (2026-12-16, task #217) for all four agent types, and for `model: 'haiku'` overriding the worker's `sonnet`. The clean-tree part was seen for agents given a schema; an agent with no schema returned through `SubagentHandback`, and whether the hand-back hook sends such an agent back was not tried.
 
 **CC-20. A workflow's agents run `gc-factory` commands without a prompt.**
 - How solid: undocumented. The project's `Bash(gc-factory:*)` allow rule covers the command, and a headless run in the default permission mode applied it.
 - Relied on by: the batch workflow (#229), not built yet, whose agents run `gc-factory` commands at every step.
 - If wrong: hard stop. Each agent stops at its first `gc-factory` command.
-- How to check: have a workflow agent run `gc-factory version` and `command -v gc-factory`, and report whether either needed approval.
-- Last confirmed: holds in auto mode on 2.1.334 (2026-12-16, task #217) for all five agents. `gc-factory` resolved to the owner's launcher in `~/.local/bin`.
+- How to check: in the default permission mode, have a workflow agent run `gc-factory version` and `type -a gc-factory` (which lists every match on PATH, not only the first), and report whether either needed approval and whether the plugin's `bin/` appears.
+- Last confirmed: `gc-factory version` ran with no prompt in auto mode on 2.1.347 (2026-12-16, task #217) for all five agents. `gc-factory` resolved to the owner's launcher in `~/.local/bin`; whether the plugin's `bin/` is on a workflow agent's PATH, and whether the allow rule applies in the default mode to a workflow agent, are unresolved.
 
 **CC-21. `Workflow({scriptPath})` runs a script file outside the project folder, and passes `args` to it.**
 - How solid: `scriptPath` is in the tool's description; a path outside the project is observed.
 - Relied on by: the batch workflow (#229), which is planned to ship in the plugin and run by path.
 - If wrong: fails loud. The call errors, and the script can be passed inline instead.
 - How to check: run `Workflow({scriptPath: <a file in the installed plugin's folder>, args: {...}})` with a script that only returns `args`.
-- Last confirmed: holds for a file in the session's scratch folder under `/tmp` on 2.1.334 (2026-12-16, task #217). The plugin's own folder is not yet confirmed.
+- Last confirmed: holds for a file in the session's scratch folder under `/tmp` on 2.1.347 (2026-12-16, task #217). The plugin's own folder is not yet confirmed.
 
 ## GitHub
 
