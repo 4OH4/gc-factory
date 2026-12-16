@@ -149,6 +149,41 @@ def test_a_tool_table_in_a_split_toml_file_carries_the_same_risk_as_for_a_pr(
     assert "[tool.*] table" in expected.reasons[0]
 
 
+@pytest.mark.parametrize("change", ["symlink", "edit"])
+def test_the_operating_notes_are_judged_by_their_mode_on_the_branch(
+    repo: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    change: str,
+) -> None:
+    notes = repo / "docs/OPERATING.md"
+    commit(repo, {"docs/OPERATING.md": "# Operating notes\n", "docs/notes.md": "x\n"})
+    git("push", "--quiet", "origin", "HEAD:main", cwd=repo)
+    git("fetch", "--quiet", "origin", cwd=repo)
+    if change == "symlink":
+        notes.unlink()
+        notes.symlink_to("notes.md")
+        git("add", "docs/OPERATING.md", cwd=repo)
+        git("commit", "--quiet", "-m", "link", cwd=repo)
+    else:
+        commit(repo, {"docs/OPERATING.md": "# Operating notes\n\nResume with make.\n"})
+    monkeypatch.chdir(repo / "docs")  # git reads paths from the current folder
+    tier.cmd_classify(BRANCH, label=False)
+    out = output(capsys)
+    if change == "symlink":
+        assert out[0].endswith(": Tier C")
+        assert (
+            "  - docs/OPERATING.md: not a regular file at the head (a symlink, or a path "
+            "through one), so the notes could come from a file the gate doesn't hold"
+        ) in out
+    else:
+        assert out[0].endswith(": Tier B")
+        assert (
+            "  - touches docs/OPERATING.md (Tier B: operating notes, in every agent's "
+            "context: check each change against CLAUDE.md)"
+        ) in out
+
+
 def test_a_branch_whose_task_needs_a_human_is_tier_c(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

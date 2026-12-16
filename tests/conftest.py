@@ -12,9 +12,9 @@ SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
-from gc_factory import tier
+from gc_factory import provenance, tier
 from gc_factory.config import Config
-from support import fixture_config
+from support import REPO, fixture_config, git
 
 # Test modules that build recorded data at import time read `tier.cfg()` during collection,
 # before any fixture runs. Without this they would read this repo's own config instead.
@@ -49,6 +49,41 @@ def project_config() -> Iterator[Config]:
     tier.use_config(config)
     yield config
     tier.use_config(fixture_config())
+
+
+@pytest.fixture(autouse=True)
+def installed_code_dir(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
+    """The running code's folder, outside any git work tree, as the installed plugin's is.
+
+    Autouse, because the tests run this checkout's code, from which `tier merge`, `deliver`
+    and the merge check's status post refuse to run (decision record 0059). It restores the
+    import-time value itself rather than through `monkeypatch`: autouse fixtures set up in
+    name order, so taking `monkeypatch` here would set it up before `project_config` and
+    undo a test's patches (such as `Path.read_text`) only after that fixture's teardown.
+    """
+    folder = tmp_path_factory.mktemp("installed-plugin")
+    imported = provenance.CODE_DIR
+    provenance.CODE_DIR = folder
+    yield folder
+    provenance.CODE_DIR = imported
+
+
+@pytest.fixture
+def code_in_checkout(
+    tmp_path: Path,
+    git_env: None,
+    installed_code_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> Path:
+    """The running code in a separate clone of the test project (its `origin` names
+    `REPO`); returns the clone's top folder as git reports it."""
+    clone = tmp_path / "plugin-clone"
+    git("init", "-q", str(clone), cwd=tmp_path)
+    git("remote", "add", "origin", f"https://github.com/{REPO}.git", cwd=clone)
+    code = clone / "scripts" / "gc_factory"
+    code.mkdir(parents=True)
+    monkeypatch.setattr(provenance, "CODE_DIR", code)
+    return Path(git("rev-parse", "--show-toplevel", cwd=clone))
 
 
 @pytest.fixture

@@ -28,6 +28,7 @@ from support import (
     REPO,
     check_pages,
     check_run,
+    checkout_refusal,
 )
 
 HEAD = "abc1234" + "e" * 33
@@ -574,6 +575,34 @@ def test_a_dry_run_runs_no_merge_check_and_writes_nothing(
     code, lines = run(capsys, 70, "--dry-run")
     assert code == 0
     assert lines  # the steps it would take
+    assert merge_check.argvs == []
+    assert fake.writes == []
+
+
+def test_deliver_from_a_checkout_of_the_project_refuses_before_anything_else(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    merge_check: MergeCheck,
+    code_in_checkout: Path,
+) -> None:
+    fake = github(monkeypatch, TIER_B_FILE, tier_b_body(ONE_ENTRY))
+    code, lines = run(capsys, 40)
+    assert code == 2
+    assert checkout_refusal("merging PR #40", code_in_checkout) in lines
+    assert fake.calls == []
+    assert merge_check.argvs == []
+
+
+def test_a_dry_run_from_a_checkout_of_the_project_prints_its_steps(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    merge_check: MergeCheck,
+    code_in_checkout: Path,
+) -> None:
+    fake = github(monkeypatch, TIER_B_FILE, tier_b_body(ONE_ENTRY))
+    code, lines = run(capsys, 70, "--dry-run")
+    assert code == 0
+    assert lines and not [ln for ln in lines if "not merging PR" in ln]
     assert merge_check.argvs == []
     assert fake.writes == []
 
