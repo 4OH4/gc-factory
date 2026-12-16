@@ -212,6 +212,7 @@ def first_parent_changes(
         "--diff-merges=first-parent",
         "--name-only",
         "-z",
+        "--no-renames",
         "--reverse",
         "--format=%x1e%h%x1f%s%x1f%b%x1f",
         f"{since}..{until}",
