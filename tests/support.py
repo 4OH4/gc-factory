@@ -66,7 +66,7 @@ def gate_failures_with(classification: Any, header: str) -> list[str]:
         "body": CLEAN_BODY.replace("Closes #70 · Tier A", header),
     }
     reviews = owned(
-        f"## Independent review\nNo defects.\n{CHECKS_LINE}",
+        f"## Independent review\nChecked at {HEAD}\nNo defects.\n{CHECKS_LINE}",
         f"**Delivery review**\n**Verdict:** merge. Checked at {HEAD[:7]}.",
     )
     return tier.gate_failures(pr, classification, {"ci": "success"}, reviews)

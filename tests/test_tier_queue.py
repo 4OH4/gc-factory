@@ -1383,3 +1383,38 @@ def test_a_checked_at_line_naming_the_head_in_upper_case_is_not_a_rebase() -> No
     review = checked_review(50, sha=head.upper())
     assert tier.review_covers(review, head, [commit(head, 20)], None, fake) is False
     assert fake.calls == []
+
+
+# --- the gate reads the review's cover as the queue does ---------------------------------
+
+
+@pytest.mark.parametrize(
+    ("body", "comments", "commits", "unchanged"),
+    [
+        (
+            CLEAN_BODY,
+            [checked_review(50), delivery(HEAD_SHA, 10)],
+            [commit(HEAD_SHA, 20)],
+            Unchanged(True),
+        ),
+        (
+            RESOLVED_BODY,
+            [review(OLD, 50), delivery(HEAD_SHA, 10)],
+            [commit(OLD, 60), commit(HEAD_SHA, 20, "test: cover the guard")],
+            None,
+        ),
+    ],
+    ids=["rebase-kept-the-review", "rework-resolved-at-the-head"],
+)
+def test_a_review_the_queue_finds_covering_lets_the_gate_reach_ready_to_merge(
+    body: str,
+    comments: list[dict[str, Any]],
+    commits: list[dict[str, Any]],
+    unchanged: Unchanged | None,
+) -> None:
+    pr = Recorded(body=body).pr
+    notes: list[str] = []
+    stage, _ = tier.queue_stage(
+        pr, TIER_A, GREEN, comments, commits, lambda: pr, notes, unchanged=unchanged
+    )
+    assert (stage, notes) == ("ready-to-merge", [])

@@ -7,6 +7,7 @@ sets before each test.
 from __future__ import annotations
 
 import base64
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -564,9 +565,11 @@ def review(*lines: str) -> str:
 
 
 def reviewed(*lines: str, head: str = FEAT_SHA) -> list[dict[str, Any]]:
-    """The owner's latest Independent review, with these lines, and a delivery review."""
+    """The owner's latest Independent review, with these lines, and a delivery review, both
+    checked at `head` and posted after the commits."""
     delivery = f"**Delivery review**\n**Verdict:** merge. Checked at {head[:7]}."
-    return owned(review(*lines), delivery)
+    comments = owned(review(*lines, f"Checked at {head}"), delivery)
+    return [{**c, "created_at": "2026-12-01T11:00:00Z"} for c in comments]
 
 
 def size_github(
@@ -596,6 +599,8 @@ def size_github(
             return comments
         if path.startswith("pulls/70/commits"):
             return commits
+        if found := re.fullmatch(r"commits/(\w+)", path):
+            return next(c for c in commits if c["sha"] == found.group(1))
         if path.startswith("compare/"):
             page = {"status": "ahead", "files": compare}
             return [page] if paginate else page
@@ -977,7 +982,7 @@ def pr(**overrides: Any) -> dict[str, Any]:
 
 GREEN = {"lint": "success", "test": "success", "docker": "success"}
 REVIEWED = owned(
-    f"## Independent review\nNo defects.\n{CHECKS_LINE}",
+    f"## Independent review\nChecked at {HEAD}\nNo defects.\n{CHECKS_LINE}",
     f"**Delivery review**\n**Verdict:** merge. Checked at {HEAD[:7]}.",
 )
 TIER_A = tier.Classification("A")
@@ -1060,7 +1065,9 @@ def test_a_feature_with_only_resolved_defects_can_merge() -> None:
     )
     comments = [
         *REVIEWED,
-        *owned(f"## Independent review (second)\nClean.\n{CHECKS_LINE}"),
+        *owned(
+            f"## Independent review (second)\nChecked at {HEAD}\nClean.\n{CHECKS_LINE}"
+        ),
     ]
     data = pr(title="feat(rank): x", body=body)
     assert tier.gate_failures(data, TIER_A, GREEN, comments) == []
@@ -1259,6 +1266,147 @@ def test_a_second_human_review_section_is_refused() -> None:
     )
 
 
+# --- gate_failures: the latest review must cover the head ------------------------------
+
+EARLIER = (
+    "e4e4e4e" + "8" * 33
+)  # the commit a review checked; HEAD comes one commit after it
+OLD_HEAD = "01dbead" + "9" * 33  # the head a review checked, before a rebase
+UNCOVERED = (
+    f"the latest 'Independent review' doesn't cover the head {HEAD[:7]}: "
+    "the commits since need a second review"
+)
+NO_REVIEW = "no 'Independent review' comment from the owner account"
+TEST_ONLY = (
+    f"**Defect:** no test for empty input. **Resolved** in {HEAD[:7]}: test added."
+)
+WORDING = f"**Defect:** the help is unclear. **Resolved** in {HEAD[:7]}: reworded."
+ACCEPTED = (
+    f"**Defect:** a rare case is slow. **Resolved** in {HEAD[:7]}: accepted, cheap"
+)
+
+
+class Unchanged:
+    """A fake `rebase_unchanged`: it answers `result` and records what it was asked."""
+
+    def __init__(self, result: bool = False) -> None:
+        self.result = result
+        self.calls: list[tuple[str, str]] = []
+
+    def __call__(self, reviewed: str, head: str, cwd: Path | None = None) -> bool:
+        self.calls.append((reviewed, head))
+        return self.result
+
+
+@pytest.fixture(autouse=True)
+def rebase_check(monkeypatch: pytest.MonkeyPatch) -> Unchanged:
+    """`rebase_unchanged` runs git and may fetch, so no test here reaches the real one."""
+    fake = Unchanged()
+    monkeypatch.setattr(tier, "rebase_unchanged", fake)
+    return fake
+
+
+def timed(sha: str, message: str, at: str, parent: str = BASE_SHA) -> dict[str, Any]:
+    """A commit as `commits/<sha>` gives it, committed at `at` (hh:mm) on 2026-12-01."""
+    return {
+        "sha": sha,
+        "commit": {"message": message, "committer": {"date": f"2026-12-01T{at}:00Z"}},
+        "parents": [{"sha": parent}],
+    }
+
+
+def reworked(message: str) -> list[dict[str, Any]]:
+    """EARLIER at 09:00, then HEAD, with this message, at 11:00."""
+    return [timed(EARLIER, "feat: x", "09:00"), timed(HEAD, message, "11:00", EARLIER)]
+
+
+def reviewed_at(line: str, posted: str = "10:00") -> list[dict[str, Any]]:
+    """The owner's Independent review with this line, posted at `posted` (hh:mm) on
+    2026-12-01, and a Delivery review naming HEAD."""
+    review = f"## Independent review\n{line}\nNo defects.\n{CHECKS_LINE}"
+    comments = owned(review, REVIEWED[1]["body"])
+    return [{**c, "created_at": f"2026-12-01T{posted}:00Z"} for c in comments]
+
+
+def with_resolved(item: str) -> str:
+    return CLEAN_BODY.replace("- Judgement call", f"- {item}\n- Judgement call")
+
+
+@pytest.mark.parametrize(
+    ("message", "item", "expected"),
+    [
+        ("fix: address review", None, [UNCOVERED]),  # PR #251 before its second review
+        ("test: cover empty input", TEST_ONLY, []),
+        ("docs: reword the help", WORDING, []),
+        ("fix: address review", ACCEPTED, []),  # the lead accepts what a review left
+        ("feat: more", TEST_ONLY, [UNCOVERED]),  # new behaviour needs a second review
+    ],
+    ids=[
+        "fix-not-resolved",
+        "test-only",
+        "wording-only",
+        "lead-accepted",
+        "feat-after",
+    ],
+)
+def test_a_review_of_an_earlier_commit_covers_only_rework_resolved_at_the_head(
+    message: str, item: str | None, expected: list[str]
+) -> None:
+    data = pr(body=with_resolved(item) if item else CLEAN_BODY)
+    comments = reviewed_at(f"Checked at {EARLIER}")
+    failures = tier.gate_failures(
+        data, TIER_A, GREEN, comments, commits=reworked(message)
+    )
+    assert failures == expected
+
+
+@pytest.mark.parametrize(("result", "expected"), [(True, []), (False, [UNCOVERED])])
+def test_a_review_of_the_head_before_a_rebase_covers_it_only_if_the_commits_are_unchanged(
+    result: bool, expected: list[str]
+) -> None:
+    rebased = [timed(HEAD, "feat: x", "11:00")]  # a rebase sets a new committer date
+    failures = tier.gate_failures(
+        pr(),
+        TIER_A,
+        GREEN,
+        reviewed_at(f"Checked at {OLD_HEAD}"),
+        commits=rebased,
+        unchanged=Unchanged(result),
+    )
+    assert failures == expected
+
+
+@pytest.mark.parametrize(
+    ("posted", "expected"), [("12:00", []), ("10:00", [UNCOVERED])]
+)
+def test_a_review_naming_no_commit_covers_the_head_only_if_posted_after_it(
+    posted: str, expected: list[str]
+) -> None:
+    comments = reviewed_at("", posted)
+    commits = reworked("fix: address review")
+    assert (
+        tier.gate_failures(pr(), TIER_A, GREEN, comments, commits=commits) == expected
+    )
+
+
+def test_the_gate_given_no_commits_takes_only_a_review_naming_the_head() -> None:
+    """The defaults never loosen the gate, even with the rework marked Resolved."""
+    comments = reviewed_at(f"Checked at {EARLIER}")
+    data = pr(body=with_resolved(TEST_ONLY))
+    assert tier.gate_failures(data, TIER_A, GREEN, comments) == [UNCOVERED]
+
+
+def test_review_failure_reads_only_the_owners_latest_review() -> None:
+    commits = reworked("fix: address review")
+    at_head = reviewed_at(f"Checked at {HEAD}")[:1]
+    at_earlier = reviewed_at(f"Checked at {EARLIER}")[:1]
+    assert tier.review_failure(REVIEWED[1:], HEAD, commits, None) == NO_REVIEW
+    assert tier.review_failure(at_head, HEAD, commits, None) is None
+    assert tier.review_failure(at_head + at_earlier, HEAD, commits, None) == UNCOVERED
+    others = [{**c, "user": {"login": "someone-else"}} for c in at_head]
+    assert tier.review_failure(at_earlier + others, HEAD, commits, None) == UNCOVERED
+
+
 # --- gate_failures: statement of the review checks ---------------------------------
 
 
@@ -1281,18 +1429,25 @@ def test_a_second_human_review_section_is_refused() -> None:
     ],
 )
 def test_review_must_state_the_checks(line: str, expected: str) -> None:
-    comments = owned(f"## Independent review\nFine.\n{line}", REVIEWED[1]["body"])
+    comments = owned(
+        f"## Independent review\nChecked at {HEAD}\nFine.\n{line}", REVIEWED[1]["body"]
+    )
     assert tier.gate_failures(pr(), TIER_A, GREEN, comments) == [expected]
 
 
 def test_checks_that_do_not_apply_can_say_so() -> None:
     line = "**Checks done:** red n/a (docs only), mutation n/a, test change report, REVIEW.md"
-    comments = owned(f"## Independent review\n{line}", REVIEWED[1]["body"])
+    comments = owned(
+        f"## Independent review\nChecked at {HEAD}\n{line}", REVIEWED[1]["body"]
+    )
     assert tier.gate_failures(pr(), TIER_A, GREEN, comments) == []
 
 
 def test_checks_must_be_on_the_latest_review() -> None:
-    comments = [*REVIEWED, *owned("## Independent review (second)\nFine.")]
+    comments = [
+        *REVIEWED,
+        *owned(f"## Independent review (second)\nChecked at {HEAD}\nFine."),
+    ]
     assert tier.gate_failures(pr(), TIER_A, GREEN, comments) == [
         "the latest Independent review has no 'Checks done:' line"
     ]
@@ -1300,7 +1455,9 @@ def test_checks_must_be_on_the_latest_review() -> None:
 
 def checks_failures(line: str) -> list[str]:
     """The gate's failures for a PR that is otherwise ready, whose latest review ends `line`."""
-    comments = owned(f"## Independent review\nFine.\n{line}", REVIEWED[1]["body"])
+    comments = owned(
+        f"## Independent review\nChecked at {HEAD}\nFine.\n{line}", REVIEWED[1]["body"]
+    )
     return tier.gate_failures(pr(), TIER_A, GREEN, comments)
 
 
@@ -2269,9 +2426,11 @@ def fake_github(
     runs: list[dict[str, Any]] | None = None,
     statuses: list[dict[str, Any]] | None = None,
     tips: list[str] | None = None,
+    commits: list[dict[str, Any]] | None = None,
 ) -> list[tuple[str, tuple[str, ...]]]:
     """Answer `cmd_merge`'s REST calls; the check runs default to the named checks passing.
-    Each read of the default branch's tip takes the next of `tips` (the last one repeats)."""
+    Each read of the default branch's tip takes the next of `tips` (the last one repeats).
+    The PR's commits are `commits`, none by default."""
     calls: list[tuple[str, tuple[str, ...]]] = []
     if runs is None:
         runs = [check_run(n) for n in tier.cfg().get("checks", "required")]
@@ -2296,6 +2455,10 @@ def fake_github(
             return check_pages(found.group(2), items, paginate)
         if path.startswith("issues/70/comments"):
             return comments
+        if path.startswith("pulls/70/commits"):
+            return commits or []
+        if found := re.fullmatch(r"commits/(\w+)", path):
+            return next(c for c in commits or [] if c["sha"] == found.group(1))
         return {}
 
     monkeypatch.setattr(tier, "gh_api", gh_api)
@@ -2469,6 +2632,43 @@ def test_merge_stops_when_reading_the_commit_statuses_fails(
     with pytest.raises(SystemExit, match="HTTP 502"):
         tier.cmd_merge(70, dry_run=False)
     assert not [p for p, _ in calls if p.endswith("/merge")]
+
+
+@pytest.mark.parametrize(
+    ("checked", "commits", "unchanged", "merged"),
+    [
+        (EARLIER, reworked("fix: address review"), False, False),
+        (OLD_HEAD, [timed(HEAD, "feat: x", "11:00")], True, True),
+    ],
+    ids=["fix-after-the-review", "rebase-kept-the-review"],
+)
+def test_merge_refuses_a_head_the_latest_review_does_not_cover(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    rebase_check: Unchanged,
+    checked: str,
+    commits: list[dict[str, Any]],
+    unchanged: bool,
+    merged: bool,
+) -> None:
+    """A Tier B PR, green, with a Delivery review naming the head: the gate reads the
+    PR's commits and compares a rebase with `rebase_unchanged`."""
+    rebase_check.result = unchanged
+    calls = fake_github(
+        monkeypatch,
+        pr(body=TIER_B_BODY),
+        reviewed_at(f"Checked at {checked}"),
+        filename="PROJECT_PLAN.md",
+        commits=commits,
+    )
+    if merged:
+        tier.cmd_merge(70, dry_run=False)
+    else:
+        with pytest.raises(SystemExit) as exit_info:
+            tier.cmd_merge(70, dry_run=False)
+        assert exit_info.value.code == 1
+        assert f"  - {UNCOVERED}" in capsys.readouterr().out.splitlines()
+    assert ("pulls/70/merge" in [p for p, _ in calls]) is merged
 
 
 def serve_checks(
