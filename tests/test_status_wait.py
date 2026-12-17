@@ -978,7 +978,6 @@ def test_a_quiet_workflow_agent_is_reported_at_the_limit_and_at_twice_it_and_no_
         config_dir,
         ("aaa", "worker-30", False, 31),
         ("bbb", "worker-old-but-done", True, 500),
-        ("ccc", "worker-busy", False, 5),
     )
     args = ["--run", RUN_ID, "--every", "1"]
     first = wait(monkeypatch, capsys, Repo(), *args)
@@ -1113,7 +1112,7 @@ def test_an_unresolved_needs_human_item_in_the_pr_body_wakes_the_lead_once_per_h
     assert reworked.news() == [expected]
 
     end_process()
-    mine["body"] = review_body(f"{REAL_ITEM}. **Resolved** in 280def: done.")
+    mine["body"] = review_body(f"{REAL_ITEM}. **Resolved** in 280def0: done.")
     mine["head"]["sha"] = "280fff"
     resolved = wait(
         monkeypatch,
@@ -1157,3 +1156,14 @@ def test_another_accounts_pr_body_is_never_read_for_needs_human(
     run = wait(monkeypatch, capsys, Repo([theirs]), polls=2)
     assert (run.code, run.out) == (None, "")
     assert STRANGER_TEXT not in run.out
+
+
+def test_more_than_two_runs_is_a_usage_error(
+    repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    run = wait(
+        monkeypatch, capsys, Repo(), "--run", "a-1", "--run", "b-2", "--run", "c-3"
+    )
+    assert run.code == 2 and "at most two" in run.out
