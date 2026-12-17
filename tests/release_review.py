@@ -61,6 +61,7 @@ AREAS: tuple[Area, ...] = (
             "scripts/gc_factory/lead.py",
             "scripts/gc_factory/watch.py",
             "scripts/gc_factory/nightly.py",
+            "scripts/workflows/*.js",
             "templates/factory/config.toml",
         ),
         (
@@ -77,6 +78,9 @@ AREAS: tuple[Area, ...] = (
             "tests/test_lead.py",
             "tests/test_watch.py",
             "tests/test_nightly.py",
+            "tests/test_batch_workflow.py",
+            "tests/workflow_harness.mjs",
+            "tests/fixtures/workflow/*",
         ),
     ),
     Area(
