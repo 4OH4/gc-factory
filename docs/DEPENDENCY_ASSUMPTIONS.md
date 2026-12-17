@@ -195,6 +195,7 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - How solid: undocumented; observed on 2.1.347 (task 217's run and its folder on this machine).
 - Relied on by: `scripts/gc_factory/runs.py`, and `gc-factory status --wait --run` through it; `skills/lead-start/SKILL.md` ("When the waiter exits": the `hung:` rule).
 - If wrong: loud if the folder moves, through the `has no records` line. Silent if the transcript stops being written as an agent works: every agent then looks hung, and the lead restarts runs for nothing. Silent too if an ending record other than `result` and `failed` exists: that agent is reported as hung.
+- Retries: one `agent()` call can write several `started` records with the same `key` and a new `agentId` each (a retry after a stall); only the last is ended. `runs.py` drops an earlier agent whose `key` and `label` match a later one. If retries stop carrying the same `key`, a finished call is reported as hung.
 - Limit: a healthy agent can be quiet for over 30 minutes, because the delivery step waits on the merge checks for up to `[checks] timeout_minutes` (60 by default). A project whose checks run that long passes a higher `--hung-minutes`.
 - How to check: start a workflow, find its folder with `gc-factory status --since <now> --wait --run <run id> --hung-minutes 1`, and compare the journal's records with the agents that ran.
 - Last confirmed: holds on 2.1.347 (2026-12-16, task #217); `failed` read in the installed code of 2.1.334, not seen in a local journal.
@@ -208,7 +209,7 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 
 **CC-27. `TaskStop` with a Workflow call's task ID stops the run and its agents.**
 - How solid: undocumented; not yet confirmed.
-- Relied on by: `skills/lead-start/SKILL.md` ("When the waiter exits": the second `hung:` line).
+- Relied on by: `skills/lead-start/SKILL.md` ("When the waiter exits": the `hung:` line at twice `--hung-minutes`).
 - If wrong: loud. The call fails, and the owner stops the run in `/workflows`.
 - How to check: start a workflow of one agent that sleeps, call `TaskStop` with the call's task ID, and see whether the agent's transcript stops growing.
 - Last confirmed: not yet confirmed.

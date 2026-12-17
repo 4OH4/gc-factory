@@ -53,6 +53,7 @@ def quiet_agents(folder: Path, now: float, minutes: int) -> list[Quiet]:
     except OSError:
         return []
     open_agents: dict[str, str] = {}
+    calls: dict[str, tuple[object, str]] = {}
     for line in text.splitlines():
         try:
             record = json.loads(line)
@@ -64,7 +65,16 @@ def quiet_agents(folder: Path, now: float, minutes: int) -> list[Quiet]:
         if not isinstance(agent, str):
             continue
         if record.get("type") == "started":
-            open_agents[agent] = str(record.get("label") or agent)
+            label = str(record.get("label") or agent)
+            key = record.get("key")
+            if isinstance(key, str):
+                # One agent() call can start again under a new ID (a retry): keep the last.
+                for old, call in list(calls.items()):
+                    if call == (key, label) and old != agent:
+                        open_agents.pop(old, None)
+                        del calls[old]
+                calls[agent] = (key, label)
+            open_agents[agent] = label
         elif record.get("type") in ENDING:
             open_agents.pop(agent, None)
     quiet = []
