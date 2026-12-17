@@ -375,6 +375,10 @@ def test_only_a_shared_helper_changing_is_still_reported(repo: Repo) -> None:
         ("tests/test_doctor_claude_size.py", "Permissions, hooks and upgrades"),
         ("scripts/gc_factory/workflow.py", "The merge gate and tiers"),
         ("tests/test_workflow_commands.py", "The merge gate and tiers"),
+        ("scripts/workflows/batch.js", "The merge gate and tiers"),
+        ("tests/test_batch_workflow.py", "The merge gate and tiers"),
+        ("tests/workflow_harness.mjs", "The merge gate and tiers"),
+        ("tests/fixtures/workflow/two_tasks.json", "The merge gate and tiers"),
     ],
 )
 def test_board_and_doctor_belong_to_their_areas(

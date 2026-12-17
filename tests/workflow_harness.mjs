@@ -53,19 +53,45 @@ function prFor(task) {
   return typeof task === 'number' ? 100 + task : 900
 }
 
+// A command line's words as a POSIX shell splits them: single quotes, double quotes and
+// backslash escapes. `balanced` is false when a quote never closes or a backslash ends it.
+function shellWords(text) {
+  const words = []
+  let word = null
+  let quote = null
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    const escapes = c === '\\' && quote !== "'" && (!quote || /["\\$]/.test(text[i + 1] ?? ''))
+    if (escapes) {
+      if (i + 1 === text.length) return { words, balanced: false }
+      word = (word ?? '') + text[++i]
+    } else if (quote) {
+      if (c === quote) quote = null
+      else word += c
+    } else if (c === '"' || c === "'") {
+      quote = c
+      word ??= ''
+    } else if (/\s/.test(c)) {
+      if (word !== null) words.push(word)
+      word = null
+    } else word = (word ?? '') + c
+  }
+  if (word !== null) words.push(word)
+  return { words, balanced: quote === null }
+}
+
 // The command a step agent is told to run, read from the first backticked
-// `gc-factory workflow step ...` in its prompt, as the real argparse reads it: one path per
-// --settle, one branch per --free; a word it wouldn't accept goes in `refused`.
+// `gc-factory workflow step ...` in its prompt, as the shell and then the real argparse read
+// it: one path per --settle, one branch per --free; a word it wouldn't accept goes in `refused`.
 function stepCommand(prompt) {
   const found = String(prompt).match(/`(gc-factory workflow step[^`]*)`/)
   if (!found) return null
-  const words = found[1]
-    .trim()
-    .split(/\s+/)
+  const split = shellWords(found[1])
+  const words = split.words
     .slice(3)
     .flatMap((w) => (/^--[a-z-]+=/.test(w) ? [w.slice(0, w.indexOf('=')), w.slice(w.indexOf('=') + 1)] : [w]))
-    .map((w) => w.replace(/^['"]|['"]$/g, ''))
   const command = { text: found[1].trim(), usage: false, settle: [], free: [], deliver: null, markReady: false, refused: [] }
+  command.balanced = split.balanced
   for (let i = 0; i < words.length; i++) {
     const word = words[i]
     if (word === '--usage') command.usage = true
@@ -236,6 +262,7 @@ async function agent(prompt, opts = {}) {
   calls.push(call)
   if (task === null) problems.push(`${key}: the label ${JSON.stringify(opts.label)} names no task`)
   if (kind === 'step' && !command) problems.push(`${key}: the step prompt names no \`gc-factory workflow step\` command`)
+  if (command && !command.balanced) problems.push(`${key}: unbalanced quote in ${command.text}`)
   if (command?.refused.length) problems.push(`${key}: \`gc-factory workflow step\` would refuse ${command.refused.join(' ')}`)
   if (command && command.deliver !== null && !Number.isInteger(command.deliver)) problems.push(`${key}: --deliver needs a PR number`)
   if (command?.markReady && command.deliver === null) problems.push(`${key}: --mark-ready needs --deliver`)
