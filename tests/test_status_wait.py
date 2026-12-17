@@ -308,6 +308,13 @@ def test_another_accounts_activity_never_wakes_the_lead_and_is_only_counted(
         ("## Evaluation scores\noverall 0.91", None),
         ("## Independent review\nNo defects found.", None),
         ("## Independent review\n**Needs human:** pick the default.", True),
+        (
+            "## Independent review\nThe gate refuses a PR with an open **Needs human:** item.",
+            None,
+        ),
+        ("## Delivery review\n```\n**Needs human:** x\n```", None),
+        ("## Independent review\n- **Needs human:** choose the default", True),
+        ("## Independent review\n> **Needs human**: which release?", True),
         ("Please rename the flag.\nSecond line.", False),
         ("**Triage:** became task #300, agent-ready in Phase 5.", None),
         ("Triage: became task #300", None),
