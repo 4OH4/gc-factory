@@ -1,6 +1,6 @@
 # 0005: The two-gear model
 
-- **Status:** Accepted
+- **Status:** Accepted; that a delivery manager, a background subagent, runs each batch superseded by [0063](0063-a-batch-runs-as-a-workflow-script.md): a batch runs as a workflow script, which calls the delivery manager for judgement calls
 - **Date:** 2026-10-31
 - **Related:** [0004](0004-reject-the-two-gear-factory-daemon.md), [0006](0006-milestone-reviews-with-a-working-demo.md), [0012](0012-fixed-batches-with-overlap-at-closing.md); [`agents/`](../../agents/), [`skills/lead-start/SKILL.md`](../../skills/lead-start/SKILL.md)
 

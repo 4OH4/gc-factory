@@ -1,6 +1,6 @@
 # 0012: Fixed batches, each owned by its delivery manager, overlapping at Closing
 
-- **Status:** Accepted
+- **Status:** Accepted; the delivery manager per batch, its stages and ownership through the lead's messages superseded by [0063](0063-a-batch-runs-as-a-workflow-script.md): each batch is a workflow run that holds only its own items; fixed batches and at most two at once stand
 - **Date:** 2026-10-31
 - **Related:** [0001](0001-parallel-work-limited-by-usage.md), [0005](0005-the-two-gear-model.md), [0022](0022-status-checks-and-the-pr-queue.md); [case study: growing batches and the batch tail](../case-studies/news-bot.md#growing-batches-and-the-batch-tail); [`agents/delivery-manager.md`](../../agents/delivery-manager.md); [issue 309](https://github.com/4OH4/news-bot/issues/309)
 
