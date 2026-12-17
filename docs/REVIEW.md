@@ -91,6 +91,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - When a command takes over a comment an agent used to write (the Delivery review), search the briefs and the method for every rule about what goes in that comment: the command's fixed form silently drops them (PR #251).
 - A comment an agent posts as the owner's account needs an agent heading, or the waiter and the lead read it as the owner's (PR #251, second review).
 - A rule that a brief states but the script's routing contradicts has no enforcement: when a brief narrows what a script accepts, change the script or record why not (PR #281).
+- The method template has two paragraphs with the same bold name (§5.3 and §11 both have "Sessions"): a rework that answers a note about a named section checks the section number of the line it changes against the task's scope (PR #295).
 
 ## Scripts
 
