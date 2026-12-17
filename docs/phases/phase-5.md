@@ -57,7 +57,7 @@ On the owner's machine, in this repo, with the plugin updated to the release tha
  ├─ #221 watch follow-ups      ├─ #222 REVIEW.md lines
  ├─ #224 owner-terminal launcher ── #88 setup handover review
  ├─ #218 token measurement (any time)
- ├─ #217 live run of the Workflow tool ── #256 workflow commands ─┐
+ ├─ #217 live run of the Workflow tool ── #256 workflow commands ──┐
  ├─ #225 gc-factory deliver (after #219, #220, #224) ──────────────┴─ #229 batch workflow ─┐
  ├─ #226 gc-factory status --wait ─────────────────────────────────────────────────────────┤
  ├─ #252 the gate requires a review of the head (after #225)                               │
@@ -103,7 +103,7 @@ Batch 11's follow-ups
 - **Changed roles:** the delivery manager becomes the judgement calls of the batch workflow (#230); the lead no longer creates a recurring check (#226).
 - **Changed gate condition:** a rework skips a second review only when every commit since the review is a `test:` commit, and the wording-only exemption goes (#257, the owner's decision of 2026-12-16).
 - **Decision records:** 0056, the driver stays on the owner's machine (this PR). 0057 replaces record 0022's recurring check and three quiet checks with the waiter (#226), and 0058 has the merge gate require the latest review to cover the head (#252). #257 adds one that supersedes record 0058 in part: the rework route holds only for test commits. #229 adds one: the batch workflow is JavaScript under `scripts/`, and rule 1 says so. #230 adds one that supersedes, in part, records 0005 (the delivery manager as a background session running a batch), 0012 (the `Closing:`, `Yours now:` and `Not yours:` messages) and 0048's rounds. Records 0059 and 0060 (task #262) cover the fewer-owner-merges epic. Each takes the next free number when its PR opens.
-- **Dependency register:** #217 adds CC-17 to CC-21 for the Workflow-tool behaviours the script relies on, and #256 names its commands under CC-19; #224 adds CC-15; #226 adds one for the poller's reads if any is new; #265 adds an entry for the operating notes' import.
+- **Dependency register:** #217 adds CC-17 to CC-21 for the Workflow-tool behaviours the script relies on, and #256 names its commands under CC-19; #224 adds CC-15; #226 adds one for the poller's reads if any is new; #265 adds an entry for the operating notes' import; #263, #230 and #288 add the entries named under "Batch 11's follow-ups" below.
 
 ## Check against later phases
 
@@ -117,7 +117,7 @@ Phase 5 is the last phase in the plan. Three things outlast it:
 
 - **`type -a gc-factory` in a workflow agent**, at the first live run of #256's commands: whether the plugin's `bin/` is on a workflow agent's PATH is still open (the owner's own launcher was found first), and every build and step agent runs `gc-factory workflow`.
 - **No permission rule for the Workflow tool:** a start in auto mode, the mode this repo's lead runs in, raises no prompt (#217, CC-18). Whether a lead in the default permission mode is prompted is still open; #230's PR says so for projects that run that way.
-- **Tier C merges by the owner:** #217 (PR #255), #219, #220, #257 and #230 (`needs-human`), #263 (`needs-human`), #265 and #266 (Tier C by their files), and #229, whose change to `CLAUDE.md` rule 1 is on the fixed Tier C list.
+- **Tier C merges by the owner:** #217 (PR #255), #219, #220, #257 and #230 (`needs-human`), #263 (`needs-human`), #265, #266 and #289 (Tier C by their files: #289 changes `templates/CLAUDE.md`), and #229, whose change to `CLAUDE.md` rule 1 is on the fixed Tier C list. #286 and #289 also wait for PR #278 (task 263), so before the exit batch the owner merges #278 and #289 as well as #279 and #281.
 - **After #265, a release and this repo's upgrade:** a release so the gate classifies `docs/OPERATING.md` as Tier B, then this repo's upgrade PR, which adds the file and the import. In the owner's alpha-test project, that project's lead proposes moving its know-how into the operating notes after the same update.
 - **Releases**, which the owner calls. Suggested: one after #225 and #226 merge, so the waiter and `deliver` reach both projects early, and one after #230 and batch 11's follow-ups (#285 to #289), which the exit batch needs. Each is followed by `claude plugin marketplace update gc-factory`, `claude plugin update gc-factory@gc-factory` and a full restart of Claude Code.
 - **At the exit batch, two live checks** of what #288 relies on and no run has yet shown: that a workflow agent running a command in the background is woken by its exit, and that `TaskStop` stops a run (the register entries #288 adds give how to check). Neither needs the owner unless `TaskStop` fails, when the owner stops the run in `/workflows`.
@@ -133,7 +133,7 @@ Phase 5 is the last phase in the plan. Three things outlast it:
 
 ## Cost of failure
 
-The statement in `CLAUDE.md` holds until #266 changes it (record 0059). Nine tasks sit on what "Matters" covers and carry `**Risk:** high`:
+The statement in `CLAUDE.md` holds until #266 changes it (record 0059). Eleven tasks sit on what "Matters" covers and carry `**Risk:** high`:
 
 - **#225 `deliver`** merges PRs. It must use the gate's own functions and stop, never merge, when anything is unclear; a Tier C PR is only marked ready for the owner.
 - **#226 `status --wait`** decides what wakes a model session. Only the owner's account's activity may wake it; another account's text is never printed or acted on.
@@ -143,6 +143,8 @@ The statement in `CLAUDE.md` holds until #266 changes it (record 0059). Nine tas
 - **#263 the checkout check** is the control the release review rests on: one that fires on the installed plugin stops every merge (loud), one that never fires lets checkout code merge again unseen (silent).
 - **#265 the operating notes** change the gate's classification and what every agent reads; a gap that left the file Tier A, or let it pull in another file unseen (an import, a symlink, a rename), would put unreviewed instructions in every agent's context.
 - **#266 the cost of failure** lowers how closely the owner reviews the code that enforces the limits; a statement that let a widening change through would loosen a limit.
+- **#252 the merge gate and `deliver` refuse a review that doesn't cover the head** changes a merge gate condition: one that accepted a review of an older head would let an unreviewed change merge.
+- **#272 the rework route's file check** changes the same gate condition as #257: a check that matched too much would let a rework that changes more than test files merge unreviewed.
 - **#287 the batch workflow's routing** changes which steps a task skips, as #229 did: a wrong branch could send a rework to delivery without the second review the method requires.
 
 #256 is not high risk: its `step --deliver` runs `deliver` only at a stage the queue says is ready, and the gate still checks the head's review after it; its worktree commands never remove a dirty or locked worktree and never force. Of batch 11's other follow-ups, none is high risk: #285 only narrows what wakes the lead, and the gate still matches the marker anywhere; #286 deletes a leftover only when its worktree is gone and its branch commit has merged, or when the same agent has just released its worktree clean; #288 reads local files and at worst restarts a run; #289 is text.
@@ -173,7 +175,7 @@ None of these tasks loosens a limit on its own: merges still go through `gc-fact
 - **#230 is `needs-human`**: it is the phase's main change to the method, so the owner reads it before it merges.
 - **Batch 11's follow-ups go before the exit batch**, all five (#285 to #289), not only the batch workflow's fixes (#287), the hung-agent report (#288) and the leftover refs (#286). The exit batch needs a release anyway, briefs and hooks reach both projects only through one, and #285 removes false wake-ups that would count against the exit batch's token figure. Undo: run the exit batch after #286 to #288 and carry #285 and #289.
 - **The per-agent time limit is in the waiter, not the script** (#288): a workflow script has no clock and `agent()` takes no time limit. The waiter reads the run's records on the owner's machine, reports an agent quiet for 30 minutes, and at 60 the lead stops the run and starts a new one with its unfinished items carried, as after a cut-off session; one agent can't be stopped alone from outside. Undo: drop `--run` from the lead's waiter command.
-- **The script, not only the brief, sends every rework after a review to a second review**, and a judgement call can ask for a review with no worker (#287). A rebase that leaves every commit unchanged then also gets a second review, which costs little: only a conflicting PR needs a rebase, and resolving the conflict changes commits. No new decision record: both sit inside record 0063. Undo: one condition in `batch.js`.
+- **The script, not only the brief, sends every rework after a review to a second review**, and a judgement call can ask for a review with no worker (#287). A rebase that leaves every commit unchanged then also gets a second review, which costs little: only a conflicting PR needs a rebase, and resolving the conflict changes commits. No new decision record: both sit inside record 0063 (#230, PR #281). Undo: one condition in `batch.js`.
 - **Leftover refs:** a clean `release` deletes its own worktree's leftover, and `lead start` deletes one whose worktree is gone once its branch commit has merged with a merge commit (#286). Anything else is kept and listed with the commands to inspect and delete it. Undo: keep listing.
 - **The waiter's marker rule is narrower than the gate's** (#285): an item must start a line; the gate still matches the marker anywhere, so a false match can only hold a PR back. Undo: #285's one function.
 - **The briefs drop the one-PR chain until the workflow takes a chain** (#289), and `docs/DEFERRED_WORK.md` records it. Undo: restore the "Chains" sections when a task makes the script take one.
