@@ -1,0 +1,13 @@
+# The briefs and method describe batches run as the batch workflow
+
+Task 230 (PR #281) made every batch a run of the batch workflow: the lead starts the run, the script starts the test authors, workers and reviewers, and the delivery manager only makes judgement calls. PR #281 changed the lead's skill, the delivery manager's brief and the method's description of the loop. Task 289 brings the text elsewhere into line:
+
+- The test author, worker and reviewer briefs say the batch workflow starts them (the lead, for a one-off), and a test author reports instead of "giving the delivery manager" its result.
+- A chain's tasks run as separate tasks, in order, each with its own branch and PR, once the one before has merged. The one-PR chain instructions are gone from the worker and reviewer briefs, `templates/CLAUDE.md` and the method (§5.6, §8 step 2). The script's own support for a chain stays for when the workflow takes one, and `docs/DEFERRED_WORK.md` records it.
+- The compaction hook asks the summary to keep each running workflow run (its run ID and items), not each running delivery manager. The method (§11) and `docs/LEAD_CONTEXT.md` quote the same text, and the lead checks running runs with `/workflows` after compaction.
+- The milestone skill sends a fix requested during the owner's review to a one-off worker and then into a run `from: "needs-review"`.
+- `templates/CLAUDE.md` names the batch workflow's delivery step as what merges Tier A and B, through `gc-factory tier merge`.
+
+Task 288's scope grows. PR #291 narrowed the waiter's match of a **Needs human:** marker to a line start, which cut six false wake-ups but missed both real items: a reviewer states a real item in its comment only in a sentence, because the item itself goes in the PR body (PRs #214 and #280). The waiter will therefore also report, once per head commit, an owner's open PR whose "For human review" section holds an unresolved item, matched as the gate matches it. Comments keep the line-start rule. `docs/REVIEW.md` gains the lesson, and the reviewer brief now says not to quote the bold markers in prose in that section, because the gate matches them anywhere on a line and a mention blocks the merge as an item does.
+
+The phase design also takes #293, and notes that #272 follows #230. The deferred-work list gains the batch workflow taking a chain as one item, and the owner's request to investigate merging several PRs more efficiently, and loses the cross-session messaging row, whose `Closing:` and `Yours now:` hand-overs no longer exist. The decision is in record 0063; the one-PR chain removal is a `Confirm later` entry on PR #289.

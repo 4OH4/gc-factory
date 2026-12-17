@@ -66,6 +66,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A permission rule must be checked against how the installed Claude Code reads it: a rule ending `:*` matches only at a word boundary, so `Bash(git push origin task-:*)` never matches `git push origin task-31-x` (PR #49).
 - A deny rule matches a command's text, so it can't stop an allowed command that runs another command (`git rebase -x`, `git fetch --upload-pack=`, a test or script the agent writes): before relying on a deny rule, list the allowed commands that take a command to run, and record what gets past (PR #49).
 - A review point placed at a release must cover everything the update installs: with the version raised, the update installs the marketplace's head (CC-13), so a commit merged between the release and the update reaches projects unreviewed (PR #280).
+- Narrowing a match to cut false alarms is checked against the past true alarms too: a reviewer states a real Needs-human item in its comment only in a sentence, because the item itself goes in the PR body, so a line-start rule missed both real items in PRs #214 and #280 (PR #291).
 
 ## Agent briefs and skills
 
