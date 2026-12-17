@@ -17,6 +17,7 @@ import sys
 from pathlib import Path
 
 # The folder of the running code; tests replace it.
+# relies on CC-15 (Claude Code installs a plugin outside any git work tree)
 CODE_DIR = Path(__file__).resolve().parent
 GIT_TIMEOUT = 30
 # Variables that would make git find a repository other than the folder's own.
