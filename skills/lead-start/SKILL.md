@@ -34,7 +34,7 @@ Read the comments on PRs merged since the last check (`gc-factory status --since
 
 Then read the handoff note, the Phase Log (step 5) and "Cost of failure" in `CLAUDE.md`, and run `gc-factory usage`.
 
-Last, start the waiter: `gc-factory status --since <SINCE> --wait` as a background command (`run_in_background: true`), adding `--batch <task IDs>` while a batch is Building, `--run <run id>` for each run going (step 4), and `--idle-after 45m` only when idle ("Idle shutdown"). `SINCE` is the time in its last `next:` line, kept in the handoff note, or failing that 30 minutes ago. It reads GitHub every 5 minutes without a model turn, and its exit wakes you ("When the waiter exits"). If it says another waiter is running, leave that one.
+Last, start the waiter: `gc-factory status --since <SINCE> --wait` as a background command (`run_in_background: true`), adding `--batch <task IDs>` and `--run <run id>` for each run while a run is going (step 4), and `--idle-after 45m` only when idle ("Idle shutdown"). `SINCE` is the time in its last `next:` line, kept in the handoff note, or failing that 30 minutes ago. It reads GitHub every 5 minutes without a model turn, and its exit wakes you ("When the waiter exits"). If it says another waiter is running, leave that one.
 
 ## 2. Find where the phase stands
 

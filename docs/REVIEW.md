@@ -40,6 +40,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A current-state document that describes how a script reports something is checked against that script's code, not against what the task expected: a template header and `docs/CONFIGURATION.md` said a timed-out nightly run "fails like any other", while the script reports it as didn't finish (PR #187).
 - A pattern drawn from a PR that closed unmerged names its files and checks as proposed, not present, or the next agent looks for them (PR #247).
 - When an epic joins a design, its "Cost of failure" section (the high-risk list and any claim that the statement holds) is checked against each new task's `**Risk:**` line and against what the epic changes (PR #275, first review).
+- A rebase conflict settled by taking the default branch's side drops the PR's own change to that line, while the PR text still claims it. After a rebase that had a conflict, run `git range-diff` on the old and new commits and check each ticked criterion against the new diff (PR #295).
 - A rework that shortens a line in a box-drawing graph moves its connector: check the corners still meet (PR #275, second review).
 
 ## Gates
