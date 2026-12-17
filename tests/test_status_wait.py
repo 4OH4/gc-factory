@@ -936,3 +936,285 @@ def test_a_waiter_taken_over_while_it_ran_leaves_the_new_record_alone(
     run = wait(monkeypatch, capsys, github, changes={1: take_over})
     assert run.code == 0 and len(run.clock.sleeps) == 1
     assert json.loads(path.read_text(encoding="utf-8")) == newer
+
+
+# --- a workflow agent that has gone quiet (`--run`) ---
+
+RUN_ID = "9a8b7c6d-123"
+
+
+@pytest.fixture
+def config_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    found = tmp_path / "claude-config"
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(found))
+    return found
+
+
+def run_records(config: Path, *agents: tuple[str, str, bool, int]) -> None:
+    """A run folder, each agent being (ID, label, has a result, minutes quiet at START)."""
+    folder = config / "projects" / "-p" / "sess" / "subagents" / "workflows"
+    folder = folder / f"wf_{RUN_ID}"
+    folder.mkdir(parents=True)
+    lines = ['{"type":"launched"}', "not json"]
+    for agent, label, done, ago in agents:
+        lines.append(json.dumps({"type": "started", "agentId": agent, "label": label}))
+        if done:
+            lines.append(json.dumps({"type": "result", "agentId": agent}))
+        written = START.timestamp() - ago * 60
+        transcript = folder / f"agent-{agent}.jsonl"
+        transcript.write_text("{}\n", encoding="utf-8")
+        os.utime(transcript, (written, written))
+    (folder / "journal.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def test_a_quiet_workflow_agent_is_reported_at_the_limit_and_at_twice_it_and_no_more(
+    repo: Path,
+    records: list[dict[str, Any]],
+    config_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    run_records(
+        config_dir,
+        ("aaa", "worker-30", False, 31),
+        ("bbb", "worker-old-but-done", True, 500),
+    )
+    args = ["--run", RUN_ID, "--every", "1"]
+    first = wait(monkeypatch, capsys, Repo(), *args)
+    assert first.code == 0
+    assert first.news() == [
+        f"news: hung: run {RUN_ID} agent worker-30 quiet for 31 min"
+    ]
+    assert "--run" in first.out.splitlines()[-1]
+
+    end_process()
+    second = wait(
+        monkeypatch, capsys, Repo(), argv=first.next_argv(), start=first.clock.current
+    )
+    assert second.news() == [
+        f"news: hung: run {RUN_ID} agent worker-30 quiet for 60 min"
+    ]
+    assert len(second.clock.sleeps) == 29  # nothing at 45
+
+    end_process()
+    after = wait(
+        monkeypatch,
+        capsys,
+        Repo(),
+        argv=second.next_argv(),
+        polls=10,
+        start=second.clock.current,
+    )
+    assert (after.code, after.out) == (None, "")
+
+    # still quiet at three times the limit, and beyond: no third line
+    end_process()
+    later = wait(
+        monkeypatch,
+        capsys,
+        Repo(),
+        argv=second.next_argv(),
+        polls=45,
+        start=second.clock.current,
+    )
+    assert (later.code, later.out) == (None, "")
+
+
+def test_two_quiet_agents_in_a_run_are_each_reported_and_next_keeps_the_limit(
+    repo: Path,
+    records: list[dict[str, Any]],
+    config_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    run_records(
+        config_dir,
+        ("aaa", "worker-a", False, 31),
+        ("bbb", "worker-b", False, 31),
+    )
+    run = wait(monkeypatch, capsys, Repo(), "--run", RUN_ID, "--hung-minutes", "20")
+    assert sorted(run.news()) == [
+        f"news: hung: run {RUN_ID} agent worker-a quiet for 31 min",
+        f"news: hung: run {RUN_ID} agent worker-b quiet for 31 min",
+    ]
+    assert "--hung-minutes 20" in run.out.splitlines()[-1]
+
+
+def test_a_failed_workflow_agent_is_never_reported_as_hung(
+    repo: Path,
+    records: list[dict[str, Any]],
+    config_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    run_records(config_dir, ("aaa", "reviewer", False, 31))
+    journal = next(config_dir.glob("projects/*/*/subagents/workflows/*/journal.jsonl"))
+    journal.write_text(
+        journal.read_text(encoding="utf-8")
+        + json.dumps({"type": "failed", "key": "k", "agentId": "aaa"})
+        + "\n",
+        encoding="utf-8",
+    )
+    run = wait(monkeypatch, capsys, Repo(), "--run", RUN_ID, polls=3)
+    assert (run.code, run.out) == (None, "")
+
+
+@pytest.mark.parametrize("given", [f"wf_{RUN_ID}", RUN_ID])
+def test_a_run_id_is_found_with_or_without_its_prefix(
+    given: str,
+    repo: Path,
+    records: list[dict[str, Any]],
+    config_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    run_records(config_dir, ("aaa", "worker", False, 31))
+    run = wait(monkeypatch, capsys, Repo(), "--run", given)
+    assert run.news() == [f"news: hung: run {given} agent worker quiet for 31 min"]
+
+
+def test_hung_minutes_sets_the_limit(
+    repo: Path,
+    records: list[dict[str, Any]],
+    config_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    run_records(config_dir, ("aaa", "worker", False, 12))
+    quiet = wait(monkeypatch, capsys, Repo(), "--run", RUN_ID, polls=2)
+    assert (quiet.code, quiet.out) == (None, "")
+    run = wait(monkeypatch, capsys, Repo(), "--run", RUN_ID, "--hung-minutes", "10")
+    assert run.news() == [f"news: hung: run {RUN_ID} agent worker quiet for 12 min"]
+
+
+def test_a_run_with_no_records_is_reported_once(
+    repo: Path,
+    records: list[dict[str, Any]],
+    config_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    first = wait(monkeypatch, capsys, Repo(), "--run", "wf_nope-000")
+    [line] = first.news()
+    assert re.fullmatch(
+        rf"news: hung: run wf_nope-000 has no records under "
+        rf"{re.escape(str(config_dir))}/projects \(CC-\d+\)",
+        line,
+    )
+    end_process()
+    again = wait(
+        monkeypatch,
+        capsys,
+        Repo(),
+        argv=first.next_argv(),
+        polls=2,
+        start=first.clock.current,
+    )
+    assert (again.code, again.out) == (None, "")
+
+
+# --- an unresolved Needs human item in a PR's "For human review" section ---
+
+REAL_ITEM = (
+    "**Needs human:** even with that fix, the rerun and the hold rest on the lead "
+    "remembering a step"
+)
+
+
+def review_body(section: str) -> str:
+    return f"Closes #30\n\n## Summary\nDates.\n\n## For human review\n{section}\n\n## Evidence\nx\n"
+
+
+def test_an_unresolved_needs_human_item_in_the_pr_body_wakes_the_lead_once_per_head(
+    repo: Path,
+    records: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    body = review_body(f"**Resolved** in 7afe872: the first point.\n\n{REAL_ITEM}.")
+    mine = owner_pr(280, "feat: parse dates", body)
+    sentence = "## Independent review\nThe item is in 'For human review' as a **Needs human:** item"
+    github = Repo([mine], [posted(OWNER, sentence, 2)])
+    expected = 'news: needs-human: PR #280 has an unresolved Needs human item in "For human review"'
+
+    first = wait(monkeypatch, capsys, github)
+    assert first.news() == [expected]  # the comment alone is not news
+
+    end_process()
+    same = wait(
+        monkeypatch,
+        capsys,
+        github,
+        argv=first.next_argv(),
+        polls=2,
+        start=first.clock.current,
+    )
+    assert (same.code, same.out) == (None, "")
+
+    end_process()
+    reworked = wait(
+        monkeypatch,
+        capsys,
+        github,
+        argv=first.next_argv(),
+        changes={1: lambda _at: mine["head"].update(sha="280def")},
+        start=first.clock.current,
+    )
+    assert reworked.news() == [expected]
+
+    end_process()
+    mine["body"] = review_body(f"{REAL_ITEM}. **Resolved** in 280def0: done.")
+    mine["head"]["sha"] = "280fff"
+    resolved = wait(
+        monkeypatch,
+        capsys,
+        github,
+        argv=reworked.next_argv(),
+        polls=2,
+        start=reworked.clock.current,
+    )
+    assert (resolved.code, resolved.out) == (None, "")
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        review_body("pending independent review"),
+        f"## Summary\n{REAL_ITEM}\n\n## For human review\npending independent review\n",
+    ],
+    ids=["pending", "outside-the-section"],
+)
+def test_a_pr_without_an_item_in_its_review_section_is_not_news(
+    body: str,
+    repo: Path,
+    records: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    github = Repo([owner_pr(280, "feat: parse dates", body)])
+    run = wait(monkeypatch, capsys, github, polls=2)
+    assert (run.code, run.out) == (None, "")
+
+
+def test_another_accounts_pr_body_is_never_read_for_needs_human(
+    repo: Path,
+    records: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    theirs = stranger_pr(302)
+    theirs["body"] = review_body(f"**Needs human:** {STRANGER_TEXT}")
+    run = wait(monkeypatch, capsys, Repo([theirs]), polls=2)
+    assert (run.code, run.out) == (None, "")
+    assert STRANGER_TEXT not in run.out
+
+
+def test_more_than_two_runs_is_a_usage_error(
+    repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    run = wait(
+        monkeypatch, capsys, Repo(), "--run", "a-1", "--run", "b-2", "--run", "c-3"
+    )
+    assert run.code == 2 and "at most two" in run.out

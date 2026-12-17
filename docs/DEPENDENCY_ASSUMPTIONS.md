@@ -191,6 +191,30 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - How to check: start a `general-purpose` agent with `run_in_background: true` and have it run `ToolSearch` with `select:Workflow`; it reports whether the tool was found.
 - Last confirmed: holds on 2.1.347 (2026-12-16, task #217).
 
+**CC-25. A workflow run's records are in `<config>/projects/<folder>/<session id>/subagents/workflows/wf_<run id>/`, with `journal.jsonl` recording each agent's `started` and its ending, `result` or `failed`, by `agentId`, and `agent-<id>.jsonl` written as the agent works.**
+- How solid: undocumented; observed on 2.1.347 (task 217's run and its folder on this machine).
+- Relied on by: `scripts/gc_factory/runs.py`, and `gc-factory status --wait --run` through it; `skills/lead-start/SKILL.md` ("When the waiter exits": the `hung:` rule).
+- If wrong: loud if the folder moves, through the `has no records` line. Silent if the transcript stops being written as an agent works: every agent then looks hung, and the lead restarts runs for nothing. Silent too if an ending record other than `result` and `failed` exists: that agent is reported as hung.
+- Retries: one `agent()` call can write several `started` records with the same `key` and a new `agentId` each (a retry after a stall); only the last is ended. `runs.py` drops an earlier agent whose `key` and `label` match a later one. If retries stop carrying the same `key`, a finished call is reported as hung.
+- Every record type (read in the installed code of 2.1.334; the journals on this machine hold `launched`, `started` and `result`): `launched` (no agent; ignored), `started` (opens an agent), `result` and `failed` (each closes its `agentId`; one with an empty `agentId` is for a call that never started an agent and closes nothing). Every way an `agent()` call ends or is replaced is covered: a result saved (`result`), a null or unsavable result (`failed`), a retry (a new `started` under the same `key`, dropped by the rule above; the earlier attempt also gets a `failed` when a later one returns), and a replay on resume (served from cache, no new `started`). Not known: a run that is killed or aborted writes no ending record for its open agents, so they look hung until the lead stops reading the run; a call with no `key` is not journalled at all, so it is never reported; two identical calls in one script share a `key` and `label`, so the earlier is dropped while the later is open.
+- Limit: a healthy agent can be quiet for over 30 minutes, because the delivery step waits on the merge checks for up to `[checks] timeout_minutes` (60 by default). A project whose checks run that long passes a higher `--hung-minutes`.
+- How to check: start a workflow, find its folder with `gc-factory status --since <now> --wait --run <run id> --hung-minutes 1`, and compare the journal's records with the agents that ran.
+- Last confirmed: holds on 2.1.347 (2026-12-16, task #217); `failed` read in the installed code of 2.1.334, not seen in a local journal.
+
+**CC-26. A workflow agent that runs a command in the background is woken by its exit, as the main session is (CC-17).**
+- How solid: undocumented; not yet confirmed.
+- Relied on by: `scripts/workflows/batch.js`'s step agents and the judgement call's `gh pr checks --watch`.
+- If wrong: the agent hangs, which the waiter's `hung:` line reports.
+- How to check: a workflow agent runs `sleep 30` in the background and reports when it was woken.
+- Last confirmed: not yet confirmed.
+
+**CC-27. `TaskStop` with a Workflow call's task ID stops the run and its agents.**
+- How solid: undocumented; not yet confirmed.
+- Relied on by: `skills/lead-start/SKILL.md` ("When the waiter exits": the `hung:` line at twice `--hung-minutes`).
+- If wrong: loud. The call fails, and the owner stops the run in `/workflows`.
+- How to check: start a workflow of one agent that sleeps, call `TaskStop` with the call's task ID, and see whether the agent's transcript stops growing.
+- Last confirmed: not yet confirmed.
+
 ## GitHub
 
 **GH-01. A required status check is satisfied by a commit status posted with any token that has write access. GitHub does not check what produced it.**

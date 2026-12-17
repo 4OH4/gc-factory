@@ -107,6 +107,7 @@ AREAS: tuple[Area, ...] = (
         (
             "scripts/gc_factory/tasks.py",
             "scripts/gc_factory/status.py",
+            "scripts/gc_factory/runs.py",
             "scripts/gc_factory/gh.py",
             "scripts/gc_factory/phaselog.py",
             "scripts/gc_factory/board.py",
@@ -114,6 +115,7 @@ AREAS: tuple[Area, ...] = (
         (
             "tests/test_tasks.py",
             "tests/test_status*.py",
+            "tests/test_runs.py",
             "tests/test_gh.py",
             "tests/test_phaselog.py",
             "tests/test_board_status.py",

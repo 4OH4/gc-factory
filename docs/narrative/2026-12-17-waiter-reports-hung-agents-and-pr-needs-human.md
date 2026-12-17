@@ -1,0 +1,5 @@
+# The waiter reports hung workflow agents and a PR's Needs-human item
+
+Once batches run as a workflow, an agent that hangs keeps its run going for ever and nothing told the lead. A workflow script has no clock and `agent()` has no time limit, so the limit sits with the lead's waiter. `gc-factory status --wait --run <run id>` now reads the run's records on the owner's machine (`scripts/gc_factory/runs.py`) and reports an agent with no activity for `--hung-minutes` (30 by default), once at that and once at twice that. When a line shows twice that many minutes or more, the lead stops the run with `TaskStop` and starts a new one with the unfinished items carried; a task that hangs twice is held for the owner. The records' layout and two behaviours the rule relies on are register entries CC-25 to CC-27.
+
+The waiter also reports, once per head commit, an owner's open PR whose "For human review" section holds an unresolved **Needs human:** item, matched as the merge gate matches it. Reviewers put the item in the PR body and only mention it in a sentence in their comment, so the line-start rule on comments missed both real items seen so far.

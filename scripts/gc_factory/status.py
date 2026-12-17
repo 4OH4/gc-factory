@@ -3,7 +3,7 @@ when there is news (read-only).
 
   gc-factory status --since 2026-11-30T12:00:00Z
   gc-factory status --since 2026-11-30T12:00:00Z --wait [--every 5] [--idle-after 45m]
-                    [--stall-minutes 20] [--batch 30,31]
+                    [--stall-minutes 20] [--batch 30,31] [--run <run id>] [--hung-minutes 30]
 
 Prints, since that time:
 
@@ -30,9 +30,13 @@ nothing has changed that the lead acts on, and exits:
   news: a merge of its PR, its comment or review without an agent heading (or with a
   **Needs human:** item) and without the marker `gc-factory log note` adds, its PR turning `dirty` or waiting in `ready-for-delivery-review` or
   `ready-to-merge` for over --stall-minutes, its open `triage` issue, a nightly change, and
-  every --batch task closed or closed by its open PR. Each is news once (a stalled PR up to
-  three times for each head commit and stage, the last at three times --stall-minutes): the
-  waiter's record keeps what it reported for 7 days;
+  every --batch task closed or closed by its open PR, an open PR of the owner's whose "For
+  human review" section holds an unresolved **Needs human:** item (once per head commit,
+  `needs-human:`, matched as the merge gate matches it), and, for each --run (at most two),
+  a workflow agent running with no activity for --hung-minutes (`hung:`, read from the run's
+  local records, CC-25; reported at --hung-minutes and at twice that, then no more). Each is
+  news once (a stalled PR up to three times for each head commit and stage, the last at
+  three times --stall-minutes): the waiter's record keeps what it reported for 7 days;
 * 4 after --idle-after with no news; 3 after three failed polls in a row; 2 for a usage error
   or when another waiter is running; 5 once the Claude Code session that started it
   (CLAUDE_PID) has ended, since nobody is left to wake.
@@ -54,10 +58,10 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import nightly, phaselog, tasks, tier, watch
+from . import launcher, nightly, phaselog, runs, tasks, tier, watch
 from .config import Config
 
-# relies on CC-03 and CC-16 (docs/DEPENDENCY_ASSUMPTIONS.md)
+# relies on CC-03, CC-16 and CC-25 (docs/DEPENDENCY_ASSUMPTIONS.md)
 
 PER_PAGE = 100
 MAX_PAGES = 10  # closed PRs, newest first: stop well before reading the whole history
@@ -70,6 +74,7 @@ AGENT_HEADINGS = (
     "no second review:",  # the delivery manager's **No second review:** statement
 )
 WAITING_STAGES = ("ready-for-delivery-review", "ready-to-merge")
+HUNG_REPORTS = 2  # a quiet agent's lines: at --hung-minutes and at twice that
 STALL_REPORTS = 3  # a stalled PR's lines per head commit and stage
 FAILURES_ALLOWED = 3
 SEEN_FOR = timedelta(days=7)
@@ -238,6 +243,8 @@ class Snapshot:
     # the batch's task IDs, once every one is closed or closed by an open PR
     closing: list[int] = field(default_factory=list)
     stall_minutes: int = 20
+    needs_human: list[tuple[int, str]] = field(default_factory=list)  # PR, head SHA
+    hung: list[tuple[str, str]] = field(default_factory=list)  # news key, line
 
 
 def news(snapshot: Snapshot, seen: set[str]) -> list[str]:
@@ -261,14 +268,20 @@ def news(snapshot: Snapshot, seen: set[str]) -> list[str]:
     heads = {number: head for number, head, _state in snapshot.open_prs}
     for number, stage, minutes in snapshot.stages:
         if stage in WAITING_STAGES and minutes > snapshot.stall_minutes:
-            # Again at twice and three times --stall-minutes (40 and 60 by default), so
-            # the lead's take-over at 50 minutes has a line to act on, then no more. A
-            # new head commit is a new stall.
+            # Again at twice and three times --stall-minutes (40 and 60 by default), then
+            # no more. A new head commit is a new stall.
             count = min(minutes // snapshot.stall_minutes, STALL_REPORTS)
             add(
                 f"stalled:{number}:{heads.get(number, '')}:{stage}:{count}",
                 f"stalled: PR #{number} {stage} for {minutes} min",
             )
+    for number, head in snapshot.needs_human:
+        add(
+            f"needs-human:{number}:{head}",
+            f'needs-human: PR #{number} has an unresolved Needs human item in "For human review"',
+        )
+    for key, line in snapshot.hung:
+        add(key, line)
     for number, title in snapshot.triage:
         add(f"triage:{number}", f"triage: #{number} {title}")
     if snapshot.nightly:
@@ -290,8 +303,53 @@ def batch_closing(batch: list[int], open_mine: list[dict[str, Any]]) -> bool:
     )
 
 
+def hung_lines(
+    run_ids: list[str], minutes: int, when: datetime
+) -> list[tuple[str, str]]:
+    """The `hung:` news for each run's quiet agents: (key, line), from local files only."""
+    config = launcher.config_dir()
+    found: list[tuple[str, str]] = []
+    for run_id in run_ids:
+        folder = runs.run_folder(run_id, config)
+        if folder is None:
+            found.append(
+                (
+                    f"hung-none:{run_id}",
+                    f"hung: run {run_id} has no records under {config}/projects (CC-25)",
+                )
+            )
+            continue
+        for quiet in runs.quiet_agents(folder, when.timestamp(), minutes):
+            count = min(quiet.quiet_minutes // minutes, HUNG_REPORTS)
+            found.append(
+                (
+                    f"hung:{run_id}:{quiet.agent_id}:{count}",
+                    f"hung: run {run_id} agent {quiet.label} "
+                    + f"quiet for {quiet.quiet_minutes} min",
+                )
+            )
+    return found
+
+
+def needs_human_prs(open_mine: list[dict[str, Any]]) -> list[tuple[int, str]]:
+    """The owner's open PRs whose review section holds an unresolved Needs human item."""
+    found = []
+    for pr in open_mine:
+        section = tier.human_review_section(pr.get("body") or "")
+        if section is not None and tier.unresolved(section, tier.NEEDS_HUMAN_RE):
+            found.append((pr["number"], (pr.get("head") or {}).get("sha", "")))
+    return found
+
+
 def read_snapshot(
-    since: datetime, iso: str, *, batch: list[int], stall_minutes: int, when: datetime
+    since: datetime,
+    iso: str,
+    *,
+    batch: list[int],
+    stall_minutes: int,
+    when: datetime,
+    run_ids: list[str] | None = None,
+    hung_minutes: int = 30,
 ) -> Snapshot:
     merged = [
         (pr["number"], pr["title"]) for pr in merged_since(since) if tier.is_owner(pr)
@@ -339,7 +397,16 @@ def read_snapshot(
     night = text if text and nightly.is_news(result, since, when) else ""
     closing = batch if batch and batch_closing(batch, open_mine) else []
     return Snapshot(
-        merged, items, states, stages, triage, night, closing, stall_minutes
+        merged,
+        items,
+        states,
+        stages,
+        triage,
+        night,
+        closing,
+        stall_minutes,
+        needs_human_prs(open_mine),
+        hung_lines(run_ids or [], hung_minutes, when),
     )
 
 
@@ -407,6 +474,8 @@ def next_line(
     idle_s: float | None,
     batch: list[int],
     stall_minutes: int,
+    run_ids: list[str] | None = None,
+    hung_minutes: int = 30,
 ) -> str:
     words = ["--every", f"{every_s / 60:g}"]
     if idle_s is not None:
@@ -414,6 +483,10 @@ def next_line(
     words += ["--stall-minutes", str(stall_minutes)]
     if batch:
         words += ["--batch", ",".join(str(n) for n in batch)]
+    for run_id in run_ids or []:
+        words += ["--run", run_id]
+    if run_ids:
+        words += ["--hung-minutes", str(hung_minutes)]
     since = moment.strftime(watch.TIME_FORMAT)
     return f"next: gc-factory status --since {since} --wait {' '.join(words)}"
 
@@ -431,6 +504,8 @@ def wait_loop(
     idle_s: float | None,
     batch: list[int],
     stall_minutes: int,
+    run_ids: list[str] | None = None,
+    hung_minutes: int = 30,
     read: Callable[..., Snapshot] = read_snapshot,
     sleep: Callable[[float], None] = time.sleep,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
@@ -455,7 +530,13 @@ def wait_loop(
                 keys = set(seen)
                 lines = news(
                     read(
-                        since, iso, batch=batch, stall_minutes=stall_minutes, when=poll
+                        since,
+                        iso,
+                        batch=batch,
+                        stall_minutes=stall_minutes,
+                        when=poll,
+                        run_ids=run_ids,
+                        hung_minutes=hung_minutes,
                     ),
                     keys,
                 )
@@ -472,7 +553,15 @@ def wait_loop(
                     return 0, [
                         *(f"news: {line}" for line in lines),
                         *body,
-                        next_line(poll, every_s, idle_s, batch, stall_minutes),
+                        next_line(
+                            poll,
+                            every_s,
+                            idle_s,
+                            batch,
+                            stall_minutes,
+                            run_ids,
+                            hung_minutes,
+                        ),
                     ]
             if idle_s is not None and (now() - started).total_seconds() >= idle_s:
                 return 4, [f"idle: nothing for {minutes_text(idle_s)}"]
@@ -503,10 +592,34 @@ def main(argv: list[str] | None = None, config: Config | None = None) -> None:
     parser.add_argument("--idle-after", help="exit 4 after this long with no news: 45m")
     parser.add_argument("--stall-minutes", type=int, help="default 20")
     parser.add_argument("--batch", help="the running batch's task IDs: 30,31")
+    parser.add_argument(
+        "--run",
+        action="append",
+        help="a running workflow's run ID, to watch for a hung agent (at most two)",
+    )
+    parser.add_argument(
+        "--hung-minutes", type=int, help="a quiet agent's limit, default 30"
+    )
     args = parser.parse_args(argv)
-    options = (args.every, args.idle_after, args.stall_minutes, args.batch)
+    options = (
+        args.every,
+        args.idle_after,
+        args.stall_minutes,
+        args.batch,
+        args.run,
+        args.hung_minutes,
+    )
     if not args.wait and any(o is not None for o in options):
-        parser.error("--every, --idle-after, --stall-minutes and --batch need --wait")
+        parser.error(
+            "--every, --idle-after, --stall-minutes, --batch, --run and --hung-minutes "
+            "need --wait"
+        )
+    run_ids = list(dict.fromkeys(args.run or []))
+    if len(run_ids) > 2:
+        parser.error("--run takes at most two run IDs (at most two runs go at once)")
+    hung = 30 if args.hung_minutes is None else args.hung_minutes
+    if hung < 1:
+        parser.error("--hung-minutes must be at least 1")
     every = 5 if args.every is None else args.every
     if every < 1:
         parser.error("--every must be at least 1 (minute)")
@@ -538,7 +651,14 @@ def main(argv: list[str] | None = None, config: Config | None = None) -> None:
         print("\n".join(report(since, iso)))
         return
     code, lines = wait_loop(
-        since, iso, every_s=every * 60, idle_s=idle, batch=batch, stall_minutes=stall
+        since,
+        iso,
+        every_s=every * 60,
+        idle_s=idle,
+        batch=batch,
+        stall_minutes=stall,
+        run_ids=run_ids,
+        hung_minutes=hung,
     )
     print("\n".join(lines), flush=True)
     sys.exit(code)
