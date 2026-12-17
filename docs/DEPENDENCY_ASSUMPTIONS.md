@@ -170,6 +170,13 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - How to check: run `Workflow({scriptPath: <a file in the installed plugin's folder>, args: {...}})` with a script that only returns `args`.
 - Last confirmed: holds for a file in the session's scratch folder under `/tmp` on 2.1.347 (2026-12-16, task #217). The plugin's own folder is not yet confirmed.
 
+**CC-22. Claude Code loads `CLAUDE.md`, and `CLAUDE.local.md` beside it when present, into every session and every subagent it starts, the plugin's agents and workflow agents included, and expands an `@path` import of a file inside the working directory into that context with no prompt; an import of a file outside the working directory asks once ("Allow external CLAUDE.md file imports?", in Claude Code 2.1.334's own text).**
+- How solid: documented (Claude Code's memory page; not re-read for this entry, as agents make no outbound requests).
+- Relied on by: the operating notes, `docs/OPERATING.md`, which `templates/CLAUDE.md` imports in its `workflow` section; `CLAUDE.local.md` on the fixed Tier C list and the gate's Tier C reason for an `@` import added to the notes (`scripts/gc_factory/config.py`, `scripts/gc_factory/tier.py`); `agents/reviewer.md` step 9; decision record 0060.
+- If wrong: silent. The notes don't reach agents, so know-how moved out of `CLAUDE.md` is lost to them; no limit loosens, because the limits stay in `CLAUDE.md`.
+- How to check: in a scratch repository after `gc-factory init`, write "The codeword is heron." in `docs/OPERATING.md`, start Claude Code there, and ask the session, a `gc-factory:worker` agent started with `isolation: worktree`, and an agent inside a workflow for the codeword. Each should answer without reading the file. Then record the version and result here.
+- Last confirmed: not yet confirmed.
+
 ## GitHub
 
 **GH-01. A required status check is satisfied by a commit status posted with any token that has write access. GitHub does not check what produced it.**

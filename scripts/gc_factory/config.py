@@ -50,7 +50,7 @@ FIXED_TIER_C = (
     ".claude/*",
     ".github/*",
     "CLAUDE.md",  # any folder: Claude Code loads a nested CLAUDE.md too
-    "CLAUDE.local.md",  # any folder: Claude Code loads it into every session too
+    "CLAUDE.local.md",  # any folder: Claude Code loads it into every session too (CC-22)
     # Claude Code reads the project's MCP servers from the root .mcp.json only; a pattern
     # has no root-only form, so a nested one is Tier C too.
     ".mcp.json",
@@ -60,6 +60,7 @@ FIXED_TIER_C = (
 # them. A fixed path with no [docs] key, because the import is fixed template text; Tier B
 # in every project, and Tier C for a change that could bring other text in (decision
 # record 0060, `tier.operating_notes_risk`).
+# relies on CC-22 (CLAUDE.md's @ import brings the notes into every agent's context)
 OPERATING_NOTES_PATH = "docs/OPERATING.md"
 # The FIXED_TIER_C entries that [tiers] early_project releases.
 EARLY_PROJECT_RELEASED = (".gitignore",)

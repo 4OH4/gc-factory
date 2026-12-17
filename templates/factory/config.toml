@@ -53,12 +53,12 @@ test = "{{COMMAND_TEST}}"
 
 [tiers]
 # Added to the factory's fixed Tier C list (.factory/, .claude/, .github/, CLAUDE.md,
-# .gitignore, docs/AUTOMATION.md, docs/PROJECT_CONCEPT.md, docs/milestones/ unless
+# CLAUDE.local.md, .mcp.json, .gitignore, docs/AUTOMATION.md, docs/PROJECT_CONCEPT.md, docs/milestones/ unless
 # [milestones] sign_off is "none", the files that define the checks). For example
 # "src/security/*".
 tier_c = ["Dockerfile", ".dockerignore"]
 # Added to the decide-and-record documents (plan, architecture, REVIEW.md, RISKS.md, decision
-# records).
+# records, and the operating notes, docs/OPERATING.md, which stay Tier B whatever this says).
 # Dependencies and contracts belong here.
 tier_b = ["pyproject.toml", "requirements*.txt", "*.lock", "package.json", "package-lock.json", "Cargo.toml", "go.mod", "go.sum", ".terraform.lock.hcl", "Gemfile"]
 # For a new project with no settled checks: true makes the files that define the checks,

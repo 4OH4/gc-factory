@@ -43,9 +43,13 @@ The documentation convention's paths. Change them only to map an existing repo's
 | `narrative_entries` (folder) | `docs/narrative` | A: one file per narrative entry, folded into `narrative` by `gc-factory narrative fold` at each milestone |
 | `milestones` (folder) | `docs/milestones` | C by default: a milestone report is the human's sign-off. B when `[milestones] sign_off` is `"none"`, and agents merge it |
 
+The operating notes, `docs/OPERATING.md`, have no key: `CLAUDE.md` imports them by that path in fixed template text, and a key would split the file the gate holds at Tier B from the file every agent reads (decision record [0060](decisions/0060-operating-notes-in-a-tier-b-file.md)). A `[docs] operating` key is refused as unknown.
+
 ## `[tiers]`
 
-**Always Tier C, whatever the config says:** `.factory/*`, `.claude/*`, `.github/*` (the CI workflows included), `CLAUDE.md` in any folder (Claude Code loads nested ones too), and the `claude`, `automation`, `concept` and `milestones` paths above (the `milestones` path unless `[milestones] sign_off` is `"none"`). A needs-human PR or task is Tier C too.
+**Always Tier C, whatever the config says:** `.factory/*`, `.claude/*`, `.github/*` (the CI workflows included), `CLAUDE.md` and `CLAUDE.local.md` in any folder (Claude Code loads nested ones too, and `CLAUDE.local.md` beside each), `.mcp.json` (the project's MCP servers, which Claude Code reads from the root one; the rule matches the name in any folder), and the `claude`, `automation`, `concept` and `milestones` paths above (the `milestones` path unless `[milestones] sign_off` is `"none"`). A needs-human PR or task is Tier C too.
+
+**Always Tier B at least:** the operating notes, `docs/OPERATING.md` (above). A `tier_b` list doesn't drop it, and a `tier_c` entry can raise it to Tier C. A change that adds an `@` import to it, renames a file onto or off it, deletes it, or leaves it as anything but a regular file (a symlink, or a path through one) is Tier C. `gc-factory upgrade` adds it to a project set up before it existed.
 
 **Tier C unless `early_project` is on:** `.gitignore` in any folder, the files that define the checks (`check_config_names`, and `[tool.*]` changes or renames of `split_toml` files), and the `tier_c` entries that are in the default list (`Dockerfile`, `.dockerignore`). With the setting on, these are Tier B, unless another Tier C pattern also matches the file.
 

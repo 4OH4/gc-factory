@@ -78,6 +78,7 @@ OPERATING_NOTES = (
     "(Tier B: operating notes, in every agent's context: check each change against "
     "CLAUDE.md)"
 )
+# relies on CC-22 (Claude Code expands an @ import in CLAUDE.md and in the files it imports)
 # An `@` followed by a non-space character: Claude Code imports `@path`, in an imported
 # file too. A mention or an email address matches as well, which costs an owner's merge.
 IMPORT_RE = re.compile(r"@\S")
