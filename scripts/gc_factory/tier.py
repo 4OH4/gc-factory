@@ -11,14 +11,17 @@
 Tiers (the project's docs/AUTOMATION.md §9):
 
 * Tier C: the human merges. The factory's own files (.factory/, .claude/, .github/,
-  CLAUDE.md, .gitignore), the documents the human owns (docs/AUTOMATION.md,
-  docs/PROJECT_CONCEPT.md, and the milestone reports unless [milestones] sign_off is
-  "none"), the files that define the checks ([tiers] check_config_names, and [tool.*]
+  CLAUDE.md, CLAUDE.local.md, .mcp.json, .gitignore), the documents the human owns
+  (docs/AUTOMATION.md, docs/PROJECT_CONCEPT.md, and the milestone reports unless
+  [milestones] sign_off is "none"), the files that define the checks ([tiers] check_config_names, and [tool.*]
   tables in the [tiers] split_toml files), anything in [tiers] tier_c, every
-  infrastructure file ([tiers.infra] paths), and any needs-human PR or task.
+  infrastructure file ([tiers.infra] paths), a change to the operating notes
+  (docs/OPERATING.md) that could bring other text into every agent's context
+  (`operating_notes_risk`), and any needs-human PR or task.
 * Tier B: the delivery manager merges, with a `Confirm later` entry. Decide-and-record
-  changes: the plan, the architecture, REVIEW.md, decision records, anything in [tiers]
-  tier_b (dependencies, contracts), test infrastructure and the evaluation expectations.
+  changes: the plan, the architecture, REVIEW.md, decision records, the operating notes,
+  anything in [tiers] tier_b (dependencies, contracts), test infrastructure and the
+  evaluation expectations.
   Two owner-set settings add to it, and each reason they give names the setting:
   [milestones] sign_off "none" adds the milestone reports; [tiers] early_project adds the
   files that define the checks, .gitignore and the plugin's default [tiers] tier_c
@@ -36,7 +39,8 @@ settings snippet backs up: it allows no `gh api` command, and denies `gh pr merg
 `gh api` command that names a merge and any that names commit statuses (rules that match
 the command's text, so a command that hides the endpoint can still get past them). It
 refuses unless every condition in `gate_failures` holds, and pins the merge to the head SHA
-it checked.
+it checked. It refuses first when its own code sits in a git checkout of the project
+(`provenance`, decision record 0059); a dry run still runs.
 
 Uses the REST API only (separate allowance from GraphQL).
 Requirements: Python 3.11+ (standard library only), git, gh.
@@ -51,7 +55,7 @@ import re
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from itertools import takewhile
@@ -59,7 +63,7 @@ from pathlib import Path
 from typing import Any, NoReturn
 
 from . import config as config_mod
-from . import gh
+from . import gh, provenance
 from .config import CONFIG_PATH, Config, matches
 
 # relies on CC-09 (deny rules match command text, so `merge` is the one route the rules leave)
@@ -71,6 +75,15 @@ NEEDS_HUMAN_LABEL = "needs-human"
 # The ending of a Tier B reason that an owner-set autonomy setting gives.
 EARLY_PROJECT = "(Tier B: [tiers] early_project)"
 SIGN_OFF_NONE = '(Tier B: [milestones] sign_off is "none")'
+# The ending of the operating notes' Tier B reason: the reviewer's instruction, where it applies.
+OPERATING_NOTES = (
+    "(Tier B: operating notes, in every agent's context: check each change against "
+    "CLAUDE.md)"
+)
+# relies on CC-22 (Claude Code expands an @ import in CLAUDE.md and in the files it imports)
+# An `@` followed by a non-space character: Claude Code imports `@path`, in an imported
+# file too. A mention or an email address matches as well, which costs an owner's merge.
+IMPORT_RE = re.compile(r"@\S")
 
 # --- Config ----------------------------------------------------------------------
 
@@ -259,6 +272,9 @@ class ChangedFile:
     removed: bool = False  # the PR deletes the file
     added: bool = False  # the PR adds the file (GitHub status "added")
     deletions: int = 0  # the part of `changes` that is removed lines; 0 when unknown
+    # Whether the path at the head is a regular file reached through folders only; read
+    # only for the operating notes. None when unknown.
+    regular: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -370,6 +386,37 @@ def split_toml_risk(f: ChangedFile) -> str | None:
     return None
 
 
+def operating_notes_risk(f: ChangedFile) -> str | None:
+    """Why this change to the operating notes is Tier C, if it is: it could bring text the
+    gate doesn't see into every agent's context (decision record 0060)."""
+    notes = config_mod.OPERATING_NOTES_PATH
+    if notes not in (f.path, f.previous_path):
+        return None
+    # Every added line, a `+++` one too: a file header names a path, which holds no import,
+    # while skipping it would hide an added line that starts with `++`.
+    added = [line for line in (f.patch or "").splitlines() if line.startswith("+")]
+    if any(IMPORT_RE.search(line) for line in added):
+        return (
+            f"{notes} adds an @ import, which would bring another file into every "
+            "agent's context"
+        )
+    if f.previous_path and f.previous_path != f.path:
+        return f"{notes}: renamed onto or off it, which changes what every agent reads"
+    if f.removed:
+        return (
+            f"{notes}: deleted, which takes the notes out of every agent's context and "
+            "frees the path"
+        )
+    if f.regular is not True:
+        return (
+            f"{notes}: not a regular file at the head (a symlink, or a path through "
+            "one), so the notes could come from a file the gate doesn't hold"
+        )
+    if f.patch is None:  # binary, too large, or a mode change: GitHub sends no patch
+        return f"{notes}: not readable, so no way to check it for imports"
+    return None
+
+
 def size_counts(files: list[ChangedFile]) -> SizeCount:
     size = cfg().data["size"]
     counted = [f for f in files if not matches(f.path, size["generated"])]
@@ -467,6 +514,8 @@ def _classify(
                 b_reasons.append(f"{risk} {EARLY_PROJECT}")
             else:
                 c_reasons.append(risk)
+        if risk := operating_notes_risk(f):
+            c_reasons.append(risk)
     if needs_human:
         c_reasons.insert(0, "needs-human PR or task")
     if c_reasons:
@@ -479,7 +528,12 @@ def _classify(
         if p in released or not matches(p, tier_b):
             continue
         named = reports is not None and matches(p, (reports,))
-        b_reasons.append(f"touches {p} {SIGN_OFF_NONE}" if named else f"touches {p}")
+        if named:
+            b_reasons.append(f"touches {p} {SIGN_OFF_NONE}")
+        elif p == config_mod.OPERATING_NOTES_PATH:
+            b_reasons.append(f"touches {p} {OPERATING_NOTES}")
+        else:
+            b_reasons.append(f"touches {p}")
     if not files:
         b_reasons.append("no changed files")
     if b_reasons:
@@ -1095,6 +1149,65 @@ def fetch_text(path: str, sha: str) -> str | None:
     return base64.b64decode(data["content"]).decode("utf-8", errors="replace")
 
 
+# Tree modes: a folder, and a regular file (120000 is a symlink, 160000 a submodule).
+FOLDER_MODE = "040000"
+REGULAR_MODES = ("100644", "100755")
+
+
+def regular_from_modes(modes: Iterator[tuple[bool, str | None]]) -> bool | None:
+    """Judge a path from the tree modes of its parts, each folder's and then the file's,
+    read lazily: False at the first that is the wrong kind, None at one that can't be read."""
+    for is_file, mode in modes:
+        if mode is None:
+            return None
+        if mode not in (REGULAR_MODES if is_file else (FOLDER_MODE,)):
+            return False
+        if is_file:
+            return True
+    return None
+
+
+def fetch_regular(path: str, sha: str) -> bool | None:
+    """Whether `path` at commit `sha` is a regular file reached through folders only, from
+    GitHub's trees one folder at a time (no `recursive`); None when an entry is missing or
+    an answer can't be read, which the gate treats as not regular."""
+    parts = path.split("/")
+
+    def modes() -> Iterator[tuple[bool, str | None]]:
+        tree = sha
+        for i, part in enumerate(parts):
+            try:
+                data = gh_api(f"git/trees/{tree}")
+            except SystemExit:  # gh failed
+                data = None
+            entries = data.get("tree") if isinstance(data, dict) else None
+            found = [e for e in entries or [] if e.get("path") == part]
+            entry = found[0] if found else {}
+            yield i == len(parts) - 1, entry.get("mode")
+            tree = entry.get("sha")
+
+    return regular_from_modes(modes())
+
+
+def local_regular(path: str, ref: str, cwd: Path | None) -> bool | None:
+    """`fetch_regular` for a local ref, with `git ls-tree` for each folder and the file."""
+    parts = path.split("/")
+
+    def modes() -> Iterator[tuple[bool, str | None]]:
+        for i in range(len(parts)):
+            prefix = "/".join(parts[: i + 1])
+            args = ["ls-tree", "-z", "--full-tree", ref, "--", prefix]
+            try:
+                out = config_mod.git(*config_mod.IGNORE_REPLACE_REFS, *args, cwd=cwd)
+            except (OSError, subprocess.SubprocessError, ValueError):
+                out = None
+            listed = out.stdout.split("\0") if out and out.returncode == 0 else []
+            entry = next((e for e in listed if e.endswith(f"\t{prefix}")), "")
+            yield i == len(parts) - 1, entry.split(" ", 1)[0] or None
+
+    return regular_from_modes(modes())
+
+
 def linked_task_labels(body: str) -> list[set[str]]:
     """The labels of each task the PR body closes."""
     ids = closed_tasks(body)
@@ -1152,6 +1265,15 @@ def local_changed_files(
             # GitHub's patch starts at the first hunk, with no file header lines.
             f.patch = diff[diff.find("@@") :] if "@@" in diff else ""
             f.text = _local_git(["show", f"{ref}:{path}"], top)
+        if path == config_mod.OPERATING_NOTES_PATH and not f.removed:
+            diff = _local_git(
+                ["diff", "--no-color", "--no-ext-diff", "--no-textconv", base, ref]
+                + ["--", path],
+                top,
+            )
+            # As GitHub's: from the first hunk, and none for a binary file.
+            f.patch = diff[diff.find("@@") :] if "@@" in diff and not binary else None
+            f.regular = local_regular(path, ref, top)
         files.append(f)
     return files
 
@@ -1225,6 +1347,8 @@ def classify_pr(
     for f in files:
         if f.path in split_toml_paths() and not f.removed:
             f.text = fetch_text(f.path, pr["head"]["sha"])
+        if f.path == config_mod.OPERATING_NOTES_PATH and not f.removed:
+            f.regular = fetch_regular(f.path, pr["head"]["sha"])
     # The commits and the compare are read only when they could change the result.
     if not size_blocks(files):
         return classify(files, needs_human)
@@ -1537,6 +1661,8 @@ def refuse(number: int, failures: list[str]) -> NoReturn:
 
 
 def cmd_merge(number: int, dry_run: bool) -> None:
+    if not dry_run:
+        provenance.refuse_from_checkout(f"merging PR #{number}", cfg().repo)
     pr = fetch_pr(number)
     comments = fetch_comments(number)
     result = classify_pr(pr, comments)

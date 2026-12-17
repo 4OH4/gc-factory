@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import io
 import json
 import os
 import subprocess
@@ -26,7 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from . import config as config_mod
-from . import deliver, lead, tier, usage
+from . import deliver, lead, provenance, tier, usage
 
 TIMEOUT = 120  # seconds
 WORKTREES = lead.WORKTREES
@@ -299,6 +300,12 @@ def deliver_when_ready(number: int, mark_ready: bool) -> dict[str, Any]:
     if stage not in READY_STAGES:
         result["lastLine"] = f"PR #{number} is at {stage}, not ready for delivery"
         return result
+    refusal = io.StringIO()
+    try:  # as `gc-factory deliver` does, before it labels or posts anything
+        with contextlib.redirect_stdout(refusal):
+            provenance.refuse_from_checkout(f"merging PR #{number}", tier.cfg().repo)
+    except SystemExit:
+        return {**result, "outcome": "stopped", "lastLine": refusal.getvalue().strip()}
     lines: list[str] = []
     try:
         with silenced():

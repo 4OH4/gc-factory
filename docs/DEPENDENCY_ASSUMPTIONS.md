@@ -121,12 +121,12 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - How to check: after an update, run `gc-factory version` in the open session, again after `/clear`, then run `/reload-plugins` and `gc-factory version` again, and finally quit Claude Code, start it and run `gc-factory version` once more. The entry is wrong, and fails, if the `/clear` check prints the new version or the restart check prints the old one. It holds if the first two print the old version and the last prints the new one. Record what `/reload-plugins` printed, but it neither confirms nor fails the entry: if it loads the new version, add it to the entry as a lighter way to update.
 - Last confirmed: holds on Claude Code 2.1.334 (2026-12-12), the version CC-13 records for the same update, in the VS Code extension: after the 11:33 UTC update to 0.3.0, a lead restarted with `/clear` still ran 0.2.0, and only a full quit and start loaded 0.3.0.
 
-**CC-15. Claude Code records each installed plugin in `<config folder>/plugins/installed_plugins.json`, under `plugins["<name>@<marketplace>"]`, as a list of entries with `scope` and `installPath`, where the install path holds the plugin's files at that version; and it adds a plugin's `bin/` to PATH only in its own shell.**
+**CC-15. Claude Code records each installed plugin in `<config folder>/plugins/installed_plugins.json`, under `plugins["<name>@<marketplace>"]`, as a list of entries with `scope` and `installPath`, where the install path holds the plugin's files at that version, outside any git work tree; and it adds a plugin's `bin/` to PATH only in its own shell.**
 - How solid: observed on Claude Code 2.1.334; not documented as a stable interface. CC-13 already reads the same file.
-- Relied on by: `scripts/gc_factory/launcher.py` (the owner's launcher and its status check) and `gc-factory doctor`'s `owner's terminal` line.
-- If wrong: loud, except one case. If the file is missing, has no entry for the plugin, or points at a folder that is gone, the launcher prints one line naming the problem and `claude plugin install`, and exits 1; doctor's line warns. If the record points at an older install folder that still exists, the launcher runs that old copy without a word.
-- How to check: after `claude plugin update`, run `gc-factory version` in a terminal outside Claude Code and compare it with the version `/plugin` shows.
-- Last confirmed: holds on Claude Code 2.1.334 (2026-12-15): the record had the shape described, and a launcher installed into a scratch folder ran `gc-factory version` (0.3.0) with only `/usr/bin:/bin` on PATH.
+- Relied on by: `scripts/gc_factory/launcher.py` (the owner's launcher and its status check), `gc-factory doctor`'s `owner's terminal` line, and `scripts/gc_factory/provenance.py` (the checkout check: the installed copy is not in a git work tree, so it never refuses to merge).
+- If wrong: loud, except one case. If the file is missing, has no entry for the plugin, or points at a folder that is gone, the launcher prints one line naming the problem and `claude plugin install`, and exits 1; doctor's line warns. If the record points at an older install folder that still exists, the launcher runs that old copy without a word. If an install folder were a git clone of this repo, every merge and status post here would stop with the checkout refusal (loud).
+- How to check: after `claude plugin update`, run `gc-factory version` in a terminal outside Claude Code and compare it with the version `/plugin` shows, and `git -C <install path> rev-parse --show-toplevel`, which should fail.
+- Last confirmed: holds on Claude Code 2.1.334 (2026-12-15): the record had the shape described, and a launcher installed into a scratch folder ran `gc-factory version` (0.3.0) with only `/usr/bin:/bin` on PATH. On 2026-12-17 no install folder from 0.1.0 to 0.4.0 was in a git work tree.
 
 **CC-16. Claude Code sets `CLAUDE_PID` in the environment of the shell commands it runs, to the process id of the Claude Code process that runs the session, and that process ends when the session does.**
 - How solid: undocumented; observed.
@@ -169,6 +169,13 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - If wrong: fails loud. The call errors, and the script can be passed inline instead.
 - How to check: run `Workflow({scriptPath: <a file in the installed plugin's folder>, args: {...}})` with a script that only returns `args`.
 - Last confirmed: holds for a file in the session's scratch folder under `/tmp` on 2.1.347 (2026-12-16, task #217). The plugin's own folder is not yet confirmed.
+
+**CC-22. Claude Code loads `CLAUDE.md`, and `CLAUDE.local.md` beside it when present, into every session and every subagent it starts, the plugin's agents and workflow agents included, and expands an `@path` import of a file inside the working directory into that context with no prompt; an import of a file outside the working directory asks once ("Allow external CLAUDE.md file imports?", in Claude Code 2.1.334's own text).**
+- How solid: documented (Claude Code's memory page; not re-read for this entry, as agents make no outbound requests).
+- Relied on by: the operating notes, `docs/OPERATING.md`, which `templates/CLAUDE.md` imports in its `workflow` section; `CLAUDE.local.md` on the fixed Tier C list and the gate's Tier C reason for an `@` import added to the notes (`scripts/gc_factory/config.py`, `scripts/gc_factory/tier.py`); `agents/reviewer.md` step 9; decision record 0060.
+- If wrong: silent. The notes don't reach agents, so know-how moved out of `CLAUDE.md` is lost to them; no limit loosens, because the limits stay in `CLAUDE.md`.
+- How to check: in a scratch repository after `gc-factory init`, write "The codeword is heron." in `docs/OPERATING.md`, start Claude Code there, and ask the session, a `gc-factory:worker` agent started with `isolation: worktree`, and an agent inside a workflow for the codeword. Each should answer without reading the file. Then record the version and result here.
+- Last confirmed: not yet confirmed.
 
 ## GitHub
 

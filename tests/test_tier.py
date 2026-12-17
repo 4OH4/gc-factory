@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from gc_factory import tier
+from gc_factory import gh, tier
 from support import (
     CHECKS_LINE,
     CHECKS_PATH_RE,
@@ -28,6 +28,7 @@ from support import (
     TIP_PATH,
     check_pages,
     check_run,
+    checkout_refusal,
     commit_status,
     fixture_config,
     owned,
@@ -2578,6 +2579,35 @@ def test_merge_merges_tier_b_with_its_entry(monkeypatch: pytest.MonkeyPatch) -> 
 def test_merge_dry_run_merges_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
     calls = fake_github(monkeypatch, pr(title="docs: x"), REVIEWED)
     tier.cmd_merge(70, dry_run=True)
+    assert not [p for p, _ in calls if p.endswith(("/merge", "/labels"))]
+
+
+def test_merge_from_a_checkout_of_the_project_is_refused_before_any_github_read(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    code_in_checkout: Path,
+) -> None:
+    calls = fake_github(monkeypatch, pr(title="docs: x"), REVIEWED)
+    ran: list[tuple[str, ...]] = []
+    monkeypatch.setattr(gh, "run", lambda *args, **_: ran.append(args))
+    with pytest.raises(SystemExit) as exit_info:
+        tier.main(["merge", "40"])
+    assert exit_info.value.code == 2
+    refusal = checkout_refusal("merging PR #40", code_in_checkout)
+    assert refusal in capsys.readouterr().out.splitlines()
+    assert calls == [] and ran == []
+
+
+def test_a_dry_run_from_a_checkout_of_the_project_still_runs_the_gate(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    code_in_checkout: Path,
+) -> None:
+    calls = fake_github(monkeypatch, pr(title="docs: x"), REVIEWED)
+    tier.main(["merge", "70", "--dry-run"])
+    out = capsys.readouterr().out
+    assert f"PR #70: gate passes at {HEAD[:7]} (dry run, not merged)" in out
+    assert "pulls/70" in [p for p, _ in calls]
     assert not [p for p, _ in calls if p.endswith(("/merge", "/labels"))]
 
 

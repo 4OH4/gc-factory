@@ -52,6 +52,15 @@ def use_small_project(toml: str = "") -> Config:
     return config
 
 
+def checkout_refusal(action: str, top: Path, repo: str = REPO) -> str:
+    """The line `gc-factory` prints when it refuses to `action` from a checkout of `repo`."""
+    return (
+        f"gc-factory: not {action}: this gc-factory runs from {top}, a checkout of {repo}. "
+        "Merges and status posts run only from the installed plugin (decision record "
+        "0059); 'type -a gc-factory' shows which copy comes first on the PATH."
+    )
+
+
 def gate_failures_with(classification: Any, header: str) -> list[str]:
     """The gate's failures for a PR with this header line that is otherwise ready: open,
     clean, reviewed at its head SHA and green in CI."""

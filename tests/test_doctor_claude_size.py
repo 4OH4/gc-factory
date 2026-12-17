@@ -81,3 +81,21 @@ def test_the_status_compares_the_whole_file_not_only_project_sections() -> None:
     assert doctor.claude_size(marked(5000) + text_of(10), 2156).status == doctor.WARN
     # Whole file 2,500, with 2,000 of it in project sections: ok.
     assert doctor.claude_size(marked(500) + text_of(2000), 2156).status == doctor.OK
+
+
+def test_the_operating_notes_count_towards_the_size_and_are_named(
+    tmp_path: Path,
+) -> None:
+    # Under one and a half times the template by itself, over it with the notes added.
+    own = int(TEMPLATE_WORDS * 1.5) - 50
+    config = fixture_config()
+    (tmp_path / config.doc("claude")).write_text(text_of(own), encoding="utf-8")
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs/OPERATING.md").write_text(text_of(100), encoding="utf-8")
+    (line,) = size_line(tmp_path)
+    assert line.status == doctor.WARN
+    assert line.detail == (
+        f"{own + 100:,} words in all, 100 of them in docs/OPERATING.md and {own:,} in "
+        f"project sections (the plugin's template: {TEMPLATE_WORDS:,}); every agent "
+        "reads them on every dispatch"
+    )

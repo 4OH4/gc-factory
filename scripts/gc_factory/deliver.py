@@ -29,7 +29,7 @@ import sys
 from collections.abc import Callable
 from typing import Any
 
-from . import checks, gh, tasks, tier
+from . import checks, gh, provenance, tasks, tier
 
 
 class _Tee(io.TextIOBase):
@@ -310,6 +310,8 @@ def main(argv: list[str] | None = None) -> None:
     number = args.pr.lstrip("#")
     if not number.isdigit():
         parser.error(f"expected a PR number, not {args.pr!r}")
+    if not args.dry_run:
+        provenance.refuse_from_checkout(f"merging PR #{number}", tier.cfg().repo)
     tier.print_warnings()
     code = deliver(int(number), dry_run=args.dry_run, mark_ready=args.mark_ready)
     sys.stdout.flush()

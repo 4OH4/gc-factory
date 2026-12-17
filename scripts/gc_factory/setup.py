@@ -17,8 +17,9 @@ map it onto the convention or merge the factory's sections into it.
 `upgrade` replaces everything above "## Project-specific" in `docs/AUTOMATION.md`, and each
 `gc-factory:begin` ... `gc-factory:end` section of `CLAUDE.md`, with the plugin's current
 versions. Project sections are kept. It also adds each document the convention gained since
-the project was set up (`ADDED_DOCS`, such as `docs/RISKS.md`) that is missing, and never
-changes one that exists.
+the project was set up (`added_doc_paths`: `docs/RISKS.md` and the operating notes,
+`docs/OPERATING.md`) that is missing, and never changes one that exists. When `CLAUDE.md`
+starts importing operating notes the project already had, it names them for the owner to read.
 
 The files these commands write are Tier C: the skill commits them to a branch and opens a
 PR for the human to merge. Agents never write `.claude/settings.json`; `settings` prints the
@@ -38,9 +39,19 @@ from . import config as config_mod
 from .config import Config
 
 TEMPLATES = Path(__file__).resolve().parent.parent.parent / "templates"
-# The [docs] keys of documents the convention gained after projects were set up: `upgrade`
-# writes each one that is missing, from its template, and never touches one that exists.
-ADDED_DOCS = ("risks",)
+# What `upgrade` prints after it adds the operating notes, so the project's lead learns to
+# propose the move from the command that applies it (CLAUDE.md rule 4).
+PROPOSE_MOVE = (
+    "  then propose moving operating know-how out of CLAUDE.md's project sections into it, "
+    'in a Tier C PR of its own (the test is in CLAUDE.md, "Operating notes")'
+)
+# What `upgrade` prints when CLAUDE.md starts importing notes the project already had, which
+# the upgrade PR's diff doesn't show.
+KEPT_NOTES = (
+    f"the existing {config_mod.OPERATING_NOTES_PATH}, which CLAUDE.md now imports into every "
+    "agent's context: ask the owner in the upgrade PR to read it (operating notes only, no "
+    "@ imports)"
+)
 PLACEHOLDER_RE = re.compile(r"\{\{[A-Z0-9_]+\}\}")
 BLOCK_RE = re.compile(
     r"<!-- gc-factory:begin (?P<name>[\w-]+) -->\n.*?<!-- gc-factory:end (?P=name) -->",
@@ -115,6 +126,12 @@ def is_python_default(root: Path) -> bool:
     )
 
 
+def added_doc_paths(config: Config) -> tuple[str, ...]:
+    """The documents the convention gained after projects were set up: `upgrade` writes each
+    one that is missing, from its template, and never touches one that exists."""
+    return (config.doc("risks"), config_mod.OPERATING_NOTES_PATH)
+
+
 def file_map(
     config: Config,
     with_action: bool,
@@ -134,6 +151,7 @@ def file_map(
         (docs / "REVIEW.md", config.doc("review")),
         (docs / "DEFERRED_WORK.md", config.doc("deferred")),
         (docs / "RISKS.md", config.doc("risks")),
+        (docs / "OPERATING.md", config_mod.OPERATING_NOTES_PATH),
         (docs / "PROJECT_NARRATIVE.md", config.doc("narrative")),
         (
             docs / "decisions" / "0000-template.md",
@@ -470,6 +488,7 @@ def cmd_upgrade(args: argparse.Namespace) -> None:
     template_method = (TEMPLATES / "docs" / "AUTOMATION.md").read_text(encoding="utf-8")
     template_claude = (TEMPLATES / "CLAUDE.md").read_text(encoding="utf-8")
     report = []
+    notes_kept = False
     if automation.exists():
         current = automation.read_text(encoding="utf-8")
         new = upgrade_automation(current, template_method)
@@ -482,6 +501,13 @@ def cmd_upgrade(args: argparse.Namespace) -> None:
     if claude.exists():
         current = claude.read_text(encoding="utf-8")
         new, changed = upgrade_claude(current, template_claude, filled)
+        notes = root / config_mod.OPERATING_NOTES_PATH
+        imports = f"@{config_mod.OPERATING_NOTES_PATH}"
+        notes_kept = (
+            (notes.exists() or notes.is_symlink())
+            and imports not in current.splitlines()
+            and imports in new.splitlines()
+        )
         if changed:
             report.append(
                 f"{config.doc('claude')}: factory sections {', '.join(changed)}"
@@ -490,6 +516,8 @@ def cmd_upgrade(args: argparse.Namespace) -> None:
                 claude.write_text(new, encoding="utf-8")
     verb = "would update" if args.dry_run else "updated"
     lines = [f"{verb} {line}" for line in report]
+    if notes_kept:
+        lines.append(f"{'would keep' if args.dry_run else 'kept'} {KEPT_NOTES}")
     lines += add_documents(root, config, filled, args.dry_run)
     print("\n".join(lines) or "already up to date")
 
@@ -497,12 +525,11 @@ def cmd_upgrade(args: argparse.Namespace) -> None:
 def add_documents(
     root: Path, config: Config, filled: dict[str, str], dry_run: bool
 ) -> list[str]:
-    """Write each `ADDED_DOCS` document that is missing, from its template; one line each.
-    A path that exists, whatever it holds, is never written."""
+    """Write each `added_doc_paths` document that is missing, from its template; one line
+    each. A path that exists, whatever it holds, is never written."""
     templates = {target: template for template, target in file_map(config, False)}
     lines = []
-    for key in ADDED_DOCS:
-        target = config.doc(key)
+    for target in added_doc_paths(config):
         path = root / target
         if path.exists() or path.is_symlink():
             continue
@@ -512,6 +539,8 @@ def add_documents(
             with path.open("x", encoding="utf-8") as out:
                 out.write(text)
         lines.append(f"{'would add' if dry_run else 'added'} {target}")
+        if target == config_mod.OPERATING_NOTES_PATH and not dry_run:
+            lines.append(PROPOSE_MOVE)
     return lines
 
 

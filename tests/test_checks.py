@@ -26,6 +26,7 @@ from support import (
     REPO,
     check_pages,
     check_run,
+    checkout_refusal,
     commit_status,
     git,
     make_repo,
@@ -437,6 +438,21 @@ def test_a_refused_post_prints_githubs_message_and_fails(
     assert code == 1
     assert "Validation Failed (synthetic refusal)" in out
     assert "merge check: passed" not in out
+
+
+def test_post_status_from_a_checkout_of_the_project_posts_nothing_and_exits_2(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    code_in_checkout: Path,
+) -> None:
+    github = FakeGitHub()
+    monkeypatch.setattr(gh, "run", github)
+    with pytest.raises(SystemExit) as exit_info:
+        checks.post_status(REPO, "f" * 40, "success", f"base={'e' * 40} test=pass")
+    assert exit_info.value.code == 2
+    refusal = checkout_refusal(f"posting the {CONTEXT} status", code_in_checkout)
+    assert refusal in capsys.readouterr().out.splitlines()
+    assert github.posts == []
 
 
 @pytest.mark.parametrize(

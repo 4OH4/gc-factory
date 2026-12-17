@@ -1206,27 +1206,32 @@ def test_upgrade_adds_a_missing_risks_document_and_dry_run_writes_nothing(
     assert "already up to date" in capsys.readouterr().out
 
 
-def test_upgrade_never_changes_an_existing_risks_document(
+@pytest.mark.parametrize("path", ["docs/RISKS.md", "docs/OPERATING.md"])
+def test_upgrade_never_changes_an_existing_added_document(
     tmp_path: Path,
     git_env: None,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
+    path: str,
 ) -> None:
     root = fresh_repo(tmp_path, git_env)
     run_init(root, monkeypatch)
-    own = b"# Known risks\n\n## 1. Ours\n"
-    (root / "docs/RISKS.md").write_bytes(own)
+    own = b"# Ours\n\n## 1. Ours\n"
+    (root / path).write_bytes(own)
     capsys.readouterr()
     cli.main(["upgrade"])
-    assert (root / "docs/RISKS.md").read_bytes() == own
+    assert (root / path).read_bytes() == own
     out = capsys.readouterr().out
-    assert "RISKS" not in out and "already up to date" in out
+    assert path not in out and "already up to date" in out
 
 
 def test_upgrade_adds_only_the_documents_the_convention_gained(
     tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    assert setup.ADDED_DOCS == ("risks",)
+    assert setup.added_doc_paths(config_mod.defaults()) == (
+        "docs/RISKS.md",
+        "docs/OPERATING.md",
+    )
     root = old_project(tmp_path, git_env, monkeypatch)
     (root / "docs/DEFERRED_WORK.md").unlink(missing_ok=True)
     cli.main(["upgrade"])
@@ -1249,13 +1254,14 @@ def test_an_added_document_is_rendered_from_its_template(
 ) -> None:
     template = tmp_path / "RISKS.md"
     template.write_text("# Known risks in {{PROJECT_NAME}}\n", encoding="utf-8")
-    monkeypatch.setattr(
-        setup, "file_map", lambda config, with_action: [(template, "docs/RISKS.md")]
-    )
+    notes = tmp_path / "OPERATING.md"
+    notes.write_text("# Operating notes\n", encoding="utf-8")
+    pairs = [(template, "docs/RISKS.md"), (notes, "docs/OPERATING.md")]
+    monkeypatch.setattr(setup, "file_map", lambda *a, **k: pairs)
     root = tmp_path / "project"
     filled = {"{{PROJECT_NAME}}": "Demo"}
     lines = setup.add_documents(root, config_mod.defaults(), filled, dry_run=False)
-    assert lines == ["added docs/RISKS.md"]
+    assert lines[0] == "added docs/RISKS.md"
     text = (root / "docs/RISKS.md").read_text(encoding="utf-8")
     assert text == "# Known risks in Demo\n"
 
@@ -1268,5 +1274,131 @@ def test_a_dangling_symlink_at_an_added_document_is_left_alone(
     link.parent.mkdir()
     link.symlink_to(tmp_path / "elsewhere.md")
     lines = setup.add_documents(tmp_path, config_mod.defaults(), {}, dry_run=dry_run)
-    assert lines == []
+    assert not [line for line in lines if "docs/RISKS.md" in line]
     assert link.is_symlink() and not (tmp_path / "elsewhere.md").exists()
+
+
+# --- the operating notes: init, upgrade and doctor ---------------------------------------
+
+NOTES = "docs/OPERATING.md"
+IMPORT_LINE = "@docs/OPERATING.md"
+PROPOSE = (
+    "  then propose moving operating know-how out of CLAUDE.md's project sections into it, "
+    'in a Tier C PR of its own (the test is in CLAUDE.md, "Operating notes")'
+)
+WORKFLOW_RE = re.compile(
+    r"<!-- gc-factory:begin workflow -->\n.*?<!-- gc-factory:end workflow -->",
+    re.DOTALL,
+)
+
+
+def test_init_installs_the_operating_notes_and_claude_md_imports_them(
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = fresh_repo(tmp_path, git_env)
+    run_init(root, monkeypatch)
+    assert (root / NOTES).is_file()
+    workflow = WORKFLOW_RE.search((root / "CLAUDE.md").read_text(encoding="utf-8"))
+    assert workflow and IMPORT_LINE in workflow.group(0).splitlines()
+
+
+def test_the_notes_template_and_claude_mds_subsection_stay_short() -> None:
+    notes = (setup.TEMPLATES / "docs" / "OPERATING.md").read_text(encoding="utf-8")
+    assert len(notes.split()) < 80
+    lines = (setup.TEMPLATES / "CLAUDE.md").read_text(encoding="utf-8").splitlines()
+    start = lines.index("### Operating notes")
+    assert lines.index("### The human's role") < start
+    end = lines.index(IMPORT_LINE)
+    assert start < end < lines.index("<!-- gc-factory:end workflow -->")
+    assert len(" ".join(lines[start:end]).split()) < 80
+
+
+def test_upgrade_adds_the_operating_notes_and_their_import_and_keeps_project_sections(
+    tmp_path: Path,
+    git_env: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = fresh_repo(tmp_path, git_env)
+    run_init(root, monkeypatch)
+    (root / NOTES).unlink(missing_ok=True)
+    claude = root / "CLAUDE.md"
+    old = WORKFLOW_RE.sub(
+        lambda _: (
+            "<!-- gc-factory:begin workflow -->\n## Workflow\n\nOld rules.\n"
+            "<!-- gc-factory:end workflow -->"
+        ),
+        claude.read_text(encoding="utf-8"),
+    ).replace("## Code conventions", "## Code conventions\n\nUse tabs.")
+    claude.write_text(old, encoding="utf-8")
+    capsys.readouterr()
+
+    cli.main(["upgrade", "--dry-run"])
+    assert f"would add {NOTES}" in capsys.readouterr().out.splitlines()
+    assert not (root / NOTES).exists()
+    assert claude.read_text(encoding="utf-8") == old
+
+    cli.main(["upgrade"])
+    out = capsys.readouterr().out.splitlines()
+    assert out[out.index(f"added {NOTES}") + 1] == PROPOSE
+    template = (setup.TEMPLATES / "docs" / "OPERATING.md").read_text(encoding="utf-8")
+    assert (root / NOTES).read_text(encoding="utf-8") == template
+    new = claude.read_text(encoding="utf-8")
+    workflow = WORKFLOW_RE.search(new)
+    assert workflow and IMPORT_LINE in workflow.group(0).splitlines()
+    assert setup.BLOCK_RE.sub("", new) == setup.BLOCK_RE.sub("", old)
+
+
+def test_upgrade_dry_run_proposes_no_move_of_notes_it_has_not_added(
+    tmp_path: Path,
+    git_env: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = fresh_repo(tmp_path, git_env)
+    run_init(root, monkeypatch)
+    (root / NOTES).unlink()
+    capsys.readouterr()
+    cli.main(["upgrade", "--dry-run"])
+    out = capsys.readouterr().out.splitlines()
+    assert f"would add {NOTES}" in out
+    assert PROPOSE not in out
+
+
+def test_upgrade_names_existing_notes_that_claude_md_starts_importing(
+    tmp_path: Path,
+    git_env: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = fresh_repo(tmp_path, git_env)
+    run_init(root, monkeypatch)
+    own = b"# Runbook\n\n@docs/deploy.md\n"
+    (root / NOTES).write_bytes(own)
+    claude = root / "CLAUDE.md"
+    claude.write_text(
+        WORKFLOW_RE.sub(
+            "<!-- gc-factory:begin workflow -->\nOld.\n<!-- gc-factory:end workflow -->",
+            claude.read_text(encoding="utf-8"),
+        ),
+        encoding="utf-8",
+    )
+    capsys.readouterr()
+    for run, verb in ((["--dry-run"], "would keep"), ([], "kept")):
+        cli.main(["upgrade", *run])
+        assert f"{verb} {setup.KEPT_NOTES}" in capsys.readouterr().out.splitlines()
+    assert "docs/OPERATING.md, which CLAUDE.md now imports" in setup.KEPT_NOTES
+    assert (root / NOTES).read_bytes() == own
+    cli.main(["upgrade"])
+    assert capsys.readouterr().out.strip() == "already up to date"
+
+
+def test_a_project_without_the_operating_notes_gets_a_warning_naming_them(
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = fresh_repo(tmp_path, git_env)
+    run_init(root, monkeypatch)
+    (root / NOTES).unlink(missing_ok=True)
+    check = new_documents(root)
+    assert check.status == doctor.WARN
+    assert NOTES in check.detail and "gc-factory upgrade" in check.detail
