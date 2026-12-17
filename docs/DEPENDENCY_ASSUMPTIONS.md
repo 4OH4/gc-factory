@@ -191,6 +191,27 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - How to check: start a `general-purpose` agent with `run_in_background: true` and have it run `ToolSearch` with `select:Workflow`; it reports whether the tool was found.
 - Last confirmed: holds on 2.1.347 (2026-12-16, task #217).
 
+**CC-25. A workflow run's records are in `<config>/projects/<folder>/<session id>/subagents/workflows/wf_<run id>/`, with `journal.jsonl` recording each agent's `started` and `result` by `agentId`, and `agent-<id>.jsonl` written as the agent works.**
+- How solid: undocumented; observed on 2.1.347 (task 217's run and its folder on this machine).
+- Relied on by: `scripts/gc_factory/runs.py`, and `gc-factory status --wait --run` through it; `skills/lead-start/SKILL.md` ("When the waiter exits": the `hung:` rule).
+- If wrong: loud if the folder moves, through the `has no records` line. Silent if the transcript stops being written as an agent works: every agent then looks hung, and the lead restarts runs for nothing.
+- How to check: start a workflow, find its folder with `gc-factory status --since <now> --wait --run <run id> --hung-minutes 1`, and compare the journal's records with the agents that ran.
+- Last confirmed: holds on 2.1.347 (2026-12-16, task #217).
+
+**CC-26. A workflow agent that runs a command in the background is woken by its exit, as the main session is (CC-17).**
+- How solid: undocumented; not yet confirmed.
+- Relied on by: `scripts/workflows/batch.js`'s step agents and the judgement call's `gh pr checks --watch`.
+- If wrong: the agent hangs, which the waiter's `hung:` line reports.
+- How to check: a workflow agent runs `sleep 30` in the background and reports when it was woken.
+- Last confirmed: not yet confirmed.
+
+**CC-27. `TaskStop` with a Workflow call's task ID stops the run and its agents.**
+- How solid: undocumented; not yet confirmed.
+- Relied on by: `skills/lead-start/SKILL.md` ("When the waiter exits": the second `hung:` line).
+- If wrong: loud. The call fails, and the owner stops the run in `/workflows`.
+- How to check: start a workflow of one agent that sleeps, call `TaskStop` with the call's task ID, and see whether the agent's transcript stops growing.
+- Last confirmed: not yet confirmed.
+
 ## GitHub
 
 **GH-01. A required status check is satisfied by a commit status posted with any token that has write access. GitHub does not check what produced it.**
