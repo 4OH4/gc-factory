@@ -1128,3 +1128,44 @@ def test_start_deletes_leftover_refs_of_removed_worktrees_only(
     refs = git("for-each-ref", "--format=%(refname)", "refs/gc-factory", cwd=repo)
     assert refs.splitlines() == ["refs/gc-factory/leftover/wf_abc-4"]
     assert [ln for ln in capsys.readouterr().out.splitlines() if "wf_abc-3" in ln]
+
+
+def test_start_keeps_a_leftover_ref_holding_a_commit_no_remote_has(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pushed = git("rev-parse", "origin/main", cwd=repo)
+    tree = git("rev-parse", "origin/main^{tree}", cwd=repo)
+    unpushed = git("commit-tree", tree, "-p", pushed, "-m", "unsaved", cwd=repo)
+    git("update-ref", "refs/gc-factory/leftover/wf_abc-5", unpushed, cwd=repo)
+    git("update-ref", "refs/gc-factory/leftover/wf_abc-6", pushed, cwd=repo)
+    fake_session(repo, monkeypatch)
+
+    lead.cmd("start")
+
+    refs = git("for-each-ref", "--format=%(refname)", "refs/gc-factory", cwd=repo)
+    assert refs.splitlines() == ["refs/gc-factory/leftover/wf_abc-5"]
+    kept = capsys.readouterr().out.split("Kept back", 1)[1]
+    assert [ln for ln in kept.splitlines() if "wf_abc-5" in ln]
+    assert "wf_abc-6" not in kept
+
+
+def test_start_keeps_a_leftover_ref_when_rev_list_cannot_check_it(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pushed = git("rev-parse", "origin/main", cwd=repo)
+    git("update-ref", "refs/gc-factory/leftover/wf_abc-7", pushed, cwd=repo)
+    real = lead.run
+
+    def failing_rev_list(*args: str, **kwargs: Any) -> Any:
+        if args[:2] == ("git", "rev-list"):
+            return subprocess.CompletedProcess(args, 128, "", "fatal: bad object")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(lead, "run", failing_rev_list)
+    fake_session(repo, monkeypatch)
+
+    lead.cmd("start")
+
+    refs = git("for-each-ref", "--format=%(refname)", "refs/gc-factory", cwd=repo)
+    assert refs.splitlines() == ["refs/gc-factory/leftover/wf_abc-7"]
+    assert "wf_abc-7" in capsys.readouterr().out.split("Kept back", 1)[1]

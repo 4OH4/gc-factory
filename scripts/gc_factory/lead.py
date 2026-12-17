@@ -398,14 +398,27 @@ def tidy_branches(
     return kept
 
 
-def tidy_leftover_refs(root: Path) -> None:
-    """Delete each `refs/gc-factory/leftover/<name>` whose worktree folder is gone."""
+def tidy_leftover_refs(root: Path) -> list[str]:
+    """Delete each `refs/gc-factory/leftover/<name>` whose worktree folder is gone and
+    whose commits are all on a remote branch. Returns what was kept, with the reason."""
+    kept: list[str] = []
     refs = out("git", "for-each-ref", "--format=%(refname)", LEFTOVER, cwd=root)
     for ref in refs.splitlines():
         name = ref.removeprefix(f"{LEFTOVER}/")
-        if not (root / WORKTREES / name).exists():
-            run("git", "update-ref", "-d", ref, cwd=root)
-            print(f"deleted leftover ref {name} (its worktree is gone)")
+        if (root / WORKTREES / name).exists():
+            continue
+        unpushed = run(
+            "git", "rev-list", ref, "--not", "--remotes", cwd=root, check=False
+        )
+        if unpushed.returncode != 0 or unpushed.stdout.strip():
+            kept.append(
+                f"leftover ref {name}: holds commits no remote branch has "
+                f"(or they could not be checked); inspect {ref}"
+            )
+            continue
+        run("git", "update-ref", "-d", ref, cwd=root)
+        print(f"deleted leftover ref {name} (its worktree is gone)")
+    return kept
 
 
 # The exit code of the last failed `board show`, for `status_board(None)` to name.
@@ -521,7 +534,7 @@ def cmd(kind: str) -> None:
 
     step("Tidy worktrees and branches")
     merged_heads = merged_pr_heads(config.repo)
-    tidy_leftover_refs(root)
+    warnings += tidy_leftover_refs(root)
     safe: list[Path] = []
     warnings += tidy_worktrees(root, merged_heads, default, safe)
     warnings += tidy_branches(root, merged_heads, default)
