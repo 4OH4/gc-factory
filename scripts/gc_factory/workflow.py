@@ -153,6 +153,16 @@ def release(path: Path) -> dict[str, Any]:
         raise Refused(f"{top} is locked")
     state = inspect(top)
     leftover = None if state["clean"] else save_leftover(top)
+    if state["clean"]:
+        # an earlier, unclean release saved one; its work has since been committed
+        ref = f"{LEFTOVER}/{top.name}"
+        if (
+            git(
+                "rev-parse", "--verify", "--quiet", ref, cwd=top, check=False
+            ).returncode
+            == 0
+        ):
+            git("update-ref", "-d", ref, cwd=top)
     git("switch", "--detach", cwd=top)
     return {"worktree": str(top), "leftover": leftover, **state}
 
@@ -373,7 +383,7 @@ def main(argv: list[str] | None = None) -> None:
         parser.error("give at least one of --usage, --settle, --free, --deliver")
     if args.mark_ready and args.deliver is None:
         parser.error("--mark-ready needs --deliver")
-    root = lead.main_checkout()
+    root = lead.main_checkout() if args.settle or args.free else Path.cwd()
     reading = usage_reading() if args.usage else None
     settled = [settle(Path(p), root) for p in args.settle]
     for branch in args.free:

@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 from gc_factory import config, context, gh, lead
+from gc_factory import workflow as workflow_mod
 from gc_factory.config import Config
 from support import OWNER, REPO, FakeActions, git, make_repo, scheduled_run, workflow
 
@@ -1169,3 +1170,81 @@ def test_start_keeps_a_leftover_ref_when_rev_list_cannot_check_it(
     refs = git("for-each-ref", "--format=%(refname)", "refs/gc-factory", cwd=repo)
     assert refs.splitlines() == ["refs/gc-factory/leftover/wf_abc-7"]
     assert "wf_abc-7" in capsys.readouterr().out.split("Kept back", 1)[1]
+
+
+# --- leftover refs made by `workflow.save_leftover` (task 286) -------------------------
+
+
+def leftover_on(repo: Path, branch: str | None) -> str:
+    """As the workflow makes one: a worktree with a file left in it, saved by
+    `save_leftover`, then its folder removed. `branch` None means a detached worktree
+    at `origin/main` (the agent committed nothing); else a pushed task branch with a
+    commit. Returns the ref."""
+    path = repo / ".claude" / "worktrees" / "wf_run-1"
+    if branch is None:
+        git(
+            "worktree", "add", "--quiet", "--detach", str(path), "origin/main", cwd=repo
+        )
+    else:
+        git(
+            "worktree",
+            "add",
+            "--quiet",
+            "-b",
+            branch,
+            str(path),
+            "origin/main",
+            cwd=repo,
+        )
+        (path / "work.txt").write_text("work\n", encoding="utf-8")
+        git("add", "work.txt", cwd=path)
+        git("commit", "--quiet", "-m", "task work", cwd=path)
+        git("push", "--quiet", "origin", branch, cwd=path)
+    (path / "scratch.txt").write_text("scratch\n", encoding="utf-8")
+    workflow_mod.save_leftover(path)
+    git("worktree", "remove", "--force", str(path), cwd=repo)
+    git("fetch", "--quiet", "origin", cwd=repo)
+    return "refs/gc-factory/leftover/wf_run-1"
+
+
+def merge_into_main(repo: Path, branch: str) -> None:
+    git("merge", "--quiet", "--no-ff", "-m", "merge", f"origin/{branch}", cwd=repo)
+    git("push", "--quiet", "origin", "HEAD:main", cwd=repo)
+    git("fetch", "--quiet", "origin", cwd=repo)
+
+
+def test_a_leftover_whose_branch_commit_has_merged_is_deleted(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ref = leftover_on(repo, "task-9-x")
+    merge_into_main(repo, "task-9-x")
+
+    kept = lead.tidy_leftover_refs(repo, "main")
+
+    assert kept == []
+    assert git("for-each-ref", "--format=%(refname)", ref, cwd=repo) == ""
+    assert "wf_run-1" in capsys.readouterr().out
+
+
+def test_a_leftover_whose_branch_has_not_merged_is_kept_with_both_commands(
+    repo: Path,
+) -> None:
+    ref = leftover_on(repo, "task-9-x")
+
+    kept = lead.tidy_leftover_refs(repo)
+
+    assert git("for-each-ref", "--format=%(refname)", ref, cwd=repo) == ref
+    (line,) = kept
+    assert f"git show --stat {ref}" in line
+    assert f"git update-ref -d {ref}" in line
+
+
+def test_a_leftover_saved_with_nothing_committed_is_kept_though_its_parent_is_on_main(
+    repo: Path,
+) -> None:
+    ref = leftover_on(repo, None)
+
+    kept = lead.tidy_leftover_refs(repo)
+
+    assert git("for-each-ref", "--format=%(refname)", ref, cwd=repo) == ref
+    assert len(kept) == 1
