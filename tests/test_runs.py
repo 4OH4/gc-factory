@@ -113,3 +113,36 @@ def test_a_failed_agent_has_ended_and_is_never_quiet(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     assert runs.quiet_agents(folder, NOW, 30) == []
+
+
+def retried(tmp_path: Path, ending: str | None) -> Path:
+    """One call (key `k`, label `worker`) started as a1, then again as a2; a1 is long quiet."""
+    folder = make_run(
+        tmp_path, agents={"a1": ("worker", False, 90), "a2": ("x", False, 90)}
+    )
+    records = [
+        {"type": "started", "key": "k", "agentId": "a1", "label": "worker"},
+        {"type": "started", "key": "k", "agentId": "a2", "label": "worker"},
+    ]
+    if ending:
+        records.append({"type": ending, "key": "k", "agentId": "a2"})
+    (folder / "journal.jsonl").write_text(
+        "".join(json.dumps(r) + "\n" for r in records), encoding="utf-8"
+    )
+    return folder
+
+
+def test_a_finished_retry_leaves_no_quiet_agent(tmp_path: Path) -> None:
+    assert runs.quiet_agents(retried(tmp_path, "result"), NOW, 30) == []
+
+
+def test_a_retry_that_hangs_is_reported_once_under_its_new_id(tmp_path: Path) -> None:
+    [quiet] = runs.quiet_agents(retried(tmp_path, None), NOW, 30)
+    assert quiet.agent_id == "a2"
+
+
+def test_agents_with_one_key_and_different_labels_are_both_kept(tmp_path: Path) -> None:
+    folder = make_run(
+        tmp_path, agents={"a1": ("one", False, 90), "a2": ("two", False, 90)}
+    )
+    assert [q.agent_id for q in runs.quiet_agents(folder, NOW, 30)] == ["a1", "a2"]
