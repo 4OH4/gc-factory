@@ -101,3 +101,15 @@ def test_an_agent_with_no_transcript_is_quiet_since_the_journal_was_written(
     os.utime(folder / "journal.jsonl", (NOW - 45 * 60, NOW - 45 * 60))
     [quiet] = runs.quiet_agents(folder, NOW, 30)
     assert (quiet.agent_id, quiet.quiet_minutes) == ("aaa", 45)
+
+
+def test_a_failed_agent_has_ended_and_is_never_quiet(tmp_path: Path) -> None:
+    folder = make_run(tmp_path, agents={"a1": ("reviewer", False, 90)})
+    journal = folder / "journal.jsonl"
+    journal.write_text(
+        journal.read_text(encoding="utf-8")
+        + json.dumps({"type": "failed", "key": "k", "agentId": "a1"})
+        + "\n",
+        encoding="utf-8",
+    )
+    assert runs.quiet_agents(folder, NOW, 30) == []

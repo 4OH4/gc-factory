@@ -1007,6 +1007,57 @@ def test_a_quiet_workflow_agent_is_reported_at_the_limit_and_at_twice_it_and_no_
     )
     assert (after.code, after.out) == (None, "")
 
+    # still quiet at three times the limit, and beyond: no third line
+    end_process()
+    later = wait(
+        monkeypatch,
+        capsys,
+        Repo(),
+        argv=second.next_argv(),
+        polls=45,
+        start=second.clock.current,
+    )
+    assert (later.code, later.out) == (None, "")
+
+
+def test_two_quiet_agents_in_a_run_are_each_reported_and_next_keeps_the_limit(
+    repo: Path,
+    records: list[dict[str, Any]],
+    config_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    run_records(
+        config_dir,
+        ("aaa", "worker-a", False, 31),
+        ("bbb", "worker-b", False, 31),
+    )
+    run = wait(monkeypatch, capsys, Repo(), "--run", RUN_ID, "--hung-minutes", "20")
+    assert sorted(run.news()) == [
+        f"news: hung: run {RUN_ID} agent worker-a quiet for 31 min",
+        f"news: hung: run {RUN_ID} agent worker-b quiet for 31 min",
+    ]
+    assert "--hung-minutes 20" in run.out.splitlines()[-1]
+
+
+def test_a_failed_workflow_agent_is_never_reported_as_hung(
+    repo: Path,
+    records: list[dict[str, Any]],
+    config_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    run_records(config_dir, ("aaa", "reviewer", False, 31))
+    journal = next(config_dir.glob("projects/*/*/subagents/workflows/*/journal.jsonl"))
+    journal.write_text(
+        journal.read_text(encoding="utf-8")
+        + json.dumps({"type": "failed", "key": "k", "agentId": "aaa"})
+        + "\n",
+        encoding="utf-8",
+    )
+    run = wait(monkeypatch, capsys, Repo(), "--run", RUN_ID, polls=3)
+    assert (run.code, run.out) == (None, "")
+
 
 @pytest.mark.parametrize("given", [f"wf_{RUN_ID}", RUN_ID])
 def test_a_run_id_is_found_with_or_without_its_prefix(
