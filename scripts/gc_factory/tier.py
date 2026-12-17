@@ -11,16 +11,17 @@
 Tiers (the project's docs/AUTOMATION.md §9):
 
 * Tier C: the human merges. The factory's own files (.factory/, .claude/, .github/,
-  CLAUDE.md, CLAUDE.local.md, .mcp.json, .gitignore), the documents the human owns (docs/AUTOMATION.md,
-  docs/PROJECT_CONCEPT.md, and the milestone reports unless [milestones] sign_off is
-  "none"), the files that define the checks ([tiers] check_config_names, and [tool.*]
+  CLAUDE.md, CLAUDE.local.md, .mcp.json, .gitignore), the documents the human owns
+  (docs/AUTOMATION.md, docs/PROJECT_CONCEPT.md, and the milestone reports unless
+  [milestones] sign_off is "none"), the files that define the checks ([tiers] check_config_names, and [tool.*]
   tables in the [tiers] split_toml files), anything in [tiers] tier_c, every
   infrastructure file ([tiers.infra] paths), a change to the operating notes
   (docs/OPERATING.md) that could bring other text into every agent's context
   (`operating_notes_risk`), and any needs-human PR or task.
 * Tier B: the delivery manager merges, with a `Confirm later` entry. Decide-and-record
   changes: the plan, the architecture, REVIEW.md, decision records, the operating notes,
-  anything in [tiers] tier_b (dependencies, contracts), test infrastructure and the evaluation expectations.
+  anything in [tiers] tier_b (dependencies, contracts), test infrastructure and the
+  evaluation expectations.
   Two owner-set settings add to it, and each reason they give names the setting:
   [milestones] sign_off "none" adds the milestone reports; [tiers] early_project adds the
   files that define the checks, .gitignore and the plugin's default [tiers] tier_c
@@ -38,7 +39,8 @@ settings snippet backs up: it allows no `gh api` command, and denies `gh pr merg
 `gh api` command that names a merge and any that names commit statuses (rules that match
 the command's text, so a command that hides the endpoint can still get past them). It
 refuses unless every condition in `gate_failures` holds, and pins the merge to the head SHA
-it checked.
+it checked. It refuses first when its own code sits in a git checkout of the project
+(`provenance`, decision record 0059); a dry run still runs.
 
 Uses the REST API only (separate allowance from GraphQL).
 Requirements: Python 3.11+ (standard library only), git, gh.
