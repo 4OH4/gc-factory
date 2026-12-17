@@ -25,14 +25,14 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 
 **CC-01. An agent started by a subagent runs in the foreground: the start call returns only when that agent has finished.**
 - How solid: differs from documentation. The Agent tool's parameters as the first-level agent saw them (`description`, `prompt`, `subagent_type`, `model`, `effort`, `isolation`) had no `run_in_background`, and the call was not rejected when it was passed.
-- Relied on by: `agents/delivery-manager.md` (the delivery manager works in rounds: it starts every agent it can in one message, then handles all the reports), `skills/lead-start/SKILL.md` (the lead starts long tasks itself, in the background, outside any batch), `templates/docs/AUTOMATION.md` (§5.1, §5.3), `docs/ARCHITECTURE.md` ("What the design relies on in Claude Code"). The design follows decision record 0048, and no brief relies on a subagent's background starts.
-- If wrong: harmless. If nested starts began to run in the background, the delivery manager's rounds would still work, because it would still start its agents in one message and handle their reports. Nothing breaks, and the rounds could be retired then.
+- Relied on by: `skills/lead-start/SKILL.md` (the lead runs each batch as a workflow from its own session, and starts long tasks itself, in the background, outside any batch), `templates/docs/AUTOMATION.md` (§5.1, §5.3), `docs/ARCHITECTURE.md` ("What the design relies on in Claude Code"). The design follows decision records 0048 and 0063, and no brief relies on a subagent's background starts.
+- If wrong: harmless. No subagent starts agents in the factory's design any more, so nested background starts would change nothing; the entry records why a batch runs as a workflow and not as a subagent.
 - How to check: have a first-level agent start a second-level one with `run_in_background: true` and a command that sleeps for 60 seconds, noting the time before and after the start call; then read `requestShape` and `spawnDepth` in the second-level agent's `.meta.json` in the session transcript folder (`docs/ARCHITECTURE.md` gives the full steps).
 - Last confirmed: foreground on 2.1.334 (2026-12-05). Whether the plugin's own `gc-factory:delivery-manager` agent type behaves differently as the first-level agent was not tested; no difference is expected.
 
 **CC-02. `isolation: worktree` creates the agent's worktree under `.claude/worktrees/`, at the remote default branch (`origin/<default>`) rather than at the main checkout's `HEAD`, removes it when the agent finishes with no changes, and keeps it locked while the session that started it is alive.**
 - How solid: the creation and removal are documented (the sub-agents page of the Claude Code documentation, not re-read for this entry); the lock is undocumented. The start point at `origin/<default>` is undocumented as far as this entry knows, and observed (see "Last confirmed").
-- Relied on by: `agents/delivery-manager.md` (freeing a test author's worktree; the worktree path check), `agents/worker.md`, `agents/architect.md` (it reads the plan and design in its worktree before it branches), every agent that reads `CLAUDE.md` and the documents its brief names from its worktree, `skills/lead-start/SKILL.md` (leftover worktrees; `gc-factory lead sync` is for the lead's checkout only), `scripts/gc_factory/lead.py` (what `lead start` removes and keeps), `scripts/gc_factory/hook.py` (the worktree folder).
+- Relied on by: `scripts/workflows/batch.js` (the test author's, the worker's and the reviewer's worktrees), `agents/worker.md`, `agents/architect.md` (it reads the plan and design in its worktree before it branches), every agent that reads `CLAUDE.md` and the documents its brief names from its worktree, `skills/lead-start/SKILL.md` (leftover worktrees; `gc-factory lead sync` is for the lead's checkout only), `scripts/gc_factory/lead.py` (what `lead start` removes and keeps), `scripts/gc_factory/hook.py` (the worktree folder).
 - If wrong: silent. Worktrees left locked pile up, because nothing removes them (the analysed project had many leftovers); if the folder moved, `lead start` would stop recognising agent worktrees and leave them; if the worktree started at the main checkout's `HEAD`, an agent would silently read documents as they were when that checkout was last updated.
 - How to check: start an agent with `isolation: worktree` that makes no changes and one that edits a file, then run `git worktree list --porcelain` while the session is open and after the agents finish. Look for the folder, the `locked` line and what was removed. For the start point, start one while the main checkout's default branch is behind `origin`, and compare its `git rev-parse HEAD` with `origin/<default>`.
 - Last confirmed: the start point on 2026-12-12, during the triage of task 184 (the worktree started at `origin/main` while the main checkout was 20 commits behind). The rest is not yet confirmed: the lock was seen in the factory analysis, and no version was recorded.
@@ -74,7 +74,7 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 
 **CC-08. Agents a plugin ships are addressed as `gc-factory:<name>` in `subagent_type`.**
 - How solid: documented (the plugins page); not re-read for this entry.
-- Relied on by: `agents/delivery-manager.md`, `skills/lead-start/SKILL.md`, `scripts/gc_factory/hook.py` (the name prefix), and every skill that starts an agent.
+- Relied on by: `skills/lead-start/SKILL.md`, `scripts/workflows/batch.js` (each agent's `agentType`), `scripts/gc_factory/hook.py` (the name prefix), and every skill that starts an agent.
 - If wrong: fails loud. Starting an agent errors with an unknown type.
 - How to check: start a `gc-factory:reviewer` agent with a one-line task.
 - Last confirmed: holds on 2.1.347 (2026-12-16), as the Agent tool's `subagent_type` (in daily use) and as a workflow's `agentType` (task #217).
@@ -103,7 +103,7 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 **CC-12. The `PreCompact` hook's output is added to the instructions Claude Code uses when it compacts a conversation.**
 - How solid: documented (the hooks page of the Claude Code documentation, not re-read for this entry).
 - Relied on by: `hooks/hooks.json`, `docs/LEAD_CONTEXT.md`, decision record 0046.
-- If wrong: silent. The compaction summary drops the lead's state (running delivery managers, pauses, pending questions), and the "After compaction" steps have nothing to recover from.
+- If wrong: silent. The compaction summary drops the lead's state (running batch workflows, pauses, pending questions), and the "After compaction" steps have nothing to recover from.
 - How to check: run `/compact` in a lead session mid-batch and read the summary for the items the hook names.
 - Last confirmed: not yet confirmed.
 
@@ -137,35 +137,35 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 
 **CC-17. A Workflow call returns at once, with a task ID, and the session that made it stays free while the workflow runs: it can run commands, a background command's exit and the owner's messages still wake it, and the workflow's end wakes it as a task notification.**
 - How solid: the immediate return and the end notification are in the tool's description; the rest is undocumented and observed.
-- Relied on by: the switch-over (#230) and the batch workflow (#229), neither built yet, and `docs/phases/phase-5.md`.
+- Relied on by: `skills/lead-start/SKILL.md` (step 4: the lead starts a run, then waits on the waiter and the run's end notification), `scripts/workflows/batch.js`, `templates/docs/AUTOMATION.md` §5.3, and `docs/phases/phase-5.md`.
 - If wrong: silent. A lead waiting for a batch that never wakes it sleeps until the owner prompts it.
 - How to check: run a workflow of two agents that each run `sleep 120`; note when the call returns, run a command, start a background `sleep 40` and go idle; note when its exit and the workflow's end each wake the session.
 - Last confirmed: holds on 2.1.347, VS Code extension (2026-12-16, task #217). The call returned 23 ms after it was made, and its agents ran for another 2 minutes. The background exit woke the session under 1 second after it ended, and the workflow's end woke it about 0.1 seconds after its last agent finished.
 
 **CC-18. Starting a workflow raises no prompt in a session in auto mode, with no permission rule for the Workflow tool; the opt-in the tool asks for is an instruction to the model, which a skill's instruction to call it satisfies.**
 - How solid: the opt-in rule is in the tool's description; that no dialog appears is observed.
-- Relied on by: the switch-over (#230), not built yet.
+- Relied on by: `skills/lead-start/SKILL.md` (step 4, "Start it": the skill's instruction is the opt-in, and an unattended lead starts each run with no prompt), `templates/docs/AUTOMATION.md` §5.3.
 - If wrong: hard stop. An unattended lead waits on a prompt nobody answers, and no batch runs.
 - How to check: from a lead session in auto mode, with no rule naming the Workflow tool, start a workflow and watch for a prompt; repeat in the default permission mode.
 - Last confirmed: holds in auto mode on 2.1.347 (2026-12-16, task #217), across six calls. The default permission mode is not yet confirmed.
 
 **CC-19. In a workflow, `agent()` with `agentType: 'gc-factory:<name>'`, `isolation: 'worktree'` and a `schema` starts the plugin's agent in a new worktree `.claude/worktrees/wf_<run id>-<n>` on a branch `worktree-wf_<run id>-<n>`, and returns the validated object. The agent runs its brief's `model:` unless `opts.model` is given. The worktree isn't locked; it is removed with its branch if the agent changed nothing, and kept with that branch otherwise. A `SubagentStop` block doesn't send back an agent that has returned its result.**
 - How solid: `agentType`, `isolation` and `schema` are in the tool's description; the folder and branch names, the model rule and the hook behaviour are undocumented and observed.
-- Relied on by: the batch workflow (#229), not built yet; `scripts/gc_factory/workflow.py` (the `wf_` folder names and the `worktree-<folder>` branch, in `release`, `settle` and `drop_placeholder`); `scripts/gc_factory/lead.py` (`is_merged`'s `worktree-wf_` rule, the `.claude/worktrees/` folder and the leftover-ref tidy) lists the kept worktrees under "Kept back".
+- Relied on by: `scripts/workflows/batch.js` (every agent it starts); `scripts/gc_factory/workflow.py` (the `wf_` folder names and the `worktree-<folder>` branch, in `release`, `settle` and `drop_placeholder`); `scripts/gc_factory/lead.py` (`is_merged`'s `worktree-wf_` rule, the `.claude/worktrees/` folder and the leftover-ref tidy) lists the kept worktrees under "Kept back".
 - If wrong: fails loud if the type doesn't resolve or no object comes back. Silent if the model differs (only the cost changes), or if kept worktrees pile up unnoticed.
 - How to check: run the script quoted in `docs/PHASE_5_FINDINGS.md` ("What a live run showed"). Read each agent's `.meta.json` for `agentType`, `model` and `worktreePath`; run `git worktree list --porcelain` afterwards; and search the test author's transcript for `hook_blocking_error` after its structured result.
 - Last confirmed: holds on 2.1.347 (2026-12-16, task #217) for all four agent types, and for `model: 'haiku'` overriding the worker's `sonnet`. The clean-tree part was seen for agents given a schema; an agent with no schema returned through `SubagentHandback`, and whether the hand-back hook sends such an agent back was not tried.
 
 **CC-20. A workflow's agents run `gc-factory` commands without a prompt, in auto mode.**
 - How solid: undocumented. The project's `Bash(gc-factory:*)` allow rule covers the command, and a headless run in the default permission mode applied it.
-- Relied on by: the batch workflow (#229), not built yet, whose agents run `gc-factory` commands at every step.
+- Relied on by: `scripts/workflows/batch.js`, whose agents run `gc-factory` commands at every step, and `agents/delivery-manager.md`, whose judgement calls read PRs with them.
 - If wrong: hard stop. Each agent stops at its first `gc-factory` command.
 - How to check: in the default permission mode, have a workflow agent run `gc-factory version` and `type -a gc-factory` (which lists every match on PATH, not only the first), and report whether either needed approval and whether the plugin's `bin/` appears.
 - Last confirmed: `gc-factory version` ran with no prompt in auto mode on 2.1.347 (2026-12-16, task #217) for all five agents. `gc-factory` resolved to the owner's launcher in `~/.local/bin`; whether the plugin's `bin/` is on a workflow agent's PATH, and whether the allow rule applies in the default mode to a workflow agent, are unresolved.
 
 **CC-21. `Workflow({scriptPath})` runs a script file outside the project folder, and passes `args` to it.**
 - How solid: `scriptPath` is in the tool's description; a path outside the project is observed.
-- Relied on by: the batch workflow (#229), which is planned to ship in the plugin and run by path.
+- Relied on by: `skills/lead-start/SKILL.md` (step 4: the lead passes the path `gc-factory workflow path batch` prints, and the batch as `args`), `scripts/workflows/batch.js`, which ships in the plugin and runs by path.
 - If wrong: fails loud. The call errors, and the script can be passed inline instead.
 - How to check: run `Workflow({scriptPath: <a file in the installed plugin's folder>, args: {...}})` with a script that only returns `args`.
 - Last confirmed: holds for a file in the session's scratch folder under `/tmp` on 2.1.347 (2026-12-16, task #217). The plugin's own folder is not yet confirmed.
@@ -176,6 +176,20 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - If wrong: silent. The notes don't reach agents, so know-how moved out of `CLAUDE.md` is lost to them; no limit loosens, because the limits stay in `CLAUDE.md`.
 - How to check: in a scratch repository after `gc-factory init`, write "The codeword is heron." in `docs/OPERATING.md`, start Claude Code there, and ask the session, a `gc-factory:worker` agent started with `isolation: worktree`, and an agent inside a workflow for the codeword. Each should answer without reading the file. Then record the version and result here.
 - Last confirmed: not yet confirmed.
+
+**CC-23. A running workflow stops when the session that started it ends, and `Workflow({scriptPath, resumeFromRunId})` in the same session, resumed, continues the run: finished agents are cached, and an agent that was cut off starts again from the beginning.**
+- How solid: that resume is same-session only is in the tool's description; the stop at session end and the restart of a cut-off agent are observed.
+- Relied on by: `skills/lead-start/SKILL.md` ("A run ends with your session": the lead doesn't end its session while a run is going, and a new session starts a new run with carried items rather than resuming), `skills/lead-finish/SKILL.md` (step 1: a running batch is recorded as carried items), `templates/docs/AUTOMATION.md` §5.3 ("Sessions").
+- If wrong: harmless if runs outlive their session: the next lead finds the PRs still moving and leaves them to the run. Silent if a stopped run left work that nothing records: the carried items in the handoff note and the orphan check in `skills/lead-start/SKILL.md` (waiter step 5) cover it.
+- How to check: start a one-agent workflow that writes the time to a file every 20 seconds, close the session, and see whether the writes stop; then resume the conversation and run `Workflow({scriptPath, resumeFromRunId})`, and note whether the cut-off agent starts again under a new agent id.
+- Last confirmed: holds on 2.1.347, with the resume on 2.1.348 (2026-12-16, task #217). Resuming from a different session was not tried.
+
+**CC-24. A subagent started in the background has no Workflow tool, so only the lead's own session can start a workflow.**
+- How solid: undocumented; observed.
+- Relied on by: `skills/lead-start/SKILL.md` (step 4: the lead calls the Workflow tool itself, and starts no delivery-manager session for a batch), `templates/docs/AUTOMATION.md` §5.3 ("Sessions"), decision record 0063.
+- If wrong: harmless. A subagent that could start workflows would change nothing, because the lead starts them.
+- How to check: start a `general-purpose` agent with `run_in_background: true` and have it run `ToolSearch` with `select:Workflow`; it reports whether the tool was found.
+- Last confirmed: holds on 2.1.347 (2026-12-16, task #217).
 
 ## GitHub
 
