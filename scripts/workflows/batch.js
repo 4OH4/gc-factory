@@ -119,7 +119,8 @@ function takeSlot(front) {
   return slot
 }
 function giveSlot(st) {
-  if (st.slot) [st.slot, building] = [false, building - 1]
+  if (st.slot) building--
+  st.slot = false
   wake()
 }
 
@@ -281,6 +282,7 @@ async function runItem(item, reviewMdItem = false) {
           pending = { stage: 'test author blocked', answer: a }
           stage = 'judge'
         } else {
+          if (a.status === 'committed' && !a.branch) stop('escalated', 'the test author answered committed with no branch')
           st.branch = a.status === 'committed' ? a.branch : null
           stage = 'worker'
         }
