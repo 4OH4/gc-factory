@@ -443,14 +443,16 @@ def tidy_leftover_refs(root: Path, default: str = "main") -> list[str]:
             unpushed.returncode != 0 or unpushed.stdout.strip()
         ) and not leftover_merged(root, ref, default):
             kept.append(
-                f"leftover ref {name}: holds commits no remote branch has, and the "
-                f"branch commit it was saved on has not merged (or they could not be "
-                f"checked); inspect with `git show --stat {ref}`; delete with "
+                f"leftover ref {name}: holds commits no remote branch has, and it "
+                f"can't be shown that its branch work has merged; inspect with `git show --stat {ref}`; delete with "
                 f"`git update-ref -d {ref}` once nothing in it is needed"
             )
             continue
+        sha = out("git", "rev-parse", ref, cwd=root)
         run("git", "update-ref", "-d", ref, cwd=root)
-        print(f"deleted leftover ref {name} (its worktree is gone)")
+        print(
+            f"deleted leftover ref {name} (its worktree is gone; it was commit {sha})"
+        )
     return kept
 
 

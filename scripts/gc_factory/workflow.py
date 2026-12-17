@@ -144,7 +144,8 @@ def save_leftover(path: Path) -> str:
 def release(path: Path) -> dict[str, Any]:
     """Save what is left in the worktree at `path` (if any) and detach it from its branch.
     Raises `Refused` for the main checkout, a path outside `.claude/worktrees/` or a locked
-    worktree."""
+    worktree. A clean release also deletes the worktree's own earlier leftover ref, whose
+    work has since been committed."""
     top = Path(git("rev-parse", "--show-toplevel", cwd=path).stdout.strip())
     entry = locate(top, root_of(top))
     if entry is None:

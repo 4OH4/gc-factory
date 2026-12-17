@@ -4,6 +4,7 @@ the code folder and current directory explicitly; no network."""
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -127,14 +128,20 @@ def test_git_location_variables_do_not_make_installed_code_a_checkout(
     assert provenance.checkout_of_project(code, PROJECT, project) is None
 
 
-def test_the_code_folder_is_the_running_codes_own_and_refuses_from_this_checkout(
-    git_env: None,
+def test_the_code_folder_is_the_running_codes_own_and_refuses_from_its_repository(
+    tmp_path: Path, git_env: None
 ) -> None:
-    """Runs the module as imported, without the conftest fixture's code folder: this suite
-    runs from a checkout, so the refusal names that checkout's top folder."""
-    top = top_of(SCRIPTS)
+    """Runs a copy of the module, as imported, from a repository this test makes (so it
+    passes outside a git checkout): the refusal names that repository's top folder."""
+    top = top_of(make_repo(tmp_path))
+    shutil.copytree(
+        SCRIPTS / "gc_factory",
+        top / "scripts" / "gc_factory",
+        ignore=shutil.ignore_patterns("__pycache__"),
+    )
+    scripts = top / "scripts"
     script = (
-        f"import sys; sys.path.insert(0, {str(SCRIPTS)!r}); "
+        f"import sys; sys.path.insert(0, {str(scripts)!r}); "
         "from gc_factory import provenance as p; print(p.CODE_DIR); "
         "p.refuse_from_checkout('merging PR #40', 'example/app')"
     )
@@ -147,6 +154,6 @@ def test_the_code_folder_is_the_running_codes_own_and_refuses_from_this_checkout
         check=False,
     )
     lines = result.stdout.splitlines()
-    assert Path(lines[0]).resolve() == (SCRIPTS / "gc_factory").resolve()
+    assert Path(lines[0]).resolve() == (scripts / "gc_factory").resolve()
     assert result.returncode == 2, result.stderr
     assert lines[1:] == [checkout_refusal("merging PR #40", top, "example/app")]
