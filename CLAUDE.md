@@ -10,7 +10,7 @@ A Claude Code plugin that installs an agentic delivery method in a GitHub reposi
 
 ```bash
 uv sync                           # setup and worktree setup: install the pinned test and lint tools (no git hooks)
-uv run pytest -q                  # test: the script tests, offline
+uv run pytest -q                  # test: the script tests, offline; the batch workflow's tests run under `node`, and skip without it (fail under CI)
 uv run ruff check scripts tests   # lint
 uv run ruff format --check scripts tests   # formatting (drop --check to apply it)
 bin/gc-factory help               # the launcher, from a checkout
@@ -23,7 +23,7 @@ The scripts use the Python standard library (3.11+), so the plugin needs no inst
 
 These are hard rules. If a task seems to require breaking one, stop and say so.
 
-1. **Standard library only** in `scripts/`. No third-party imports, so the plugin works without an install step. Tests may use `pytest`.
+1. **Standard library only** in `scripts/`. No third-party imports, so the plugin works without an install step. Tests may use `pytest`. The batch workflow (`scripts/workflows/*.js`) is JavaScript that Claude Code's Workflow tool runs; it imports nothing, so it needs no install step either, and its tests need Node.js (decision record 0062).
 2. **No project values in the plugin.** Nothing in `agents/`, `skills/`, `hooks/`, `scripts/` or `templates/` names a project, an owner or a path that varies by project. Values come from `.factory/config.toml` through `scripts/gc_factory/config.py`, with strict defaults. Briefs call `gc-factory` commands by name, never by path.
 3. **Rules change in one PR across all their homes.** A rule in `templates/docs/AUTOMATION.md` is implemented by the briefs, skills and scripts. A change to one changes the others in the same PR, and the tests cover the script side.
 4. **Briefs stay complete by themselves, and short.** No agent needs `AUTOMATION.md` in context. A brief may leave an instruction that applies only in some projects or cases to the `gc-factory` command that prints it when it applies, naming the command at that step. A new option goes to a setup question in config, then a command, then a rarely run skill; prose in a brief or the `CLAUDE.md` template is the exception, and `tests/word_counts.py` shows its cost in each PR (decision records 0043 and 0052).
