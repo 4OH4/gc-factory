@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 from gc_factory import deliver, tier, usage, workflow
-from support import git, make_repo
+from support import checkout_refusal, git, make_repo
 
 LEFTOVER = "refs/gc-factory/leftover"
 
@@ -415,6 +415,21 @@ def test_deliver_output_from_child_processes_stays_out_of_the_json(
     assert code == 0
     assert json.loads(printed)["deliver"]["outcome"] == "merged"
     assert "child" not in printed
+
+
+def test_deliver_from_a_checkout_of_the_project_refuses_before_delivery_runs(
+    delivery: Callable[..., list[Any]],
+    capsys: pytest.CaptureFixture[str],
+    code_in_checkout: Path,
+) -> None:
+    calls = delivery("ready-to-merge", ["merged PR #40 (Tier B)"])
+
+    result = step(["--deliver", "40"], capsys)["deliver"]
+
+    assert calls == []
+    assert result["ran"] is False
+    assert result["outcome"] == "stopped"
+    assert result["lastLine"] == checkout_refusal("merging PR #40", code_in_checkout)
 
 
 # step --usage
