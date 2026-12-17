@@ -1,0 +1,10 @@
+{
+  "args": {
+    "tasks": [{"task": 7, "testFirst": false, "risk": "normal"}],
+    "consuming": [],
+    "parallel": 2
+  },
+  "answers": {
+    "gc-factory:worker:7:1": null
+  }
+}

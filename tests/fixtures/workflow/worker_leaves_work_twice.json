@@ -1,0 +1,25 @@
+{
+  "args": {
+    "tasks": [{"task": 7, "testFirst": false, "risk": "normal"}],
+    "consuming": [],
+    "parallel": 2
+  },
+  "answers": {
+    "gc-factory:worker:7:1": {
+      "release": {
+        "clean": false,
+        "leftover": "4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e",
+        "files": ["notes/draft-parser.md"],
+        "unpushed": ["abc1234"]
+      }
+    },
+    "gc-factory:worker:7:2": {
+      "release": {
+        "clean": false,
+        "leftover": "5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f",
+        "files": ["notes/draft-parser.md"],
+        "unpushed": []
+      }
+    }
+  }
+}

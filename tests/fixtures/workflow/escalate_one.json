@@ -1,0 +1,21 @@
+{
+  "args": {
+    "tasks": [
+      {"task": 7, "testFirst": false, "risk": "normal"},
+      {"task": 8, "testFirst": false, "risk": "normal"}
+    ],
+    "consuming": [],
+    "parallel": 2
+  },
+  "answers": {
+    "gc-factory:reviewer:7:1": {
+      "verdict": "needs-human",
+      "needsHuman": ["Should two-digit years be read as 20xx?"]
+    },
+    "gc-factory:delivery-manager:7:1": {
+      "action": "escalate",
+      "instructions": "",
+      "reason": "Should two-digit years be read as 20xx?"
+    }
+  }
+}

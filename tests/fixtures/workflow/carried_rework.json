@@ -1,0 +1,16 @@
+{
+  "args": {
+    "tasks": [
+      {"task": 7, "testFirst": false, "risk": "normal", "pr": 40, "branch": "task-7-x", "from": "rework"}
+    ],
+    "consuming": [],
+    "parallel": 2
+  },
+  "answers": {
+    "gc-factory:delivery-manager:7:1": {
+      "action": "escalate",
+      "instructions": "",
+      "reason": "Should the importer keep rows with a blank date?"
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "args": {
+    "tasks": [
+      {"task": 7, "testFirst": false, "risk": "normal", "pr": 40, "from": "needs-review"}
+    ],
+    "consuming": [],
+    "parallel": 2
+  },
+  "answers": {}
+}

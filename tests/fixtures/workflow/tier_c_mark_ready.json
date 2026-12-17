@@ -1,0 +1,20 @@
+{
+  "args": {
+    "tasks": [{"task": 7, "testFirst": false, "risk": "normal"}],
+    "consuming": [],
+    "parallel": 2
+  },
+  "answers": {
+    "step:7:2": {
+      "deliver": {
+        "outcome": "stopped",
+        "lastLine": "stopped: Tier C, waiting for the owner's comments"
+      }
+    },
+    "gc-factory:delivery-manager:7:1": {
+      "action": "mark-ready",
+      "instructions": "",
+      "reason": "Tier C; the owner merges it."
+    }
+  }
+}

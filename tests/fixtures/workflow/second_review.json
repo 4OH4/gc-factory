@@ -1,0 +1,27 @@
+{
+  "args": {
+    "tasks": [{"task": 7, "testFirst": false, "risk": "normal"}],
+    "consuming": [],
+    "parallel": 2
+  },
+  "answers": {
+    "gc-factory:reviewer:7:1": {
+      "verdict": "defects",
+      "defects": ["The total in the batch summary counts skipped rows."]
+    },
+    "gc-factory:delivery-manager:7:1": {
+      "action": "second-review",
+      "instructions": "Leave skipped rows out of the batch summary total.",
+      "reason": "One defect in the counting rule."
+    },
+    "gc-factory:reviewer:7:2": {
+      "verdict": "defects",
+      "defects": ["The total still counts rows skipped for a blank date."]
+    },
+    "gc-factory:delivery-manager:7:2": {
+      "action": "second-review",
+      "instructions": "Leave rows with a blank date out as well.",
+      "reason": "The first fix missed one case."
+    }
+  }
+}

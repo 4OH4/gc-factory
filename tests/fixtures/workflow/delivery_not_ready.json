@@ -1,0 +1,22 @@
+{
+  "args": {
+    "tasks": [{"task": 7, "testFirst": false, "risk": "normal"}],
+    "consuming": [],
+    "parallel": 2
+  },
+  "answers": {
+    "step:7:2": {
+      "deliver": {
+        "ran": false,
+        "stage": "needs-review",
+        "outcome": null,
+        "lastLine": "PR #107 is at needs-review, not ready for delivery"
+      }
+    },
+    "gc-factory:delivery-manager:7:1": {
+      "action": "deliver",
+      "instructions": "",
+      "reason": "The new commit only renames a test; the review still covers the change."
+    }
+  }
+}

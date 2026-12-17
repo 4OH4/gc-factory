@@ -1,0 +1,17 @@
+{
+  "args": {
+    "tasks": [{"task": 7, "testFirst": false, "risk": "normal"}],
+    "consuming": [],
+    "parallel": 2
+  },
+  "answers": {
+    "gc-factory:reviewer:7:1": {
+      "reviewMdLines": ["- A stub of a stage runner must give null for a stage that throws, as the real one does."]
+    },
+    "gc-factory:delivery-manager:review-md:1": {
+      "action": "accept",
+      "instructions": "Opened task #300 for the REVIEW.md lines.",
+      "reason": "The lines are new patterns."
+    }
+  }
+}

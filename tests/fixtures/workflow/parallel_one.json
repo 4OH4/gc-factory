@@ -1,0 +1,12 @@
+{
+  "args": {
+    "tasks": [
+      {"task": 7, "testFirst": true, "risk": "normal"},
+      {"task": 8, "testFirst": true, "risk": "normal"}
+    ],
+    "consuming": [],
+    "parallel": 1
+  },
+  "answers": {},
+  "delays": {"gc-factory:reviewer:7:1": 6}
+}
