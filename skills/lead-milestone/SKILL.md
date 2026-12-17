@@ -51,7 +51,7 @@ Every document except the narrative (`docs/PROJECT_NARRATIVE.md` and the entry f
 
 ## 2. Milestone review
 
-Sign-off is the human merging the report PR. Nothing moves on automatically, and there is no time limit. Fixes during the review go through a delivery manager as normal. Comments on the report are change requests, and each rejected decision becomes a normal task in the next phase, which doesn't block sign-off unless the human says so. **With `none`**, you merged it in part 1, and nothing waits for the human; their later comments on the report or the second PR are change requests in the same way.
+Sign-off is the human merging the report PR. Nothing moves on automatically, and there is no time limit. Fixes during the review go to a one-off worker and then into a run `from: "needs-review"` (`/gc-factory:lead-start` "Task messages"). Comments on the report are change requests, and each rejected decision becomes a normal task in the next phase, which doesn't block sign-off unless the human says so. **With `none`**, you merged it in part 1, and nothing waits for the human; their later comments on the report or the second PR are change requests in the same way.
 
 Once it is merged:
 1. Close the phase: close its GitHub milestone and move carried tasks to the next phase's milestone.
