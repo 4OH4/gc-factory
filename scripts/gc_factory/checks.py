@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from . import config as config_mod
-from . import gh, tier
+from . import gh, provenance, tier
 from .config import CHECK_STATUS_CONTEXT, CONFIG_PATH, Config
 
 RECORD_LIMIT = 140  # GitHub's limit on a status description
@@ -133,7 +133,9 @@ def run_steps(
 
 def post_status(repo: str, sha: str, state: str, description: str) -> None:
     """Post the gc-factory/checks status on `sha`. A refused post exits 1 with GitHub's
-    message, so nothing reports a result that wasn't posted."""
+    message, so nothing reports a result that wasn't posted. From a checkout of the
+    project, it posts nothing and exits 2 (decision record 0059)."""
+    provenance.refuse_from_checkout(f"posting the {CHECK_STATUS_CONTEXT} status", repo)
     # relies on GH-01 (a commit status can be posted with any write-access token)
     result = gh.run(
         "api",

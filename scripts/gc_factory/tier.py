@@ -59,7 +59,7 @@ from pathlib import Path
 from typing import Any, NoReturn
 
 from . import config as config_mod
-from . import gh
+from . import gh, provenance
 from .config import CONFIG_PATH, Config, matches
 
 # relies on CC-09 (deny rules match command text, so `merge` is the one route the rules leave)
@@ -1537,6 +1537,8 @@ def refuse(number: int, failures: list[str]) -> NoReturn:
 
 
 def cmd_merge(number: int, dry_run: bool) -> None:
+    if not dry_run:
+        provenance.refuse_from_checkout(f"merging PR #{number}", cfg().repo)
     pr = fetch_pr(number)
     comments = fetch_comments(number)
     result = classify_pr(pr, comments)
