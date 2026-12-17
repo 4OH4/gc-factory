@@ -1,6 +1,6 @@
 # 0048: Long work stays out of a delivery manager's rounds, and every test has a time limit
 
-- **Status:** Accepted
+- **Status:** Accepted; points 4 (the nudge and take-over) and 5 (rounds) superseded by [0063](0063-a-batch-runs-as-a-workflow-script.md)
 - **Date:** 2026-12-09
 - **Related:** [0005](0005-the-two-gear-model.md) and [0012](0012-fixed-batches-with-overlap-at-closing.md), neither superseded; tasks #104 and #105
 

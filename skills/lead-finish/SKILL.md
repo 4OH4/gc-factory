@@ -1,6 +1,6 @@
 ---
 name: lead-finish
-description: End a factory lead development session cleanly. Accounts for a running delivery manager, tidies worktrees and branches, reads the board, records a handoff note for the next session, and tells the user where the phase stands. Use when the user says they're stopping, wrapping up, switching to a new chat, or runs /gc-factory:lead-finish.
+description: End a factory lead development session cleanly. Accounts for a running batch workflow, tidies worktrees and branches, reads the board, records a handoff note for the next session, and tells the user where the phase stands. Use when the user says they're stopping, wrapping up, switching to a new chat, or runs /gc-factory:lead-finish.
 ---
 
 # Lead session: finish
@@ -9,9 +9,9 @@ description: End a factory lead development session cleanly. Accounts for a runn
 
 First stop the waiter (`gc-factory status --wait`) by stopping its background command, unless it has already exited, so that it can't wake you during the finish. Delete any usage-reset check too (`CronList`, then `CronDelete`), unless the handoff records a pause it serves.
 
-List any delivery manager or architect still running. For each one, either:
-- wait for it to report, then handle the report as in `/gc-factory:lead-start`; or
-- if the user is leaving now, note it as still running. Its worktrees will be kept and listed next session. Record its batch, stage and open PRs in the handoff note, so the next session can list them as `Carried:` lines for a new delivery manager.
+List any batch workflow run or architect still running. For each one, either:
+- wait for it to end or report, then handle its result as in `/gc-factory:lead-start`; or
+- if the user is leaving now, note it as still running. A workflow run stops when this session ends, and its agents' worktrees are kept and listed next session. Record its batch, open PRs and pushed branches in the handoff note, so the next session starts a new run with them as carried items, each with its `branch`.
 
 Never remove a worktree that a running agent is using.
 
