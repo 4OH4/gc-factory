@@ -43,6 +43,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -74,6 +75,32 @@ FAILURES_ALLOWED = 3
 SEEN_FOR = timedelta(days=7)
 # gh.api exits on a failed call or a timeout; a cut-off answer isn't JSON.
 READ_ERRORS = (SystemExit, OSError, subprocess.TimeoutExpired, json.JSONDecodeError)
+
+
+# What may stand before the marker on an item's line: indent, quote marks, one list bullet,
+# one checkbox.
+_ITEM_PREFIX_RE = re.compile(
+    r"[ \t]*(?:>[ \t]*)*(?:(?:[-*+]|\d+[.)])[ \t]+)?(?:\[[ xX]?\][ \t]*)?"
+)
+
+
+def needs_human_item(body: str) -> bool:
+    """True when a line outside a code fence starts with `**Needs human:**` and isn't resolved.
+
+    A mention of the marker inside a sentence is not an item. The merge gate matches the marker
+    anywhere (the safe direction there); the waiter and the report must not.
+    """
+    fenced = False
+    for line in body.splitlines():
+        if line.lstrip().startswith(("```", "~~~")):
+            fenced = not fenced
+            continue
+        if fenced:
+            continue
+        start = _ITEM_PREFIX_RE.match(line).end()  # type: ignore[union-attr]
+        if tier.NEEDS_HUMAN_RE.match(line, start) and not tier.RESOLVED_RE.search(line):
+            return True
+    return False
 
 
 def first_line(text: str | None) -> str:
@@ -158,11 +185,7 @@ def report(since: datetime, iso: str) -> list[str]:
     for f in owners:
         item = f["item"]
         when = f["when"].strftime("%Y-%m-%dT%H:%M:%SZ")
-        flag = (
-            "  [Needs human]"
-            if tier.NEEDS_HUMAN_RE.search(item.get("body") or "")
-            else ""
-        )
+        flag = "  [Needs human]" if needs_human_item(item.get("body") or "") else ""
         url = item.get("html_url", "")
         lines.append(
             f"  {when}  {f['kind']}  {url}  {first_line(item.get('body'))}{flag}"
@@ -286,7 +309,7 @@ def read_snapshot(
                     item.get("html_url", ""),
                     f["when"].strftime(watch.TIME_FORMAT),
                     tier.heading(body),
-                    bool(tier.NEEDS_HUMAN_RE.search(body)),
+                    needs_human_item(body),
                 )
             )
     states = [
