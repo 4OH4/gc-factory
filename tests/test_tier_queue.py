@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 from gc_factory import gh, tier
 from support import (
+    ADDED_TEST,
     CHECKS_LINE,
     CHECKS_PATH_RE,
     CLEAN_BODY,
@@ -24,6 +25,8 @@ from support import (
     check_pages,
     check_run,
     commit_status,
+    compare_reply,
+    compared,
     fixture_config,
     run_record,
 )
@@ -88,6 +91,7 @@ class Recorded:
         local: tuple[str, str] | None = None,
         comments: list[dict[str, Any]] | None = None,
         commits: list[dict[str, Any]] | None = None,
+        compare: list[dict[str, Any]] | None = None,
         user: str = OWNER,
     ) -> None:
         self.number = number
@@ -99,6 +103,7 @@ class Recorded:
             self.statuses.append(commit_status(LOCAL_STATUS, *local))
         self.comments = [review(HEAD_SHA)] if comments is None else comments
         self.commits = commits or [commit(HEAD_SHA, 60)]
+        self.compare = compare  # what a compare lists; None: it can't be read
         self.pr: dict[str, Any] = {
             "number": number,
             "title": "fix: x",
@@ -181,6 +186,8 @@ def serve(
             return by_number_for_sha(found.group(1)).ci(found.group(2), paginate)
         if found := re.match(r"commits/(\w+)", path):
             return next(c for p in prs for c in p.commits if c["sha"] == found.group(1))
+        if found := re.match(r"compare/\w+\.\.\.(\w+)", path):
+            return compare_reply(by_number_for_sha(found.group(1)).compare)
         return {}
 
     def by_number_for_sha(sha: str) -> Recorded:
@@ -320,24 +327,49 @@ def test_review_of_an_older_commit_is_needs_review(
 
 
 @pytest.mark.parametrize(
-    ("message", "stage"),
+    ("message", "compare", "stage"),
     [
-        ("test: cover the empty case", "ready-for-delivery-review"),
-        ("fix: handle the empty case", "needs-review"),
+        ("test: cover the empty case", [ADDED_TEST], "ready-for-delivery-review"),
+        ("fix: handle the empty case", [ADDED_TEST], "needs-review"),
+        (
+            "test: cover the empty case",
+            [ADDED_TEST, compared("backend/src/app/x.py", "@@ -1 +1,2 @@\n a\n+b")],
+            "needs-review",
+        ),
+        ("test: cover the empty case", None, "needs-review"),
     ],
+    ids=["adds-a-test", "fix", "test-commit-changes-source", "compare-unreadable"],
 )
-def test_review_of_an_older_commit_covers_head_only_when_later_commits_are_test_commits(
+def test_review_of_an_older_commit_covers_head_only_when_later_commits_only_add_tests(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     message: str,
+    compare: list[dict[str, Any]] | None,
     stage: str,
 ) -> None:
     rec = Recorded(
         body=RESOLVED_BODY,
         comments=[review(OLD, 50)],
         commits=[commit(OLD, 60), commit(HEAD_SHA, 20, message)],
+        compare=compare,
     )
     assert stage_of(monkeypatch, capsys, rec) == stage
+
+
+def test_the_queue_says_what_in_a_test_only_rework_needs_a_second_review(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source = "backend/src/app/x.py"
+    rec = Recorded(
+        body=RESOLVED_BODY,
+        comments=[review(OLD, 50)],
+        commits=[commit(OLD, 60), commit(HEAD_SHA, 20, "test: cover the empty case")],
+        compare=[ADDED_TEST, compared(source, "@@ -1 +1,2 @@\n a\n+b")],
+    )
+    serve(monkeypatch, rec)
+    notes = [ln for ln in run_queue(capsys).splitlines() if "!" in ln]
+    assert len(notes) == 1
+    assert f"needs a second review ({source}: not a test file)" in notes[0]
 
 
 def test_unresolved_defect_is_rework(
@@ -1417,12 +1449,15 @@ def test_a_checked_at_line_naming_the_head_in_upper_case_is_not_a_rebase() -> No
     ids=["rebase-kept-the-review", "rework-resolved-at-the-head"],
 )
 def test_a_review_the_queue_finds_covering_lets_the_gate_reach_ready_to_merge(
+    monkeypatch: pytest.MonkeyPatch,
     body: str,
     comments: list[dict[str, Any]],
     commits: list[dict[str, Any]],
     unchanged: Unchanged | None,
 ) -> None:
-    pr = Recorded(body=body).pr
+    rec = Recorded(body=body, compare=[ADDED_TEST])
+    serve(monkeypatch, rec)
+    pr = rec.pr
     notes: list[str] = []
     stage, _ = tier.queue_stage(
         pr, TIER_A, GREEN, comments, commits, lambda: pr, notes, unchanged=unchanged

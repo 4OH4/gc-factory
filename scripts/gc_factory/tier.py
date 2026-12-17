@@ -699,17 +699,18 @@ def review_failure(
 ) -> str | None:
     """Why the owner account's latest "Independent review" doesn't let the gate merge at
     `head`, or None: there is none, or it doesn't cover the head as the queue reads it
-    (`review_covers`, with the PR's `commits`, oldest first, its "For human review"
+    (`review_gap`, with the PR's `commits`, oldest first, its "For human review"
     `section` and `unchanged`). With no commits and no `unchanged`, only a review that names
     the head covers it."""
     review = latest_review_comment(comments)
     if review is None:
         return "no 'Independent review' comment from the owner account"
-    if review_covers(review, head, list(commits), section, unchanged):
+    gap = review_gap(review, head, list(commits), section, unchanged)
+    if gap is None:
         return None
     return (
         f"the latest 'Independent review' doesn't cover the head {head[:SHA_LEN]}: "
-        "the commits since need a second review"
+        "the commits since need a second review" + (f" ({gap})" if gap else "")
     )
 
 
@@ -1839,6 +1840,80 @@ def _rebase_unchanged(reviewed: str, head: str, cwd: Path | None) -> bool:
 # A rework commit that may follow a review without a second one: a `test` type, with an
 # optional scope or `!`, at the very start of the message. Not `tests:`, a merge or a revert.
 REWORK_TEST_COMMIT_RE = re.compile(r"^test(\([^)\n]*\))?!?:")
+# A `return` that starts a statement, in Python or in JavaScript or TypeScript.
+RETURN_RE = re.compile(r"^\s+return\b|[:;{)]\s*return\b|\belse\s+return\b")
+DEF_RE = re.compile(r"\s*(?:async\s+)?def\s")
+
+
+def in_new_function(lines: list[str]) -> bool:
+    """True if the last of these patch lines sits in a Python function the patch adds: the
+    nearest `def` above it in its hunk, indented less, is an added line. False when the hunk
+    shows no such `def`, so a JavaScript function never counts as new."""
+
+    def indent(line: str) -> int:
+        text = line[1:].expandtabs()
+        return len(text) - len(text.lstrip())
+
+    last = lines[-1]
+    if DEF_RE.match(last[1:]):  # `def f(): return 1`
+        return True
+    for line in reversed(lines[:-1]):
+        if line.startswith("@@"):
+            return False
+        if DEF_RE.match(line[1:]) and indent(line) < indent(last):
+            return line.startswith("+")
+    return False
+
+
+def more_than_added_tests(f: ChangedFile) -> str | None:
+    """What this file's change does beyond adding lines that can only add tests, or None."""
+    if not matches(f.path, cfg().get("size", "tests")):
+        return "not a test file"
+    if f.previous_path:
+        return f"renamed from {f.previous_path}"
+    if f.patch is None:
+        return "no diff available"
+    # Not `splitlines`, which also splits inside a line, such as at a form feed. GitHub's
+    # patch has no `---` header, so a line that starts `---` is a removed line too.
+    lines = f.patch.split("\n")
+    for i, line in enumerate(lines):
+        quoted = line[1:].strip()[:QUOTE_LEN]
+        if line.startswith("-"):
+            return f"line removed or changed: {quoted}"
+        if not line.startswith("+"):
+            continue
+        if found := SKIP_RE.search(line[1:]):
+            return f"skip or live marker added: {found.group()}"
+        if RETURN_RE.search(line[1:]) and not in_new_function(lines[: i + 1]):
+            return f"return added outside a new function: {quoted}"
+    return "lines removed" if f.deletions else None
+
+
+def rework_failure(reviewed: str, head: str) -> str | None:
+    """Why the diff from the reviewed commit to the head needs a second review though every
+    commit in it is a `test` commit, or None when it only adds lines to test files. A
+    compare that can't be read, or that may leave files out, is a reason too."""
+    try:
+        files = fetch_compare_files(reviewed, head)
+    # `gh.run` exits when a call fails; the others are a reply of another shape.
+    except (
+        SystemExit,
+        OSError,
+        ValueError,
+        LookupError,
+        TypeError,
+        AttributeError,
+    ) as err:
+        why = " ".join(str(err).split())
+        return f"the compare with the reviewed commit can't be read: {why}"
+    if files is None:
+        return f"the compare lists {COMPARE_MAX_FILES} files or more, so some may be missing"
+    if not files:
+        return "the compare with the reviewed commit lists no files"
+    for f in files:
+        if problem := more_than_added_tests(f):
+            return f"{f.path}: {problem}"
+    return None
 
 
 def review_covers(
@@ -1848,23 +1923,37 @@ def review_covers(
     section: str | None,
     unchanged: Callable[[str, str], bool] | None = None,
 ) -> bool:
-    """True if this review comment covers the head commit.
+    """True if this review comment covers the head commit (`review_gap`)."""
+    return review_gap(review, head, commits, section, unchanged) is None
 
-    It was posted after the head commit (real reviews rarely name a SHA, and a rebase sets a
-    new committer date), or it names the head SHA, or it names an earlier commit, every
-    commit after that is a `test` commit (`REWORK_TEST_COMMIT_RE`), and a Resolved line
-    names the head. Any other later commit, even `docs:`, needs a review that covers the
-    head. Failing those, its `Checked at` line names an earlier head and `unchanged`
-    (`rebase_unchanged`) says the head is that head rebased with each of the PR's commits
-    unchanged.
+
+def review_gap(
+    review: dict[str, Any],
+    head: str,
+    commits: list[dict[str, Any]],
+    section: str | None,
+    unchanged: Callable[[str, str], bool] | None = None,
+) -> str | None:
+    """None if this review comment covers the head commit. Otherwise what in the diff of a
+    rework made only of `test` commits sent it to a second review, or "" for any other PR.
+
+    It covers the head if it was posted after the head commit (real reviews rarely name a
+    SHA, and a rebase sets a new committer date), or it names the head SHA, or it names an
+    earlier commit, every commit after that is a `test` commit (`REWORK_TEST_COMMIT_RE`), a
+    Resolved line names the head, and the diff from that commit to the head only adds lines
+    to test files (`rework_failure`). Any other later commit, even `docs:`, needs a review
+    that covers the head. Failing those, its `Checked at` line names an earlier head and
+    `unchanged` (`rebase_unchanged`) says the head is that head rebased with each of the
+    PR's commits unchanged.
     """
     text = review["body"]
     if commits and parse_time(review["created_at"]) >= parse_time(
         commits[-1]["commit"]["committer"]["date"]
     ):
-        return True
+        return None
     if head[:SHA_LEN] in text:
-        return True
+        return None
+    gap = ""
     named = [i for i, c in enumerate(commits) if c["sha"][:SHA_LEN] in text]
     if named:
         later = commits[max(named) + 1 :]
@@ -1875,13 +1964,19 @@ def review_covers(
         if resolved_at_head and all(
             REWORK_TEST_COMMIT_RE.match(c["commit"]["message"]) for c in later
         ):
-            return True
-    if unchanged is None:
-        return False
+            problem = rework_failure(commits[max(named)]["sha"], head)
+            if problem is None:
+                return None
+            gap = problem
     reviewed = reviewed_head(text)
-    return (
-        reviewed is not None and reviewed != head.lower() and unchanged(reviewed, head)
-    )
+    if (
+        unchanged is not None
+        and reviewed is not None
+        and reviewed != head.lower()
+        and unchanged(reviewed, head)
+    ):
+        return None
+    return gap
 
 
 def queue_stage(
@@ -1900,9 +1995,10 @@ def queue_stage(
 
     The list endpoint omits `mergeable_state`, so `merge_view` fetches the full PR (once
     per PR, for the conflict check and the gate). `statuses` and `tip` are as for
-    `gate_failures`; `unchanged` is as for `review_covers`. Into `notes` go the gate's reasons when they hold the PR: the CI
-    reasons at `ci-failing` and `ci-running`, a covering review's `Checks done:` problem at
-    `needs-review`, every gate failure of a Tier A or B PR whose Delivery review names the
+    `gate_failures`; `unchanged` is as for `review_gap`. Into `notes` go the gate's
+    reasons when they hold the PR: the CI reasons at `ci-failing` and `ci-running`, a covering
+    review's `Checks done:` problem and what in a test-only rework's diff needs a second
+    review at `needs-review`, every gate failure of a Tier A or B PR whose Delivery review names the
     head, the local run's state for a ready Tier C PR in local mode, and the merge block
     that sends a mixed settings PR to `rework`.
     """
@@ -1940,9 +2036,10 @@ def queue_stage(
         notes += check_failures(checks, statuses, tip, pr["number"])
         return entered(f"ci-{ci}")
     latest = reviews[-1] if reviews else None
-    covered = latest is not None and review_covers(
-        latest, head, commits, section, unchanged
-    )
+    gap = review_gap(latest, head, commits, section, unchanged) if latest else None
+    covered = latest is not None and gap is None
+    if gap:
+        notes.append(f"the test-only rework needs a second review ({gap})")
     checks_problem = checks_statement_failure(latest["body"]) if latest else None
     if latest is not None and covered:
         since.append(parse_time(latest["created_at"]))
