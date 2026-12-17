@@ -1,6 +1,6 @@
 ---
 name: lead-start
-description: Start (or resume) a factory lead development session. Syncs the repo, reads the board, works out where the phase stands, starts the architect or a delivery manager for the next batch, handles usage pauses, and reports. Use when the user says "continue", "start", "resume development" or runs /gc-factory:lead-start in a repo set up with factory-init.
+description: Start (or resume) a factory lead development session. Syncs the repo, reads the board, works out where the phase stands, starts the architect or the batch workflow for the next batch, handles usage pauses, and reports. Use when the user says "continue", "start", "resume development" or runs /gc-factory:lead-start in a repo set up with factory-init.
 ---
 
 # Lead session: start
@@ -24,7 +24,7 @@ Run `gc-factory lead start` from the repo root. It:
 - reads the board;
 - prints the last nightly run's result: do what its line says.
 
-Read its "Kept back" list. A worktree that is unmerged or has uncommitted changes means an earlier agent's work was left behind, which is normal after a usage cut-off. Check its PR (`gh pr list --head <branch>`). A new delivery manager doesn't look on the board for leftovers, so list each left-behind PR and branch as a `Carried:` line in its task message. When `lead start` prints an `Owner:` command for leftover worktrees, pass it to the owner unchanged under "Only you can do"; never build or run a removal yourself.
+Read its "Kept back" list. A worktree that is unmerged or has uncommitted changes means an earlier agent's work was left behind, which is normal after a usage cut-off. Check its PR (`gh pr list --head <branch>`). A workflow run doesn't look on the board for leftovers, so put each left-behind PR and branch in the next run as a carried item with its `branch` (step 4). Kept `wf_` worktrees are a workflow's agents', handled the same way. When `lead start` prints an `Owner:` command for leftover worktrees, pass it to the owner unchanged under "Only you can do"; never build or run a removal yourself.
 
 Run any project-specific start checks listed in `CLAUDE.md` ("Lead checks"), such as an open deploy alert, and treat what they find as work to handle before the next batch.
 
@@ -54,7 +54,7 @@ With `none`, building stops only for a stop-the-line item (a change of project g
 
 Start `subagent_type: gc-factory:architect` with `isolation: worktree`, naming the phase or epic. When it reports:
 - check the design and tasks against the project's goals and later phases, and send it back if they don't fit;
-- send the phase design PR through a delivery manager as the first batch. It takes the normal route without a test author: an independent reviewer, then a merge;
+- send the phase design PR through the batch workflow as the first batch, an item `from: "needs-review"` (step 4): an independent reviewer, then a merge;
 - copy the architect's `Confirm later` items to the Phase Log (step 5).
 
 Call the architect back whenever a design problem emerges, and it updates the file through the same route.
@@ -73,23 +73,41 @@ gc-factory task triage
 
 ## 4. Run a batch
 
-Group the Ready tasks into a batch of about 5 to 8 tasks and about 2 hours of work, in dependency order, with no two in progress touching the same files. Take them from `gc-factory board show`, which works out each task's status from GitHub. A task it marks `long` never goes into a batch: start its test author, then its worker, yourself with `isolation: worktree` and `run_in_background: true`, as one-offs (they count towards `parallel:`, and you tell the running delivery manager). When the worker opens its PR, it is an orphan ("When the waiter exits", step 5). A large epic takes several batches. A batch is fixed when it starts: do not add tasks to a running delivery manager. Tasks that become Ready mid-batch wait for the next batch.
+Group the Ready tasks into a batch of about 5 to 8 tasks and about 2 hours of work, in dependency order, with no two in progress touching the same files. Take them from `gc-factory board show`, which works out each task's status from GitHub. A task it marks `long` never goes into a batch: start its test author, then its worker, yourself with `isolation: worktree` and `run_in_background: true`, as one-offs. When the worker opens its PR, it is an orphan ("When the waiter exits", step 5). One-off workers and reviewers you start count against the `parallel` you pass to the next run. A large epic takes several batches. A batch is fixed when it starts: tasks that become Ready mid-batch wait for the next batch.
 
 **Long jobs.** While a job runs outside any agent (for example a training run a worker launched detached), run `gc-factory watch plan <job> --expect <duration>` and follow what it prints.
 
-**Two at most, overlapping at Closing.** A delivery manager moves through four stages: Building (a task is still with a test author or worker), Closing (every task has a PR; only review, rework, the Delivery review and merge remain), Paused (a usage limit; it reports and ends) and Ended. They are your working model, kept in the handoff note, not anywhere on GitHub. A delivery manager works only on its own batch and on what you name to it, so two can run without colliding, and neither needs to know about the other. At most two run, and the older one must be Closing:
-- When a `Closing:` message arrives, you may start the next batch at once, from Ready tasks that share no files with the Closing batch's open PRs (the shared files in `CLAUDE.md` count) and don't depend on them. If none qualify, wait for the report, as before. Never start a third.
-- The new task message carries a `Not yours:` line naming the other running batch.
-- Otherwise, start the next delivery manager as soon as the current one reports.
-- A late `Closing:` message only delays the overlap. Don't ask a delivery manager for its stage.
-
 If `gc-factory usage` prints `pause:`, don't start a batch: go to "Usage pauses" below.
 
-Add the batch's tasks, its stage (Building) and `SINCE` to the handoff note, and update the stage when a `Closing:` message or a report arrives. Stop the waiter's background command and start it again with `--batch <the batch's task IDs>` (step 1). Then start `subagent_type: gc-factory:delivery-manager` with `isolation: worktree` and `run_in_background: true`, using the task message below. Use `model: opus` only if Sonnet has fallen short on an earlier batch. The delivery manager is isolated, so the harness refuses its git commands against another agent's worktree. It frees a test author's worktree with plain `git worktree remove <path>`, which refuses a dirty tree, and takes the SHA from the test author's report. If that's refused it sends you the path: you aren't isolated, so look in that worktree and decide. If you start a one-off worker or reviewer while a batch runs, `SendMessage` the delivery manager that is Building (or the only one running) so it counts towards the `parallel:` limit. A delivery manager answers between rounds, so a reply can lag by one round. Then wait for messages from it:
+**Start it.** Run `gc-factory usage`, then `gc-factory workflow path batch`, and call the Workflow tool with that path as `scriptPath` and the batch as `args`. This instruction is the opt-in the tool asks for, and in auto mode it needs no permission rule; if it asks for permission, tell the owner. Only your own session can call it: a background subagent has no Workflow tool.
 
-- **Usage unavailable:** pacing is off, because the delivery manager can't see either limit. Run `gc-factory usage` yourself, watch usage until it's readable again, and mention it in your report to the human.
-- **Design problem:** decide it, or call in the architect.
-- **Evaluation request** for PR `<P>`: subagents may not be able to run the project's evaluation, so you do. In a checkout of the PR's branch, run the evaluation command in `CLAUDE.md` ("Commands"), commit its generated results to the branch if the project keeps them, push (`git push origin task-<ID>-<slug>`), then post this comment. Before is the score named in `CLAUDE.md` from the default branch's latest results, and After is the new one. A fall needs a `Reason:` line, which also goes in the Phase Log.
+```
+{"tasks": [{"task": 12, "testFirst": true, "risk": "normal"},
+           {"task": 9, "testFirst": false, "risk": "high", "pr": 80, "from": "needs-review", "branch": "task-9-docs"}],
+ "consuming": [15], "parallel": 10}
+```
+
+- `tasks`, in dependency order: `testFirst` is true for `feat` and `fix` work; `risk` is `high` for a task with a `**Risk:** high` line. A chain is one item, its first task.
+- A carried PR or branch is an item with `from`: its `gc-factory tier queue` stage (`needs-review`, `rework`, `ci-failing`, `ready-for-delivery-review` or `ready-to-merge`) with `pr`, or `tests-committed` for a branch with tests and no PR. Give its `branch` whenever an agent's worktree may still hold it, so the run frees it first.
+- `consuming`: the tasks outside the batch that consume its output. `parallel`: the `parallel:` number from `gc-factory usage`, less the one-offs still running.
+
+The call returns at once and the run goes on by itself: it starts every agent, and calls `gc-factory:delivery-manager` only for a judgement where a stage doesn't come back clean. No delivery-manager session runs a batch. Add the batch's tasks, the run's ID and `SINCE` to the handoff note. Stop the waiter's background command and start it again with `--batch <the batch's task IDs>` (step 1).
+
+**Two at most.** When the waiter prints `closing:` for the batch (every task has a PR), you may start a second run at once, from Ready tasks that share no files with the first batch's open PRs (the shared files in `CLAUDE.md` count) and don't depend on them. If none qualify, wait for the first run's end. Never start a third. Each run holds only its own items, so two don't collide.
+
+**A run ends with your session.** Don't end the session while a run is going; an idle shutdown waits for its end. If a session ends anyway, the next one (or the same conversation resumed) never uses `resumeFromRunId`, which starts a cut-off agent again from the beginning while its worktree may still hold the branch: it starts a new run with the open PRs and pushed branches as carried items, each with its `branch`.
+
+**The batch report.** The run's end wakes you as a task notification carrying its result, which is the batch report: `merged` (PR, task, tier), `ready` (Tier C PRs marked ready for the owner), `escalated` (each with its `question`), `open` and `notStarted` (held by a usage pause), `confirmLater`, `notes` (the reviewers' plain notes, kept worktrees) and `friction`. Review it:
+- each `escalated` item's PR is now yours: handle it by the rules below. When it needs agent work again, it goes into a new run as an item `from` its stage, with its `branch`; so do `open` items, and `notStarted` tasks rejoin a batch;
+- curate the Phase Log (step 5) from `confirmLater`, `notes` and `friction`, because results and lead sessions don't persist to the milestone. If `friction` says usage was unavailable, pacing was off: run `gc-factory usage` yourself until it reads again, and mention it in your report;
+- check the numbers against `docs/AUTOMATION.md` §10, and raise anything drifting;
+- run `gc-factory lead context`. If it prints `checkpoint:`, or it prints `context unavailable` and this session has run three batches, rewrite the handoff note as in `/gc-factory:lead-finish` step 4, and tell the human they can restart to save usage. Then carry on: don't stop for this, because work must continue unattended;
+- report to the human (below), then start the next batch or go to step 6.
+
+An escalation's `question` says what it needs:
+
+- **Design problem,** a blocked agent or an oversized PR: decide it, or call in the architect; for a split, open one sub-task per part (`docs/AUTOMATION.md` §7.2).
+- **Evaluation** for PR `<P>`: subagents may not be able to run the project's evaluation, so you do. In a checkout of the PR's branch, run the evaluation command in `CLAUDE.md` ("Commands"), commit its generated results to the branch if the project keeps them, push (`git push origin task-<ID>-<slug>`), then post this comment. Before is the score named in `CLAUDE.md` from the default branch's latest results, and After is the new one. A fall needs a `Reason:` line, which also goes in the Phase Log.
 
   ```
   ## Evaluation scores
@@ -98,24 +116,15 @@ Add the batch's tasks, its stage (Building) and `SINCE` to the handoff note, and
   Checked at <first 7 characters of the new head SHA>
   ```
 
-  Then tell the delivery manager, which continues from its Delivery review. A change to the evaluation's expectations or scorer is a `Confirm later` entry that shows the score before and after it.
+  Then start a run with that PR as an item `from: "ready-for-delivery-review"`. A change to the evaluation's expectations or scorer is a `Confirm later` entry that shows the score before and after it.
 - **Needs human:** for the stop-the-line list, treat it as stop-the-line, or decide it, add a `Confirm later` entry to the PR header, and mark the item "**Resolved** in <head SHA>: <decision>". A residual risk that matters, at any review, always goes to the human by the referral below, and you can't settle it.
-- **A PR that failed its second review:** judge what's left against "Cost of failure" in `CLAUDE.md`. Choose one of: the task is wrong, so the architect revises it; accept what remains as cheap and mark each item "**Resolved** in <head SHA>: accepted, <reason>"; park the PR (add the `hold` label, so the orphan rule ("When the waiter exits", step 5) leaves it alone, then run `gc-factory tier queue --label`); refer to the human (below); or rework plus a third review. A third review is for a failure that matters, with the reason in the Phase Log. A defect that matters is never merged on an unreviewed fix and never accepted as cheap: its fix gets a third review, on the rework only. Only cheap defects can be accepted without one. If the third review finds another defect that matters, decide between one more narrow review of that fix, with the reason in the Phase Log, and referring it to the human. A fix for a defect that matters is still never unreviewed. A rework that only adds tests (no existing test line, test infrastructure or fixture changed, and no skip, `xfail` or `live` marker or early `return` added), in commits all typed `test:`, needs no second review (the gate refuses any other commit without one), but this doesn't cover the fix for a defect that matters (§6), which is still reviewed. Repeated defects on one path usually mean the task names a symptom, so settle the design before any more rework. Parked PRs go in the milestone report, and stop the line only if other work depends on them.
-- **Referral to the human:** a residual risk that matters, which rework can only reduce, always goes this way, at any review. Add the `hold` label and run `gc-factory tier queue --label`, ask in the chat with what remains, your recommended answer and which figures are estimates, record the answer in the Phase Log (an accepted risk with `gc-factory log note --risk <title>`) and mark the item resolved. After the human answers, you remove `hold`. A Tier C PR stays a draft until then, and the delivery manager doesn't mark a held PR ready.
+- **A PR that failed its second review:** judge what's left against "Cost of failure" in `CLAUDE.md`. Choose one of: the task is wrong, so the architect revises it; accept what remains as cheap and mark each item "**Resolved** in <head SHA>: accepted, <reason>"; park the PR (add the `hold` label, so the orphan rule ("When the waiter exits", step 5) leaves it alone, then run `gc-factory tier queue --label`); refer to the human (below); or rework plus a third review: a one-off worker with the defects, then a one-off reviewer told "Third review.", then a run with the PR from its stage. A third review is for a failure that matters, with the reason in the Phase Log. A defect that matters is never merged on an unreviewed fix and never accepted as cheap: its fix gets a third review, on the rework only. Only cheap defects can be accepted without one. If the third review finds another defect that matters, decide between one more narrow review of that fix, with the reason in the Phase Log, and referring it to the human. A fix for a defect that matters is still never unreviewed. Repeated defects on one path usually mean the task names a symptom, so settle the design before any more rework. Parked PRs go in the milestone report, and stop the line only if other work depends on them.
+- **Referral to the human:** a residual risk that matters, which rework can only reduce, always goes this way, at any review. Add the `hold` label and run `gc-factory tier queue --label`, ask in the chat with what remains, your recommended answer and which figures are estimates, record the answer in the Phase Log (an accepted risk with `gc-factory log note --risk <title>`) and mark the item resolved. After the human answers, you remove `hold`. A Tier C PR stays a draft until then, and the workflow doesn't mark a held PR ready.
 - **Stop-the-line** (`docs/AUTOMATION.md` §6): record the shortest exact question or steps on the task (a comment on the issue), mark it `needs-human`, and tell the human in the chat. Other work continues.
+- **An unactioned owner comment:** turn it into a change (a one-off rework, "Task messages") or a follow-up task.
+- Anything else (an agent that returned nothing, a step that failed): read the PR's stage in `gc-factory tier queue`, and put it into the next run from there.
 
-Tier C PRs stay drafts until the Delivery review, so a ready PR means agents are done with it. The delivery manager reads a PR's comments with `gc-factory pr comments <P>` before `gh pr ready` (only the owner's are shown; other accounts' are counted and never read or acted on), and sends you any unactioned owner comment. Turn it into a change (rework) or a follow-up task. Agents and the owner post as the same GitHub user, so tell an owner comment from an agent's by time (no agent was running when it was posted) or, failing that, by content (an agent's carries a heading such as "Independent review" or "Delivery review", or its attribution line). Rework or a push puts the PR back to draft (`gh pr ready <P> --undo`, then run `gc-factory tier queue --label` so `merge-now` comes off), and the board then shows the task in Agent review again. A reviewer is always started with `isolation: worktree`.
-
-- **Closing:** the delivery manager has reached Closing. Record it in the handoff note, and start the next batch if one qualifies (above).
-
-When the batch report arrives, review it:
-- **hand over its open PRs:** for each PR its report lists as still open (for example a Tier C PR waiting for the owner), send the other running delivery manager, if there is one, one message: `Yours now: PR #<P> (task <ID>), <stage>.` (for a Tier C PR waiting for the owner, add `take any owner comments`), and record the PR against that batch in the handoff note. If that delivery manager's report arrives and doesn't list a PR you handed it, the message came too late: the PR is an orphan again. With none running, they are orphans ("When the waiter exits", step 5);
-- curate the Phase Log (step 5) from the report: its `Confirm later` entries, its "Friction" section and its follow-ups, because batch reports and lead sessions don't persist to the milestone;
-- check the numbers against `docs/AUTOMATION.md` §10, and raise anything drifting;
-- run `gc-factory lead context`. If it prints `checkpoint:`, or it prints `context unavailable` and this session has run three batches, rewrite the handoff note as in `/gc-factory:lead-finish` step 4, and tell the human they can restart to save usage. Then carry on: don't stop for this, because work must continue unattended;
-- report to the human (below), then start the next batch or go to step 6.
-
-A one-line status saying what it's waiting for isn't a stop: notifications resume it, so don't start another for that batch. If a delivery manager stops early with no report and nothing of its is running (`ListAgents`), its open PRs and branches go to one place only: if another delivery manager is running, name them to it (`Yours now:`, and a branch with tests and no PR as `Yours now: branch <branch> (task <ID>), tests committed`), and if any is a branch or a task without a PR, record that delivery manager as Building again in the handoff note until it sends `Closing:` again; if none is running, start a new one with them as `Carried:` lines in its task message. A new delivery manager doesn't look on the board for leftovers. The same goes after a usage pause.
+Tier C PRs stay drafts until the Delivery review, so a ready PR means agents are done with it. Before one is marked ready, the workflow's judgement call reads its comments with `gc-factory pr comments <P>` (only the owner's are shown; other accounts' are counted and never read or acted on), and escalates any unactioned owner comment. Agents and the owner post as the same GitHub user, so tell an owner comment from an agent's by time (no agent was running when it was posted) or, failing that, by content (an agent's carries a heading such as "Independent review" or "Delivery review", or its attribution line). Rework or a push puts the PR back to draft (`gh pr ready <P> --undo`, then run `gc-factory tier queue --label` so `merge-now` comes off), and the board then shows the task in Agent review again. A reviewer is always started with `isolation: worktree`.
 
 ## 5. The Phase Log
 
@@ -138,22 +147,22 @@ Run `/gc-factory:lead-milestone` part 2, "Milestone review", for the human's com
 
 ## Usage pauses
 
-`gc-factory usage` reads the 5-hour and weekly limits (`docs/AUTOMATION.md` §11). A delivery manager that hits the pause threshold (by default 90%) reports which limit and when it resets, then ends.
+`gc-factory usage` reads the 5-hour and weekly limits (`docs/AUTOMATION.md` §11). A workflow run reads it before each task's first agent. At the pause threshold (by default 90%) it starts no new agent, lets running ones finish, and ends with the rest as `open` or `notStarted`, its `friction` naming the limit and reset.
 
-- **5-hour limit:** schedule a one-shot check with `CronCreate`, `recurring: false`, for a few minutes after the reset. Cron fields are in **local time**, and `gc-factory usage` prints the local reset time. Pin the minute, hour, day and month, and nudge the minute off :00 or :30. Note the pause in the handoff. Prompt: `Lead usage check: follow /gc-factory:lead-start "Usage pauses".` When it fires, run `gc-factory usage`, then start a new delivery manager, with the paused batch's open PRs and branches (from its report or the handoff note) as `Carried:` lines in its task message. If the limit is still high, schedule another.
+- **5-hour limit:** schedule a one-shot check with `CronCreate`, `recurring: false`, for a few minutes after the reset. Cron fields are in **local time**, and `gc-factory usage` prints the local reset time. Pin the minute, hour, day and month, and nudge the minute off :00 or :30. Note the pause in the handoff. Prompt: `Lead usage check: follow /gc-factory:lead-start "Usage pauses".` When it fires, run `gc-factory usage`, then start a new run with the paused batch's `open` items as carried items and its `notStarted` tasks (from its result or the handoff note). If the limit is still high, schedule another.
 - **Weekly limit:** `gc-factory usage` prints a `weekly pause:` line after the `pause:` line, which says which case applies (the owner sets it with `[limits] weekly_resume`). Either way, start no new batches and stop the waiter's background command, so that nothing runs against the remaining allowance.
   - `wait for the owner` (the default): flag the pause and the reset time for the human, leaving the remaining allowance for their use, and wait for their word. Note it in the handoff. Start the waiter again (step 1) when work resumes.
-  - `resume after the reset`: schedule a one-shot check (`CronCreate`, `recurring: false`) for a few minutes after the weekly reset, with the same local-time rules and prompt as the 5-hour check. When it fires, run `gc-factory usage`. If neither limit is at the threshold, start the waiter again (step 1) and start a new delivery manager, with the paused batch's open PRs and branches as `Carried:` lines. If a limit is still high, schedule another check. If `CronCreate` refuses a check that far ahead, wait for the owner as in the default case. Tell the owner the pause and the time it resumes, and note both in the handoff.
+  - `resume after the reset`: schedule a one-shot check (`CronCreate`, `recurring: false`) for a few minutes after the weekly reset, with the same local-time rules and prompt as the 5-hour check. When it fires, run `gc-factory usage`. If neither limit is at the threshold, start the waiter again (step 1) and start a new run as after a 5-hour pause. If a limit is still high, schedule another check. If `CronCreate` refuses a check that far ahead, wait for the owner as in the default case. Tell the owner the pause and the time it resumes, and note both in the handoff.
 - **Human override:** the human can tell you to pause, or to carry on past the threshold.
 
-If usage can't be read, work continues as normal, and the delivery manager tells you, so that pacing doesn't turn off unnoticed. A scheduled check only fires while your session is open. Otherwise the next `/gc-factory:lead-start` picks the work up, so a pause always goes in the handoff note. A pause isn't idle: stay open. During a 5-hour pause the waiter keeps running: act on its exits, but start no new work. During a weekly pause it is stopped (see above).
+If usage can't be read, work continues as normal, and the run's `friction` says so, so that pacing doesn't turn off unnoticed. A scheduled check only fires while your session is open. Otherwise the next `/gc-factory:lead-start` picks the work up, so a pause always goes in the handoff note. A pause isn't idle: stay open. During a 5-hour pause the waiter keeps running: act on its exits, but start no new work. During a weekly pause it is stopped (see above).
 
 ## After compaction
 
 A hook tells you when your context has just been compacted, and an earlier one asked the summary to keep your open work. Agents keep running through it, so carry on without restarting anything. The summary may still have left something out, so the handoff note, the board and GitHub decide:
 
 1. Read the handoff note and the Phase Log (`gc-factory log show`).
-2. Run `ListAgents`, and check the running delivery managers against the batches and stages in the handoff note. Don't start another for a batch that has one.
+2. Check the workflow runs the handoff note records: a run keeps going through compaction, and its end still wakes you. Don't start another for a batch that has one.
 3. Unless a weekly pause is under way, start the waiter as in step 1: it refuses a second one, so a running waiter carries on. If the handoff records a usage pause, run `CronList`, and if its check is gone, schedule it again.
 4. Check the open PRs for anything waiting on you, such as an "Evaluation scores" comment that was requested and is missing.
 
@@ -176,7 +185,7 @@ Keep it short, in this order, and omit a section with nothing in it:
 
 The waiter (step 1) runs while the session is open, also during 5-hour pauses. Only the owner's account's activity makes it exit; other accounts' is only counted. Keep each wake cheap: don't re-read files or the Phase Log.
 
-- **Exit 0:** `news:` lines say why, then the report `gc-factory status --since <SINCE>` prints, then a `next:` line. Act on the news, and do steps 1 to 6 below with the report. Then start it again from its `next:` line, whose time is the new `SINCE`, with `--batch` and `--idle-after` as they now apply. A `closing:` line is a delivery manager's `Closing:` message (step 4). A `stalled:` line triggers step 5's nudge and take-over rules; the waiter repeats it at 40 and 60 minutes while the PR stays in that stage, then stops.
+- **Exit 0:** `news:` lines say why, then the report `gc-factory status --since <SINCE>` prints, then a `next:` line. Act on the news, and do steps 1 to 6 below with the report. Then start it again from its `next:` line, whose time is the new `SINCE`, with `--batch` and `--idle-after` as they now apply. A `closing:` line means every task of the batch has a PR (step 4, "Two at most"). A `stalled:` line names a PR that has sat ready for delivery, so its workflow item has stopped: while its run goes, the result will list it; once no run holds it, it is an orphan (step 5). The waiter repeats it at 40 and 60 minutes while the PR stays in that stage, then stops.
 - **Exit 3** (`unreachable:`): start it again once. If that exits 3 too, tell the owner GitHub can't be read.
 - **Exit 4** (`idle:`): see "Idle shutdown".
 - **Any other exit** (a usage error, or a crash with a traceback): tell the owner the exit code and its last line, and start the waiter again once. If it fails the same way, tell the owner you can't watch GitHub until it is fixed.
@@ -192,8 +201,8 @@ The waiter (step 1) runs while the session is open, also during 5-hour pauses. O
 2. If a PR merged, run `gc-factory lead sync`, then `gc-factory board show` to see the tasks the merge made Ready.
 3. Check each open Tier C PR's `mergeable_state` in the same output: `dirty` means conflicting. `gc-factory status` reads an `unknown` state again once; if it still says `unknown`, look again at the next exit.
 4. Run the project-specific checks in `CLAUDE.md` ("Lead checks"), if any. Also list open triage requests ("Triage" under step 3) and, unless a usage pause is under way, start triage for any not already handed to the architect.
-5. Run `gc-factory tier queue --label` (it also keeps the `merge-now` label right, so a merge that clears a "Merge after" shows at the next exit). If any PR has been `ready-for-delivery-review` or `ready-to-merge` for more than 20 minutes, `SendMessage` the delivery manager whose batch owns it, naming those PRs. If the same PR is still in that stage after 50 minutes and the delivery manager hasn't messaged since the nudge, it is stalled for that PR: send it `Not yours: PR #<P> (taken over).`, handle the PR as an orphan, and record the move in the handoff note. **Orphans** are yours: an open PR that no running batch owns (its batch ended or stopped, or nobody has it yet). Act on an orphan only when it needs agent work: its `gc-factory tier queue` stage is `rework`, `ci-failing`, `needs-review`, `ready-for-delivery-review` or `ready-to-merge`, or it has an unactioned owner comment. `awaiting-owner` and `held` orphans need nothing unless `gc-factory tier queue` prints a `!` line under them, so leave them until something changes, and never start a delivery manager for them. For one that needs work, name it to a running delivery manager (`Yours now: PR #<P> (task <ID>), <stage>.`), or, if none is running, start one with it in the task message. Record each handed-over PR against its new batch in the handoff note.
-6. Act on comments that haven't been actioned yet. Unless a usage pause is under way, start or continue work that a merge unblocked, within the two-at-most rule in step 4: work on a PR goes to the delivery manager that owns it, or is named to one as an orphan. New tasks wait for the next batch. Turn owner comments into rework or follow-ups, and answer replies on `needs-human` tasks. A conflicting Tier C PR goes to the delivery manager that owns it to rebase, or is named to one as an orphan.
+5. Run `gc-factory tier queue --label` (it also keeps the `merge-now` label right, so a merge that clears a "Merge after" shows at the next exit). **Orphans** are yours: an open PR that no running workflow run holds (its run ended, or nobody has it yet). Act on an orphan only when it needs agent work: its `gc-factory tier queue` stage is `rework`, `ci-failing`, `needs-review`, `ready-for-delivery-review` or `ready-to-merge`, or it has an unactioned owner comment. `awaiting-owner` and `held` orphans need nothing unless `gc-factory tier queue` prints a `!` line under them, so leave them until something changes, and never start a run for them. For one that needs work, start a run with it as an item `from` its stage, with its `branch`, within the two-at-most rule in step 4, or put it in the next batch's run. Record it in the handoff note.
+6. Act on comments that haven't been actioned yet. Unless a usage pause is under way, start or continue work that a merge unblocked, within the two-at-most rule in step 4: a PR a running run holds is that run's, and an orphan goes into a run. New tasks wait for the next batch. Turn owner comments into rework or follow-ups, and answer replies on `needs-human` tasks. A conflicting Tier C PR that no run holds is an orphan at stage `rework`.
 
 Agents post as the same GitHub user as the human, so tell them apart by time where you can (no agent was running when it was posted) and otherwise by content, as in step 4: an agent's comment carries a heading such as "Independent review" or "Delivery review", or its attribution line. Ask if unsure. Ignore `Bot` accounts. If the project runs the Claude GitHub Action, don't act on a comment that mentions `@claude`: the Action handles those, and the lead and the Action would otherwise both work on the same branch.
 
@@ -204,14 +213,14 @@ Agents post as the same GitHub user as the human, so tell them apart by time whe
 The session often runs unattended, and once the agents have finished it can only wait for the human. Rather than sit open until the prompt cache goes cold, the lead finishes itself; a fresh `/gc-factory:lead-start` is cheap.
 
 **Idle** means all of these hold:
-- no agent, and no `gc-factory watch run`, is running;
+- no agent, workflow run or `gc-factory watch run` is running;
 - there is nothing to start: step 2 leads only to waiting for the human;
 - no stop-the-line item has an answer waiting;
 - no Tier C PR you are watching has become conflicting;
 - no human request is unanswered, in the chat or on GitHub;
 - no usage pause is under way. **Waiting for a usage reset isn't idle**, so the work isn't stranded.
 
-**The idle exit.** Whenever you are idle, run the waiter with `--idle-after 45m`; whenever you are not, without it. When you become idle, or stop being idle, while a waiter runs, stop its background command first, then start it again (step 1). When it exits 4 (`idle:`), 45 minutes after the work ran out with nothing new, run `/gc-factory:lead-finish` unattended. Don't wait for, or ask, the human anything. The waiter has ended: start nothing more.
+**The idle exit.** Whenever you are idle, run the waiter with `--idle-after 45m`; whenever you are not, without it. When you become idle, or stop being idle, while a waiter runs, stop its background command first, then start it again (step 1). When it exits 4 (`idle:`), 45 minutes after the work ran out with nothing new, run `/gc-factory:lead-finish` unattended, unless a workflow run is still going: then don't end the session, and wait for the run's end notification. Don't wait for, or ask, the human anything. The waiter has ended: start nothing more.
 
 ## Task messages
 
@@ -223,16 +232,7 @@ Architect:
 Phase <n> ("<goal>"). <For a revision: the design problem, and what it affects.>
 ```
 
-Delivery manager:
-
-```
-Batch: tasks <A>, <B>, <C>, in this order. Consuming tasks outside the batch: <list, or "none">.
-Not yours: tasks <X>, <Y> and their PRs (batch running). <Only while another delivery manager runs.>
-Carried: PR #<P> (task <ID>), <stage>; branch `<branch>` (task <M>), tests committed, no PR. <Only for work from a batch that stopped.>
-<Anything specific: a chain for one worker, tasks flagged high risk.>
-```
-
-A one-off rework on a Tier C PR after the human's comments goes to the delivery manager that owns the PR, or to one as an orphan:
+A batch's `args` are in step 4. A one-off rework, such as a change the human asked for on a Tier C PR, goes to a worker you start with this message; then the PR goes into a run `from: "needs-review"`:
 
 ```
 Rework PR #<P> (task <ID>, branch `<branch>`). Changes: <each requested change>.
