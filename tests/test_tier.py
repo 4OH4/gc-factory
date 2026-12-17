@@ -1087,6 +1087,15 @@ def test_reviewer_can_stop_a_pr_with_needs_human() -> None:
     ]
 
 
+def test_needs_human_mentioned_mid_sentence_still_blocks_the_merge() -> None:
+    body = CLEAN_BODY.replace(
+        "- Judgement call", "- Note: **Needs human:** changes ranking.\n- J"
+    )
+    assert tier.gate_failures(pr(body=body), TIER_A, GREEN, REVIEWED) == [
+        "reviewer marked an item **Needs human:**"
+    ]
+
+
 def test_needs_human_the_lead_decided_and_resolved_does_not_block() -> None:
     body = CLEAN_BODY.replace(
         "- Judgement call",

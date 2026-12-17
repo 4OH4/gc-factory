@@ -219,6 +219,46 @@ def test_status_marks_an_owners_comment_that_holds_a_needs_human_item(
     assert "pick the default" not in out
 
 
+MENTION = (
+    "The gate still refuses a PR whose For human review has an open "
+    "**Defect:** or **Needs human:** item."
+)
+
+
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        (f"## Independent review\n{MENTION}", False),
+        ("- **Needs human:** choose the default for the new key", True),
+        ("  2. **Needs human**: which release?", True),
+        ("> **Needs human:** which release?", True),
+        (">> - [ ] **needs human:** which release?", True),
+        ("\t* [x] **NEEDS HUMAN:** which release?", True),
+        ("```\n**Needs human:** which release?\n```", False),
+        ("~~~text\n- **Needs human:** which release?\n~~~", False),
+        ("```\ncode\n```\n**Needs human:** after the block", True),
+        (
+            "**Needs human:** which release? **Resolved** in 1a2b3c4: chose 0.5.0",
+            False,
+        ),
+        ("Note: **Needs human:** mid-line", False),
+    ],
+)
+def test_needs_human_item_is_a_line_that_starts_with_the_marker(
+    body: str, expected: bool
+) -> None:
+    assert status.needs_human_item(body) is expected
+
+
+def test_status_does_not_mark_a_comment_that_only_mentions_the_marker(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    review = comment(OWNER, f"## Independent review\n{MENTION}", 5)
+    out = run_status(monkeypatch, capsys, GitHub([], [review]))
+    [line] = [ln for ln in out.splitlines() if review["html_url"] in ln]
+    assert "[Needs human]" not in line
+
+
 def test_status_reads_reviews_only_on_the_owners_open_prs(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
