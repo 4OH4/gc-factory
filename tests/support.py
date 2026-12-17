@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import sys
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -105,6 +106,47 @@ def commit_status(
 ) -> dict[str, Any]:
     """A combined-status entry. GitHub sends `description: null` when none was set."""
     return {"context": context, "state": state, "description": description}
+
+
+def compared(
+    name: str, patch: str | None, status: str = "modified", previous: str | None = None
+) -> dict[str, Any]:
+    """A file as GitHub lists it in a compare. Its patch starts at the first `@@`, with no
+    `---` or `+++` header; None is a file GitHub sends no patch for, such as a binary."""
+    lines = (patch or "").splitlines()
+    added = sum(ln.startswith("+") for ln in lines)
+    removed = sum(ln.startswith("-") for ln in lines)
+    entry = {
+        "filename": name,
+        "status": status,
+        "additions": added,
+        "deletions": removed,
+        "changes": added + removed,
+    }
+    if patch is not None:
+        entry["patch"] = patch
+    if previous is not None:
+        entry["previous_filename"] = previous
+    return entry
+
+
+def compare_reply(files: list[dict[str, Any]] | None) -> dict[str, Any]:
+    """GitHub's answer to a compare that lists `files`; None fails as `gh.api` does."""
+    if files is None:
+        sys.exit(f"failed: gh api repos/{REPO}/compare/...\nHTTP 502: Bad Gateway")
+    return {"status": "ahead", "files": files}
+
+
+TEST_FILE = "backend/tests/rank/test_x.py"  # matches the fixture's [size] tests
+NEW_TEST_PATCH = """@@ -4,3 +4,7 @@ from app.rank import score
+ def test_one_item() -> None:
+     assert score([1]) == 1
+ 
++
++def test_no_items() -> None:
++    assert score([]) == 0
++"""
+ADDED_TEST = compared(TEST_FILE, NEW_TEST_PATCH)  # a rework that only adds a test
 
 
 # Local checks (`[checks] where = "local"`): the status `gc-factory checks` posts, whose

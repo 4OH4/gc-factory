@@ -21,6 +21,7 @@ import pytest
 from gc_factory import checks, cli, deliver, gh, status, tier
 from gc_factory import config as config_mod
 from support import (
+    ADDED_TEST,
     CHECKS_LINE,
     CHECKS_PATH_RE,
     CLEAN_BODY,
@@ -29,6 +30,7 @@ from support import (
     check_pages,
     check_run,
     checkout_refusal,
+    compare_reply,
 )
 
 HEAD = "abc1234" + "e" * 33
@@ -208,6 +210,8 @@ class FakeGitHub:
             runs = [check_run(n) for n in tier.cfg().get("checks", "required")]
             items = runs if found.group(2) == "check-runs" else []
             return check_pages(found.group(2), items, paginate)
+        if route.startswith("compare/"):  # a rework after the review only adds a test
+            return compare_reply([ADDED_TEST])
         return listed([]) if paginate else {}
 
     def pr_commits(self) -> list[dict[str, Any]]:

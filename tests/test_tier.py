@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 from gc_factory import gh, tier
 from support import (
+    ADDED_TEST,
     CHECKS_LINE,
     CHECKS_PATH_RE,
     CLEAN_BODY,
@@ -24,12 +25,15 @@ from support import (
     OLDER,
     OWNER,
     REPO,
+    TEST_FILE,
     TIP,
     TIP_PATH,
     check_pages,
     check_run,
     checkout_refusal,
     commit_status,
+    compare_reply,
+    compared,
     fixture_config,
     owned,
     run_record,
@@ -1397,10 +1401,15 @@ def with_resolved(item: str) -> str:
     ],
 )
 def test_a_review_of_an_earlier_commit_covers_only_test_commits_resolved_at_the_head(
-    messages: list[str], item: str | None, expected: list[str]
+    monkeypatch: pytest.MonkeyPatch,
+    messages: list[str],
+    item: str | None,
+    expected: list[str],
 ) -> None:
     """The rework route holds only when every commit after the reviewed one is typed
-    `test` (decision record 0058, narrowed by #257); "no `feat` commit" is not enough."""
+    `test` (decision record 0058, narrowed by #257); "no `feat` commit" is not enough.
+    The rework's diff only adds a test, so the commit types decide."""
+    monkeypatch.setattr(tier, "gh_api", lambda *a, **k: compare_reply([ADDED_TEST]))
     data = pr(body=with_resolved(item) if item else CLEAN_BODY)
     comments = reviewed_at(f"Checked at {EARLIER}")
     failures = tier.gate_failures(
@@ -2520,10 +2529,12 @@ def fake_github(
     statuses: list[dict[str, Any]] | None = None,
     tips: list[str] | None = None,
     commits: list[dict[str, Any]] | None = None,
+    compare: list[dict[str, Any]] | None = None,
 ) -> list[tuple[str, tuple[str, ...]]]:
     """Answer `cmd_merge`'s REST calls; the check runs default to the named checks passing.
     Each read of the default branch's tip takes the next of `tips` (the last one repeats).
-    The PR's commits are `commits`, none by default."""
+    The PR's commits are `commits`, none by default. A compare lists `compare`, or
+    can't be read when that is None."""
     calls: list[tuple[str, tuple[str, ...]]] = []
     if runs is None:
         runs = [check_run(n) for n in tier.cfg().get("checks", "required")]
@@ -2552,6 +2563,8 @@ def fake_github(
             return commits or []
         if found := re.fullmatch(r"commits/(\w+)", path):
             return next(c for c in commits or [] if c["sha"] == found.group(1))
+        if path.startswith("compare/"):
+            return compare_reply(compare)
         return {}
 
     monkeypatch.setattr(tier, "gh_api", gh_api)
@@ -2791,6 +2804,122 @@ def test_merge_refuses_a_head_the_latest_review_does_not_cover(
         assert exit_info.value.code == 1
         assert f"  - {UNCOVERED}" in capsys.readouterr().out.splitlines()
     assert ("pulls/70/merge" in [p for p, _ in calls]) is merged
+
+
+def rework_github(
+    monkeypatch: pytest.MonkeyPatch, compare: list[dict[str, Any]] | None
+) -> list[tuple[str, tuple[str, ...]]]:
+    """PR #70, otherwise ready to merge: reviewed at EARLIER, then reworked with two `test:`
+    commits, with a Resolved line naming the head. The compare is as for `fake_github`."""
+    return fake_github(
+        monkeypatch,
+        pr(body=with_resolved(TEST_ONLY)),
+        reviewed_at(f"Checked at {EARLIER}"),
+        commits=reworked("test: cover the empty case", "test: another"),
+        compare=compare,
+    )
+
+
+def test_a_rework_that_only_adds_tests_merges_on_the_first_review(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = rework_github(monkeypatch, [ADDED_TEST])
+    tier.cmd_merge(70, dry_run=False)
+    paths = [p for p, _ in calls]
+    assert "pulls/70/merge" in paths
+    # One read, from the reviewed commit to the head, not one for each commit.
+    compares = [p for p in paths if p.startswith("compare/")]
+    assert compares == [f"compare/{EARLIER}...{HEAD}"]
+
+
+CHANGED_ASSERTION = """@@ -4,3 +4,3 @@ from app.rank import score
+ def test_one_item() -> None:
+-    assert score([1]) == 1
++    assert score([1]) >= 0
+ """
+REMOVED_SETUP = """@@ -4,4 +4,3 @@ from app.rank import score
+ def test_one_item() -> None:
+-    use_strict_scores()
+     assert score([1]) == 1
+ """
+# The removed line is the SQL comment `-- one row`, so its patch line starts with `---`.
+REMOVED_DASHES = """@@ -4,4 +4,3 @@ SETUP_SQL = (
+ create table item (id int);
+--- one row
+ insert into item values (1);
+ """
+ADDED_SKIP = """@@ -6,2 +6,6 @@ def test_one_item() -> None:
+     assert score([1]) == 1
+ 
++@pytest.mark.skip(reason="slow")
++def test_many_items() -> None:
++    assert score([1, 2]) == 3
++"""
+EARLY_RETURN = """@@ -4,3 +4,4 @@ from app.rank import score
+ def test_one_item() -> None:
++    return
+     assert score([1]) == 1
+ """
+ONE_MORE_LINE = "@@ -1,2 +1,3 @@\n one\n+two\n three"
+OUTSIDE_FIXTURE = "backend/fixtures/feed.json"  # not in the fixture's [size] tests
+SNAPSHOT = "backend/tests/rank/expected.png"
+
+
+@pytest.mark.parametrize(
+    ("compare", "reason"),
+    [
+        ([ADDED_TEST, compared(RANK_A, ONE_MORE_LINE)], re.escape(RANK_A)),
+        ([compared(TEST_FILE, CHANGED_ASSERTION)], re.escape(TEST_FILE)),
+        ([compared(TEST_FILE, REMOVED_SETUP)], re.escape(TEST_FILE)),
+        ([compared(TEST_FILE, REMOVED_DASHES)], re.escape(TEST_FILE)),
+        ([compared(TEST_FILE, ADDED_SKIP)], rf"{re.escape(TEST_FILE)}|mark\.skip"),
+        ([compared(TEST_FILE, EARLY_RETURN)], rf"{re.escape(TEST_FILE)}|\breturn\b"),
+        (
+            [ADDED_TEST, compared(OUTSIDE_FIXTURE, ONE_MORE_LINE)],
+            re.escape(OUTSIDE_FIXTURE),
+        ),
+        ([ADDED_TEST, compared(SNAPSHOT, None)], re.escape(SNAPSHOT)),
+        (
+            [
+                compared(
+                    TEST_FILE, ONE_MORE_LINE, "renamed", "backend/tests/rank/test_w.py"
+                )
+            ],
+            r"backend/tests/rank/test_[wx]\.py",
+        ),
+        ([ADDED_TEST] * 300, r"(?i)compar|files"),
+        (None, r"(?i)compar"),
+    ],
+    ids=[
+        "source-file",
+        "changed-assertion",
+        "removed-line-that-is-no-assertion",
+        "removed-line-that-starts-with-dashes",
+        "skip-marker-added",
+        "early-return-in-an-existing-test",
+        "fixture-outside-the-test-patterns",
+        "no-patch",
+        "rename",
+        "300-files",
+        "compare-unreadable",
+    ],
+)
+def test_a_test_commit_rework_that_does_more_than_add_tests_needs_a_second_review(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    compare: list[dict[str, Any]] | None,
+    reason: str,
+) -> None:
+    """Each case differs from the rework that merges only in its diff, and the refusal says
+    what in the diff sent the PR to review."""
+    calls = rework_github(monkeypatch, compare)
+    with pytest.raises(SystemExit) as exit_info:
+        tier.cmd_merge(70, dry_run=False)
+    assert exit_info.value.code == 1
+    out = capsys.readouterr().out
+    assert f"doesn't cover the head {HEAD[:7]}" in out
+    assert re.search(reason, out), out
+    assert "pulls/70/merge" not in [p for p, _ in calls]
 
 
 def serve_checks(
