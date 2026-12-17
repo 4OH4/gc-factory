@@ -631,3 +631,42 @@ def test_deliver_json_is_last_when_a_child_writes_to_standard_error(
     assert json.loads(printed)["deliver"]["ran"] is True  # the whole output is the JSON
     assert "child-err" not in printed
     assert "child-err" not in seen.err
+
+
+# leftover refs and checkouts (task 286)
+
+
+def test_a_clean_release_deletes_its_own_earlier_leftover(
+    root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = add_worktree(root, "wf_run-1", "task-7-x")
+    make_dirty(path)
+    release(path, monkeypatch, capsys)
+    ref = f"{LEFTOVER}/wf_run-1"
+    assert git("rev-parse", ref, cwd=root)
+    git("checkout", "--quiet", "-B", "task-7-x", "origin/task-7-x", cwd=path)
+    git("reset", "--hard", "--quiet", cwd=path)
+    (path / "scratch.txt").unlink()
+
+    code, result = release(path, monkeypatch, capsys)
+
+    assert code == 0
+    assert result["clean"] is True
+    assert result["leftover"] is None
+    refs = git("for-each-ref", "--format=%(refname)", LEFTOVER, cwd=root)
+    assert refs == ""
+
+
+def test_step_usage_needs_no_git_checkout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    monkeypatch.chdir(plain)
+    monkeypatch.setattr(usage, "gate_limits", lambda: ({}, None))
+    monkeypatch.setattr(usage, "apply_limits", lambda limits: None)
+    monkeypatch.setattr(usage, "read_limits", lambda *a, **k: ["parallel: 2"])
+
+    result = step(["--usage"], capsys)
+
+    assert result["usage"]["parallel"] == 2
