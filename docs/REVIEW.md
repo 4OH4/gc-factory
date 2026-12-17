@@ -39,6 +39,8 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - Relative links in a file that will be moved or folded into another file break at the new home: the narrative fold (`scripts/gc_factory/narrative.py`) copies entries from `docs/narrative/` into `docs/PROJECT_NARRATIVE.md`, one folder up, and rewrites no links. Write links that work where the text ends up (PR #155).
 - A current-state document that describes how a script reports something is checked against that script's code, not against what the task expected: a template header and `docs/CONFIGURATION.md` said a timed-out nightly run "fails like any other", while the script reports it as didn't finish (PR #187).
 - A pattern drawn from a PR that closed unmerged names its files and checks as proposed, not present, or the next agent looks for them (PR #247).
+- When an epic joins a design, its "Cost of failure" section (the high-risk list and any claim that the statement holds) is checked against each new task's `**Risk:**` line and against what the epic changes (PR #275, first review).
+- A rework that shortens a line in a box-drawing graph moves its connector: check the corners still meet (PR #275, second review).
 
 ## Gates
 
@@ -63,6 +65,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A rule with no enforcement will be passed. If a limit matters, a script or a gate checks it.
 - A permission rule must be checked against how the installed Claude Code reads it: a rule ending `:*` matches only at a word boundary, so `Bash(git push origin task-:*)` never matches `git push origin task-31-x` (PR #49).
 - A deny rule matches a command's text, so it can't stop an allowed command that runs another command (`git rebase -x`, `git fetch --upload-pack=`, a test or script the agent writes): before relying on a deny rule, list the allowed commands that take a command to run, and record what gets past (PR #49).
+- A review point placed at a release must cover everything the update installs: with the version raised, the update installs the marketplace's head (CC-13), so a commit merged between the release and the update reaches projects unreviewed (PR #280).
 
 ## Agent briefs and skills
 
@@ -85,6 +88,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - When an edit removes a step or a reference from a document meant to stand alone, search the rest of it for passages that depend on what went: a guide kept "the comparison" and "the first project's case study" after the only link to them was cut (PR #93).
 - When a command takes over a comment an agent used to write (the Delivery review), search the briefs and the method for every rule about what goes in that comment: the command's fixed form silently drops them (PR #251).
 - A comment an agent posts as the owner's account needs an agent heading, or the waiter and the lead read it as the owner's (PR #251, second review).
+- A rule that a brief states but the script's routing contradicts has no enforcement: when a brief narrows what a script accepts, change the script or record why not (PR #281).
 
 ## Scripts
 
@@ -116,6 +120,8 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - Two runs of a command in one checkout share every file git rewrites on each command (`FETCH_HEAD`, `ORIG_HEAD`): read what you fetched from a ref of your own, fetched with a forced refspec (`+`) so that a rebased branch still updates it (PR #188).
 - A path-limited `git log --first-parent A..B -- <paths>` leaves out a merge whose first parent is an ancestor of A but not A itself (seemingly judged against its other parent). That happens when A is off the main line, such as a commit inside a release branch. To find which main-line commits touched some paths, list the commits with `--diff-merges=first-parent --name-only -z --no-renames` and no pathspec, and filter the names. Without `--no-renames`, a PR that moves an area's file out of its area shows only the new path and drops out of the area's list; without `-z`, a PR changing several files is missed (PR #273, third and fourth reviews).
 - To find the last release from the history of one file (the manifest's version change), follow the main line only: a version change inside a PR branch or a release branch is not a release until its merge reaches the main line, and for a release merge the starting point is the bump inside it (PR #273, second review).
+- A check added to a command's entry point (`main`) misses every in-process caller of the function it guards: search for direct calls (`workflow.py` calls `deliver.deliver`) (PR #278).
+- A summary of git history written for a reviewer reads diffs through the repository's own `.gitattributes`: `-diff` turns a patch into "Binary files differ" and hides a change from the release report. Pass `--text --no-textconv --no-ext-diff` to `git diff`, and show any change to `.gitattributes` itself (PR #273, fifth review).
 
 ## Tests that can fail
 
@@ -147,3 +153,6 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - Narrowing one condition of a gate expression can leave an older guard's only test unable to fail. After narrowing, break each guard again and check that a test fails (PR #261).
 - `contextlib.redirect_stdout` captures only Python's own output: child processes still write to file descriptor 1. Redirect the descriptors, and give the fake a child that prints (PR #260).
 - pytest's `capfd` can't show whether a command restores descriptor 1. Check that with a real process (PR #260).
+- A check that a ref is safe to delete is tested against a ref made the way the scripts make it: a leftover written with `commit-tree` is never on a remote, so a test that uses a pushed commit tests a case that never arises. The ordinary restart case is the example (PR #276, first and second reviews).
+- A test that reads `capfd.readouterr()` after a helper has already read it sees empty streams and cannot fail: have the helper return every stream it reads, and assert on those (PR #276, second review).
+- A test harness that splits a command line at whitespace cannot test shell quoting: use a parser that honours quotes, such as `shlex.split` (PR #279).
