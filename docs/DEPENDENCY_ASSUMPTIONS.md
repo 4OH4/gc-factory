@@ -314,8 +314,8 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 
 **GH-18. `GET /repos/<repo>/compare/<a>...<b>`, with `a` an ancestor of `b`, lists the files changed from `a` to `b`, each with `additions` and `deletions` as `pulls/<n>/files` gives them, and at most 300 files; `pulls/<n>/commits` lists a PR's commits oldest first, each with its `parents`.**
 - How solid: documented (GitHub's REST reference for commits and pull requests, which states the 300-file cap of a compare); not re-read for this entry.
-- Relied on by: `scripts/gc_factory/tier.py` (`fetch_compare_files`, `first_commit_reformat`).
-- If wrong: silent. A compare that left files out would undercount a PR's size after a confirmed reformat; the rule that a list of 300 or more files leaves nothing out guards the known cap.
+- Relied on by: `scripts/gc_factory/tier.py` (`fetch_compare_files`, `first_commit_reformat`, `rework_failure`).
+- If wrong: silent. A compare that left files out would undercount a PR's size after a confirmed reformat, or let a `test:` rework that changes source skip its second review; the rule that a list of 300 or more files leaves nothing out guards the known cap.
 - How to check: on a PR with two or more commits, compare `gh api repos/<owner>/<repo>/compare/<first commit>...<head>` with `git diff --numstat <first commit> <head>`, and check that `gh api repos/<owner>/<repo>/pulls/<n>/commits` lists the commits in `git log --reverse` order, each with its parent.
 - Last confirmed: not yet confirmed.
 

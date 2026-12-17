@@ -356,6 +356,22 @@ def test_review_of_an_older_commit_covers_head_only_when_later_commits_only_add_
     assert stage_of(monkeypatch, capsys, rec) == stage
 
 
+def test_the_queue_says_what_in_a_test_only_rework_needs_a_second_review(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source = "backend/src/app/x.py"
+    rec = Recorded(
+        body=RESOLVED_BODY,
+        comments=[review(OLD, 50)],
+        commits=[commit(OLD, 60), commit(HEAD_SHA, 20, "test: cover the empty case")],
+        compare=[ADDED_TEST, compared(source, "@@ -1 +1,2 @@\n a\n+b")],
+    )
+    serve(monkeypatch, rec)
+    notes = [ln for ln in run_queue(capsys).splitlines() if "!" in ln]
+    assert len(notes) == 1
+    assert f"needs a second review ({source}: not a test file)" in notes[0]
+
+
 def test_unresolved_defect_is_rework(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

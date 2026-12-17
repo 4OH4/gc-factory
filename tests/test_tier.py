@@ -2922,6 +2922,83 @@ def test_a_test_commit_rework_that_does_more_than_add_tests_needs_a_second_revie
     assert "pulls/70/merge" not in [p for p, _ in calls]
 
 
+NEW_HELPER = """@@ -4,3 +4,9 @@ from app.rank import score
+ def test_one_item() -> None:
+     assert score([1]) == 1
+ 
++def items(
++    n: int,
++) -> list[int]:
++    if not n: return []
++
++    return list(range(n))
++"""
+NESTED_IN_EXISTING = """@@ -4,3 +4,6 @@ from app.rank import score
+ def test_one_item() -> None:
++    def stub() -> int:
++        return 1
++    return
+     assert score([1]) == 1
+ """
+FAR_FROM_ITS_DEF = """@@ -1,2 +1,4 @@
+ import pytest
++def one() -> int:
++    return 1
+ 
+@@ -40,3 +42,4 @@ def test_one_item() -> None:
+     use_strict_scores()
++    return
+     assert score([1]) == 1
+ """
+ONE_LINE_RETURN = """@@ -4,3 +4,4 @@ from app.rank import score
+ def test_one_item() -> None:
++    if FAST: return
+     assert score([1]) == 1
+ """
+WORD_RETURN = """@@ -4,2 +4,4 @@ from app.rank import score
+     assert score([1]) == 1
+ 
++# The scores return to zero.
++RETURNS = {"return": 1}"""
+FORM_FEED = "@@ -1 +1,2 @@\n one\n+two\x0c- three"
+
+
+@pytest.mark.parametrize(
+    ("patch", "passes"),
+    [
+        (NEW_HELPER, True),
+        (WORD_RETURN, True),
+        (FORM_FEED, True),
+        (NESTED_IN_EXISTING, False),
+        (FAR_FROM_ITS_DEF, False),
+        (ONE_LINE_RETURN, False),
+    ],
+    ids=[
+        "return-in-a-new-function",
+        "the-word-return",
+        "form-feed-before-a-dash",
+        "return-after-a-new-nested-function",
+        "function-outside-the-hunk",
+        "return-on-the-if-line",
+    ],
+)
+def test_a_rework_may_add_a_return_only_in_a_function_it_adds(
+    patch: str, passes: bool
+) -> None:
+    problem = tier.more_than_added_tests(
+        tier.ChangedFile(TEST_FILE, changes=4, patch=patch)
+    )
+    assert (problem is None) is passes, problem
+
+
+def test_a_compare_that_lists_no_files_needs_a_second_review(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The rework has commits, so an empty list is a reply the gate can't rely on."""
+    monkeypatch.setattr(tier, "gh_api", lambda *a, **k: compare_reply([]))
+    assert "lists no files" in str(tier.rework_failure(EARLIER, HEAD))
+
+
 def serve_checks(
     monkeypatch: pytest.MonkeyPatch,
     runs: list[dict[str, Any]],
