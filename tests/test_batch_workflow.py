@@ -337,3 +337,119 @@ def test_malformed_args_return_an_error_and_start_no_agent(
     out = run({"args": args, "answers": {}}, tmp_path)
     assert out["calls"] == []
     assert isinstance(out["result"].get("error"), str) and out["result"]["error"]
+
+
+def one_task(answers: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "args": {"tasks": [GOOD], "consuming": [], "parallel": 2},
+        "answers": answers,
+    }
+
+
+DEFECTS = {"verdict": "defects", "defects": ["The total counts skipped rows."]}
+SECOND = {"action": "second-review", "instructions": "Fix the total.", "reason": "."}
+
+
+@pytest.mark.parametrize(
+    ("action", "ends"), [("rework", "escalated"), ("accept", "merged")]
+)
+def test_after_a_failed_second_review_only_accept_deliver_or_escalate_go_on(
+    action: str, ends: str, tmp_path: Path
+) -> None:
+    judged = {"action": action, "instructions": "Fix it.", "reason": "One defect left."}
+    out = run(
+        one_task(
+            {
+                f"{REVIEWER}:7:1": DEFECTS,
+                f"{JUDGEMENT}:7:1": SECOND,
+                f"{REVIEWER}:7:2": DEFECTS,
+                f"{JUDGEMENT}:7:2": judged,
+            }
+        ),
+        tmp_path,
+    )
+    assert len(calls(out, WORKER)) == 2 and len(calls(out, REVIEWER)) == 2
+    assert tasks_in(out, ends) == [7]
+
+
+def test_a_second_review_asked_for_after_two_reviews_escalates(tmp_path: Path) -> None:
+    not_ready = {"ran": False, "stage": "needs-review", "outcome": None}
+    out = run(
+        one_task(
+            {
+                f"{REVIEWER}:7:1": DEFECTS,
+                f"{JUDGEMENT}:7:1": SECOND,
+                "step:7:2": {"deliver": not_ready},
+                f"{JUDGEMENT}:7:2": SECOND,
+            }
+        ),
+        tmp_path,
+    )
+    assert len(calls(out, REVIEWER)) == 2 and len(calls(out, WORKER)) == 2
+    assert tasks_in(out, "escalated") == [7]
+
+
+def test_a_pr_found_at_the_same_stage_again_escalates_without_another_judgement(
+    tmp_path: Path,
+) -> None:
+    not_ready = {"ran": False, "stage": "needs-review", "outcome": None}
+    deliver = {"action": "deliver", "instructions": "", "reason": "."}
+    out = run(
+        one_task(
+            {
+                "step:7:2": {"deliver": not_ready},
+                f"{JUDGEMENT}:7:1": deliver,
+                "step:7:3": {"deliver": not_ready},
+            }
+        ),
+        tmp_path,
+    )
+    assert len(calls(out, JUDGEMENT)) == 1 and len(calls(out, STEP)) == 3
+    [entry] = out["result"]["escalated"]
+    assert "needs-review" in entry["question"]
+
+
+def test_a_build_agent_with_no_release_is_settled_then_started_again(
+    tmp_path: Path,
+) -> None:
+    first = f"{WORKTREES}/wf_run-worker-7-1"
+    left = {
+        "worktree": first,
+        "state": "left",
+        "branch": None,
+        "files": ["src/total.py"],
+        "unpushed": [],
+        "leftover": "7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c",
+    }
+    out = run(
+        one_task({f"{WORKER}:7:1": {"release": None}, "step:7:2": {"settled": [left]}}),
+        tmp_path,
+    )
+    assert one(out, "step:7:2")["command"]["settle"] == [first]
+    again = one(out, f"{WORKER}:7:2")
+    assert "7c7c7c7" in again["prompt"] and "src/total.py" in again["prompt"]
+    assert first not in one(out, "step:7:3")["command"]["settle"]
+    assert tasks_in(out, "merged") == [7]
+
+
+@pytest.mark.parametrize(
+    "task",
+    [
+        {**GOOD, "from": "rework"},  # no pr
+        {**GOOD, "from": "tests-committed", "pr": 40},  # no branch
+        {**GOOD, "branch": "task-7 x"},
+    ],
+    ids=["rework-no-pr", "tests-committed-no-branch", "branch-with-space"],
+)
+def test_a_carried_item_missing_what_its_stage_needs_is_an_error(
+    task: dict[str, Any], tmp_path: Path
+) -> None:
+    out = run({"args": {"tasks": [task], "consuming": [], "parallel": 2}}, tmp_path)
+    assert out["calls"] == [] and out["result"]["error"]
+
+
+def test_a_task_listed_twice_is_an_error(tmp_path: Path) -> None:
+    out = run(
+        {"args": {"tasks": [GOOD, GOOD], "consuming": [], "parallel": 2}}, tmp_path
+    )
+    assert out["calls"] == [] and out["result"]["error"]
