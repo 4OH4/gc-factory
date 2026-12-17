@@ -149,6 +149,7 @@ async function call(st, role, prompt, opts) {
 
 async function step(st, role, words, settling = []) {
   // relies on CC-20: a workflow agent runs `gc-factory` with no prompt
+  // relies on CC-26: a workflow agent's background command wakes it
   const command = ['gc-factory workflow step', ...words].join(' ')
   const prompt = `Run \`${command}\` as a background command, wait for it to exit, and return the JSON object it prints, unchanged.`
   const answer = await call(st, role, prompt, { phase: 'Steps', model: 'haiku', effort: 'low', schema: STEP })
