@@ -1,0 +1,38 @@
+{
+  "args": {
+    "tasks": [{"task": 7, "testFirst": true, "risk": "normal"}],
+    "consuming": [],
+    "parallel": 2
+  },
+  "answers": {
+    "step:7:2": {
+      "settled": [
+        {
+          "worktree": "/repo/.claude/worktrees/wf_run-test-author-7-1",
+          "state": "removed",
+          "branch": null,
+          "files": [],
+          "unpushed": [],
+          "leftover": null,
+          "branch_error": "error: branch 'worktree-wf_run-test-author-7-1' not found."
+        },
+        {
+          "worktree": "/repo/.claude/worktrees/wf_run-worker-7-1",
+          "state": "left",
+          "branch": "task-7-x",
+          "files": ["scratch/run.log"],
+          "unpushed": [],
+          "leftover": "6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a"
+        },
+        {
+          "worktree": "/repo/.claude/worktrees/wf_run-reviewer-7-1",
+          "state": "removed",
+          "branch": null,
+          "files": [],
+          "unpushed": [],
+          "leftover": null
+        }
+      ]
+    }
+  }
+}
