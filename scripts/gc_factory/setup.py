@@ -18,7 +18,8 @@ map it onto the convention or merge the factory's sections into it.
 `gc-factory:begin` ... `gc-factory:end` section of `CLAUDE.md`, with the plugin's current
 versions. Project sections are kept. It also adds each document the convention gained since
 the project was set up (`added_doc_paths`: `docs/RISKS.md` and the operating notes,
-`docs/OPERATING.md`) that is missing, and never changes one that exists.
+`docs/OPERATING.md`) that is missing, and never changes one that exists. When `CLAUDE.md`
+starts importing operating notes the project already had, it names them for the owner to read.
 
 The files these commands write are Tier C: the skill commits them to a branch and opens a
 PR for the human to merge. Agents never write `.claude/settings.json`; `settings` prints the
@@ -43,6 +44,13 @@ TEMPLATES = Path(__file__).resolve().parent.parent.parent / "templates"
 PROPOSE_MOVE = (
     "  then propose moving operating know-how out of CLAUDE.md's project sections into it, "
     'in a Tier C PR of its own (the test is in CLAUDE.md, "Operating notes")'
+)
+# What `upgrade` prints when CLAUDE.md starts importing notes the project already had, which
+# the upgrade PR's diff doesn't show.
+KEPT_NOTES = (
+    f"the existing {config_mod.OPERATING_NOTES_PATH}, which CLAUDE.md now imports into every "
+    "agent's context: ask the owner in the upgrade PR to read it (operating notes only, no "
+    "@ imports)"
 )
 PLACEHOLDER_RE = re.compile(r"\{\{[A-Z0-9_]+\}\}")
 BLOCK_RE = re.compile(
@@ -480,6 +488,7 @@ def cmd_upgrade(args: argparse.Namespace) -> None:
     template_method = (TEMPLATES / "docs" / "AUTOMATION.md").read_text(encoding="utf-8")
     template_claude = (TEMPLATES / "CLAUDE.md").read_text(encoding="utf-8")
     report = []
+    notes_kept = False
     if automation.exists():
         current = automation.read_text(encoding="utf-8")
         new = upgrade_automation(current, template_method)
@@ -492,6 +501,13 @@ def cmd_upgrade(args: argparse.Namespace) -> None:
     if claude.exists():
         current = claude.read_text(encoding="utf-8")
         new, changed = upgrade_claude(current, template_claude, filled)
+        notes = root / config_mod.OPERATING_NOTES_PATH
+        imports = f"@{config_mod.OPERATING_NOTES_PATH}"
+        notes_kept = (
+            (notes.exists() or notes.is_symlink())
+            and imports not in current.splitlines()
+            and imports in new.splitlines()
+        )
         if changed:
             report.append(
                 f"{config.doc('claude')}: factory sections {', '.join(changed)}"
@@ -500,6 +516,8 @@ def cmd_upgrade(args: argparse.Namespace) -> None:
                 claude.write_text(new, encoding="utf-8")
     verb = "would update" if args.dry_run else "updated"
     lines = [f"{verb} {line}" for line in report]
+    if notes_kept:
+        lines.append(f"{'would keep' if args.dry_run else 'kept'} {KEPT_NOTES}")
     lines += add_documents(root, config, filled, args.dry_run)
     print("\n".join(lines) or "already up to date")
 

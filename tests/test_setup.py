@@ -1365,6 +1365,34 @@ def test_upgrade_dry_run_proposes_no_move_of_notes_it_has_not_added(
     assert PROPOSE not in out
 
 
+def test_upgrade_names_existing_notes_that_claude_md_starts_importing(
+    tmp_path: Path,
+    git_env: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = fresh_repo(tmp_path, git_env)
+    run_init(root, monkeypatch)
+    own = b"# Runbook\n\n@docs/deploy.md\n"
+    (root / NOTES).write_bytes(own)
+    claude = root / "CLAUDE.md"
+    claude.write_text(
+        WORKFLOW_RE.sub(
+            "<!-- gc-factory:begin workflow -->\nOld.\n<!-- gc-factory:end workflow -->",
+            claude.read_text(encoding="utf-8"),
+        ),
+        encoding="utf-8",
+    )
+    capsys.readouterr()
+    for run, verb in ((["--dry-run"], "would keep"), ([], "kept")):
+        cli.main(["upgrade", *run])
+        assert f"{verb} {setup.KEPT_NOTES}" in capsys.readouterr().out.splitlines()
+    assert "docs/OPERATING.md, which CLAUDE.md now imports" in setup.KEPT_NOTES
+    assert (root / NOTES).read_bytes() == own
+    cli.main(["upgrade"])
+    assert capsys.readouterr().out.strip() == "already up to date"
+
+
 def test_a_project_without_the_operating_notes_gets_a_warning_naming_them(
     tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
