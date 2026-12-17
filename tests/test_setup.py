@@ -1349,6 +1349,22 @@ def test_upgrade_adds_the_operating_notes_and_their_import_and_keeps_project_sec
     assert setup.BLOCK_RE.sub("", new) == setup.BLOCK_RE.sub("", old)
 
 
+def test_upgrade_dry_run_proposes_no_move_of_notes_it_has_not_added(
+    tmp_path: Path,
+    git_env: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = fresh_repo(tmp_path, git_env)
+    run_init(root, monkeypatch)
+    (root / NOTES).unlink()
+    capsys.readouterr()
+    cli.main(["upgrade", "--dry-run"])
+    out = capsys.readouterr().out.splitlines()
+    assert f"would add {NOTES}" in out
+    assert PROPOSE not in out
+
+
 def test_a_project_without_the_operating_notes_gets_a_warning_naming_them(
     tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:

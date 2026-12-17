@@ -110,6 +110,23 @@ def test_code_outside_any_work_tree_is_never_a_checkout(
     assert provenance.checkout_of_project(code, PROJECT, cwd) is None
 
 
+@pytest.mark.parametrize("variables", [("GIT_DIR",), ("GIT_DIR", "GIT_WORK_TREE")])
+def test_git_location_variables_do_not_make_installed_code_a_checkout(
+    tmp_path: Path,
+    git_env: None,
+    monkeypatch: pytest.MonkeyPatch,
+    variables: tuple[str, ...],
+) -> None:
+    """A git hook, or a command run from one, sets GIT_DIR to the project's git folder."""
+    code = tmp_path / "plugins" / "gc-factory" / "1.0.0" / "scripts" / "gc_factory"
+    code.mkdir(parents=True)
+    project = new_repo(tmp_path / "project", origin=f"https://github.com/{PROJECT}.git")
+    found = {"GIT_DIR": project / ".git", "GIT_WORK_TREE": project}
+    for name in variables:
+        monkeypatch.setenv(name, str(found[name]))
+    assert provenance.checkout_of_project(code, PROJECT, project) is None
+
+
 def test_the_code_folder_is_the_running_codes_own_and_refuses_from_this_checkout(
     git_env: None,
 ) -> None:

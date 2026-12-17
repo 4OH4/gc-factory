@@ -184,6 +184,16 @@ def test_the_operating_notes_are_judged_by_their_mode_on_the_branch(
         ) in out
 
 
+def test_a_binary_operating_notes_file_is_tier_c_as_on_github(repo: Path) -> None:
+    commit(repo, {"docs/OPERATING.md": b"# Operating notes\n\x00\x01\n"})
+    result, _ = tier.classify_local("HEAD", cwd=repo)
+    assert result.tier == "C"
+    assert (
+        "docs/OPERATING.md: not readable, so no way to check it for imports"
+        in result.reasons
+    )
+
+
 def test_a_branch_whose_task_needs_a_human_is_tier_c(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
