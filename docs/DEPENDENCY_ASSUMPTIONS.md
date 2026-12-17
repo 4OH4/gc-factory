@@ -191,12 +191,13 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - How to check: start a `general-purpose` agent with `run_in_background: true` and have it run `ToolSearch` with `select:Workflow`; it reports whether the tool was found.
 - Last confirmed: holds on 2.1.347 (2026-12-16, task #217).
 
-**CC-25. A workflow run's records are in `<config>/projects/<folder>/<session id>/subagents/workflows/wf_<run id>/`, with `journal.jsonl` recording each agent's `started` and `result` by `agentId`, and `agent-<id>.jsonl` written as the agent works.**
+**CC-25. A workflow run's records are in `<config>/projects/<folder>/<session id>/subagents/workflows/wf_<run id>/`, with `journal.jsonl` recording each agent's `started` and its ending, `result` or `failed`, by `agentId`, and `agent-<id>.jsonl` written as the agent works.**
 - How solid: undocumented; observed on 2.1.347 (task 217's run and its folder on this machine).
 - Relied on by: `scripts/gc_factory/runs.py`, and `gc-factory status --wait --run` through it; `skills/lead-start/SKILL.md` ("When the waiter exits": the `hung:` rule).
-- If wrong: loud if the folder moves, through the `has no records` line. Silent if the transcript stops being written as an agent works: every agent then looks hung, and the lead restarts runs for nothing.
+- If wrong: loud if the folder moves, through the `has no records` line. Silent if the transcript stops being written as an agent works: every agent then looks hung, and the lead restarts runs for nothing. Silent too if an ending record other than `result` and `failed` exists: that agent is reported as hung.
+- Limit: a healthy agent can be quiet for over 30 minutes, because the delivery step waits on the merge checks for up to `[checks] timeout_minutes` (60 by default). A project whose checks run that long passes a higher `--hung-minutes`.
 - How to check: start a workflow, find its folder with `gc-factory status --since <now> --wait --run <run id> --hung-minutes 1`, and compare the journal's records with the agents that ran.
-- Last confirmed: holds on 2.1.347 (2026-12-16, task #217).
+- Last confirmed: holds on 2.1.347 (2026-12-16, task #217); `failed` read in the installed code of 2.1.334, not seen in a local journal.
 
 **CC-26. A workflow agent that runs a command in the background is woken by its exit, as the main session is (CC-17).**
 - How solid: undocumented; not yet confirmed.

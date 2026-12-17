@@ -1,8 +1,8 @@
 """A workflow run's records on this machine, and the agents in it that have gone quiet.
 
 A run writes `<config>/projects/<folder>/<session id>/subagents/workflows/wf_<run id>/`:
-`journal.jsonl` records each agent as `started` and, when it ends, `result` (both with its
-`agentId`), and `agent-<id>.jsonl` is written as the agent works. Only modification times are
+`journal.jsonl` records each agent as `started` and, when it ends, `result` or `failed` (each
+with its `agentId`), and `agent-<id>.jsonl` is written as the agent works. Only modification times are
 read here, never a transcript's contents. Relies on CC-25.
 """
 
@@ -14,8 +14,9 @@ from pathlib import Path
 
 from . import launcher
 
-# The record that ends an agent: the only one a real journal shows (2.1.347).
-ENDING = frozenset({"result"})
+# The records that end an agent. Claude Code writes `failed` when an agent returns nothing or
+# its result can't be saved (read in 2.1.334); no local journal holds one, but the tool does.
+ENDING = frozenset({"result", "failed"})
 
 
 @dataclass
