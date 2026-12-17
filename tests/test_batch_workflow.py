@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 from collections import Counter
@@ -28,6 +29,7 @@ import pytest
 TESTS = Path(__file__).resolve().parent
 HARNESS = TESTS / "workflow_harness.mjs"
 SCENARIOS = TESTS / "fixtures" / "workflow"
+BRIEF = TESTS.parent / "agents" / "delivery-manager.md"
 NODE = shutil.which("node")
 
 pytestmark = pytest.mark.skipif(
@@ -228,7 +230,7 @@ def test_a_carried_pr_that_needs_review_starts_at_the_reviewer(
     assert [(e["task"], e["pr"]) for e in out["result"]["merged"]] == [(7, 40)]
 
 
-def test_a_stopped_delivery_judged_rework_runs_a_worker_then_delivers_again(
+def test_a_stopped_delivery_judged_rework_gets_a_second_review_then_delivers_again(
     tmp_path: Path,
 ) -> None:
     out = run("stopped_then_rework", tmp_path)
@@ -239,9 +241,11 @@ def test_a_stopped_delivery_judged_rework_runs_a_worker_then_delivers_again(
     assert re.search(r"\b107\b", rework["prompt"])
     assert "Make tests/test_dates.py::test_blank_date pass." in rework["prompt"]
     assert again["command"]["deliver"] == 107
-    # only the worktree no earlier step settled
-    assert again["command"]["settle"] == [f"{WORKTREES}/wf_run-worker-7-2"]
-    assert len(calls(out, REVIEWER)) == 1
+    second = one(out, f"{REVIEWER}:7:2")
+    assert rework["ended"] < second["started"] < second["ended"] < again["started"]
+    # only the worktrees no earlier step settled
+    left = [f"{WORKTREES}/wf_run-{a}-7-2" for a in ("reviewer", "worker")]
+    assert sorted(again["command"]["settle"]) == left
     assert tasks_in(out, "merged") == [7]
 
 
@@ -339,31 +343,43 @@ def test_malformed_args_return_an_error_and_start_no_agent(
     assert isinstance(out["result"].get("error"), str) and out["result"]["error"]
 
 
-def one_task(answers: dict[str, Any]) -> dict[str, Any]:
+def one_task(answers: dict[str, Any], **item: Any) -> dict[str, Any]:
     return {
-        "args": {"tasks": [GOOD], "consuming": [], "parallel": 2},
+        "args": {"tasks": [{**GOOD, **item}], "consuming": [], "parallel": 2},
         "answers": answers,
     }
 
 
+def judged(action: str, instructions: str = "") -> dict[str, str]:
+    return {"action": action, "instructions": instructions, "reason": "As judged."}
+
+
+def not_ready(stage: str) -> dict[str, Any]:
+    return {"deliver": {"ran": False, "stage": stage, "outcome": None}}
+
+
+def kinds(out: dict[str, Any]) -> list[str]:
+    return [c["kind"] for c in out["calls"]]
+
+
 DEFECTS = {"verdict": "defects", "defects": ["The total counts skipped rows."]}
-SECOND = {"action": "second-review", "instructions": "Fix the total.", "reason": "."}
+SECOND = judged("second-review", "Fix the total.")
 
 
 @pytest.mark.parametrize(
-    ("action", "ends"), [("rework", "escalated"), ("accept", "merged")]
+    ("action", "ends"),
+    [("rework", "escalated"), ("review", "escalated"), ("accept", "merged")],
 )
 def test_after_a_failed_second_review_only_accept_deliver_or_escalate_go_on(
     action: str, ends: str, tmp_path: Path
 ) -> None:
-    judged = {"action": action, "instructions": "Fix it.", "reason": "One defect left."}
     out = run(
         one_task(
             {
                 f"{REVIEWER}:7:1": DEFECTS,
                 f"{JUDGEMENT}:7:1": SECOND,
                 f"{REVIEWER}:7:2": DEFECTS,
-                f"{JUDGEMENT}:7:2": judged,
+                f"{JUDGEMENT}:7:2": judged(action, "Fix it."),
             }
         ),
         tmp_path,
@@ -372,34 +388,286 @@ def test_after_a_failed_second_review_only_accept_deliver_or_escalate_go_on(
     assert tasks_in(out, ends) == [7]
 
 
-def test_a_second_review_asked_for_after_two_reviews_escalates(tmp_path: Path) -> None:
-    not_ready = {"ran": False, "stage": "needs-review", "outcome": None}
+@pytest.mark.parametrize("action", ["second-review", "rework", "review"])
+def test_a_third_review_is_escalated_after_two_clean_ones(
+    action: str, tmp_path: Path
+) -> None:
     out = run(
         one_task(
             {
-                f"{REVIEWER}:7:1": DEFECTS,
+                "step:7:2": not_ready("needs-review"),
                 f"{JUDGEMENT}:7:1": SECOND,
-                "step:7:2": {"deliver": not_ready},
-                f"{JUDGEMENT}:7:2": SECOND,
+                "step:7:3": not_ready("rework"),
+                f"{JUDGEMENT}:7:2": judged(action, "Resolve the conflict."),
             }
         ),
         tmp_path,
     )
     assert len(calls(out, REVIEWER)) == 2 and len(calls(out, WORKER)) == 2
+    [entry] = out["result"]["escalated"]
+    assert "a third review is the lead's" in entry["question"]
+
+
+def test_rework_after_a_review_gets_a_second_review_before_delivery(
+    tmp_path: Path,
+) -> None:
+    out = run(
+        one_task(
+            {
+                f"{REVIEWER}:7:1": DEFECTS,
+                f"{JUDGEMENT}:7:1": judged("rework", "Leave skipped rows out."),
+            }
+        ),
+        tmp_path,
+    )
+    again = [JUDGEMENT, WORKER, REVIEWER, STEP]
+    assert kinds(out) == [STEP, WORKER, REVIEWER, *again]
+    assert "Leave skipped rows out." in one(out, f"{WORKER}:7:2")["prompt"]
+    assert one(out, f"{REVIEWER}:7:2")["prompt"].startswith("Second review.")
+    assert tasks_in(out, "merged") == [7]
+
+
+def test_rework_before_any_review_runs_the_worker_then_the_first_review(
+    tmp_path: Path,
+) -> None:
+    instructions = "No test author: create the branch yourself"
+    blocked = {"status": "blocked", "branch": None, "sha": None, "note": "Docs only."}
+    answers = {
+        f"{TEST_AUTHOR}:7:1": blocked,
+        f"{JUDGEMENT}:7:1": judged("rework", instructions),
+    }
+    out = run(one_task(answers, testFirst=True), tmp_path)
+    assert kinds(out) == [STEP, TEST_AUTHOR, JUDGEMENT, WORKER, REVIEWER, STEP]
+    assert instructions in one(out, f"{WORKER}:7:1")["prompt"]
+    assert "Second review." not in one(out, f"{REVIEWER}:7:1")["prompt"]
+
+
+def test_a_review_action_starts_a_reviewer_with_no_worker(tmp_path: Path) -> None:
+    out = run(
+        one_task(
+            {
+                "step:7:2": not_ready("needs-review"),
+                f"{JUDGEMENT}:7:1": judged("review"),
+            }
+        ),
+        tmp_path,
+    )
+    assert kinds(out) == [STEP, WORKER, REVIEWER, STEP, JUDGEMENT, REVIEWER, STEP]
+    assert one(out, f"{REVIEWER}:7:2")["prompt"].startswith("Second review.")
+    assert tasks_in(out, "merged") == [7]
+
+
+def test_a_delivery_refused_before_it_ran_is_judged_as_a_stop(tmp_path: Path) -> None:
+    line = "gc-factory: not merging PR #107: this gc-factory runs from a checkout"
+    stage = "ready-for-delivery-review"
+    refused = {"ran": False, "stage": stage, "outcome": "stopped", "lastLine": line}
+    out = run(
+        one_task(
+            {
+                "step:7:2": {"deliver": refused},
+                f"{JUDGEMENT}:7:1": judged("deliver"),
+                "step:7:3": {"deliver": refused},
+            }
+        ),
+        tmp_path,
+    )
+    [call] = calls(out, JUDGEMENT)  # refused again with no new work: no second call
+    assert f"stage `stopped: {line}`" in call["prompt"]
+    assert f"stage `{stage}`" not in call["prompt"]
+    [entry] = out["result"]["escalated"]
+    assert line in entry["question"]
+
+
+def test_the_worker_is_told_the_branch_the_test_author_answered_with(
+    tmp_path: Path,
+) -> None:
+    answers = {f"{TEST_AUTHOR}:7:1": {"branch": "task-7-blank-dates"}}
+    out = run(one_task(answers, testFirst=True), tmp_path)
+    assert "task-7-blank-dates" in one(out, f"{WORKER}:7:1")["prompt"]
+
+
+def test_a_usage_reading_below_args_parallel_holds_further_builds(
+    tmp_path: Path,
+) -> None:
+    lower = {"usage": {"parallel": 1}}
+    scenario = one_task({"step:7:1": lower, "step:8:1": lower})
+    scenario["args"]["tasks"].append({**GOOD, "task": 8})
+    scenario["delays"] = {f"{WORKER}:7:1": 4, f"{WORKER}:8:1": 4}
+    out = run(scenario, tmp_path)
+    first, second = calls(out, WORKER)
+    assert first["ended"] < second["started"]
+
+
+def test_an_item_carried_in_at_rework_counts_as_reviewed_once(tmp_path: Path) -> None:
+    answers = {
+        f"{JUDGEMENT}:7:1": SECOND,
+        f"{REVIEWER}:7:1": DEFECTS,
+        f"{JUDGEMENT}:7:2": SECOND,
+    }
+    out = run(one_task(answers, pr=40, **{"from": "rework"}), tmp_path)
+    [review] = calls(out, REVIEWER)
+    assert review["prompt"].startswith("Second review.")
     assert tasks_in(out, "escalated") == [7]
+
+
+@pytest.mark.parametrize(
+    "found",
+    [{"defects": ["The total is wrong."]}, {"needsHuman": ["Keep blank dates?"]}],
+    ids=["defect", "needs-human"],
+)
+def test_a_clean_verdict_that_lists_an_open_item_is_judged_not_delivered(
+    found: dict[str, Any], tmp_path: Path
+) -> None:
+    answers = {
+        f"{REVIEWER}:7:1": {"verdict": "clean", **found},
+        f"{JUDGEMENT}:7:1": judged("escalate"),
+    }
+    out = run(one_task(answers), tmp_path)
+    assert kinds(out) == [STEP, WORKER, REVIEWER, JUDGEMENT]
+
+
+def test_an_item_never_settled_is_escalated_after_six_judgement_calls(
+    tmp_path: Path,
+) -> None:
+    stopped = {"deliver": {"outcome": "stopped", "lastLine": "head moved"}}
+    answers = {f"step:7:{n}": stopped for n in range(2, 10)}
+    answers |= {f"{JUDGEMENT}:7:{n}": judged("deliver") for n in range(1, 9)}
+    out = run(one_task(answers), tmp_path)
+    assert len(calls(out, JUDGEMENT)) == 6
+    assert tasks_in(out, "escalated") == [7]
+
+
+def test_a_review_judged_before_there_is_a_pr_is_escalated(tmp_path: Path) -> None:
+    blocked = {"status": "blocked", "branch": None, "sha": None, "note": "Unclear."}
+    answers = {f"{TEST_AUTHOR}:7:1": blocked, f"{JUDGEMENT}:7:1": judged("review")}
+    out = run(one_task(answers, testFirst=True), tmp_path)
+    assert kinds(out) == [STEP, TEST_AUTHOR, JUDGEMENT]
+    [entry] = out["result"]["escalated"]
+    assert "there is no PR to review" in entry["question"]
+
+
+def test_mark_ready_after_a_failed_second_review_is_escalated(tmp_path: Path) -> None:
+    answers = {
+        f"{REVIEWER}:7:1": DEFECTS,
+        f"{JUDGEMENT}:7:1": SECOND,
+        f"{REVIEWER}:7:2": DEFECTS,
+        f"{JUDGEMENT}:7:2": judged("mark-ready"),
+    }
+    out = run(one_task(answers), tmp_path)
+    assert len(calls(out, STEP)) == 1  # usage only: nothing was delivered
+    assert tasks_in(out, "escalated") == [7]
+
+
+def test_a_delivery_that_found_the_pr_unready_is_judged_by_its_stage(
+    tmp_path: Path,
+) -> None:
+    answers = {
+        "step:7:2": not_ready("ci-failing"),
+        f"{JUDGEMENT}:7:1": judged("escalate"),
+    }
+    out = run(one_task(answers), tmp_path)
+    assert "stage `ci-failing`" in one(out, f"{JUDGEMENT}:7:1")["prompt"]
+
+
+def test_work_left_but_not_saved_is_escalated_without_a_restart(tmp_path: Path) -> None:
+    release = {"clean": False, "files": ["notes.md"], "leftover": None}
+    out = run(one_task({f"{WORKER}:7:1": {"release": release}}), tmp_path)
+    assert kinds(out) == [STEP, WORKER]
+    [entry] = out["result"]["escalated"]
+    assert "none of it was saved as a commit" in entry["question"]
+
+
+def test_a_worker_that_opens_a_pr_without_its_number_is_escalated(
+    tmp_path: Path,
+) -> None:
+    out = run(one_task({f"{WORKER}:7:1": {"pr": None}}), tmp_path)
+    assert kinds(out) == [STEP, WORKER]
+    assert tasks_in(out, "escalated") == [7]
+
+
+@pytest.mark.parametrize("state", ["left", "locked", "refused"])
+def test_a_worktree_that_was_not_removed_is_noted(state: str, tmp_path: Path) -> None:
+    path = f"{WORKTREES}/wf_run-worker-7-1"
+    kept = {"worktree": path, "state": state, "branch": None, "leftover": None}
+    settled = [{**kept, "files": [], "unpushed": []}]
+    out = run(one_task({"step:7:2": {"settled": settled}}), tmp_path)
+    assert any(path in n and state in n for n in out["result"]["notes"])
+
+
+def test_a_worktree_path_with_a_space_is_one_settle_path(tmp_path: Path) -> None:
+    worker, reviewer = (f"/repo/jo's work/wf_run-{a}" for a in ("worker", "reviewer"))
+    answers = {
+        # no release, so a settle step takes the worker's path; delivery takes the reviewer's
+        f"{WORKER}:7:1": {"worktree": worker, "release": None},
+        f"{REVIEWER}:7:1": {"worktree": reviewer},
+    }
+    out = run(one_task(answers), tmp_path)
+    assert one(out, "step:7:2")["command"]["settle"] == [worker]
+    assert one(out, "step:7:3")["command"]["settle"] == [reviewer]
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "'a b'",
+        '"a b"',
+        r"a\ b",
+        "'jo'\\''s work'",
+        r'''"a \"b\" \c"''',
+        "'a b",
+        '"a b',
+        "a\\",
+    ],
+)
+def test_the_harness_splits_a_step_command_as_a_shell_does(
+    words: str, tmp_path: Path
+) -> None:
+    if NODE is None:
+        pytest.fail("node is not on PATH, and CI is set")
+    prompt = f"Run `gc-factory workflow step --settle {words}`"
+    opts = {"label": "task 7", "schema": {"type": "object"}}
+    script, scenario = tmp_path / "script.js", tmp_path / "scenario.json"
+    script.write_text(
+        "export const meta = {}\n"
+        f"await agent({json.dumps(prompt)}, {json.dumps(opts)})\n",
+        encoding="utf-8",
+    )
+    scenario.write_text("{}", encoding="utf-8")
+    command = [NODE, str(HARNESS), str(scenario), str(script)]
+    out = json.loads(subprocess.check_output(command, text=True, timeout=60))
+    try:
+        expected = shlex.split(words)
+    except ValueError:
+        assert "unbalanced quote" in " ".join(out["problems"])
+    else:
+        assert out["problems"] == []
+        assert out["calls"][0]["command"]["settle"] == expected
+
+
+def test_the_brief_gives_the_scripts_actions_and_escalates_a_refused_delivery() -> None:
+    script = (TESTS.parent / "scripts/workflows/batch.js").read_text(encoding="utf-8")
+    [enum] = re.findall(r"ACTION = \{ enum: \[([^\]]+)\]", script)
+    sections = BRIEF.read_text(encoding="utf-8").split("\n## ")
+    listed = next(s for s in sections if s.startswith("The actions"))
+    heads = re.findall(r"^- (`[^:]+`):", listed, re.MULTILINE)
+    actions = re.findall(r"`([\w-]+)`", " ".join(heads))
+    assert "review" in actions and sorted(actions) == sorted(
+        re.findall(r"[\w-]+", enum)
+    )
+    stopped = next(s for s in sections if s.startswith("The delivery step stopped"))
+    [line] = [ln for ln in stopped.splitlines() if "`not merging PR`" in ln]
+    assert "`escalate`" in line
 
 
 def test_a_pr_found_at_the_same_stage_again_escalates_without_another_judgement(
     tmp_path: Path,
 ) -> None:
-    not_ready = {"ran": False, "stage": "needs-review", "outcome": None}
-    deliver = {"action": "deliver", "instructions": "", "reason": "."}
     out = run(
         one_task(
             {
-                "step:7:2": {"deliver": not_ready},
-                f"{JUDGEMENT}:7:1": deliver,
-                "step:7:3": {"deliver": not_ready},
+                "step:7:2": not_ready("needs-review"),
+                f"{JUDGEMENT}:7:1": judged("deliver"),
+                "step:7:3": not_ready("needs-review"),
             }
         ),
         tmp_path,

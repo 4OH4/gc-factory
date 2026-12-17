@@ -92,7 +92,8 @@ const VERDICT = { enum: ['clean', 'defects', 'needs-human'] }
 const REVIEWER = object({
   verdict: VERDICT, reviewedSha: STR, worktree: STR, defects: STRS, needsHuman: STRS, notes: STRS, reviewMdLines: STRS,
 })
-const ACTION = { enum: ['rework', 'second-review', 'deliver', 'mark-ready', 'accept', 'escalate', 'park'] }
+const ACTION = { enum: ['rework', 'second-review', 'review', 'deliver', 'mark-ready', 'accept', 'escalate', 'park'] }
+const REVIEWED = ['rework', 'second-review', 'review'] // the actions that lead to a review
 const JUDGEMENT = object({ action: ACTION, instructions: STR, reason: STR })
 
 // relies on CC-19: a workflow agent's clean-tree hook can't send it back once it has answered,
@@ -248,7 +249,7 @@ async function judge(st, stage, answer) {
   const prompt = [
     `Judgement call for the batch workflow: task ${st.task}, PR ${st.pr ? `#${st.pr}` : 'none yet'}, stage \`${stage}\`, ${st.reviews} review(s) in this run.`,
     answer ? `The answer that needs judgement: ${JSON.stringify(answer)}` : 'It was carried in from an earlier run: read the PR.',
-    'Start no agent: the workflow starts the next one from your answer. Choose one `action`: `rework` (a fresh worker gets your `instructions`, then the reviewer if no review has run, else delivery); `second-review` (a fresh worker gets your `instructions`, then a fresh reviewer); `deliver` or `accept` (the delivery step, as the PR stands); `mark-ready` (the delivery step with `--mark-ready`, for a settled Tier C PR); `escalate` or `park` (the PR becomes the lead\'s, with `reason` as its question).',
+    'Start no agent: the workflow starts the next one from your answer. Choose one `action`: `rework` (a fresh worker gets your `instructions`, then the first review; after a review, the same as `second-review`); `second-review` (a fresh worker gets your `instructions`, then a fresh reviewer); `review` (a fresh reviewer for the PR as it stands, with no worker); `deliver` or `accept` (the delivery step, as the PR stands); `mark-ready` (the delivery step with `--mark-ready`, for a settled Tier C PR); `escalate` or `park` (the PR becomes the lead\'s, with `reason` as its question). After two reviews, an action that leads to a third is escalated.',
     "Don't check out a branch or edit files in this checkout.",
   ].join('\n')
   const j = await call(st, 'judgement', prompt, { phase: 'Judgement', agentType: 'gc-factory:delivery-manager', schema: JUDGEMENT })
@@ -256,7 +257,8 @@ async function judge(st, stage, answer) {
   if (st.secondFailed && j.action !== 'accept' && j.action !== 'deliver') {
     stop('escalated', `the second review wasn't clean, and a third review is the lead's (judged ${j.action}: ${j.reason})`)
   }
-  if (j.action === 'second-review' && st.reviews >= 2) stop('escalated', `a third review is the lead's (judged second-review: ${j.reason})`)
+  if (REVIEWED.includes(j.action) && st.reviews >= 2) stop('escalated', `a third review is the lead's (judged ${j.action}: ${j.reason})`)
+  if (j.action === 'review' && !st.pr) stop('escalated', `there is no PR to review (judged review: ${j.reason})`)
   return j
 }
 
@@ -269,7 +271,6 @@ async function runItem(item, reviewMdItem = false) {
   let stage = from ?? (item.testFirst ? 'test-author' : 'worker')
   let pending = { stage: item.from, answer: null } // what the next judgement call is given
   let instructions = ''
-  let after = 'review' // where a worker's PR goes next
   let markReady = false
   let notReady = null // the stage the last delivery step found the PR at, until new work
   let end
@@ -298,7 +299,7 @@ async function runItem(item, reviewMdItem = false) {
         if (w.branch) st.branch = w.branch
         instructions = ''
         notReady = null
-        stage = after
+        stage = 'review' // always: no rework reaches delivery unreviewed
       } else if (stage === 'review') {
         const second = st.reviews >= 1
         const prompt = `${second ? 'Second review. ' : ''}Review PR #${st.pr} for task ${st.task}. ${CONSUMING}`
@@ -319,8 +320,9 @@ async function runItem(item, reviewMdItem = false) {
         const j = await judge(st, pending.stage, pending.answer)
         if (j.action === 'rework' || j.action === 'second-review') {
           instructions = j.instructions
-          after = j.action === 'rework' && st.reviews ? 'deliver' : 'review'
           stage = 'worker'
+        } else if (j.action === 'review') {
+          stage = 'review'
         } else {
           markReady = j.action === 'mark-ready'
           stage = 'deliver'
@@ -342,7 +344,8 @@ async function runItem(item, reviewMdItem = false) {
         // the same stage again with no new work: another judgement call would only repeat itself
         if (!d.ran && d.stage === notReady) stop('escalated', `PR #${st.pr} is still at ${d.stage} after the judgement call: ${d.lastLine}`)
         notReady = d.ran ? null : d.stage
-        pending = { stage: d.ran ? `stopped: ${d.lastLine}` : d.stage, answer: d }
+        // a delivery can stop before it runs, as when `gc-factory` refuses to merge from a checkout
+        pending = { stage: d.ran || d.outcome === 'stopped' ? `stopped: ${d.lastLine}` : d.stage, answer: d }
         stage = 'judge'
       }
     }

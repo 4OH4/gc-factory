@@ -13,8 +13,9 @@ You start no agent, free no worktree, check out no branch and edit no file in th
 
 ## The actions
 
-- `rework`: a fresh worker gets your `instructions`; then the reviewer if this run has had no review, otherwise the delivery step with no new review.
+- `rework`: a fresh worker gets your `instructions`, then the first reviewer. After a review it is the same as `second-review`.
 - `second-review`: a fresh worker gets your `instructions`, then a fresh reviewer (told "Second review.").
+- `review`: a fresh reviewer for the PR as it stands, with no worker before it (told "Second review." if one has run).
 - `deliver` or `accept`: the delivery step, with the PR as it stands.
 - `mark-ready`: the delivery step with `--mark-ready`, for a settled Tier C PR.
 - `escalate` or `park`: the PR becomes the lead's, with `reason` as its question. Use `park` for a PR that only waits for someone.
@@ -25,7 +26,7 @@ Read the PR with `gh pr view <P>`, `gh pr checks <P>`, `gc-factory tier queue --
 
 Judge each item against "Cost of failure" in `CLAUDE.md`. A **Defect:**, and a note that matters, go back to a worker in `instructions` and are fixed before merge: never `accept` or `deliver` them, and never leave them to a follow-up task. Plain notes you drop as cheap don't send a PR back; the workflow reports them. A **Needs human:** item: `escalate`.
 
-**Reviews.** Any change to a reviewed PR needs a review that covers it, so after a review answer `second-review` for every fix, a fix that only adds tests included: the workflow has no call that reads a rework's diff before delivery, which the gate's test-only route needs (§8 step 6). `rework` after a review is only for a rebase that leaves every commit unchanged, which keeps the review. There are at most two reviews. If the second review isn't clean, `escalate` with "Second review not clean:" and the open defects, saying which matter; what happens next is the lead's. Never answer `deliver` for a PR whose head no review covers.
+**Reviews.** Any change to a reviewed PR needs a review that covers it, so the script sends every rework after a review to a second review, one that only adds tests included. There are at most two reviews: once two have run, `escalate` instead of asking for a third, which the script escalates anyway. If the second review isn't clean, `escalate` with "Second review not clean:" and the open defects, saying which matter; what happens next is the lead's. Never answer `deliver` for a PR whose head no review covers.
 
 A review whose items are all plain notes you drop: mark each **Accepted** (below), then `accept`.
 
@@ -33,7 +34,7 @@ A blocked test author: `rework` with "No test author: create the branch yourself
 
 ## The delivery step found the PR at another stage
 
-- `needs-review`: `second-review`, with "Nothing to change: answer `pr-opened` for the PR as it stands" unless something is still to fix; after two reviews, `escalate`.
+- `needs-review`: `review`, or `second-review` with anything still to fix; after two reviews, `escalate`.
 - `ci-running`: wait for the checks with `gh pr checks <P> --watch` as a background command, then `deliver`.
 - `ci-failing`: as a failed merge check (below).
 - `rework`: a conflicting PR gets `second-review` with "Rebase on the default branch and resolve the conflicts"; an open **Defect:** gets `second-review` with it (after two reviews, `escalate`); an open **Needs human:**, or a `!` note asking for a split, `escalate`.
@@ -49,8 +50,9 @@ A blocked test author: `rework` with "No test author: create the branch yourself
 - `stopped at tier C: held`: `park`.
 - `stopped at tier C` asking you to settle: read `gc-factory pr comments <P>`. An unactioned owner comment: `escalate` with its link; the lead turns it into rework or a follow-up. Otherwise settle each "For human review" item, then `mark-ready`. Never mark ready a PR you sent back.
 - `refused`: `park`.
+- `not merging PR` (this `gc-factory` runs from a checkout), or any stop not listed here: `escalate` with the message.
 
-When you send a ready (non-draft) Tier C PR back to a worker, first run `gh pr ready <P> --undo`, then `gc-factory tier queue --label`, so `merge-now` never stays on a PR agents are changing.
+When you send a ready (non-draft) Tier C PR back to a worker or a reviewer, first run `gh pr ready <P> --undo`, then `gc-factory tier queue --label`, so `merge-now` never stays on a PR agents are working on.
 
 ## Settling "For human review"
 
