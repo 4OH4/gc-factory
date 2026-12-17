@@ -537,6 +537,63 @@ def test_an_item_never_settled_is_escalated_after_six_judgement_calls(
     assert tasks_in(out, "escalated") == [7]
 
 
+def test_a_review_judged_before_there_is_a_pr_is_escalated(tmp_path: Path) -> None:
+    blocked = {"status": "blocked", "branch": None, "sha": None, "note": "Unclear."}
+    answers = {f"{TEST_AUTHOR}:7:1": blocked, f"{JUDGEMENT}:7:1": judged("review")}
+    out = run(one_task(answers, testFirst=True), tmp_path)
+    assert kinds(out) == [STEP, TEST_AUTHOR, JUDGEMENT]
+    [entry] = out["result"]["escalated"]
+    assert "there is no PR to review" in entry["question"]
+
+
+def test_mark_ready_after_a_failed_second_review_is_escalated(tmp_path: Path) -> None:
+    answers = {
+        f"{REVIEWER}:7:1": DEFECTS,
+        f"{JUDGEMENT}:7:1": SECOND,
+        f"{REVIEWER}:7:2": DEFECTS,
+        f"{JUDGEMENT}:7:2": judged("mark-ready"),
+    }
+    out = run(one_task(answers), tmp_path)
+    assert len(calls(out, STEP)) == 1  # usage only: nothing was delivered
+    assert tasks_in(out, "escalated") == [7]
+
+
+def test_a_delivery_that_found_the_pr_unready_is_judged_by_its_stage(
+    tmp_path: Path,
+) -> None:
+    answers = {
+        "step:7:2": not_ready("ci-failing"),
+        f"{JUDGEMENT}:7:1": judged("escalate"),
+    }
+    out = run(one_task(answers), tmp_path)
+    assert "stage `ci-failing`" in one(out, f"{JUDGEMENT}:7:1")["prompt"]
+
+
+def test_work_left_but_not_saved_is_escalated_without_a_restart(tmp_path: Path) -> None:
+    release = {"clean": False, "files": ["notes.md"], "leftover": None}
+    out = run(one_task({f"{WORKER}:7:1": {"release": release}}), tmp_path)
+    assert kinds(out) == [STEP, WORKER]
+    [entry] = out["result"]["escalated"]
+    assert "none of it was saved as a commit" in entry["question"]
+
+
+def test_a_worker_that_opens_a_pr_without_its_number_is_escalated(
+    tmp_path: Path,
+) -> None:
+    out = run(one_task({f"{WORKER}:7:1": {"pr": None}}), tmp_path)
+    assert kinds(out) == [STEP, WORKER]
+    assert tasks_in(out, "escalated") == [7]
+
+
+@pytest.mark.parametrize("state", ["left", "locked", "refused"])
+def test_a_worktree_that_was_not_removed_is_noted(state: str, tmp_path: Path) -> None:
+    path = f"{WORKTREES}/wf_run-worker-7-1"
+    kept = {"worktree": path, "state": state, "branch": None, "leftover": None}
+    settled = [{**kept, "files": [], "unpushed": []}]
+    out = run(one_task({"step:7:2": {"settled": settled}}), tmp_path)
+    assert any(path in n and state in n for n in out["result"]["notes"])
+
+
 def test_a_worktree_path_with_a_space_is_one_settle_path(tmp_path: Path) -> None:
     worker, reviewer = (f"/repo/jo's work/wf_run-{a}" for a in ("worker", "reviewer"))
     answers = {
