@@ -231,3 +231,9 @@ def test_a_pr_is_judged_by_the_notes_file_mode_at_its_head(
     result = tier.classify_pr(pr)
     assert result.tier == tier_
     assert reason in result.reasons
+
+
+def test_an_import_on_an_added_line_that_starts_with_plus_signs_is_seen() -> None:
+    result = tier.classify([notes("+++ see @scripts/notes.md")], False)
+    assert result.tier == "C"
+    assert IMPORT in result.reasons

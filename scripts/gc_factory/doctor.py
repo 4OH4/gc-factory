@@ -124,7 +124,7 @@ def check_documents(root: Path, config: Config) -> list[Check]:
 
 def check_added_documents(root: Path, config: Config) -> list[Check]:
     """Warn, never fail, when a document the convention gained later is missing."""
-    paths = [config.doc(k) for k in setup.ADDED_DOCS]
+    paths = setup.added_doc_paths(config)
     missing = [p for p in paths if not (root / p).exists()]
     if missing:
         detail = f"missing: {', '.join(missing)}; run `gc-factory upgrade` to add it"
@@ -162,14 +162,23 @@ def check_method_version(root: Path, config: Config) -> list[Check]:
 CLAUDE_SIZE_WARN_FACTOR = 1.5
 
 
-def claude_size(text: str, template_words: int) -> Check:
-    """Report how long the project's CLAUDE.md is, which every agent reads on every dispatch."""
+def claude_size(text: str, template_words: int, operating_words: int = 0) -> Check:
+    """Report how long the project's CLAUDE.md is, with the operating notes it imports,
+    which every agent reads on every dispatch."""
     own = len(setup.BLOCK_RE.sub("", text).split())
-    total = len(text.split())
-    detail = (
-        f"{total:,} words in all, {own:,} of them in project sections (the plugin's "
-        f"template: {template_words:,}); every agent reads the whole file on every dispatch"
-    )
+    total = len(text.split()) + operating_words
+    template = f"(the plugin's template: {template_words:,})"
+    if operating_words:
+        detail = (
+            f"{total:,} words in all, {operating_words:,} of them in "
+            f"{config_mod.OPERATING_NOTES_PATH} and {own:,} in project sections "
+            f"{template}; every agent reads them on every dispatch"
+        )
+    else:
+        detail = (
+            f"{total:,} words in all, {own:,} of them in project sections {template}; "
+            "every agent reads the whole file on every dispatch"
+        )
     limit = template_words * CLAUDE_SIZE_WARN_FACTOR
     return Check("CLAUDE.md size", WARN if total > limit else OK, detail)
 
@@ -203,7 +212,11 @@ def check_claude(root: Path, config: Config) -> list[Check]:
     else:
         checks.append(Check("cost of failure", OK, "stated"))
     template = (setup.TEMPLATES / "CLAUDE.md").read_text(encoding="utf-8")
-    checks.append(claude_size(text, len(template.split())))
+    try:
+        notes = (root / config_mod.OPERATING_NOTES_PATH).read_text(encoding="utf-8")
+    except (OSError, ValueError):  # missing: `new documents` reports it
+        notes = ""
+    checks.append(claude_size(text, len(template.split()), len(notes.split())))
     return checks
 
 

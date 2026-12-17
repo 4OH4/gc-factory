@@ -50,8 +50,17 @@ FIXED_TIER_C = (
     ".claude/*",
     ".github/*",
     "CLAUDE.md",  # any folder: Claude Code loads a nested CLAUDE.md too
+    "CLAUDE.local.md",  # any folder: Claude Code loads it into every session too
+    # Claude Code reads the project's MCP servers from the root .mcp.json only; a pattern
+    # has no root-only form, so a nested one is Tier C too.
+    ".mcp.json",
     ".gitignore",
 )
+# The operating notes: how work runs here, which CLAUDE.md imports, so every agent reads
+# them. A fixed path with no [docs] key, because the import is fixed template text; Tier B
+# in every project, and Tier C for a change that could bring other text in (decision
+# record 0060, `tier.operating_notes_risk`).
+OPERATING_NOTES_PATH = "docs/OPERATING.md"
 # The FIXED_TIER_C entries that [tiers] early_project releases.
 EARLY_PROJECT_RELEASED = (".gitignore",)
 
@@ -381,6 +390,7 @@ class Config:
             docs.append(self.doc_pattern("milestones"))
         return (
             *docs,
+            OPERATING_NOTES_PATH,  # fixed: a project's tier_b list replaces the default
             *self.data["tiers"]["tier_b"],
             *self.data["tiers"]["test_infrastructure"],
             *self.data["evaluation"]["expectations"],
