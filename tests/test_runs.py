@@ -146,3 +146,24 @@ def test_agents_with_one_key_and_different_labels_are_both_kept(tmp_path: Path) 
         tmp_path, agents={"a1": ("one", False, 90), "a2": ("two", False, 90)}
     )
     assert [q.agent_id for q in runs.quiet_agents(folder, NOW, 30)] == ["a1", "a2"]
+
+
+def test_launched_and_unattributed_records_are_ignored_and_an_earlier_attempt_closed_by_failed(
+    tmp_path: Path,
+) -> None:
+    """Claude Code writes `launched` (no agent), `failed`/`result` with an empty agentId when an
+    agent never started, and `failed` for an earlier attempt once a later one returns."""
+    folder = make_run(tmp_path, agents={"a1": ("w", False, 90), "a2": ("w", False, 90)})
+    records = [
+        {"type": "launched"},
+        {"type": "failed", "key": "k0", "agentId": ""},
+        {"type": "result", "key": "k0", "agentId": ""},
+        {"type": "mystery", "agentId": "a2"},
+        {"type": "started", "key": "k", "agentId": "a1", "label": "w"},
+        {"type": "failed", "key": "k", "agentId": "a1"},
+        {"type": "started", "key": "k2", "agentId": "a2", "label": "w"},
+    ]
+    (folder / "journal.jsonl").write_text(
+        "".join(json.dumps(r) + "\n" for r in records), encoding="utf-8"
+    )
+    assert [q.agent_id for q in runs.quiet_agents(folder, NOW, 30)] == ["a2"]
