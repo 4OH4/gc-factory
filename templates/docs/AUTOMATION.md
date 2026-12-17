@@ -335,7 +335,7 @@ A reviewer's **Needs human:** item also goes to the lead. For the stop-the-line 
 
 **The referral.** The lead adds the `hold` label (so `gc-factory tier merge` refuses), asks the human in the chat with what remains, a recommended answer and which figures are estimates, records the answer in the Phase Log and marks the item resolved. An accepted risk is noted with `gc-factory log note --risk <title>`, which refuses a note that lacks any of the six parts of an entry in `docs/RISKS.md` and prints them; the milestone report copies the note into that document (§4). On a Tier C PR it stays a draft until the answer. The lead removes `hold` after the human answers. After adding or removing `hold` the lead runs `gc-factory tier queue --label`, so the `merge-now` label follows (§8 step 9).
 
-A chain of small dependent tasks in one area can still go to one test author and one worker, as a single PR.
+The batch workflow takes no chain yet, so a chain's tasks go into batches as separate items, in order, each once it is Ready.
 
 ## 9. Risk tiers and the merge gate
 

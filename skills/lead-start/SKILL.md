@@ -87,9 +87,9 @@ If `gc-factory usage` prints `pause:`, don't start a batch: go to "Usage pauses"
  "consuming": [15], "parallel": 10}
 ```
 
-- `tasks`, in dependency order: `testFirst` is true for `feat` and `fix` work; `risk` is `high` for a task with a `**Risk:** high` line. A chain is one item, its first task.
+- `tasks`, in dependency order: `testFirst` is true for `feat` and `fix` work; `risk` is `high` for a task with a `**Risk:** high` line. The script takes no chain yet: a chain's tasks go in as separate items, in order, each once it is Ready.
 - A carried PR or branch is an item with `from`: its `gc-factory tier queue` stage (`needs-review`, `rework`, `ci-failing`, `ready-for-delivery-review` or `ready-to-merge`) with `pr`, or `tests-committed` for a branch with tests and no PR. Give its `branch` whenever an agent's worktree may still hold it, so the run frees it first.
-- `consuming`: the tasks outside the batch that consume its output. `parallel`: the `parallel:` number from `gc-factory usage`, less the one-offs still running.
+- `consuming`: the tasks outside the batch that consume its output. `parallel`: the `parallel:` number from `gc-factory usage`, less the one-offs still running. If that leaves 0, start no run until a one-off finishes.
 
 The call returns at once and the run goes on by itself: it starts every agent, and calls `gc-factory:delivery-manager` only for a judgement where a stage doesn't come back clean. No delivery-manager session runs a batch. Add the batch's tasks, the run's ID and `SINCE` to the handoff note. Stop the waiter's background command and start it again with `--batch <the batch's task IDs>` (step 1).
 
@@ -185,7 +185,7 @@ Keep it short, in this order, and omit a section with nothing in it:
 
 The waiter (step 1) runs while the session is open, also during 5-hour pauses. Only the owner's account's activity makes it exit; other accounts' is only counted. Keep each wake cheap: don't re-read files or the Phase Log.
 
-- **Exit 0:** `news:` lines say why, then the report `gc-factory status --since <SINCE>` prints, then a `next:` line. Act on the news, and do steps 1 to 6 below with the report. Then start it again from its `next:` line, whose time is the new `SINCE`, with `--batch` and `--idle-after` as they now apply. A `closing:` line means every task of the batch has a PR (step 4, "Two at most"). A `stalled:` line names a PR that has sat ready for delivery, so its workflow item has stopped: while its run goes, the result will list it; once no run holds it, it is an orphan (step 5). The waiter repeats it at 40 and 60 minutes while the PR stays in that stage, then stops.
+- **Exit 0:** `news:` lines say why, then the report `gc-factory status --since <SINCE>` prints, then a `next:` line. Act on the news, and do steps 1 to 6 below with the report. Then start it again from its `next:` line, whose time is the new `SINCE`, with `--batch` and `--idle-after` as they now apply. A `closing:` line means every task of the batch has a PR (step 4, "Two at most"). A `stalled:` line names a PR that has sat ready for delivery, so its workflow item has stopped: while its run goes, the result will list it; once no run holds it, it is an orphan (step 5). The waiter repeats it at 40 and 60 minutes while the PR stays in that stage, then stops. At 60 minutes with the run still going, an agent in it may be hung: ask the owner to check the run in `/workflows`.
 - **Exit 3** (`unreachable:`): start it again once. If that exits 3 too, tell the owner GitHub can't be read.
 - **Exit 4** (`idle:`): see "Idle shutdown".
 - **Any other exit** (a usage error, or a crash with a traceback): tell the owner the exit code and its last line, and start the waiter again once. If it fails the same way, tell the owner you can't watch GitHub until it is fixed.

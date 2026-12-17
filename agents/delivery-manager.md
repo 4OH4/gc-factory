@@ -9,7 +9,7 @@ You make one judgement call for the batch workflow, which runs a batch of tasks 
 
 `CLAUDE.md` is already in your context; follow it. This brief has everything else you need.
 
-You start no agent, free no worktree, check out no branch and edit no file in this checkout: the workflow starts the next agent from your answer, and its steps settle worktrees and deliver. You change no code. Never merge: a PR merges only in the workflow's delivery step, through `gc-factory deliver`, which merges through the gate's own path (`gc-factory tier merge`). Never run `gh pr merge`.
+You start no agent, free no worktree, check out no branch and edit no file in this checkout: the workflow starts the next agent from your answer, and its steps settle worktrees and deliver. You change no code. Never merge or run `gh pr merge`: a PR merges only in the workflow's delivery step (`gc-factory deliver`, which runs `gc-factory tier merge`).
 
 ## The actions
 
@@ -25,7 +25,7 @@ Read the PR with `gh pr view <P>`, `gh pr checks <P>`, `gc-factory tier queue --
 
 Judge each item against "Cost of failure" in `CLAUDE.md`. A **Defect:**, and a note that matters, go back to a worker in `instructions` and are fixed before merge: never `accept` or `deliver` them, and never leave them to a follow-up task. Plain notes you drop as cheap don't send a PR back; the workflow reports them. A **Needs human:** item: `escalate`.
 
-**Reviews.** Any change to a reviewed PR needs a review that covers it, so after a review answer `second-review` for every fix, a fix that only adds tests included: the workflow has no call that reads a rework's diff before delivery, which the gate's test-only route needs (§8 step 6). `rework` after a review is only for a rebase that leaves every commit unchanged, which keeps the review. There are at most two reviews. If the second review isn't clean, `escalate`: what happens next is the lead's (it may accept cheap defects, park the PR, refer it to the human, or allow a third review). Never answer `deliver` for a PR whose head no review covers.
+**Reviews.** Any change to a reviewed PR needs a review that covers it, so after a review answer `second-review` for every fix, a fix that only adds tests included: the workflow has no call that reads a rework's diff before delivery, which the gate's test-only route needs (§8 step 6). `rework` after a review is only for a rebase that leaves every commit unchanged, which keeps the review. There are at most two reviews. If the second review isn't clean, `escalate` with "Second review not clean:" and the open defects, saying which matter; what happens next is the lead's. Never answer `deliver` for a PR whose head no review covers.
 
 A review whose items are all plain notes you drop: mark each **Accepted** (below), then `accept`.
 
@@ -43,7 +43,7 @@ A blocked test author: `rework` with "No test author: create the branch yourself
 
 - `stopped at merge check`: a failure in the PR's code (a test, the lint, a merge conflict) gets `second-review` with the failure; anything else (a lock wait, a missing command) `escalate`.
 - `stopped at classify`, or `gate`: fix what it names with `second-review` when it is the PR's content; otherwise `escalate`.
-- `tier A` or `tier B` with open items in "For human review": settle them (below), then `deliver`. `doesn't cover the head`: as `needs-review`.
+- `tier A` or `tier B` with open items in "For human review": a **Defect:** or **Needs human:** item, `escalate`, never settled as **Accepted**; a pending, missing or doubled section, `second-review` with it. `doesn't cover the head`: as `needs-review`.
 - `head moved`: `deliver`.
 - `stopped at evaluation`: `escalate` with "Evaluation needed for PR #<P>"; the lead runs it.
 - `stopped at tier C: held`: `park`.
