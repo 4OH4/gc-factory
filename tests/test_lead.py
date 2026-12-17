@@ -1247,4 +1247,43 @@ def test_a_leftover_saved_with_nothing_committed_is_kept_though_its_parent_is_on
     kept = lead.tidy_leftover_refs(repo)
 
     assert git("for-each-ref", "--format=%(refname)", ref, cwd=repo) == ref
-    assert len(kept) == 1
+    (line,) = kept
+    assert "can't be shown that its branch work has merged" in line
+    assert "has not merged" not in line
+
+
+def test_a_deleted_leftover_prints_its_full_commit_and_the_files_stay_recoverable(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ref = leftover_on(repo, "task-9-x")
+    merge_into_main(repo, "task-9-x")
+    sha = git("rev-parse", ref, cwd=repo)
+
+    lead.tidy_leftover_refs(repo, "main")
+
+    printed = capsys.readouterr().out
+    assert (
+        f"deleted leftover ref wf_run-1 (its worktree is gone; it was commit {sha})"
+        in printed
+    )
+    assert "scratch" in git("show", "--stat", sha, cwd=repo)
+
+
+def test_start_uses_the_configured_default_branch_to_delete_a_merged_leftover(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    git("push", "--quiet", "origin", "main:trunk", cwd=repo)
+    (repo / ".factory").mkdir()
+    (repo / ".factory" / "config.toml").write_text(
+        '[project]\ndefault_branch = "trunk"\n', encoding="utf-8"
+    )
+    ref = leftover_on(repo, "task-9-x")
+    git("checkout", "--quiet", "-b", "trunk", "origin/trunk", cwd=repo)
+    git("merge", "--quiet", "--no-ff", "-m", "merge", "origin/task-9-x", cwd=repo)
+    git("push", "--quiet", "origin", "trunk", cwd=repo)
+    git("fetch", "--quiet", "origin", cwd=repo)
+    fake_session(repo, monkeypatch)
+
+    lead.cmd("start")
+
+    assert git("for-each-ref", "--format=%(refname)", ref, cwd=repo) == ""

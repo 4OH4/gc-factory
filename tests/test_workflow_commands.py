@@ -670,3 +670,24 @@ def test_step_usage_needs_no_git_checkout(
     result = step(["--usage"], capsys)
 
     assert result["usage"]["parallel"] == 2
+
+
+def test_settle_and_free_act_on_the_main_checkouts_worktrees_from_another_worktree(
+    root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    first = add_worktree(root, "wf_abc-1", "task-9-y")
+    second = add_worktree(root, "wf_abc-2", "task-9-z")
+    monkeypatch.chdir(second)
+
+    entry = settle(first, capsys)
+
+    assert entry["state"] == "removed"
+    assert not first.exists()
+
+    third = add_worktree(root, "wf_abc-3", "task-9-w")
+    monkeypatch.chdir(second)
+
+    result = step(["--free", "task-9-w"], capsys)
+
+    assert [e["worktree"] for e in result["settled"]] == [str(third)]
+    assert result["settled"][0]["state"] == "removed"
