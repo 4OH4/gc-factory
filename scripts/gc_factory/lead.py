@@ -398,9 +398,38 @@ def tidy_branches(
     return kept
 
 
-def tidy_leftover_refs(root: Path) -> list[str]:
+def leftover_merged(root: Path, ref: str, default: str) -> bool:
+    """True when the leftover's parent is a task branch commit that has merged into
+    `origin/<default>`: reachable from it, but not on its first-parent line (a parent on
+    that line means the agent committed nothing, so the leftover may be the only copy)."""
+    parent = run("git", "rev-parse", f"{ref}^", cwd=root, check=False)
+    if parent.returncode != 0:
+        return False
+    sha = parent.stdout.strip()
+    reachable = run(
+        "git",
+        "merge-base",
+        "--is-ancestor",
+        sha,
+        f"origin/{default}",
+        cwd=root,
+        check=False,
+    )
+    line = run(
+        "git", "rev-list", "--first-parent", f"origin/{default}", cwd=root, check=False
+    )
+    return (
+        reachable.returncode == 0
+        and line.returncode == 0
+        and sha not in line.stdout.split()
+    )
+
+
+def tidy_leftover_refs(root: Path, default: str = "main") -> list[str]:
     """Delete each `refs/gc-factory/leftover/<name>` whose worktree folder is gone and
-    whose commits are all on a remote branch. Returns what was kept, with the reason."""
+    whose commits are all on a remote branch, or whose parent (the task branch commit it
+    was saved on) has merged into the default branch. Returns what was kept, with the
+    reason and the commands to inspect and delete it."""
     kept: list[str] = []
     refs = out("git", "for-each-ref", "--format=%(refname)", LEFTOVER, cwd=root)
     for ref in refs.splitlines():
@@ -410,10 +439,14 @@ def tidy_leftover_refs(root: Path) -> list[str]:
         unpushed = run(
             "git", "rev-list", ref, "--not", "--remotes", cwd=root, check=False
         )
-        if unpushed.returncode != 0 or unpushed.stdout.strip():
+        if (
+            unpushed.returncode != 0 or unpushed.stdout.strip()
+        ) and not leftover_merged(root, ref, default):
             kept.append(
-                f"leftover ref {name}: holds commits no remote branch has "
-                f"(or they could not be checked); inspect {ref}"
+                f"leftover ref {name}: holds commits no remote branch has, and the "
+                f"branch commit it was saved on has not merged (or they could not be "
+                f"checked); inspect with `git show --stat {ref}`; delete with "
+                f"`git update-ref -d {ref}` once nothing in it is needed"
             )
             continue
         run("git", "update-ref", "-d", ref, cwd=root)
@@ -534,7 +567,7 @@ def cmd(kind: str) -> None:
 
     step("Tidy worktrees and branches")
     merged_heads = merged_pr_heads(config.repo)
-    warnings += tidy_leftover_refs(root)
+    warnings += tidy_leftover_refs(root, default)
     safe: list[Path] = []
     warnings += tidy_worktrees(root, merged_heads, default, safe)
     warnings += tidy_branches(root, merged_heads, default)
