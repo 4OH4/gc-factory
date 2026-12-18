@@ -1,0 +1,3 @@
+## 2026-12-18: two review patterns from PR #315 added to REVIEW.md
+
+The reviews of PR #315, which made the test-only rework route refuse aliases, decorators and open brackets, found two kinds of defect that apply to any code that reads Python source line by line. A check that spots an alias must match every syntax the aliasing line can take, not only `import x as y`. A look-ahead keyed on indentation is fooled by lines inside brackets, which Python lets sit at any indent. Both are now lines in the Gates section of `docs/REVIEW.md`, so the next worker who writes such a parser checks for them before a reviewer has to.

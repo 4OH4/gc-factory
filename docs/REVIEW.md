@@ -71,6 +71,8 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A check that judges added lines one at a time misses an added line that changes what the existing lines below it mean: a less-indented line makes them a new block, and an opening `"""` makes them a string (PR #303).
 - A list of switch-off forms misses an alias the same patch makes (`from pytest import mark as m`, then `@m.skip`) and forms from other modules (`_pytest.outcomes.Skipped`); a look-ahead bounded by the hunk misses an opener above three lines that aren't code; and a look-behind added to cut one false alarm (`model.fit(`) can drop a form the old pattern caught (`globalThis.xdescribe(`) (PR #307).
 - A pattern written for one language's tests (Jest's `fit(`, a `/*` comment) applied to every test file catches ordinary code in another (a Python `fit(...)` call, a JavaScript glob string): scope it to that language's files when it is written (PR #307, second review).
+- The line that makes an alias must be matched in every syntax it can take: a comma list (`import json, pytest as p`), a bracketed multi-line import, and an assignment (`m = pytest.mark`) (PR #315).
+- A look-ahead keyed on indentation is fooled by lines inside brackets, which Python lets sit at any indent: a decorator's arguments at column 0, or a bracket opened mid-line (`x = (lambda:`) (PR #315).
 - A release's list of changed tests is checked against every **Changed:** line the release review prints, not only the areas the PR text discusses (PR #308).
 
 ## Agent briefs and skills
