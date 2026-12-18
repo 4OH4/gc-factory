@@ -3024,8 +3024,10 @@ NESTED_HELPER_IN_NEW_TEST = """@@ -4,3 +4,8 @@ from app.rank import score
 def test_a_rework_may_add_a_return_only_in_a_function_it_adds(
     patch: str, passes: bool
 ) -> None:
+    # GitHub's count matches the patch, so only the `return` check decides.
+    added = sum(ln.startswith("+") for ln in patch.split("\n"))
     problem = tier.more_than_added_tests(
-        tier.ChangedFile(TEST_FILE, changes=4, patch=patch)
+        tier.ChangedFile(TEST_FILE, changes=added, patch=patch)
     )
     assert (problem is None) is passes, problem
 
