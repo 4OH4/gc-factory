@@ -116,8 +116,10 @@ TOML_TOOL_TABLE_RE = re.compile(r"""^\s*\[\[?\s*["']?tool\b""")
 # The same settings without a [tool.*] header: `tool.ruff.line-length = 100`.
 TOML_TOOL_KEY_RE = re.compile(r"""^\s*["']?tool["']?\s*[.=]""")
 
-# One line of a test, in Python or in JavaScript or TypeScript. A multi-line assert shows
-# only where its first line changes.
+# One line of a test, in Python or in JavaScript or TypeScript. The test change report
+# lists a change to any line of a multi-line assertion under its first line, which
+# `enclosing_assertion` finds (`ASSERTION_START_RE`), above the hunk too when it can read
+# the head's file.
 ASSERTION_RE = re.compile(
     r"^\s*(?:assert\b|with pytest\.raises\b|pytest\.(?:raises|fail)\(|(?:async\s+)?def test_)"
     r"|\.assert_\w*\("
@@ -135,12 +137,16 @@ DEF_OR_CLASS_RE = re.compile(r"(?:async\s+)?(?:def|class)\b")
 # `xfail` or `live` mark (`live` tests are deselected in CI), a call whose name starts
 # `skip`, an exit call, bare, imported under its own name or by way of an `os`, `posix` or
 # `sys` alias, an alias of `pytest`, `unittest`, `os`, `posix` or `sys` (`import unittest
-# as u`, which a later `u.skip` would hide), anything from `_pytest`, `Skipped`,
-# `__test__`, a `del` of a test, an expected failure, a collection hook or ignore list, an
-# empty `parametrize` list on one line (it skips the test, and through a fixture of the
-# same name another test), and Jest's and Vitest's `xtest(`, `fit(`, `test.skip(` and
-# `test.skipIf(` forms. The look-behinds keep a method call such as `model.fit(` from
-# matching.
+# as u`, which a later `u.skip` would hide), also one in a comma list (`import json, pytest
+# as p`), any bracketed import from them and a `skip`, `exit` or like name followed by `as`
+# on a line of its own (`    exit as stop,`), a name bound to one of them or to an
+# attribute path of one (`m = pytest.mark`, `ex = os._exit`), any `pytestmark`, anything
+# from `_pytest`, `Skipped`, `__test__`, a `del` of a test, an expected failure, a
+# collection hook or ignore list, an empty `parametrize` list on one line (it skips the
+# test, and through a fixture of the same name another test), and Jest's and Vitest's
+# `xtest(`, `fit(`, `test.skip(` and `test.skipIf(` forms. The look-behinds keep a method
+# call such as `model.fit(` from matching, and `a == sys.argv` from reading as a binding.
+_ALIASED = r"(?:pytest|_pytest|unittest|os|posix|sys)"
 SKIP_RE = re.compile(
     r"pytest\.(?:skip|xfail|importorskip)\b|\bmark\.(?:skip|skipif|xfail|live)\b"
     r"|\bunittest\.skip|\bskipTest\(|\bSkipTest\b|\bpytest\.exit\(|pytest\.exit\b"
@@ -153,6 +159,11 @@ SKIP_RE = re.compile(
     r"|\bfrom\s+(?:os|posix|sys)\s+import\b[^#\n]*\b_?exit\b"
     r"|\bimport\s+(?:pytest|_pytest|unittest|os|posix|sys)\b[^#\n]*\bas\b"
     r"|\bfrom\s+(?:pytest|_pytest|unittest|os|posix|sys)\b[^#\n]*\bimport\b[^#\n]*\bas\b"
+    rf"|\bimport\s[^#\n]*(?:\b{_ALIASED}\b[^#\n]*\bas\b|\bas\b[^#\n]*\b{_ALIASED}\b)"
+    rf"|\bfrom\s+{_ALIASED}\b[^#\n]*\bimport\s*\("
+    r"|^\s*(?:skip\w*|xfail|exit|_exit|importorskip|expectedFailure|SkipTest)\s+as\b"
+    rf"|(?<![=!<>])=\s*{_ALIASED}(?:\s*\.\s*\w+)*\s*(?:#|$)|:=\s*{_ALIASED}\b"
+    r"|\bpytestmark\b"
     r"|\b_pytest\b|\bparametrize\([^\n]*,\s*(?:\[\s*\]|\(\s*\))"
     r"|\bx(?:it|test|describe)\(|(?<![\w.])f(?:it|test|describe)\("
     r"|\b(?:it|test|describe)(?:\.\w+)*\."
@@ -1015,61 +1026,118 @@ def gate_failures(
 
 def hunks(patch: str) -> list[list[str]]:
     """A patch's lines, split at each `@@` hunk header."""
-    result: list[list[str]] = []
+    return [lines for _, lines in numbered_hunks(patch)]
+
+
+def numbered_hunks(patch: str) -> list[tuple[int | None, list[str]]]:
+    """A patch's hunks, each with the head's line number of its first line (the `+<start>`
+    in its `@@` header; None before the first header)."""
+    result: list[tuple[int | None, list[str]]] = []
     for line in patch.splitlines():
         if line.startswith("@@") or not result:
-            result.append([])
+            found = HUNK_RE.search(line) if line.startswith("@@") else None
+            result.append((int(found.group(1)) if found else None, []))
         if not line.startswith("@@"):
-            result[-1].append(line)
+            result[-1][1].append(line)
     return result
 
 
-def enclosing_assertion(hunk: list[str], i: int) -> str | None:
+def _walk_up(lines: list[str], i: int) -> tuple[str | None, bool]:
+    """`enclosing_assertion`'s walk over these patch lines: what it found, and whether it
+    reached the top without stopping."""
+
+    def indent(line: str) -> int:
+        expanded = line[1:].expandtabs()
+        return len(expanded) - len(expanded.lstrip())
+
+    # A line inside a triple-quoted string an earlier line opened is walked from that line.
+    quote, opener = None, i
+    for k, line in enumerate(lines[:i]):
+        if line[:1] not in (" ", "+"):
+            continue
+        if quote is None:
+            quote = next((q for q in ('"""', "'''") if line.count(q) % 2), None)
+            opener = k
+        elif line.count(quote) % 2:
+            quote = None
+    if quote is not None:
+        stripped = lines[opener][1:].strip()
+        if ASSERTION_START_RE.search(stripped):
+            return (stripped if lines[opener].startswith(" ") else None), False
+        i = opener
+    first = lines[i][1:].strip()
+    block = indent(lines[i]) + (first[:1] in (")", "]", "}"))
+    for line in reversed(lines[:i]):
+        stripped = line[1:].strip()
+        if line.startswith("\\") or not stripped or stripped[0] in ")]}":
+            continue
+        if indent(line) >= block:
+            continue
+        stop = indent(line) == 0
+        if line.startswith("+"):
+            if stop:
+                return None, False
+            continue
+        if ASSERTION_START_RE.search(stripped):
+            return (stripped if line.startswith(" ") else None), False
+        if stop:
+            return None, False
+        block = indent(line)
+    return None, True
+
+
+def enclosing_assertion(
+    hunk: list[str], i: int, above: Callable[[], list[str]] | None = None
+) -> str | None:
     """The existing assertion whose lines hold line `i` of this hunk, stripped, or None.
 
     The walk goes up from the line: to the nearest earlier line indented less than it,
     then from there to the nearest indented less again, and so on. It skips blank lines,
     `\\ No newline` notes, lines that start with a closing bracket, and added lines, so it
     reads the existing code's shape. It stops at the first such line that starts an
-    assertion (`ASSERTION_START_RE`), and at a `def`, a `class`, a line at column 0 (an
-    added one too, so a new test's lines don't reach back into the test above) or the
-    hunk's start. Only an assertion on an unchanged line counts: a removed one is listed
-    by itself. A line that starts with a closing bracket (`) == 3`) belongs to the line
-    at its own indent that opened it, so it is walked from one column deeper.
+    assertion (`ASSERTION_START_RE`), and at a line at column 0 (an added one too, so a
+    new test's lines don't reach back into the test above). A `def` or `class` deeper
+    than that doesn't stop it, so a change inside a function defined inside an existing
+    `with pytest.raises(...)` block is listed under the block. Only an assertion on an
+    unchanged line counts: a removed one is listed by itself. A line that starts with a
+    closing bracket (`) == 3`) belongs to the line at its own indent that opened it, so
+    it is walked from one column deeper. A line inside a triple-quoted string that an
+    earlier unchanged or added line opened (an odd number of `\"\"\"` or `'''` above it)
+    is walked from the line that opened it.
+
+    When the walk reaches the hunk's top without stopping, and `above` is given, it walks
+    again with `above()` before the hunk: the head file's lines above the hunk, nearest
+    last, read as unchanged. With None, or no lines, the walk ends at the hunk's top.
     """
-
-    def indent(line: str) -> int:
-        expanded = line[1:].expandtabs()
-        return len(expanded) - len(expanded.lstrip())
-
-    first = hunk[i][1:].strip()
-    block = indent(hunk[i]) + (first[:1] in (")", "]", "}"))
-    for line in reversed(hunk[:i]):
-        stripped = line[1:].strip()
-        if line.startswith("\\") or not stripped or stripped[0] in ")]}":
-            continue
-        if indent(line) >= block:
-            continue
-        stop = indent(line) == 0 or DEF_OR_CLASS_RE.match(stripped)
-        if line.startswith("+"):
-            if stop:
-                return None
-            continue
-        if ASSERTION_START_RE.search(stripped):
-            return stripped if line.startswith(" ") else None
-        if stop:
-            return None
-        block = indent(line)
-    return None
+    found, reached_top = _walk_up(hunk, i)
+    if not reached_top or above is None:
+        return found
+    head = [" " + line for line in above()]
+    return _walk_up(head + hunk, len(head) + i)[0] if head else found
 
 
-def assertion_changes(path: str, patch: str) -> list[str]:
+def assertion_changes(
+    path: str, patch: str, head_text: Callable[[], str | None] | None = None
+) -> list[str]:
     """Assertions a test file's patch deletes or changes, and any skips or live marks it
     adds. A change to a line inside an existing assertion that spans lines (its arguments,
     or the body of a `with pytest.raises(...)` block) is listed under the assertion's first
-    line, once per hunk."""
+    line, once per hunk. `head_text` returns the file's text at the PR's head, for a walk
+    that reaches past its hunk's start; it is called at most once, and only then."""
+    head: list[list[str]] = []
+
+    def head_lines() -> list[str]:
+        if not head:
+            text = head_text() if head_text is not None else None
+            head.append(text.splitlines() if text is not None else [])
+        return head[0]
+
     findings: list[str] = []
-    for hunk in hunks(patch):
+    for start, hunk in numbered_hunks(patch):
+
+        def above(start: int | None = start) -> list[str]:
+            return head_lines()[: max(start - 1, 0)] if start is not None else []
+
         removed = [ln[1:].strip() for ln in hunk if ln.startswith("-")]
         added = [ln[1:].strip() for ln in hunk if ln.startswith("+")]
         replaced = any(ASSERTION_RE.search(ln) for ln in added)
@@ -1086,7 +1154,10 @@ def assertion_changes(path: str, patch: str) -> list[str]:
                 continue
             if ASSERTION_RE.search(stripped):
                 continue
-            if (found := enclosing_assertion(hunk, i)) and found not in inside:
+            found = enclosing_assertion(
+                hunk, i, above if head_text is not None else None
+            )
+            if found and found not in inside:
                 inside.append(found)
         findings += [f"{path}: changed: {line}" for line in inside]
         findings += [
@@ -1097,15 +1168,19 @@ def assertion_changes(path: str, patch: str) -> list[str]:
     return findings
 
 
-def diff_findings(files: list[ChangedFile]) -> list[str]:
-    """The test change report's first part, from the PR's whole diff."""
+def diff_findings(
+    files: list[ChangedFile], text_at: Callable[[str], str | None] | None = None
+) -> list[str]:
+    """The test change report's first part, from the PR's whole diff. `text_at(path)`, if
+    given, returns a file's text at the PR's head, for walks past a hunk's start."""
     tests = cfg().get("size", "tests")
     findings: list[str] = []
     for f in files:
         if not matches(f.path, tests):
             continue
         if f.patch is not None:
-            findings += assertion_changes(f.path, f.patch)
+            head_text = (lambda p=f.path: text_at(p)) if text_at is not None else None
+            findings += assertion_changes(f.path, f.patch, head_text)
         elif f.changes:
             findings.append(f"{f.path}: no diff available, so check it by hand")
     return findings
@@ -1721,7 +1796,20 @@ def cmd_classify(target: str | int, label: bool) -> None:
 
 
 def cmd_tests(number: int) -> None:
-    deleted = diff_findings(fetch_files(number))
+    head: list[str] = []
+
+    def text_at(path: str) -> str | None:
+        """The file at the PR's head, read only when a walk needs it, or None when it
+        can't be read: the walk then ends at its hunk's top, and the report still runs."""
+        try:
+            if not head:
+                head.append(fetch_pr(number)["head"]["sha"])
+            return fetch_text(path, head[0])
+        # `gh.api` exits when a call fails, such as for a file the head no longer has.
+        except (SystemExit, OSError, ValueError, KeyError, TypeError):
+            return None
+
+    deleted = diff_findings(fetch_files(number), text_at)
     commits = fetch_commits(number)
     edits = test_author_edits(commits)
     notes = authorship_notes(commits)
@@ -1929,6 +2017,10 @@ RETURN_RE = re.compile(r"(?:^\s+|[:;{)]\s*|\belse\s+)(return|yield)\b")
 CONTINUED_RE = re.compile(
     r"\\$|^\s*(?:\}\s*)?(?:else|(?:else\s+)?(?:if|for|while)\s*\(.*\))$"
 )
+# A JavaScript line the next line runs on from, beside `CONTINUED_RE`: a trailing `?` or
+# `:` (a conditional's branch, a label, a `case`), or a control line with no brace as the
+# last statement after a `;`, `{` or `}` (`run(); if (false)`).
+RUN_ON_RE = re.compile(r"[?:]$|[;{}]\s*(?:else|(?:else\s+)?(?:if|for|while)\s*\(.*\))$")
 DEF_RE = re.compile(r"\s*(?:async\s+)?def\s")
 
 
@@ -1973,11 +2065,17 @@ def changes_lines_below(lines: list[str], python: bool = False) -> str | None:
       `def f():`);
     - continued by the next line of code, when that is an existing line: a trailing
       `\\`, or a JavaScript `if (...)`, `for (...)`, `while (...)` or `else` with no
-      brace;
+      brace, and unless `python` such a line as the last statement after a `;`, `{` or
+      `}` (`run(); if (false)`) or a trailing `?` or `:` (`true ? 0 :`);
     - ending in an open bracket (`{`, `(` or `[`, or unless `python` `&&`, `||` or
       `=>`), when the next line of code is an existing line;
+    - with more opening brackets than closing ones, counted on the whole line, strings
+      and comments too, when the next line of code is an existing line (`x = (lambda:`);
     - a decorator (`@` after the indent) whose next line of code no deeper than it, not
       a closing bracket, is an existing line, so the decorator wraps existing code;
+    - in Python, a decorator with no added `def`, `class` or decorator line below it
+      before the first existing line of code, so a decorator whose lines run on at
+      column 0 doesn't hide the existing `def` it wraps;
     - the start of a string or comment that runs over an existing line: an odd number
       of triple quotes of one kind, or (unless `python`) a `/*` with no `*/` after it,
       where an existing line comes before the next added line that ends it. That added
@@ -2009,8 +2107,27 @@ def changes_lines_below(lines: list[str], python: bool = False) -> str | None:
 
     def continued(line: str) -> bool:
         return any(
-            CONTINUED_RE.search(t) or t.endswith(openers) for t in readings(line)
+            CONTINUED_RE.search(t)
+            or t.endswith(openers)
+            or (not python and RUN_ON_RE.search(t))
+            for t in readings(line)
         )
+
+    def unbalanced(line: str) -> bool:
+        whole = text(line)
+        return sum(map(whole.count, "([{")) > sum(map(whole.count, ")]}"))
+
+    def decorates_existing(below: list[str]) -> bool:
+        """True if an existing line of code comes before an added `def`, `class` or
+        decorator line below a Python decorator."""
+        for b in below:
+            if b[0] == " " and code(b):
+                return True
+            if b[0] == "+" and (
+                DEF_OR_CLASS_RE.match(text(b)) or text(b).startswith("@")
+            ):
+                return False
+        return False
 
     def code(line: str) -> bool:
         return bool(text(line)) and not text(line).startswith(("#", "//"))
@@ -2049,6 +2166,10 @@ def changes_lines_below(lines: list[str], python: bool = False) -> str | None:
                     return text(line)[:QUOTE_LEN]
                 after = next((b for b in below if code(b)), None)
                 if after and after[0] == " " and continued(line):
+                    return text(line)[:QUOTE_LEN]
+                if after and after[0] == " " and unbalanced(line):
+                    return text(line)[:QUOTE_LEN]
+                if python and text(line).startswith("@") and decorates_existing(below):
                     return text(line)[:QUOTE_LEN]
                 if text(line).startswith("@"):
                     wrapped = next(
