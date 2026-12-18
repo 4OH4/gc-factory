@@ -123,14 +123,23 @@ ASSERTION_RE = re.compile(
     r"|\.assert_\w*\("
     r"|^\s*(?:it|test)(?:\.\w+)*\(|\bexpect\("
 )
-# Anything that stops a test running by default. `live` tests are deselected in CI. A
-# test's own `self.skipTest(...)`, `raise SkipTest` and `pytest.exit(...)` switch it off
-# too, so the test change report (`gc-factory tier tests`) and the test-only rework route
-# (`more_than_added_tests`) both flag them.
+# Any added line that switches a test off, so the test change report (`gc-factory tier
+# tests`) and the test-only rework route (`more_than_added_tests`) both flag it: a skip,
+# `xfail` or `live` mark (`live` tests are deselected in CI), a skip or exit call, bare or
+# imported under its own name, `__test__`, a `del` of a test, an expected failure, a
+# collection hook or ignore list, and Jest's `xtest(`, `fit(` and `test.skip(` forms. The
+# look-behinds keep a method call such as `model.fit(` from matching.
 SKIP_RE = re.compile(
     r"pytest\.(?:skip|xfail|importorskip)\b|\bmark\.(?:skip|skipif|xfail|live)\b"
     r"|\bunittest\.skip|\bskipTest\(|\bSkipTest\b|\bpytest\.exit\("
-    r"|\b(?:it|test|describe)\.(?:skip|only|todo|fixme)\b|\bx(?:it|describe)\("
+    r"|\b__test__\b|^\s*del\b[^#\n]*\b[Tt]est|\bexpectedFailure\b"
+    r"|\bcollect_ignore(?:_glob)?\b|\bpytest_ignore_collect\b"
+    r"|\bpytest_collection_modifyitems\b"
+    r"|\b(?:skip|xfail|importorskip)\(|(?<![\w.])exit\(|\bos\._exit\("
+    r"|\bfrom\s+(?:pytest|unittest)\s+import\b[^#\n]*"
+    r"\b(?:skip\w*|xfail|exit|importorskip|expectedFailure|SkipTest)\b"
+    r"|(?<![\w.])[xf](?:it|test|describe)\("
+    r"|\b(?:it|test|describe)(?:\.\w+)*\.(?:skip|only|todo|fixme|failing)\b"
 )
 TEST_COMMIT_RE = re.compile(r"^test(?:\([^)]*\))?:")
 # The test author ends its commits with this trailer (agents/test-author.md), because a
@@ -1843,8 +1852,14 @@ def _rebase_unchanged(reviewed: str, head: str, cwd: Path | None) -> bool:
 # A rework commit that may follow a review without a second one: a `test` type, with an
 # optional scope or `!`, at the very start of the message. Not `tests:`, a merge or a revert.
 REWORK_TEST_COMMIT_RE = re.compile(r"^test(\([^)\n]*\))?!?:")
-# A `return` that starts a statement, in Python or in JavaScript or TypeScript.
-RETURN_RE = re.compile(r"^\s+return\b|[:;{)]\s*return\b|\belse\s+return\b")
+# A `return` or `yield` that starts a statement, in Python or in JavaScript or TypeScript.
+# A `yield` makes a test a generator, which pytest doesn't run.
+RETURN_RE = re.compile(r"(?:^\s+|[:;{)]\s*|\belse\s+)(return|yield)\b")
+# An added line the next line continues: a trailing `\`, or a JavaScript control line with
+# no brace, whose body is the next statement.
+CONTINUED_RE = re.compile(
+    r"\\$|^\s*(?:\}\s*)?(?:else|(?:else\s+)?(?:if|for|while)\s*\(.*\))$"
+)
 DEF_RE = re.compile(r"\s*(?:async\s+)?def\s")
 
 
@@ -1880,10 +1895,85 @@ def in_new_function(lines: list[str]) -> bool:
     return False
 
 
+def changes_lines_below(lines: list[str], python: bool = False) -> str | None:
+    """The first added line, stripped and cut to `QUOTE_LEN`, that changes what the existing
+    lines below it in its hunk mean, or None. Such a line is one of these:
+
+    - less indented than the next existing line of code below it, skipping added lines, so
+      the existing lines become the body of the block it opens (`if False:`, `def f():`);
+    - continued by the next line of code, when that is an existing line: a trailing `\\`,
+      or a JavaScript `if (...)`, `for (...)`, `while (...)` or `else` with no brace;
+    - the start of a string or comment that runs over an existing line: an odd number of
+      triple quotes of one kind, or (unless `python`) a `/*` with no `*/` after it, where
+      an existing line comes before the next added line that ends it. That added line is then consumed, so
+      a new docstring passes. An added line that ends an existing string early is caught.
+
+    A line of code is one that is not blank and not a comment (`#` or `//`), so a comment
+    between a JavaScript `if (...)` and the existing line doesn't hide it. Indents are
+    counted with tabs expanded. Removed lines and `\\ No newline` notes are skipped. Quotes
+    are counted, not parsed, so a quote inside another string or a comment counts too
+    (decision record 0061 says what that leaves to a second review)."""
+
+    def text(line: str) -> str:
+        return line[1:].strip()
+
+    def code(line: str) -> bool:
+        return bool(text(line)) and not text(line).startswith(("#", "//"))
+
+    def indent(line: str) -> int:
+        expanded = line[1:].expandtabs()
+        return len(expanded) - len(expanded.lstrip())
+
+    def opens(line: str) -> str | None:
+        for quote in ('"""', "'''"):
+            if text(line).count(quote) % 2:
+                return quote
+        start = -1 if python else text(line).rfind("/*")  # in Python, a glob's `/*`
+        return "/*" if start >= 0 and "*/" not in text(line)[start + 2 :] else None
+
+    def ends(quote: str, line: str) -> bool:
+        if quote == "/*":
+            return "*/" in text(line)
+        return text(line).count(quote) % 2 == 1
+
+    hunks: list[list[str]] = [[]]
+    for line in lines:
+        if line.startswith("@@"):
+            hunks.append([])
+        elif line[:1] in ("+", " "):
+            hunks[-1].append(line)
+    for hunk in hunks:
+        consumed: set[int] = set()
+        for i, line in enumerate(hunk):
+            if line[0] != "+":
+                continue
+            below = hunk[i + 1 :]
+            if code(line):
+                old = next((b for b in below if b[0] == " " and code(b)), None)
+                if old is not None and indent(old) > indent(line):
+                    return text(line)[:QUOTE_LEN]
+                after = next((b for b in below if code(b)), None)
+                if after and after[0] == " " and CONTINUED_RE.search(text(line)):
+                    return text(line)[:QUOTE_LEN]
+            if i in consumed or not (quote := opens(line)):
+                continue
+            # The first existing line, or the first added line that ends it.
+            stop = [
+                j for j, b in enumerate(below, i + 1) if b[0] == " " or ends(quote, b)
+            ]
+            if not stop or hunk[stop[0]][0] == " ":
+                return text(line)[:QUOTE_LEN]
+            consumed.add(stop[0])
+    return None
+
+
 def more_than_added_tests(f: ChangedFile) -> str | None:
     """What this file's change does beyond adding lines that can only add tests, or None."""
     if not matches(f.path, cfg().get("size", "tests")):
         return "not a test file"
+    # Its hooks and settings change how every test in its folder is collected and run.
+    if Path(f.path).name == "conftest.py":
+        return "conftest.py is test infrastructure"
     if f.previous_path:
         return f"renamed from {f.previous_path}"
     if f.patch is None:
@@ -1901,8 +1991,11 @@ def more_than_added_tests(f: ChangedFile) -> str | None:
         added += 1
         if found := SKIP_RE.search(line[1:]):
             return f"skip or live marker added: {found.group()}"
-        if RETURN_RE.search(line[1:]) and not in_new_function(lines[: i + 1]):
-            return f"return added outside a new function: {quoted}"
+        early = RETURN_RE.search(line[1:])
+        if early and not in_new_function(lines[: i + 1]):
+            return f"{early.group(1)} added outside a new function: {quoted}"
+    if below := changes_lines_below(lines, python=f.path.endswith(".py")):
+        return f"added line changes the existing lines below it: {below}"
     if f.deletions:
         return "lines removed"
     # A patch cut short would hide the added lines past the cut (GH-18).

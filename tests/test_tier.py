@@ -3173,6 +3173,60 @@ def test_a_rework_may_not_add_a_line_that_changes_the_existing_lines_below_it(
 
 
 @pytest.mark.parametrize(
+    ("patch", "line"),
+    [
+        (
+            hunk(
+                ' test("scores", () => {',
+                "+  if (false)",
+                "+  // later",
+                "+",
+                "   expect(x).toBe(1);",
+            ),
+            "if (false)",
+        ),
+        (
+            hunk(
+                ' test("scores", () => {',
+                "+  if (ready) {",
+                "+    check();",
+                "+  } else",
+                "   expect(x).toBe(1);",
+            ),
+            "} else",
+        ),
+        (
+            hunk(*EXISTING_TEST, "+  # a comment", "+if False:", "+", EXISTING_ASSERT),
+            "if False:",
+        ),
+        (
+            hunk(*EXISTING_TEST, "+    '''", "+    '''", "+    '''", EXISTING_ASSERT),
+            "'''",
+        ),
+    ],
+    ids=[
+        "js-if-then-an-added-comment",
+        "js-else-after-a-brace",
+        "comments-and-blank-lines-are-skipped",
+        "a-closed-string-then-an-open-one",
+    ],
+)
+def test_comments_and_blank_lines_do_not_hide_a_line_that_changes_those_below(
+    patch: str, line: str
+) -> None:
+    assert tier.changes_lines_below(patch.split("\n")) == line
+
+
+def test_a_glob_in_a_python_test_opens_no_comment() -> None:
+    """Python has no `/*` comment, and its tests often hold globs such as `docs/*`."""
+    patch = in_existing_test('+    paths = ["docs/*"]')
+    assert route(patch) is None
+    assert route(patch.replace("    paths", "  paths"), JS_TEST) == (
+        'added line changes the existing lines below it: paths = ["docs/*"]'
+    )
+
+
+@pytest.mark.parametrize(
     "patch",
     [
         hunk(
