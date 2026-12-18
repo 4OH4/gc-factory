@@ -320,6 +320,13 @@ def test_another_accounts_activity_never_wakes_the_lead_and_is_only_counted(
         ("Triage: became task #300", None),
         ("Triage looks wrong here", False),
         ("**Triage:** became task #300.\n\n**Needs human:** pick the phase.", True),
+        (
+            "**Agent note:** Seed 1 paused at 15,000 iterations as planned and is left stopped.",
+            None,
+        ),
+        ("Agent note: launched on GPUs 4\u20137", None),
+        ("**Agent note:** paused.\n\n**Needs human:** pick the frame count.", True),
+        ("Agent notes are welcome on this task", False),
     ],
 )
 def test_an_owner_comment_wakes_the_lead_unless_it_is_an_agent_heading(
@@ -1099,6 +1106,20 @@ def test_hung_minutes_sets_the_limit(
     assert run.news() == [
         f"news: hung: run {RUN_ID} agent worker quiet for 12 min; {FIRST_ACTION}"
     ]
+
+
+def test_with_two_runs_the_no_records_line_names_the_run_without_records(
+    repo: Path,
+    records: list[dict[str, Any]],
+    config_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    run_records(config_dir, ("aaa", "worker", False, 5))
+    run = wait(monkeypatch, capsys, Repo(), "--run", RUN_ID, "--run", "wf_nope-000")
+    [line] = run.news()
+    assert line.startswith("news: hung: run wf_nope-000 has no records")
+    assert line.endswith("without --run wf_nope-000")
 
 
 def test_a_run_with_no_records_is_reported_once(
