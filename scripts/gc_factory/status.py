@@ -34,7 +34,8 @@ nothing has changed that the lead acts on, and exits:
   human review" section holds an unresolved **Needs human:** item (once per head commit,
   `needs-human:`, matched as the merge gate matches it), and, for each --run (at most two),
   a workflow agent running with no activity for --hung-minutes (`hung:`, read from the run's
-  local records, CC-25; reported at --hung-minutes and at twice that, then no more). Each is
+  local records, CC-25; reported at --hung-minutes and at twice that, then no more; the
+  line says what to do). Each is
   news once (a stalled PR up to three times for each head commit and stage, the last at
   three times --stall-minutes): the waiter's record keeps what it reported for 7 days;
 * 4 after --idle-after with no news; 3 after three failed polls in a row; 2 for a usage error
@@ -75,6 +76,14 @@ AGENT_HEADINGS = (
 )
 WAITING_STAGES = ("ready-for-delivery-review", "ready-to-merge")
 HUNG_REPORTS = 2  # a quiet agent's lines: at --hung-minutes and at twice that
+HUNG_FIRST = "note it in the Phase Log and start the waiter again"
+HUNG_SECOND = (
+    "stop the run with TaskStop and the Workflow call's task ID from the handoff note, "
+    "then start a new run with its unfinished items carried, each from its stage with "
+    "its branch; a task whose agent was stopped for hanging before is not carried: "
+    "label its PR or branch hold and tell the owner; if TaskStop fails, ask the owner "
+    "to stop the run in /workflows"
+)
 STALL_REPORTS = 3  # a stalled PR's lines per head commit and stage
 FAILURES_ALLOWED = 3
 SEEN_FOR = timedelta(days=7)
@@ -315,7 +324,8 @@ def hung_lines(
             found.append(
                 (
                     f"hung-none:{run_id}",
-                    f"hung: run {run_id} has no records under {config}/projects (CC-25)",
+                    f"hung: run {run_id} has no records under {config}/projects (CC-25); "
+                    + "tell the owner once and start the waiter again without --run",
                 )
             )
             continue
@@ -325,7 +335,8 @@ def hung_lines(
                 (
                     f"hung:{run_id}:{quiet.agent_id}:{count}",
                     f"hung: run {run_id} agent {quiet.label} "
-                    + f"quiet for {quiet.quiet_minutes} min",
+                    + f"quiet for {quiet.quiet_minutes} min; "
+                    + (HUNG_FIRST if count < HUNG_REPORTS else HUNG_SECOND),
                 )
             )
     return found
