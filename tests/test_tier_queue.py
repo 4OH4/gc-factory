@@ -1423,7 +1423,7 @@ def test_a_checked_at_line_naming_the_head_in_upper_case_is_not_a_rebase() -> No
     head = "c0ffee" + "1" * 34
     fake = Unchanged(True)
     review = checked_review(50, sha=head.upper())
-    assert tier.review_covers(review, head, [commit(head, 20)], None, fake) is False
+    assert tier.review_gap(review, head, [commit(head, 20)], None, fake) is not None
     assert fake.calls == []
 
 
