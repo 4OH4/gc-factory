@@ -68,6 +68,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A deny rule matches a command's text, so it can't stop an allowed command that runs another command (`git rebase -x`, `git fetch --upload-pack=`, a test or script the agent writes): before relying on a deny rule, list the allowed commands that take a command to run, and record what gets past (PR #49).
 - A review point placed at a release must cover everything the update installs: with the version raised, the update installs the marketplace's head (CC-13), so a commit merged between the release and the update reaches projects unreviewed (PR #280).
 - Narrowing a match to cut false alarms is checked against the past true alarms too: a reviewer states a real Needs-human item in its comment only in a sentence, because the item itself goes in the PR body, so a line-start rule missed both real items in PRs #214 and #280 (PR #291).
+- A check that judges added lines one at a time misses an added line that changes what the existing lines below it mean: a less-indented line makes them a new block, and an opening `"""` makes them a string (PR #303).
 
 ## Agent briefs and skills
 
@@ -92,6 +93,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A comment an agent posts as the owner's account needs an agent heading, or the waiter and the lead read it as the owner's (PR #251, second review).
 - A rule that a brief states but the script's routing contradicts has no enforcement: when a brief narrows what a script accepts, change the script or record why not (PR #281).
 - The method template has two paragraphs with the same bold name (§5.3 and §11 both have "Sessions"): a rework that answers a note about a named section checks the section number of the line it changes against the task's scope (PR #295).
+- Moving an instruction out of a skill or brief into a command's output moves its register reliance too: update the entry's "Relied on by" and add the entry to the script's `# relies on` comment (PR #302: CC-27).
 
 ## Scripts
 

@@ -62,7 +62,7 @@ from typing import Any
 from . import launcher, nightly, phaselog, runs, tasks, tier, watch
 from .config import Config
 
-# relies on CC-03, CC-16 and CC-25 (docs/DEPENDENCY_ASSUMPTIONS.md)
+# relies on CC-03, CC-16, CC-25 and CC-27 (docs/DEPENDENCY_ASSUMPTIONS.md)
 
 PER_PAGE = 100
 MAX_PAGES = 10  # closed PRs, newest first: stop well before reading the whole history
@@ -325,7 +325,7 @@ def hung_lines(
                 (
                     f"hung-none:{run_id}",
                     f"hung: run {run_id} has no records under {config}/projects (CC-25); "
-                    + "tell the owner once and start the waiter again without --run",
+                    + f"tell the owner once and start the waiter again without --run {run_id}",
                 )
             )
             continue
