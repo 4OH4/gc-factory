@@ -760,6 +760,21 @@ def test_settle_removes_a_reviewers_clean_copy_of_a_branch_since_rebased(
     assert git("for-each-ref", LEFTOVER, cwd=root) == ""
 
 
+def test_settle_saves_the_files_left_in_a_copy_of_a_branch_since_rebased(
+    root: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    push_task_branch(root, "task-5-x")
+    path = copy_of(root, "wf_abc-1", "origin/task-5-x")
+    (path / "notes.md").write_text("draft\n", encoding="utf-8")
+    rebase_and_force_push(root, "task-5-x")
+
+    entry = settle(path, capsys)
+
+    assert entry["state"] == "left"
+    assert path.exists()
+    assert leftover_files(root, f"{LEFTOVER}/wf_abc-1")["notes.md"] == "draft"
+
+
 def test_release_goes_ahead_under_its_own_agents_lock_and_keeps_the_lock(
     root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
