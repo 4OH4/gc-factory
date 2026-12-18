@@ -3952,6 +3952,75 @@ def test_a_new_test_with_a_multi_line_decorator_or_call_passes_the_route(
     assert route(patch) is None
 
 
+@pytest.mark.parametrize(
+    "line",
+    [
+        "if (m := pytest.mark):",
+        "import numpy as np, os",
+        "from os.path import (",
+        "m: Any = pytest.mark  # later",
+        "argv = sys.argv",
+    ],
+    ids=[
+        "walrus",
+        "alias-before-the-module",
+        "any-bracketed-import",
+        "annotated",
+        "argv",
+    ],
+)
+def test_a_rework_may_not_add_an_alias_by_walrus_or_these_harmless_forms(
+    line: str,
+) -> None:
+    problem = route(hunk(*EXISTING_TEST, EXISTING_ASSERT, f"+{line}"))
+    assert problem and problem.startswith("skip or live marker added: "), problem
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "    assert platform() == sys.platform",
+        "    assert flags != os.sep",
+        "    run(argv=sys.argv)",
+        "    import json",
+        "    expected = {'skip': 1}",
+    ],
+)
+def test_a_comparison_or_keyword_naming_a_module_passes_the_route(line: str) -> None:
+    patch = hunk(
+        *EXISTING_TEST,
+        EXISTING_ASSERT,
+        "+",
+        "+",
+        "+def test_new() -> None:",
+        f"+{line}",
+    )
+    assert route(patch) is None
+
+
+def test_a_js_line_with_balanced_brackets_and_a_brace_passes_the_route() -> None:
+    patch = above_existing_js_expect(
+        "+  const total = sum([1, 2]); if (total) { log(); }"
+    )
+    assert route(patch, JS_TEST) is None
+
+
+def test_tests_command_still_reports_when_the_head_file_cannot_be_read(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    files = [tier.ChangedFile(TEST_FILE, 2, patch=LONG_LIST_PATCH, deletions=1)]
+    monkeypatch.setattr(tier, "fetch_files", lambda number: files)
+    monkeypatch.setattr(tier, "fetch_commits", lambda number: [])
+
+    def fail(number: int) -> Any:
+        sys.exit("failed: gh api")
+
+    monkeypatch.setattr(tier, "fetch_pr", fail)
+    tier.cmd_tests(70)
+    out = capsys.readouterr().out
+    assert "Assertions deleted or changed, and skips or live markers added:" in out
+
+
 def serve_checks(
     monkeypatch: pytest.MonkeyPatch,
     runs: list[dict[str, Any]],
