@@ -7,9 +7,13 @@ agent can check the branch out. `step` is the mechanical agent's call between st
 reading, settling worktrees, freeing a branch a dead agent still holds, and delivery of a PR
 that the queue says is ready for it. Each prints one JSON object.
 
-These commands touch only a registered, unlocked worktree under the main checkout's
-`.claude/worktrees/`. They never use `--force` and never change a file in a worktree: a dirty
-tree is saved (as a commit under `refs/gc-factory/leftover/`) and detached, never cleaned.
+These commands touch only a registered worktree under the main checkout's
+`.claude/worktrees/`. `settle` and `free` run from outside, after the agent, and leave any
+locked worktree alone, since a lock may mean its agent is still running. `release` runs
+inside the agent, so it accepts the lock Claude Code holds on the worktree for that agent
+(`own_agent_lock`) and refuses any other. They never use `--force` and never change a file
+in a worktree: a dirty tree is saved (as a commit under `refs/gc-factory/leftover/`) and
+detached, never cleaned.
 """
 
 from __future__ import annotations
@@ -32,6 +36,8 @@ from . import deliver, lead, provenance, tier, usage
 TIMEOUT = 120  # seconds
 WORKTREES = lead.WORKTREES
 LEFTOVER = lead.LEFTOVER
+# How the reason starts for the lock Claude Code holds on an agent's worktree (CC-19).
+AGENT_LOCK = "claude agent"
 READY_STAGES = ("ready-for-delivery-review", "ready-to-merge")
 WORKFLOWS = Path(__file__).resolve().parent.parent / "workflows"
 
@@ -141,16 +147,26 @@ def save_leftover(path: Path) -> str:
     return commit
 
 
+def own_agent_lock(reason: str, folder: str) -> bool:
+    """Whether a lock's reason is the one Claude Code sets on the worktree `folder` while
+    that worktree's own agent runs: `claude agent <folder>`, then nothing or a space."""
+    # relies on CC-19 (the lock's reason is `claude agent <folder name> (pid <n> start <n>)`)
+    stripped = reason.strip()
+    own = f"{AGENT_LOCK} {folder}"
+    return stripped == own or stripped.startswith(f"{own} ")
+
+
 def release(path: Path) -> dict[str, Any]:
     """Save what is left in the worktree at `path` (if any) and detach it from its branch.
-    Raises `Refused` for the main checkout, a path outside `.claude/worktrees/` or a locked
-    worktree. A clean release also deletes the worktree's own earlier leftover ref, whose
-    work has since been committed."""
+    Raises `Refused` for the main checkout, a path outside `.claude/worktrees/` or a
+    worktree locked for any reason but its own agent (`own_agent_lock`). A clean release
+    also deletes the worktree's own earlier leftover ref, whose work has since been
+    committed, and detaches with the reflog message `lead.RELEASED_REFLOG <branch>`."""
     top = Path(git("rev-parse", "--show-toplevel", cwd=path).stdout.strip())
     entry = locate(top, root_of(top))
     if entry is None:
         raise Refused(f"{top} is not a registered worktree")
-    if "locked" in entry:
+    if "locked" in entry and not own_agent_lock(entry["locked"], top.name):
         raise Refused(f"{top} is locked")
     state = inspect(top)
     leftover = None if state["clean"] else save_leftover(top)
@@ -164,12 +180,19 @@ def release(path: Path) -> dict[str, Any]:
             == 0
         ):
             git("update-ref", "-d", ref, cwd=top)
-    git("switch", "--detach", cwd=top)
+    env = None
+    if state["clean"] and state["branch"]:
+        # marks the worktree as a copy of pushed work, for `lead.pushed_copy`
+        message = f"{lead.RELEASED_REFLOG} {state['branch']}"
+        env = {**os.environ, "GIT_REFLOG_ACTION": message}
+    git("switch", "--detach", cwd=top, env=env)
     return {"worktree": str(top), "leftover": leftover, **state}
 
 
 def settle(path: Path, root: Path) -> dict[str, Any]:
-    """Remove the worktree if it is clean, else save it and detach it (never `--force`)."""
+    """Remove the worktree if it is clean, else save it and detach it (never `--force`).
+    A worktree with no files that holds only a copy of a pushed branch (`lead.pushed_copy`)
+    counts as clean."""
     entry: dict[str, Any] = {
         "worktree": str(path),
         "state": "refused",
@@ -194,8 +217,13 @@ def settle(path: Path, root: Path) -> dict[str, Any]:
     entry.update(
         branch=state["branch"], files=state["files"], unpushed=state["unpushed"]
     )
+    # A copy of a pushed branch loses nothing, even once a rework has rebased the branch
+    # so that no remote branch holds the copied commit.
+    clean = state["clean"] or (
+        not state["files"] and lead.pushed_copy(work) is not None
+    )
     try:
-        if state["clean"]:
+        if clean:
             removed = git("worktree", "remove", str(work), cwd=root, check=False)
             if removed.returncode == 0:
                 entry["state"] = "removed"

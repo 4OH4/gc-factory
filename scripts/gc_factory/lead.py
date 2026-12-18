@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import shlex
 import subprocess
 import sys
@@ -40,6 +41,14 @@ TIMEOUT = 180  # seconds; network calls must never hang a session
 LEFTOVER = "refs/gc-factory/leftover"
 # relies on CC-19 (a workflow agent's worktree is `.claude/worktrees/wf_<run id>-<n>`)
 WORKTREES = Path(".claude") / "worktrees"
+# The reflog message `gc-factory workflow release` writes, followed by the branch, when it
+# detaches a worktree with nothing unpushed; `pushed_copy` reads it.
+RELEASED_REFLOG = "gc-factory release: pushed"
+# A HEAD reflog message that leaves the worktree holding a copy of a pushed branch: git's
+# own for checking out `origin/<branch>`, or the one `release` writes.
+COPIED = re.compile(
+    rf"checkout: moving from .+ to origin/(\S+)|{re.escape(RELEASED_REFLOG)} (\S+)"
+)
 CLI = Path(__file__).resolve().parent.parent / "gc_factory_cli.py"
 
 
@@ -290,6 +299,41 @@ def head_is_on_default(path: Path, root: Path, default: str) -> bool:
     return probe.returncode == 0
 
 
+def pushed_copy(path: Path) -> str | None:
+    """The branch the worktree at `path` holds a copy of, or None.
+
+    A worktree holds only a copy of pushed work when HEAD has not moved since it checked
+    out `origin/<branch>` (as a reviewer does) or since `release` detached it with nothing
+    unpushed. Read from the worktree's HEAD reflog, newest first, while an entry's commit is
+    the current HEAD; None if HEAD moved first, the reflog is empty, or git fails. Unlike a
+    check that a branch holds the commit, this still holds once the branch is rebased.
+    """
+    try:
+        head = run("git", "rev-parse", "HEAD", cwd=path, check=False)
+        log = run(
+            "git",
+            "reflog",
+            "show",
+            "--format=%H%x00%gs",
+            "HEAD",
+            cwd=path,
+            check=False,
+        )
+    except (SystemExit, OSError):  # a timeout, or no such folder
+        return None
+    if head.returncode != 0 or log.returncode != 0:
+        return None
+    current = head.stdout.strip()
+    for line in log.stdout.splitlines():
+        commit, _, message = line.partition("\0")
+        if not current or commit != current:
+            return None
+        copied = COPIED.fullmatch(message)
+        if copied:
+            return copied.group(1) or copied.group(2)
+    return None
+
+
 def owner_command(root: Path, safe: list[Path]) -> str:
     """One command the owner can paste to remove these worktrees; "" for none.
 
@@ -318,8 +362,9 @@ def tidy_worktrees(
 ) -> list[str]:
     """Remove clean, merged, unlocked worktrees (never with --force); report the rest.
 
-    Kept worktrees whose committed work is already on the remote default branch are
-    appended to `safe`, for `owner_command`.
+    A detached worktree is merged when its HEAD is on the remote default branch, or when
+    it holds only a copy of a branch (`pushed_copy`) that is a merged PR's head. Kept
+    worktrees whose committed work is merged are appended to `safe`, for `owner_command`.
     """
     kept: list[str] = []
     blocks = out("git", "worktree", "list", "--porcelain", cwd=root).split("\n\n")
@@ -347,8 +392,15 @@ def tidy_worktrees(
         if work:
             merged = is_merged(work, root, merged_heads, default)
         else:
+            # A copy of a pushed branch counts once its PR has merged, even if the branch
+            # was rebased since, so that no branch holds the copied commit.
             merged = (
-                inspected and not rebasing and head_is_on_default(path, root, default)
+                inspected
+                and not rebasing
+                and (
+                    head_is_on_default(path, root, default)
+                    or pushed_copy(path) in merged_heads
+                )
             )
         if not merged and inspected:
             problems.append("not merged yet")
