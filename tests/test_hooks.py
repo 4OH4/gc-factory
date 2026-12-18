@@ -56,7 +56,7 @@ def test_precompact_command_exits_zero_and_names_what_the_summary_must_keep(
     result = _run(precompact_command)
     assert result.returncode == 0
     out = result.stdout
-    for phrase in ("/gc-factory:lead-start", "delivery manager", "scheduled checks"):
+    for phrase in ("/gc-factory:lead-start", "workflow run", "scheduled checks"):
         assert phrase in out
     assert "handoff note" in out
     assert "summarise as usual" in out

@@ -77,14 +77,14 @@ Agents write most new tasks. The human reads a task first to understand what is 
 - For `needs-human` tasks, "What's needed" opens with one or two sentences on the decision or task and what depends on the outcome.
 - Explain internal names and jargon on first use.
 - Keep the precision: acceptance criteria, scope, interfaces and verification stay specific.
-- Don't split work into a sequence of small dependent tasks in the same module just to keep each one small. Where a chain does exist, it can go to one test author and one worker as a single PR.
+- Don't split work into a sequence of small dependent tasks in the same module just to keep each one small. Where a chain does exist, its tasks run as separate tasks, in order, each once the one before has merged, with its own branch and PR.
 
 ### Picking up work
 - Work only on what you've been assigned. Check the task's dependencies, and don't start if one isn't merged.
 - Stay within the files and modules listed in the task's scope. If you need to change something out of scope, stop and report it rather than expanding the change.
 
 ### Branches and worktrees
-- One task per branch, named `task-<ID>-<short-slug>` (e.g. `task-13-parse-dates`). The exception is a chain, with one branch and one PR named after the first task.
+- One task per branch, named `task-<ID>-<short-slug>` (e.g. `task-13-parse-dates`). A chain is the same: each task has its own branch and PR, once the one before has merged.
 - Each agent works in its own git worktree, under `.claude/worktrees/` (git-ignored). Never `git add` them.
 - Rebase on the default branch before opening a PR.
 - In a worktree, install dependencies with the worktree setup command, never with a setup that installs git hooks: a hook written into the shared `.git/hooks/` points at that worktree and breaks commits everywhere once it is removed.
@@ -97,7 +97,7 @@ Agents write most new tasks. The human reads a task first to understand what is 
 ### Pull requests
 - Follow `.github/pull_request_template.md`. The top is a header line (`Closes <task>`, the risk tier, the merge order), any `Confirm later` entries, Context and Task (copied from the task), a Summary of two or three sentences and "For human review", in that order. Below a `## Evidence` heading, the ticked acceptance criteria, verification (commands and results), design notes and follow-ups go in collapsed sections.
 - **Documents describe the project as it is now.** If your change affects a document (`README.md`, this file, `docs/ARCHITECTURE.md`, `docs/PROJECT_PLAN.md`, decision records), update it in the same PR, replacing what is no longer true. Don't leave "we used to" or dated notes. If the change alters the design or the plan, add a narrative entry as a new file, `docs/narrative/<date>-<slug>.md`, saying what changed and why, linking its decision record if there is one. The narrative (folded from those files at each milestone) and the decision records are the only places for history.
-- The tier comes from the diff: `gc-factory tier classify <PR>`. The human merges Tier C. The delivery manager merges Tier A and B, and only through `gc-factory tier merge`. Never merge to the default branch any other way. One size limit applies to every PR (`gc-factory config get size`; by default 400 source lines and 1,500 lines in total, not counting generated files).
+- The tier comes from the diff: `gc-factory tier classify <PR>`. The human merges Tier C. The batch workflow's delivery step merges Tier A and B, and only through `gc-factory tier merge`. Never merge to the default branch any other way. One size limit applies to every PR (`gc-factory config get size`; by default 400 source lines and 1,500 lines in total, not counting generated files).
 
 ### Who decides what
 Agents decide unless the change is Tier C or stop-the-line (`docs/AUTOMATION.md` §6). For a reversible decision, choose sensibly, add a `**Confirm later:**` entry to the PR header with the reason and how to undo it, and carry on. Stop and report back when the work needs:

@@ -18,7 +18,7 @@ The problem: the lead's context grows with every batch, and most of the growth i
 
 Still unknown:
 
-- whether recovery works when automatic compaction lands mid-batch, which only a real case can show (a manual `/compact` mid-batch leaves the delivery manager, its agents and the lead's waiter running);
+- whether recovery works when automatic compaction lands mid-batch, which only a real case can show (a manual `/compact` mid-batch leaves the run, its agents and the lead's waiter running);
 - whether scheduled checks always survive compaction, on which the docs are silent;
 - how much usage a large context really costs;
 - whether 150k tokens is the right checkpoint for a given project.
@@ -39,7 +39,7 @@ If compaction proves costly, the next step is a spike on restarting from outside
         "hooks": [
           {
             "type": "command",
-            "command": "echo 'Compaction instructions. If this conversation ran /gc-factory:lead-start, the summary must keep: the phase and the batch in progress; each running delivery manager and the batch it runs; questions from agents not yet answered; scheduled checks (the waiter and its --since time, and any usage check), and any usage pause with its reset time; PRs waiting on the lead; and decisions made since the handoff note was last written. If it did not, summarise as usual.'"
+            "command": "echo 'Compaction instructions. If this conversation ran /gc-factory:lead-start, the summary must keep: the phase and the batch in progress; each running workflow run (its run ID and items); questions from agents not yet answered; scheduled checks (the waiter and its --since time, and any usage check), and any usage pause with its reset time; PRs waiting on the lead; and decisions made since the handoff note was last written. If it did not, summarise as usual.'"
           }
         ]
       }
@@ -81,8 +81,8 @@ If compaction proves costly, the next step is a spike on restarting from outside
 }
 ```
 
-**2. The recovery steps.** The "After compaction" section of `/gc-factory:lead-start` has them: read the handoff note and the Phase Log; check the running delivery managers (`ListAgents`) against the batches in the handoff note, and start no second one for a batch; start the waiter again, which refuses a second one, and re-create any usage-pause check that is gone (`CronList`); and check the open PRs for anything waiting on the lead. If the handoff is out of date, the board and GitHub win. Another orchestrating session that keeps its state outside the conversation can reuse the pattern with its own start skill and steps.
+**2. The recovery steps.** The "After compaction" section of `/gc-factory:lead-start` has them: read the handoff note and the Phase Log; check the runs in the handoff note, and start no second one for a batch; start the waiter again, which refuses a second one, and re-create any usage-pause check that is gone (`CronList`); and check the open PRs for anything waiting on the lead. If the handoff is out of date, the board and GitHub win. Another orchestrating session that keeps its state outside the conversation can reuse the pattern with its own start skill and steps.
 
-**To test it,** start a new session, because hooks load at session start, run `/gc-factory:lead-start`, then run `/compact`. The session should follow the steps. Other sessions should ignore the message. After a `/compact` in the middle of a batch, compare the summary with the handoff note: it should list the running delivery manager, open questions and waiting PRs.
+**To test it,** start a new session, because hooks load at session start, run `/gc-factory:lead-start`, then run `/compact`. The session should follow the steps. Other sessions should ignore the message. After a `/compact` in the middle of a batch, compare the summary with the handoff note: it should list the running runs, open questions and waiting PRs.
 
 **Limits.** The `PreCompact` hook can only guide the summary: a model still writes it, so it may leave things out. The hook must not block compaction, because Claude Code doesn't retry a blocked one, and work would stop. The `SessionStart` hook needs `SessionStart` with the `compact` matcher, because `PostCompact` can't add to the context. It fires only when compaction happens, and neither the model nor a timer can trigger that. It tells the session where to look, so it helps only if the state there is current.

@@ -40,6 +40,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A current-state document that describes how a script reports something is checked against that script's code, not against what the task expected: a template header and `docs/CONFIGURATION.md` said a timed-out nightly run "fails like any other", while the script reports it as didn't finish (PR #187).
 - A pattern drawn from a PR that closed unmerged names its files and checks as proposed, not present, or the next agent looks for them (PR #247).
 - When an epic joins a design, its "Cost of failure" section (the high-risk list and any claim that the statement holds) is checked against each new task's `**Risk:**` line and against what the epic changes (PR #275, first review).
+- A rebase conflict settled by taking the default branch's side drops the PR's own change to that line, while the PR text still claims it. After a rebase that had a conflict, run `git range-diff` on the old and new commits and check each ticked criterion against the new diff (PR #295).
 - A rework that shortens a line in a box-drawing graph moves its connector: check the corners still meet (PR #275, second review).
 
 ## Gates
@@ -66,6 +67,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A permission rule must be checked against how the installed Claude Code reads it: a rule ending `:*` matches only at a word boundary, so `Bash(git push origin task-:*)` never matches `git push origin task-31-x` (PR #49).
 - A deny rule matches a command's text, so it can't stop an allowed command that runs another command (`git rebase -x`, `git fetch --upload-pack=`, a test or script the agent writes): before relying on a deny rule, list the allowed commands that take a command to run, and record what gets past (PR #49).
 - A review point placed at a release must cover everything the update installs: with the version raised, the update installs the marketplace's head (CC-13), so a commit merged between the release and the update reaches projects unreviewed (PR #280).
+- Narrowing a match to cut false alarms is checked against the past true alarms too: a reviewer states a real Needs-human item in its comment only in a sentence, because the item itself goes in the PR body, so a line-start rule missed both real items in PRs #214 and #280 (PR #291).
 
 ## Agent briefs and skills
 
@@ -89,6 +91,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - When a command takes over a comment an agent used to write (the Delivery review), search the briefs and the method for every rule about what goes in that comment: the command's fixed form silently drops them (PR #251).
 - A comment an agent posts as the owner's account needs an agent heading, or the waiter and the lead read it as the owner's (PR #251, second review).
 - A rule that a brief states but the script's routing contradicts has no enforcement: when a brief narrows what a script accepts, change the script or record why not (PR #281).
+- The method template has two paragraphs with the same bold name (§5.3 and §11 both have "Sessions"): a rework that answers a note about a named section checks the section number of the line it changes against the task's scope (PR #295).
 
 ## Scripts
 
