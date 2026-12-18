@@ -1113,7 +1113,7 @@ def test_a_run_with_no_records_is_reported_once(
     assert re.fullmatch(
         rf"news: hung: run wf_nope-000 has no records under "
         rf"{re.escape(str(config_dir))}/projects \(CC-\d+\); "
-        rf"tell the owner once and start the waiter again without --run",
+        rf"tell the owner once and start the waiter again without --run wf_nope-000",
         line,
     )
     end_process()
