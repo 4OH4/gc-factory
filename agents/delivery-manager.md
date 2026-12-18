@@ -44,7 +44,7 @@ A blocked test author: `rework` with "No test author: create the branch yourself
 
 - `stopped at merge check`: a failure in the PR's code (a test, the lint, a merge conflict) gets `second-review` with the failure; anything else (a lock wait, a missing command) `escalate`.
 - `stopped at classify`, or `gate`: fix what it names with `second-review` when it is the PR's content; otherwise `escalate`.
-- `tier A` or `tier B` with open items in "For human review": a **Defect:** or **Needs human:** item, `escalate`, never settled as **Accepted**; a pending, missing or doubled section, `second-review` with it. `doesn't cover the head`: as `needs-review`.
+- `tier A` or `tier B` with open items in "For human review": a **Defect:** or **Needs human:** item, `escalate`, never settled as **Accepted**; a pending, missing or doubled section, `review` (the reviewer writes that section). `doesn't cover the head`: as `needs-review`.
 - `head moved`: `deliver`.
 - `stopped at evaluation`: `escalate` with "Evaluation needed for PR #<P>"; the lead runs it.
 - `stopped at tier C: held`: `park`.
