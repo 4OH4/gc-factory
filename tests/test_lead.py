@@ -16,7 +16,18 @@ import pytest
 from gc_factory import config, context, gh, lead
 from gc_factory import workflow as workflow_mod
 from gc_factory.config import Config
-from support import OWNER, REPO, FakeActions, git, make_repo, scheduled_run, workflow
+from support import (
+    OWNER,
+    REPO,
+    FakeActions,
+    copy_of,
+    git,
+    make_repo,
+    push_task_branch,
+    rebase_and_force_push,
+    scheduled_run,
+    workflow,
+)
 
 LOCK_REASON = "claude agent 4242 is using this"
 
@@ -1287,3 +1298,127 @@ def test_start_uses_the_configured_default_branch_to_delete_a_merged_leftover(
     lead.cmd("start")
 
     assert git("for-each-ref", "--format=%(refname)", ref, cwd=repo) == ""
+
+
+# --- copies of branches rebased before they merged (task 312) --------------------------
+
+COPY = "wf_rev-1"
+MERGED = {"task-5-x"}
+
+
+def make_copy(root: Path, kind: str) -> Path:
+    """A worktree made from the pushed branch `task-5-x` in the way `kind` names."""
+    push_task_branch(root, "task-5-x")
+    if kind == "released":  # a test author's worktree on the branch, all of it pushed
+        path = root / ".claude" / "worktrees" / COPY
+        git("worktree", "add", "--quiet", str(path), "task-5-x", cwd=root)
+        workflow_mod.release(path)
+        return path
+    rev = "origin/task-5-x"
+    if kind == "by id":
+        rev = git("rev-parse", rev, cwd=root)
+    path = copy_of(root, COPY, rev)
+    if kind == "untracked file":
+        (path / "notes.md").write_text("draft\n", encoding="utf-8")
+    elif kind == "own commit":
+        (path / "own.txt").write_text("own\n", encoding="utf-8")
+        git("add", "own.txt", cwd=path)
+        git("commit", "--quiet", "-m", "own work", cwd=path)
+    elif kind == "locked":
+        git("worktree", "lock", "--reason", LOCK_REASON, str(path), cwd=root)
+    return path
+
+
+def spy_removals(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, ...]]:
+    """Record every `git worktree remove` that `lead.run` makes."""
+    removals: list[tuple[str, ...]] = []
+    real = lead.run
+
+    def spy(
+        *args: str, cwd: Path | None = None, check: bool = True
+    ) -> subprocess.CompletedProcess[str]:
+        if args[1:3] == ("worktree", "remove"):
+            removals.append(args)
+        return real(*args, cwd=cwd, check=check)
+
+    monkeypatch.setattr(lead, "run", spy)
+    return removals
+
+
+@pytest.mark.parametrize(
+    ("kind", "merged", "kept_as", "in_owner_command"),
+    [
+        ("clean", MERGED, None, False),
+        ("released", MERGED, None, False),
+        ("clean", set(), "not merged yet", False),
+        ("untracked file", MERGED, "uncommitted changes", True),
+        ("own commit", MERGED, "not merged yet", False),
+        ("by id", MERGED, "not merged yet", False),
+        ("locked", MERGED, "locked", False),
+    ],
+    ids=[
+        "clean-merged",
+        "released-merged",
+        "clean-not-merged",
+        "untracked-file-merged",
+        "own-commit-merged",
+        "by-id-merged",
+        "locked-merged",
+    ],
+)
+def test_start_removes_a_clean_copy_of_a_branch_rebased_before_it_merged(
+    tmp_path: Path,
+    git_env: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    kind: str,
+    merged: set[str],
+    kept_as: str | None,
+    in_owner_command: bool,
+) -> None:
+    root = make_repo(tmp_path)
+    path = make_copy(root, kind)
+    rebase_and_force_push(root, "task-5-x", merge=bool(merged))
+    fake_session(root, monkeypatch)
+    monkeypatch.setattr(lead, "merged_pr_heads", lambda repo_slug: merged)
+    removals = spy_removals(monkeypatch)
+
+    lead.cmd("start")
+
+    printed = capsys.readouterr().out
+    kept = [
+        ln
+        for ln in printed.split("Kept back", 1)[-1].splitlines()
+        if ln.lstrip().startswith("- ") and COPY in ln
+    ]
+    owner = next(
+        (ln for ln in printed.splitlines() if ln.lstrip().startswith("for w in")), ""
+    )
+    assert path.exists() == (kept_as is not None)
+    if kept_as is None:
+        assert kept == []
+    else:
+        [entry] = kept
+        assert kept_as in entry
+        assert ("not merged yet" in entry) == (kept_as == "not merged yet")
+    assert (COPY in owner) == in_owner_command
+    assert all("--force" not in args and "-f" not in args for args in removals)
+
+
+@pytest.mark.parametrize("folder", ["empty reflog", "not a repository"])
+def test_pushed_copy_is_none_when_there_is_no_reflog_to_read(
+    tmp_path: Path, git_env: None, folder: str
+) -> None:
+    if folder == "empty reflog":
+        root = make_repo(tmp_path)
+        push_task_branch(root, "task-5-x")
+        path = copy_of(root, COPY, "origin/task-5-x")
+        log = git(
+            "rev-parse", "--path-format=absolute", "--git-path", "logs/HEAD", cwd=path
+        )
+        Path(log).unlink()
+    else:
+        path = tmp_path / "plain"
+        path.mkdir()
+
+    assert lead.pushed_copy(path) is None

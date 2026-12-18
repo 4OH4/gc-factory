@@ -206,6 +206,42 @@ def make_repo(tmp_path: Path) -> Path:
     return root
 
 
+def push_task_branch(root: Path, branch: str) -> None:
+    """Push `branch`, one commit on origin/main, from `root`, which stays on main."""
+    git("checkout", "--quiet", "-b", branch, "origin/main", cwd=root)
+    (root / f"{branch}.txt").write_text("work\n", encoding="utf-8")
+    git("add", f"{branch}.txt", cwd=root)
+    git("commit", "--quiet", "-m", f"work on {branch}", cwd=root)
+    git("push", "--quiet", "origin", branch, cwd=root)
+    git("checkout", "--quiet", "main", cwd=root)
+
+
+def copy_of(root: Path, name: str, rev: str) -> Path:
+    """A reviewer's worktree `.claude/worktrees/<name>`, detached by checking out `rev`
+    (`origin/<branch>`, or a commit by its ID)."""
+    path = root / ".claude" / "worktrees" / name
+    git("worktree", "add", "--quiet", "--detach", str(path), "origin/main", cwd=root)
+    git("checkout", "--quiet", "--detach", rev, cwd=path)
+    return path
+
+
+def rebase_and_force_push(root: Path, branch: str, merge: bool = False) -> None:
+    """Move main on, then rebase `branch` onto it and force-push it, as a rework does, so
+    its old commits are on no remote branch. With `merge`, main then takes the rebased
+    commits, as GitHub's merge of the PR does."""
+    (root / "moved.txt").write_text("main moved on\n", encoding="utf-8")
+    git("add", "moved.txt", cwd=root)
+    git("commit", "--quiet", "-m", "main moves on", cwd=root)
+    git("push", "--quiet", "origin", "HEAD:main", cwd=root)
+    git("checkout", "--quiet", branch, cwd=root)
+    git("rebase", "--quiet", "main", cwd=root)
+    git("push", "--quiet", "--force", "origin", branch, cwd=root)
+    if merge:
+        git("push", "--quiet", "origin", f"{branch}:main", cwd=root)
+    git("checkout", "--quiet", "main", cwd=root)
+    git("fetch", "--quiet", "origin", cwd=root)
+
+
 class FakeActions:
     """A fake `gh.run` for the nightly reads: the workflow, its scheduled runs (newest first)
     and each run's jobs, routed by `api` path. `asked` records every path read."""

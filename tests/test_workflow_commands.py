@@ -11,8 +11,15 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from gc_factory import deliver, tier, usage, workflow
-from support import checkout_refusal, git, make_repo
+from gc_factory import deliver, lead, tier, usage, workflow
+from support import (
+    checkout_refusal,
+    copy_of,
+    git,
+    make_repo,
+    push_task_branch,
+    rebase_and_force_push,
+)
 
 LEFTOVER = "refs/gc-factory/leftover"
 
@@ -691,3 +698,153 @@ def test_settle_and_free_act_on_the_main_checkouts_worktrees_from_another_worktr
 
     assert [e["worktree"] for e in result["settled"]] == [str(third)]
     assert result["settled"][0]["state"] == "removed"
+
+
+# copies of pushed branches, and the agent's own lock (task 312)
+
+OWN_LOCK = "claude agent wf_abc-1 (pid 1 start 2)"
+
+
+def newest_reflog_entry(path: Path) -> str:
+    return git("reflog", "show", "--format=%gs", "HEAD", cwd=path).splitlines()[0]
+
+
+def locked(root: Path, path: Path) -> bool:
+    entry = next(
+        e
+        for e in workflow.registered(root)
+        if Path(e["worktree"]).resolve() == path.resolve()
+    )
+    return "locked" in entry
+
+
+def test_a_clean_release_marks_its_detach_as_a_pushed_copy(
+    root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = add_worktree(root, "wf_abc-1", "task-5-x")
+
+    code, result = release(path, monkeypatch, capsys)
+
+    assert (code, result["clean"]) == (0, True)
+    assert newest_reflog_entry(path) == "gc-factory release: pushed task-5-x"
+    assert lead.pushed_copy(path) == "task-5-x"
+
+
+def test_a_release_that_saves_an_unpushed_commit_detaches_with_gits_own_message(
+    root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = add_worktree(root, "wf_abc-1", "task-7-x")
+    (path / "new.txt").write_text("new\n", encoding="utf-8")
+    git("add", "new.txt", cwd=path)
+    git("commit", "--quiet", "-m", "unpushed work", cwd=path)
+
+    code, result = release(path, monkeypatch, capsys)
+
+    assert code == 0
+    assert git("rev-parse", f"{LEFTOVER}/wf_abc-1", cwd=root) == result["leftover"]
+    assert newest_reflog_entry(path).startswith("checkout: moving from task-7-x to ")
+    assert lead.pushed_copy(path) is None
+
+
+def test_settle_removes_a_reviewers_clean_copy_of_a_branch_since_rebased(
+    root: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    push_task_branch(root, "task-5-x")
+    path = copy_of(root, "wf_abc-1", "origin/task-5-x")
+    rebase_and_force_push(root, "task-5-x")
+
+    entry = settle(path, capsys)
+
+    assert entry["state"] == "removed"
+    assert not path.exists()
+    assert git("for-each-ref", LEFTOVER, cwd=root) == ""
+
+
+def test_settle_saves_the_files_left_in_a_copy_of_a_branch_since_rebased(
+    root: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    push_task_branch(root, "task-5-x")
+    path = copy_of(root, "wf_abc-1", "origin/task-5-x")
+    (path / "notes.md").write_text("draft\n", encoding="utf-8")
+    rebase_and_force_push(root, "task-5-x")
+
+    entry = settle(path, capsys)
+
+    assert entry["state"] == "left"
+    assert path.exists()
+    assert leftover_files(root, f"{LEFTOVER}/wf_abc-1")["notes.md"] == "draft"
+
+
+def test_release_goes_ahead_under_its_own_agents_lock_and_keeps_the_lock(
+    root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = add_worktree(root, "wf_abc-1", "task-7-x")
+    (path / "scratch.txt").write_text("scratch\n", encoding="utf-8")
+    git("worktree", "lock", "--reason", OWN_LOCK, str(path), cwd=root)
+
+    code, result = release(path, monkeypatch, capsys)
+
+    assert code == 0
+    assert result["clean"] is False
+    assert git("rev-parse", f"{LEFTOVER}/wf_abc-1", cwd=root) == result["leftover"]
+    assert leftover_files(root, f"{LEFTOVER}/wf_abc-1")["scratch.txt"] == "scratch"
+    assert detached(path)
+    assert locked(root, path)
+
+
+@pytest.mark.parametrize(
+    "reason", ["claude agent wf_abc-10 (pid 1 start 2)", "agent running", None]
+)
+def test_release_refuses_any_lock_but_its_own_agents(
+    root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    reason: str | None,
+) -> None:
+    path = add_worktree(root, "wf_abc-1", "task-7-x")
+    (path / "scratch.txt").write_text("scratch\n", encoding="utf-8")
+    given = ["--reason", reason] if reason is not None else []
+    git("worktree", "lock", *given, str(path), cwd=root)
+    monkeypatch.chdir(path)
+    capsys.readouterr()
+
+    with pytest.raises(SystemExit) as stopped:
+        workflow.main(["release"])
+
+    assert stopped.value.code == 2
+    assert capsys.readouterr().err.startswith("refused:")
+    assert git("symbolic-ref", "--short", "HEAD", cwd=path) == "task-7-x"
+    assert git("for-each-ref", LEFTOVER, cwd=root) == ""
+
+
+def test_settle_still_leaves_a_worktree_under_its_agents_lock_alone(
+    root: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = add_worktree(root, "wf_abc-1", "task-7-x")
+    git("worktree", "lock", "--reason", OWN_LOCK, str(path), cwd=root)
+
+    entry = settle(path, capsys)
+
+    assert entry["state"] == "locked"
+    assert path.exists()
+    assert not detached(path)
+    assert locked(root, path)
+
+
+@pytest.mark.parametrize(
+    ("reason", "own"),
+    [
+        (OWN_LOCK, True),
+        ("claude agent wf_abc-1", True),
+        (f"  {OWN_LOCK}\n", True),
+        ("claude agent wf_abc-10 (pid 1 start 2)", False),
+        ("claude agent wf_abc-1(pid 1 start 2)", False),
+        ("claude agent wf_abc", False),
+        ("agent running", False),
+        ("", False),
+    ],
+)
+def test_own_agent_lock_matches_only_the_folders_own_agent(
+    reason: str, own: bool
+) -> None:
+    assert workflow.own_agent_lock(reason, "wf_abc-1") is own
