@@ -123,10 +123,13 @@ ASSERTION_RE = re.compile(
     r"|\.assert_\w*\("
     r"|^\s*(?:it|test)(?:\.\w+)*\(|\bexpect\("
 )
-# Anything that stops a test running by default. `live` tests are deselected in CI.
+# Anything that stops a test running by default. `live` tests are deselected in CI. A
+# test's own `self.skipTest(...)`, `raise SkipTest` and `pytest.exit(...)` switch it off
+# too, so the test change report (`gc-factory tier tests`) and the test-only rework route
+# (`more_than_added_tests`) both flag them.
 SKIP_RE = re.compile(
     r"pytest\.(?:skip|xfail|importorskip)\b|\bmark\.(?:skip|skipif|xfail|live)\b"
-    r"|\bunittest\.skip"
+    r"|\bunittest\.skip|\bskipTest\(|\bSkipTest\b|\bpytest\.exit\("
     r"|\b(?:it|test|describe)\.(?:skip|only|todo|fixme)\b|\bx(?:it|describe)\("
 )
 TEST_COMMIT_RE = re.compile(r"^test(?:\([^)]*\))?:")
@@ -1847,8 +1850,13 @@ DEF_RE = re.compile(r"\s*(?:async\s+)?def\s")
 
 def in_new_function(lines: list[str]) -> bool:
     """True if the last of these patch lines sits in a Python function the patch adds: the
-    nearest `def` above it in its hunk, indented less, is an added line. False when the hunk
-    shows no such `def`, so a JavaScript function never counts as new."""
+    `def` that encloses it in its hunk is an added line. False when the hunk shows no such
+    `def`, so a JavaScript function never counts as new.
+
+    The walk up keeps the indent of the block the line is in. A line indented less than
+    that block steps out to its own block (an `if` or a `for`), so a nested function the
+    code has already left doesn't count; the first `def` indented less than the block
+    decides. Blank lines, closing brackets and `\\ No newline` notes are skipped."""
 
     def indent(line: str) -> int:
         text = line[1:].expandtabs()
@@ -1857,11 +1865,18 @@ def in_new_function(lines: list[str]) -> bool:
     last = lines[-1]
     if DEF_RE.match(last[1:]):  # `def f(): return 1`
         return True
+    block = indent(last)
     for line in reversed(lines[:-1]):
         if line.startswith("@@"):
             return False
-        if DEF_RE.match(line[1:]) and indent(line) < indent(last):
+        text = line[1:].strip()
+        if line.startswith("\\") or not text or text[0] in ")]}":
+            continue
+        if indent(line) >= block:
+            continue
+        if DEF_RE.match(line[1:]):
             return line.startswith("+")
+        block = indent(line)
     return False
 
 
@@ -1876,17 +1891,24 @@ def more_than_added_tests(f: ChangedFile) -> str | None:
     # Not `splitlines`, which also splits inside a line, such as at a form feed. GitHub's
     # patch has no `---` header, so a line that starts `---` is a removed line too.
     lines = f.patch.split("\n")
+    added = 0
     for i, line in enumerate(lines):
         quoted = line[1:].strip()[:QUOTE_LEN]
         if line.startswith("-"):
             return f"line removed or changed: {quoted}"
         if not line.startswith("+"):
             continue
+        added += 1
         if found := SKIP_RE.search(line[1:]):
             return f"skip or live marker added: {found.group()}"
         if RETURN_RE.search(line[1:]) and not in_new_function(lines[: i + 1]):
             return f"return added outside a new function: {quoted}"
-    return "lines removed" if f.deletions else None
+    if f.deletions:
+        return "lines removed"
+    # A patch cut short would hide the added lines past the cut (GH-18).
+    if added != f.changes - f.deletions:
+        return f"the diff shows {added} of {f.changes - f.deletions} added lines"
+    return None
 
 
 def rework_failure(reviewed: str, head: str) -> str | None:
@@ -1914,17 +1936,6 @@ def rework_failure(reviewed: str, head: str) -> str | None:
         if problem := more_than_added_tests(f):
             return f"{f.path}: {problem}"
     return None
-
-
-def review_covers(
-    review: dict[str, Any],
-    head: str,
-    commits: list[dict[str, Any]],
-    section: str | None,
-    unchanged: Callable[[str, str], bool] | None = None,
-) -> bool:
-    """True if this review comment covers the head commit (`review_gap`)."""
-    return review_gap(review, head, commits, section, unchanged) is None
 
 
 def review_gap(

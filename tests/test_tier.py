@@ -2219,6 +2219,10 @@ def test_other_kinds_of_check_count_as_assertions(line: str) -> None:
         "@mark.live",
         '@unittest.skip("x")',
         'pytest.importorskip("x")',
+        'self.skipTest("slow")',
+        'raise unittest.SkipTest("slow")',
+        "raise SkipTest",
+        'pytest.exit("done")',
     ],
 )
 def test_added_skip_or_live_marker_is_reported(line: str) -> None:
@@ -2961,6 +2965,33 @@ WORD_RETURN = """@@ -4,2 +4,4 @@ from app.rank import score
 +# The scores return to zero.
 +RETURNS = {"return": 1}"""
 FORM_FEED = "@@ -1 +1,2 @@\n one\n+two\x0c- three"
+NESTED_THEN_IF = """@@ -4,3 +4,7 @@ from app.rank import score
+ def test_one_item() -> None:
++    def stub() -> int:
++        return 1
++    if FAST:
++        return
+     assert score([1]) == 1
+ """
+NESTED_THEN_FOR = NESTED_THEN_IF.replace("if FAST:", "for x in xs:")
+NEW_TEST_WITH_GUARD = """@@ -4,3 +4,6 @@ from app.rank import score
+ def test_one_item() -> None:
+     assert score([1]) == 1
++
++def test_ready() -> None:
++    if not ready:
++        return
+"""
+NESTED_HELPER_IN_NEW_TEST = """@@ -4,3 +4,8 @@ from app.rank import score
+ def test_one_item() -> None:
+     assert score([1]) == 1
++
++def test_helper() -> None:
++    def helper(x: int) -> int:
++        if x:
++            return 1
++        return 0
+"""
 
 
 @pytest.mark.parametrize(
@@ -2972,6 +3003,10 @@ FORM_FEED = "@@ -1 +1,2 @@\n one\n+two\x0c- three"
         (NESTED_IN_EXISTING, False),
         (FAR_FROM_ITS_DEF, False),
         (ONE_LINE_RETURN, False),
+        (NESTED_THEN_IF, False),
+        (NESTED_THEN_FOR, False),
+        (NEW_TEST_WITH_GUARD, True),
+        (NESTED_HELPER_IN_NEW_TEST, True),
     ],
     ids=[
         "return-in-a-new-function",
@@ -2980,15 +3015,58 @@ FORM_FEED = "@@ -1 +1,2 @@\n one\n+two\x0c- three"
         "return-after-a-new-nested-function",
         "function-outside-the-hunk",
         "return-on-the-if-line",
+        "return-in-an-if-after-a-new-nested-function",
+        "return-in-a-for-after-a-new-nested-function",
+        "return-in-a-guard-of-a-new-test",
+        "return-in-a-nested-helper-of-a-new-test",
     ],
 )
 def test_a_rework_may_add_a_return_only_in_a_function_it_adds(
     patch: str, passes: bool
 ) -> None:
+    # GitHub's count matches the patch, so only the `return` check decides.
+    added = sum(ln.startswith("+") for ln in patch.split("\n"))
     problem = tier.more_than_added_tests(
-        tier.ChangedFile(TEST_FILE, changes=4, patch=patch)
+        tier.ChangedFile(TEST_FILE, changes=added, patch=patch)
     )
     assert (problem is None) is passes, problem
+
+
+@pytest.mark.parametrize(
+    ("line", "found"),
+    [
+        ('self.skipTest("slow")', "skipTest("),
+        ('raise unittest.SkipTest("slow")', "SkipTest"),
+        ("raise SkipTest", "SkipTest"),
+        ('pytest.exit("done")', "pytest.exit("),
+    ],
+)
+def test_a_rework_may_not_add_a_marker_that_switches_off_tests(
+    line: str, found: str
+) -> None:
+    patch = (
+        f"@@ -4,2 +4,3 @@\n def test_one_item() -> None:\n+    {line}\n     assert 1"
+    )
+    problem = tier.more_than_added_tests(
+        tier.ChangedFile(TEST_FILE, changes=1, patch=patch)
+    )
+    assert problem and "marker" in problem and found in problem
+
+
+def test_a_patch_showing_fewer_added_lines_than_github_counts_fails_the_route() -> None:
+    cut = "@@ -1,2 +1,7 @@\n one\n" + "+x\n" * 5
+    problem = tier.more_than_added_tests(
+        tier.ChangedFile(TEST_FILE, changes=12, patch=cut)
+    )
+    assert problem == "the diff shows 5 of 12 added lines"
+
+
+def test_a_patch_showing_every_added_line_passes_the_count() -> None:
+    whole = "@@ -1,2 +1,14 @@\n one\n" + "+x\n" * 12
+    assert (
+        tier.more_than_added_tests(tier.ChangedFile(TEST_FILE, changes=12, patch=whole))
+        is None
+    )
 
 
 def test_a_compare_that_lists_no_files_needs_a_second_review(
