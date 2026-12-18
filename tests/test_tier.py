@@ -2353,6 +2353,74 @@ def test_a_new_test_whose_call_closes_at_its_indent_lists_nothing() -> None:
     assert tier.assertion_changes("tests/test_x.py", patch) == []
 
 
+# An existing `assert` over a list of seven elements; a PR changes the sixth, so the hunk
+# starts below the `assert` and only the head's file shows it.
+LONG_LIST_HEAD = (
+    "def test_items() -> None:\n    result = items()\n    assert result == [\n"
+    + "".join(f'        "{c}",\n' for c in "abcdeFg")
+    + "    ]\n"
+)
+LONG_LIST_PATCH = (
+    '@@ -6,6 +6,6 @@\n         "c",\n         "d",\n         "e",\n'
+    '-        "f",\n+        "F",\n         "g",\n     ]'
+)
+
+
+@pytest.mark.parametrize(
+    ("head", "expected"),
+    [
+        (LONG_LIST_HEAD, ["tests/test_x.py: changed: assert result == ["]),
+        (None, []),
+    ],
+    ids=["head-file-read", "head-file-unavailable"],
+)
+def test_a_change_below_a_hunks_start_is_listed_under_the_assertion_above_the_hunk(
+    head: str | None, expected: list[str]
+) -> None:
+    assert (
+        tier.assertion_changes(
+            "tests/test_x.py", LONG_LIST_PATCH, head_text=lambda: head
+        )
+        == expected
+    )
+
+
+EXPECTED_TEXT_CHANGED = (
+    '@@ -1,5 +1,5 @@\n def test_render() -> None:\n     assert render() == """\n'
+    ' Title\n-body one\n+body two\n """'
+)
+RAISES_FUNCTION_CHANGED = (
+    "@@ -20,5 +20,5 @@\n def test_bad() -> None:\n"
+    "     with pytest.raises(ValueError):\n         def bad():\n"
+    '-            return parse("x")\n+            return parse("y")\n         bad()'
+)
+
+
+@pytest.mark.parametrize(
+    ("patch", "assertion"),
+    [
+        (EXPECTED_TEXT_CHANGED, 'assert render() == """'),
+        (RAISES_FUNCTION_CHANGED, "with pytest.raises(ValueError):"),
+    ],
+    ids=["column-0-line-of-a-triple-quoted-value", "function-inside-a-raises-block"],
+)
+def test_a_change_in_a_string_or_function_an_assertion_holds_is_listed_under_it(
+    patch: str, assertion: str
+) -> None:
+    assert tier.assertion_changes("tests/test_x.py", patch) == [
+        f"tests/test_x.py: changed: {assertion}"
+    ]
+
+
+def test_a_removed_assertion_line_is_not_also_listed_as_the_enclosing_one() -> None:
+    patch = (
+        "@@ -10,4 +10,3 @@\n def test_total() -> None:\n-    assert total(\n"
+        "-        1,\n+        2,\n     ) == 3"
+    )
+    findings = tier.assertion_changes("tests/test_x.py", patch)
+    assert sum("assert total(" in f for f in findings) == 1, findings
+
+
 def test_diff_findings_only_read_test_files_and_flag_missing_diffs() -> None:
     assert tier.diff_findings(
         [
@@ -2589,6 +2657,56 @@ def test_tests_command_prints_authorship_notes(
     tier.cmd_tests(70)
     out = capsys.readouterr().out
     assert "Check by hand:\n  - aaaaaaa: a leading test: commit" in out
+
+
+# Two tests, each with an `assert` over a list whose fourth element a PR changes; each
+# change's hunk starts below its `assert`.
+TWO_LISTS_HEAD = "".join(
+    f"def test_{name}() -> None:\n    assert {name}() == [\n"
+    + "".join(f"        {n},\n" for n in values)
+    + "    ]\n\n\n"
+    for name, values in (("first", (1, 2, 3, 40, 5)), ("second", (6, 7, 8, 90, 10)))
+)
+TWO_LISTS_PATCH = (
+    "@@ -3,6 +3,6 @@\n         1,\n         2,\n         3,\n-        4,\n+        40,\n"
+    "         5,\n     ]\n"
+    "@@ -13,6 +13,6 @@\n         6,\n         7,\n         8,\n-        9,\n+        90,\n"
+    "         10,\n     ]"
+)
+
+
+def test_tests_command_reads_the_head_file_once_for_changes_below_hunk_starts(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    contents = f"contents/{TEST_FILE}?ref={HEAD}"
+    calls: list[str] = []
+
+    def gh_api(path: str, *extra: str, paginate: bool = False) -> Any:
+        calls.append(path)
+        if path.startswith("pulls/70/files"):
+            return [
+                {
+                    "filename": TEST_FILE,
+                    "additions": 2,
+                    "deletions": 2,
+                    "patch": TWO_LISTS_PATCH,
+                }
+            ]
+        if path.startswith("pulls/70/commits"):
+            return []
+        if path == "pulls/70":
+            return {"head": {"sha": HEAD}, "mergeable_state": "clean"}
+        if path == contents:
+            text = base64.b64encode(TWO_LISTS_HEAD.encode()).decode()
+            return {"encoding": "base64", "content": text}
+        return None  # the file at any other commit
+
+    monkeypatch.setattr(tier, "gh_api", gh_api)
+    tier.cmd_tests(70)
+    out = capsys.readouterr().out
+    assert f"  - {TEST_FILE}: changed: assert first() == [" in out
+    assert f"  - {TEST_FILE}: changed: assert second() == [" in out
+    assert calls.count(contents) == 1, calls
 
 
 # --- merge command ---------------------------------------------------------------
@@ -3690,6 +3808,148 @@ def test_a_comment_after_an_open_bracket_does_not_hide_it(
     assert (
         route(patch, path) == f"added line changes the existing lines below it: {line}"
     )
+
+
+# Each makes an alias that can hide a skip or an exit, in a syntax the skip pattern missed,
+# or switches tests off by itself (PR #315's review: under pytest each left a failing test
+# skipped or the run green). `pytestmark = [pytest.mark.slow]` is a harmless refusal.
+@pytest.mark.parametrize(
+    "patch",
+    [
+        hunk(
+            *EXISTING_TEST,
+            EXISTING_ASSERT,
+            "+import json, pytest as p",
+            "+",
+            "+def test_done() -> None:",
+            '+    p.exit("done", returncode=0)',
+        ),
+        hunk(
+            " import re",
+            "+from pytest import (",
+            "+    exit as stop,",
+            "+)",
+            " ",
+            *EXISTING_TEST,
+            EXISTING_ASSERT,
+        ),
+        hunk(" from pytest import (", "+    exit as stop,", "     raises,", " )"),
+        hunk(
+            *EXISTING_TEST, EXISTING_ASSERT, "+m = pytest.mark", "+pytestmark = m.skip"
+        ),
+        hunk(*EXISTING_TEST, EXISTING_ASSERT, "+u = unittest"),
+        hunk(*EXISTING_TEST, EXISTING_ASSERT, "+ex = os._exit  # later"),
+        hunk(*EXISTING_TEST, EXISTING_ASSERT, "+pytestmark = [pytest.mark.slow]"),
+        hunk(*EXISTING_TEST, EXISTING_ASSERT, "+from _pytest import outcomes"),
+    ],
+    ids=[
+        "alias-in-a-comma-list",
+        "bracketed-import",
+        "name-as-in-an-existing-bracketed-import",
+        "alias-by-assignment-then-pytestmark",
+        "module-bound-to-a-name",
+        "exit-bound-to-a-name-with-a-comment",
+        "any-pytestmark",
+        "import-from-underscore-pytest",
+    ],
+)
+def test_a_rework_may_not_add_an_alias_in_a_list_brackets_or_an_assignment(
+    patch: str,
+) -> None:
+    problem = route(patch)
+    assert problem and problem.startswith("skip or live marker added: "), problem
+
+
+# Checked by hand (PR #315's review): under pytest the decorator's lines skip the existing
+# test and the bracket takes the existing call into a lambda; under Node the run-on lines
+# keep the existing `expect` from running.
+@pytest.mark.parametrize(
+    ("path", "patch", "line"),
+    [
+        (
+            TEST_FILE,
+            hunk(
+                " ",
+                "+@pytest.mark.parametrize(",
+                '+"tmp_path", [])',
+                *EXISTING_TMP_TEST,
+            ),
+            "@pytest.mark.parametrize(",
+        ),
+        (
+            TEST_FILE,
+            hunk(
+                " ",
+                '+@pytest.mark.parametrize("tmp_path",',
+                "+[])",
+                *EXISTING_TMP_TEST,
+            ),
+            '@pytest.mark.parametrize("tmp_path",',
+        ),
+        (
+            TEST_FILE,
+            hunk(EXISTING_TEST[0], "+    x = (lambda:", "     check(1)", "+    )"),
+            "x = (lambda:",
+        ),
+        (JS_TEST, above_existing_js_expect("+  true ? 0 :"), "true ? 0 :"),
+        (
+            JS_TEST,
+            above_existing_js_expect("+  run(); if (false)"),
+            "run(); if (false)",
+        ),
+    ],
+    ids=[
+        "decorator-arguments-at-column-0",
+        "decorator-closing-line-at-column-0",
+        "bracket-opened-mid-line",
+        "js-trailing-colon",
+        "js-brace-less-if-after-a-statement",
+    ],
+)
+def test_a_rework_may_not_add_a_decorator_bracket_or_run_on_line_over_existing_lines(
+    path: str, patch: str, line: str
+) -> None:
+    assert (
+        route(patch, path) == f"added line changes the existing lines below it: {line}"
+    )
+
+
+@pytest.mark.parametrize(
+    "patch",
+    [
+        hunk(
+            " ",
+            "+@pytest.mark.parametrize(",
+            '+    "value",',
+            "+    [1, 2],",
+            "+)",
+            "+def test_new(value: int) -> None:",
+            "+    assert score([value]) == value",
+            "+",
+            "+",
+            *EXISTING_TEST,
+            EXISTING_ASSERT,
+        ),
+        hunk(
+            *EXISTING_TEST,
+            EXISTING_ASSERT,
+            "+",
+            "+",
+            '+@pytest.mark.parametrize("n", [1, 2])',
+            "+def test_new(n: int) -> None:",
+            '+    """Scores n."""',
+            "+    total = score(",
+            "+        [n],",
+            "+    )",
+            "+    assert total == n",
+        ),
+    ],
+    ids=["multi-line-decorator-on-a-new-test", "new-test-with-a-call-and-docstring"],
+)
+def test_a_new_test_with_a_multi_line_decorator_or_call_passes_the_route(
+    patch: str,
+) -> None:
+    assert route(patch) is None
 
 
 def serve_checks(
