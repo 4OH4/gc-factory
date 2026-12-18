@@ -73,6 +73,7 @@ AGENT_HEADINGS = (
     "evaluation scores",
     "triage:",
     "no second review:",  # the delivery manager's **No second review:** statement
+    "agent note:",  # the heading for any other agent comment
 )
 WAITING_STAGES = ("ready-for-delivery-review", "ready-to-merge")
 HUNG_REPORTS = 2  # a quiet agent's lines: at --hung-minutes and at twice that
