@@ -2331,6 +2331,28 @@ def test_a_new_test_with_a_multi_line_assertion_lists_nothing() -> None:
     assert tier.assertion_changes("tests/test_x.py", patch) == []
 
 
+def test_a_changed_closing_line_of_an_existing_assertion_is_listed() -> None:
+    """`) == 3` sits at the assertion's own indent, so the walk starts one column deeper."""
+    patch = (
+        "@@ -10,4 +10,4 @@\n def test_total() -> None:\n     assert total(\n"
+        "         [1, 2],\n-    ) == 3\n+    ) == 4"
+    )
+    assert tier.assertion_changes("tests/test_x.py", patch) == [
+        "tests/test_x.py: changed: assert total("
+    ]
+
+
+def test_a_new_test_whose_call_closes_at_its_indent_lists_nothing() -> None:
+    """The walk from its `)` stops at the new test's `def`, an added line, and doesn't
+    reach the existing assertion above it."""
+    patch = (
+        "@@ -1,3 +1,8 @@\n def test_one_item() -> None:\n"
+        "     assert score([1]) == 1\n \n+def test_ids() -> None:\n"
+        "+    value = make_id(\n+        1,\n+    )"
+    )
+    assert tier.assertion_changes("tests/test_x.py", patch) == []
+
+
 def test_diff_findings_only_read_test_files_and_flag_missing_diffs() -> None:
     assert tier.diff_findings(
         [
@@ -3642,6 +3664,31 @@ def test_a_rework_that_changes_a_file_that_defines_the_checks_needs_a_second_rev
     monkeypatch.setattr(tier, "gh_api", lambda *a, **k: reply)
     assert (
         tier.rework_failure(EARLIER, HEAD) == f"{path}: a file that defines the checks"
+    )
+
+
+@pytest.mark.parametrize(
+    ("path", "patch", "line"),
+    [
+        # A `//` inside a string doesn't hide the brace after it.
+        (
+            JS_TEST,
+            above_existing_js_expect('+  fetch("http://x", { // opts'),
+            'fetch("http://x", { // opts',
+        ),
+        (
+            TEST_FILE,
+            hunk(*EXISTING_TEST, "+    run(  # later", EXISTING_ASSERT),
+            "run(  # later",
+        ),
+    ],
+    ids=["js-url-then-brace-then-comment", "py-bracket-then-comment"],
+)
+def test_a_comment_after_an_open_bracket_does_not_hide_it(
+    path: str, patch: str, line: str
+) -> None:
+    assert (
+        route(patch, path) == f"added line changes the existing lines below it: {line}"
     )
 
 
