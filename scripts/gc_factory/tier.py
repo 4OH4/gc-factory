@@ -138,7 +138,7 @@ SKIP_RE = re.compile(
     r"|\b(?:skip|xfail|importorskip)\(|(?<![\w.])exit\(|\bos\._exit\("
     r"|\bfrom\s+(?:pytest|unittest)\s+import\b[^#\n]*"
     r"\b(?:skip\w*|xfail|exit|importorskip|expectedFailure|SkipTest)\b"
-    r"|(?<![\w.])[xf](?:it|test|describe)\("
+    r"|\bx(?:it|test|describe)\(|(?<![\w.])f(?:it|test|describe)\("
     r"|\b(?:it|test|describe)(?:\.\w+)*\.(?:skip|only|todo|fixme|failing)\b"
 )
 TEST_COMMIT_RE = re.compile(r"^test(?:\([^)]*\))?:")
@@ -1896,23 +1896,27 @@ def in_new_function(lines: list[str]) -> bool:
 
 
 def changes_lines_below(lines: list[str], python: bool = False) -> str | None:
-    """The first added line, stripped and cut to `QUOTE_LEN`, that changes what the existing
-    lines below it in its hunk mean, or None. Such a line is one of these:
+    """The first added line, stripped and cut to `QUOTE_LEN`, that changes what the
+    existing lines below it in its hunk mean, or None. Such a line is one of these:
 
-    - less indented than the next existing line of code below it, skipping added lines, so
-      the existing lines become the body of the block it opens (`if False:`, `def f():`);
-    - continued by the next line of code, when that is an existing line: a trailing `\\`,
-      or a JavaScript `if (...)`, `for (...)`, `while (...)` or `else` with no brace;
-    - the start of a string or comment that runs over an existing line: an odd number of
-      triple quotes of one kind, or (unless `python`) a `/*` with no `*/` after it, where
-      an existing line comes before the next added line that ends it. That added line is then consumed, so
-      a new docstring passes. An added line that ends an existing string early is caught.
+    - less indented than the next existing line of code below it, skipping added
+      lines, so the existing lines become the body of the block it opens (`if False:`,
+      `def f():`);
+    - continued by the next line of code, when that is an existing line: a trailing
+      `\\`, or a JavaScript `if (...)`, `for (...)`, `while (...)` or `else` with no
+      brace;
+    - the start of a string or comment that runs over an existing line: an odd number
+      of triple quotes of one kind, or (unless `python`) a `/*` with no `*/` after it,
+      where an existing line comes before the next added line that ends it. That added
+      line is then consumed, so a new docstring passes. An added line that ends an
+      existing string early is caught.
 
-    A line of code is one that is not blank and not a comment (`#` or `//`), so a comment
-    between a JavaScript `if (...)` and the existing line doesn't hide it. Indents are
-    counted with tabs expanded. Removed lines and `\\ No newline` notes are skipped. Quotes
-    are counted, not parsed, so a quote inside another string or a comment counts too
-    (decision record 0061 says what that leaves to a second review)."""
+    A line of code is one that is not blank and not a comment (`#` or `//`), so a
+    comment between a JavaScript `if (...)` and the existing line doesn't hide it.
+    Indents are counted with tabs expanded. Removed lines and `\\ No newline` notes are
+    skipped. Quotes are counted, not parsed, so a quote inside another string or a
+    comment counts too (decision record 0061 says what that leaves to a second
+    review)."""
 
     def text(line: str) -> str:
         return line[1:].strip()
