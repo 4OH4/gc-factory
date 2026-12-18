@@ -721,3 +721,35 @@ def test_a_task_listed_twice_is_an_error(tmp_path: Path) -> None:
         {"args": {"tasks": [GOOD, GOOD], "consuming": [], "parallel": 2}}, tmp_path
     )
     assert out["calls"] == [] and out["result"]["error"]
+
+
+def test_an_item_carried_in_at_ready_for_delivery_review_counts_as_reviewed_once(
+    tmp_path: Path,
+) -> None:
+    answers = {
+        "step:7:2": not_ready("rework"),
+        f"{JUDGEMENT}:7:1": SECOND,
+        "step:7:3": not_ready("rework"),
+        f"{JUDGEMENT}:7:2": judged("review"),
+    }
+    item = {"pr": 40, "branch": "task-7-x", "from": "ready-for-delivery-review"}
+    out = run(one_task(answers, **item), tmp_path)
+    [review] = calls(out, REVIEWER)
+    assert review["prompt"].startswith("Second review.")
+    [entry] = out["result"]["escalated"]
+    assert "a third review is the lead's" in entry["question"]
+
+
+def test_a_pr_at_the_same_unready_stage_after_a_worker_ran_is_judged_again(
+    tmp_path: Path,
+) -> None:
+    answers = {
+        "step:7:2": not_ready("rework"),
+        f"{JUDGEMENT}:7:1": SECOND,
+        "step:7:3": not_ready("rework"),
+        f"{JUDGEMENT}:7:2": judged("escalate"),
+    }
+    out = run(one_task(answers), tmp_path)
+    assert len(calls(out, WORKER)) == 2 and len(calls(out, JUDGEMENT)) == 2
+    [entry] = out["result"]["escalated"]
+    assert "still at rework" not in entry["question"]

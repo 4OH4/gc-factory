@@ -950,6 +950,16 @@ def config_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return found
 
 
+FIRST_ACTION = "note it in the Phase Log and start the waiter again"
+SECOND_ACTION = (
+    "stop the run with TaskStop and the Workflow call's task ID from the handoff note, "
+    "then start a new run with its unfinished items carried, each from its stage with "
+    "its branch; a task whose agent was stopped for hanging before is not carried: "
+    "label its PR or branch hold and tell the owner; if TaskStop fails, ask the owner "
+    "to stop the run in /workflows"
+)
+
+
 def run_records(config: Path, *agents: tuple[str, str, bool, int]) -> None:
     """A run folder, each agent being (ID, label, has a result, minutes quiet at START)."""
     folder = config / "projects" / "-p" / "sess" / "subagents" / "workflows"
@@ -983,7 +993,7 @@ def test_a_quiet_workflow_agent_is_reported_at_the_limit_and_at_twice_it_and_no_
     first = wait(monkeypatch, capsys, Repo(), *args)
     assert first.code == 0
     assert first.news() == [
-        f"news: hung: run {RUN_ID} agent worker-30 quiet for 31 min"
+        f"news: hung: run {RUN_ID} agent worker-30 quiet for 31 min; {FIRST_ACTION}"
     ]
     assert "--run" in first.out.splitlines()[-1]
 
@@ -992,7 +1002,7 @@ def test_a_quiet_workflow_agent_is_reported_at_the_limit_and_at_twice_it_and_no_
         monkeypatch, capsys, Repo(), argv=first.next_argv(), start=first.clock.current
     )
     assert second.news() == [
-        f"news: hung: run {RUN_ID} agent worker-30 quiet for 60 min"
+        f"news: hung: run {RUN_ID} agent worker-30 quiet for 60 min; {SECOND_ACTION}"
     ]
     assert len(second.clock.sleeps) == 29  # nothing at 45
 
@@ -1034,8 +1044,8 @@ def test_two_quiet_agents_in_a_run_are_each_reported_and_next_keeps_the_limit(
     )
     run = wait(monkeypatch, capsys, Repo(), "--run", RUN_ID, "--hung-minutes", "20")
     assert sorted(run.news()) == [
-        f"news: hung: run {RUN_ID} agent worker-a quiet for 31 min",
-        f"news: hung: run {RUN_ID} agent worker-b quiet for 31 min",
+        f"news: hung: run {RUN_ID} agent worker-a quiet for 31 min; {FIRST_ACTION}",
+        f"news: hung: run {RUN_ID} agent worker-b quiet for 31 min; {FIRST_ACTION}",
     ]
     assert "--hung-minutes 20" in run.out.splitlines()[-1]
 
@@ -1070,7 +1080,9 @@ def test_a_run_id_is_found_with_or_without_its_prefix(
 ) -> None:
     run_records(config_dir, ("aaa", "worker", False, 31))
     run = wait(monkeypatch, capsys, Repo(), "--run", given)
-    assert run.news() == [f"news: hung: run {given} agent worker quiet for 31 min"]
+    assert run.news() == [
+        f"news: hung: run {given} agent worker quiet for 31 min; {FIRST_ACTION}"
+    ]
 
 
 def test_hung_minutes_sets_the_limit(
@@ -1084,7 +1096,9 @@ def test_hung_minutes_sets_the_limit(
     quiet = wait(monkeypatch, capsys, Repo(), "--run", RUN_ID, polls=2)
     assert (quiet.code, quiet.out) == (None, "")
     run = wait(monkeypatch, capsys, Repo(), "--run", RUN_ID, "--hung-minutes", "10")
-    assert run.news() == [f"news: hung: run {RUN_ID} agent worker quiet for 12 min"]
+    assert run.news() == [
+        f"news: hung: run {RUN_ID} agent worker quiet for 12 min; {FIRST_ACTION}"
+    ]
 
 
 def test_a_run_with_no_records_is_reported_once(
@@ -1098,7 +1112,8 @@ def test_a_run_with_no_records_is_reported_once(
     [line] = first.news()
     assert re.fullmatch(
         rf"news: hung: run wf_nope-000 has no records under "
-        rf"{re.escape(str(config_dir))}/projects \(CC-\d+\)",
+        rf"{re.escape(str(config_dir))}/projects \(CC-\d+\); "
+        rf"tell the owner once and start the waiter again without --run",
         line,
     )
     end_process()
@@ -1111,6 +1126,16 @@ def test_a_run_with_no_records_is_reported_once(
         start=first.clock.current,
     )
     assert (again.code, again.out) == (None, "")
+
+
+def test_a_hung_minutes_limit_below_one_is_a_usage_error(
+    repo: Path,
+    records: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    run = wait(monkeypatch, capsys, Repo(), "--hung-minutes", "0")
+    assert run.code == 2 and "--hung-minutes must be at least 1" in run.out
 
 
 # --- an unresolved Needs human item in a PR's "For human review" section ---
