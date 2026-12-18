@@ -1,6 +1,6 @@
 # Leftover refs are deleted once their work is safe, and print their commit
 
-When an agent finishes with uncommitted work in its worktree, the factory saves it as a commit under `refs/gc-factory/leftover/<worktree name>`. Task 286 (PR #292) made `gc-factory lead start` delete such a ref once its worktree folder is gone and its work is safe: every commit is on a remote branch, or the branch commit it was saved on has merged into the default branch. That change added no narrative entry, so this one records it.
+When an agent finishes with uncommitted work in its worktree, the factory saves it as a commit under `refs/gc-factory/leftover/<worktree name>`. Task 271 (PR #276) made `gc-factory lead start` keep a leftover ref whose commits no remote branch has, and delete one whose worktree folder is gone only when every commit is on a remote branch. Task 286 (PR #292) added two more ways a leftover is deleted once its work is safe: `lead start` also deletes one whose branch commit has merged into the default branch, and a clean `gc-factory workflow release` deletes its own worktree's earlier leftover. Task 286's change added no narrative entry, so this one records it.
 
 Task 293 closes the gaps its review left:
 
