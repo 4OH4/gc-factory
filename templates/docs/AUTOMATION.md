@@ -298,7 +298,7 @@ In addition to reading the change against its task, the reviewer:
 
 - **confirms the red:** new tests must fail against the code from before the change. Tests for a new module fail on import, which proves little, so the next check matters more there;
 - **runs a mutation spot-check:** breaks the key changed lines in a scratch copy and confirms that a test fails;
-- **reads the test change report:** `gc-factory tier tests` lists deleted or changed assertions, added skips and `live` markers, and any edits to the test author's tests. Each needs a good reason;
+- **reads the test change report:** `gc-factory tier tests` lists deleted or changed assertions, added lines that switch a test off (skips, `xfail`, `live` markers, exits), and any edits to the test author's tests. Each needs a good reason;
 - **checks against `docs/REVIEW.md`:** a list of failure patterns taken from real defects in this repo.
 
 It records them in its "Independent review" comment on a `Checks done:` line, which the merge gate reads.
