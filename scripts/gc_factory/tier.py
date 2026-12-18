@@ -123,23 +123,40 @@ ASSERTION_RE = re.compile(
     r"|\.assert_\w*\("
     r"|^\s*(?:it|test)(?:\.\w+)*\(|\bexpect\("
 )
+# The first line of an assertion, for the test change report's walk up from a change
+# inside one: `ASSERTION_RE` without a test's own first line (`def test_`, `it(`, `test(`).
+ASSERTION_START_RE = re.compile(
+    r"^\s*(?:assert\b|with pytest\.raises\b|pytest\.(?:raises|fail)\()"
+    r"|\.assert_\w*\(|\bexpect\("
+)
+DEF_OR_CLASS_RE = re.compile(r"(?:async\s+)?(?:def|class)\b")
 # Any added line that switches a test off, so the test change report (`gc-factory tier
 # tests`) and the test-only rework route (`more_than_added_tests`) both flag it: a skip,
-# `xfail` or `live` mark (`live` tests are deselected in CI), a skip or exit call, bare or
-# imported under its own name, `__test__`, a `del` of a test, an expected failure, a
-# collection hook or ignore list, and Jest's `xtest(`, `fit(` and `test.skip(` forms. The
-# look-behinds keep a method call such as `model.fit(` from matching.
+# `xfail` or `live` mark (`live` tests are deselected in CI), a call whose name starts
+# `skip`, an exit call, bare, imported under its own name or by way of an `os`, `posix` or
+# `sys` alias, an alias of `pytest`, `unittest`, `os`, `posix` or `sys` (`import unittest
+# as u`, which a later `u.skip` would hide), anything from `_pytest`, `Skipped`,
+# `__test__`, a `del` of a test, an expected failure, a collection hook or ignore list, an
+# empty `parametrize` list on one line (it skips the test, and through a fixture of the
+# same name another test), and Jest's and Vitest's `xtest(`, `fit(`, `test.skip(` and
+# `test.skipIf(` forms. The look-behinds keep a method call such as `model.fit(` from
+# matching.
 SKIP_RE = re.compile(
     r"pytest\.(?:skip|xfail|importorskip)\b|\bmark\.(?:skip|skipif|xfail|live)\b"
-    r"|\bunittest\.skip|\bskipTest\(|\bSkipTest\b|\bpytest\.exit\("
-    r"|\b__test__\b|^\s*del\b[^#\n]*\b[Tt]est|\bexpectedFailure\b"
+    r"|\bunittest\.skip|\bskipTest\(|\bSkipTest\b|\bpytest\.exit\(|pytest\.exit\b"
+    r"|\bSkipped\b|\b__test__\b|^\s*del\b[^#\n]*\b[Tt]est|\bexpectedFailure\b"
     r"|\bcollect_ignore(?:_glob)?\b|\bpytest_ignore_collect\b"
     r"|\bpytest_collection_modifyitems\b"
-    r"|\b(?:skip|xfail|importorskip)\(|(?<![\w.])exit\(|\bos\._exit\("
+    r"|\b(?:skip\w*|xfail|importorskip)\(|(?<![\w.])exit\(|\bos\._exit\(|\b_exit\("
     r"|\bfrom\s+(?:pytest|unittest)\s+import\b[^#\n]*"
     r"\b(?:skip\w*|xfail|exit|importorskip|expectedFailure|SkipTest)\b"
+    r"|\bfrom\s+(?:os|posix|sys)\s+import\b[^#\n]*\b_?exit\b"
+    r"|\bimport\s+(?:pytest|_pytest|unittest|os|posix|sys)\b[^#\n]*\bas\b"
+    r"|\bfrom\s+(?:pytest|_pytest|unittest|os|posix|sys)\b[^#\n]*\bimport\b[^#\n]*\bas\b"
+    r"|\b_pytest\b|\bparametrize\([^\n]*,\s*(?:\[\s*\]|\(\s*\))"
     r"|\bx(?:it|test|describe)\(|(?<![\w.])f(?:it|test|describe)\("
-    r"|\b(?:it|test|describe)(?:\.\w+)*\.(?:skip|only|todo|fixme|failing)\b"
+    r"|\b(?:it|test|describe)(?:\.\w+)*\."
+    r"(?:skip|only|todo|fixme|failing|skipIf|runIf)\b"
 )
 TEST_COMMIT_RE = re.compile(r"^test(?:\([^)]*\))?:")
 # The test author ends its commits with this trailer (agents/test-author.md), because a
@@ -1007,8 +1024,50 @@ def hunks(patch: str) -> list[list[str]]:
     return result
 
 
+def enclosing_assertion(hunk: list[str], i: int) -> str | None:
+    """The existing assertion whose lines hold line `i` of this hunk, stripped, or None.
+
+    The walk goes up from the line: to the nearest earlier line indented less than it,
+    then from there to the nearest indented less again, and so on. It skips blank lines,
+    `\\ No newline` notes, lines that start with a closing bracket, and added lines, so it
+    reads the existing code's shape. It stops at the first such line that starts an
+    assertion (`ASSERTION_START_RE`), and at a `def`, a `class`, a line at column 0 (an
+    added one too, so a new test's lines don't reach back into the test above) or the
+    hunk's start. Only an assertion on an unchanged line counts: a removed one is listed
+    by itself. A line that starts with a closing bracket (`) == 3`) belongs to the line
+    at its own indent that opened it, so it is walked from one column deeper.
+    """
+
+    def indent(line: str) -> int:
+        expanded = line[1:].expandtabs()
+        return len(expanded) - len(expanded.lstrip())
+
+    first = hunk[i][1:].strip()
+    block = indent(hunk[i]) + (first[:1] in (")", "]", "}"))
+    for line in reversed(hunk[:i]):
+        stripped = line[1:].strip()
+        if line.startswith("\\") or not stripped or stripped[0] in ")]}":
+            continue
+        if indent(line) >= block:
+            continue
+        stop = indent(line) == 0 or DEF_OR_CLASS_RE.match(stripped)
+        if line.startswith("+"):
+            if stop:
+                return None
+            continue
+        if ASSERTION_START_RE.search(stripped):
+            return stripped if line.startswith(" ") else None
+        if stop:
+            return None
+        block = indent(line)
+    return None
+
+
 def assertion_changes(path: str, patch: str) -> list[str]:
-    """Assertions a test file's patch deletes or changes, and any skips or live marks it adds."""
+    """Assertions a test file's patch deletes or changes, and any skips or live marks it
+    adds. A change to a line inside an existing assertion that spans lines (its arguments,
+    or the body of a `with pytest.raises(...)` block) is listed under the assertion's first
+    line, once per hunk."""
     findings: list[str] = []
     for hunk in hunks(patch):
         removed = [ln[1:].strip() for ln in hunk if ln.startswith("-")]
@@ -1020,6 +1079,16 @@ def assertion_changes(path: str, patch: str) -> list[str]:
                 findings.append(
                     f"{path}: {'changed' if replaced else 'deleted'}: {line}"
                 )
+        inside: list[str] = []
+        for i, line in enumerate(hunk):
+            stripped = line[1:].strip()
+            if line[:1] not in ("-", "+") or not stripped:
+                continue
+            if ASSERTION_RE.search(stripped):
+                continue
+            if (found := enclosing_assertion(hunk, i)) and found not in inside:
+                inside.append(found)
+        findings += [f"{path}: changed: {line}" for line in inside]
         findings += [
             f"{path}: skip or live marker added: {ln}"
             for ln in added
@@ -1905,11 +1974,20 @@ def changes_lines_below(lines: list[str], python: bool = False) -> str | None:
     - continued by the next line of code, when that is an existing line: a trailing
       `\\`, or a JavaScript `if (...)`, `for (...)`, `while (...)` or `else` with no
       brace;
+    - ending in an open bracket (`{`, `(` or `[`, or unless `python` `&&`, `||` or
+      `=>`), when the next line of code is an existing line;
+    - a decorator (`@` after the indent) whose next line of code no deeper than it, not
+      a closing bracket, is an existing line, so the decorator wraps existing code;
     - the start of a string or comment that runs over an existing line: an odd number
       of triple quotes of one kind, or (unless `python`) a `/*` with no `*/` after it,
       where an existing line comes before the next added line that ends it. That added
       line is then consumed, so a new docstring passes. An added line that ends an
       existing string early is caught.
+
+    A trailing comment doesn't hide a continuation or an open bracket: those two checks
+    read the line as it is and as it is cut at each `#` (if `python`) or each `//` and
+    `/*` (if not). Cutting at every one, not only where a comment really starts, keeps a
+    `//` inside a string (`"http://x", {`) from hiding a bracket after it.
 
     A line of code is one that is not blank and not a comment (`#` or `//`), so a
     comment between a JavaScript `if (...)` and the existing line doesn't hide it.
@@ -1918,8 +1996,21 @@ def changes_lines_below(lines: list[str], python: bool = False) -> str | None:
     comment counts too (decision record 0061 says what that leaves to a second
     review)."""
 
+    openers = ("{", "(", "[") if python else ("{", "(", "[", "&&", "||", "=>")
+    comment = re.compile(r"#") if python else re.compile(r"//|/\*")
+
     def text(line: str) -> str:
         return line[1:].strip()
+
+    def readings(line: str) -> list[str]:
+        """The line, and the line cut at each place a trailing comment may start."""
+        whole = text(line)
+        return [whole] + [whole[: m.start()].rstrip() for m in comment.finditer(whole)]
+
+    def continued(line: str) -> bool:
+        return any(
+            CONTINUED_RE.search(t) or t.endswith(openers) for t in readings(line)
+        )
 
     def code(line: str) -> bool:
         return bool(text(line)) and not text(line).startswith(("#", "//"))
@@ -1957,8 +2048,21 @@ def changes_lines_below(lines: list[str], python: bool = False) -> str | None:
                 if old is not None and indent(old) > indent(line):
                     return text(line)[:QUOTE_LEN]
                 after = next((b for b in below if code(b)), None)
-                if after and after[0] == " " and CONTINUED_RE.search(text(line)):
+                if after and after[0] == " " and continued(line):
                     return text(line)[:QUOTE_LEN]
+                if text(line).startswith("@"):
+                    wrapped = next(
+                        (
+                            b
+                            for b in below
+                            if code(b)
+                            and indent(b) <= indent(line)
+                            and text(b)[0] not in ")]}"
+                        ),
+                        None,
+                    )
+                    if wrapped is not None and wrapped[0] == " ":
+                        return text(line)[:QUOTE_LEN]
             if i in consumed or not (quote := opens(line)):
                 continue
             # The first existing line, or the first added line that ends it.
@@ -1978,6 +2082,10 @@ def more_than_added_tests(f: ChangedFile) -> str | None:
     # Its hooks and settings change how every test in its folder is collected and run.
     if Path(f.path).name == "conftest.py":
         return "conftest.py is test infrastructure"
+    # One `addopts` line can deselect any test, so every such file fails, also one the tier
+    # rules treat as split or as test infrastructure (`defines_checks` exempts those).
+    if matches(f.path, cfg().data["tiers"]["check_config_names"]):
+        return "a file that defines the checks"
     if f.previous_path:
         return f"renamed from {f.previous_path}"
     if f.patch is None:

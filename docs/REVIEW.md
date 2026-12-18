@@ -70,6 +70,8 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - Narrowing a match to cut false alarms is checked against the past true alarms too: a reviewer states a real Needs-human item in its comment only in a sentence, because the item itself goes in the PR body, so a line-start rule missed both real items in PRs #214 and #280 (PR #291).
 - A check that judges added lines one at a time misses an added line that changes what the existing lines below it mean: a less-indented line makes them a new block, and an opening `"""` makes them a string (PR #303).
 - A list of switch-off forms misses an alias the same patch makes (`from pytest import mark as m`, then `@m.skip`) and forms from other modules (`_pytest.outcomes.Skipped`); a look-ahead bounded by the hunk misses an opener above three lines that aren't code; and a look-behind added to cut one false alarm (`model.fit(`) can drop a form the old pattern caught (`globalThis.xdescribe(`) (PR #307).
+- A pattern written for one language's tests (Jest's `fit(`, a `/*` comment) applied to every test file catches ordinary code in another (a Python `fit(...)` call, a JavaScript glob string): scope it to that language's files when it is written (PR #307, second review).
+- A release's list of changed tests is checked against every **Changed:** line the release review prints, not only the areas the PR text discusses (PR #308).
 
 ## Agent briefs and skills
 
