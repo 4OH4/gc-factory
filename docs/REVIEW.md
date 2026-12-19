@@ -44,6 +44,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - When an epic joins a design, its "Cost of failure" section (the high-risk list and any claim that the statement holds) is checked against each new task's `**Risk:**` line and against what the epic changes (PR #275, first review).
 - A rebase conflict settled by taking the default branch's side drops the PR's own change to that line, while the PR text still claims it. After a rebase that had a conflict, run `git range-diff` on the old and new commits and check each ticked criterion against the new diff (PR #295).
 - A rework that shortens a line in a box-drawing graph moves its connector: check the corners still meet (PR #275, second review).
+- A release PR's list of register entries covers every section of the register (Claude Code, GitHub, Anthropic) and takes "silent" from each entry's "If wrong" line, as the previous release PR did: PR #343 listed only the Claude Code entries and called a "fails loud" entry silent (PR #343).
 
 ## Gates
 
@@ -76,6 +77,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - The line that makes an alias must be matched in every syntax it can take: a comma list (`import json, pytest as p`), a bracketed multi-line import, an assignment (`m = pytest.mark`), and a list continued with a backslash (`import json, \` then `    pytest as p`) (PRs #315, #323).
 - A look-ahead keyed on indentation is fooled by lines inside brackets, which Python lets sit at any indent: a decorator's arguments at column 0, or a bracket opened mid-line (`x = (lambda:`) (PR #315).
 - A release's list of changed tests is checked against every **Changed:** line the release review prints, not only the areas the PR text discusses (PR #308).
+- A PR body that describes the Needs-human or Defect marker in its "For human review" section writes it without the bold, because the gate matches it inside backticks too, and the waiter then reports an open item (PR #343).
 
 ## Agent briefs and skills
 

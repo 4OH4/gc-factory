@@ -1,0 +1,3 @@
+# Review register names two defects from PR #343
+
+Reviews of the release PR #343 found two defects the register did not name. Its "For human review" section described the Needs-human marker inside backticks, and the merge gate matched it all the same, so the waiter reported an open item. Its list of register entries covered only the Claude Code section and called an entry silent that the register says fails loud. `docs/REVIEW.md` now carries both: a PR body writes the marker without the bold, and a release PR lists every section of the register and takes "silent" from each entry's "If wrong" line.
