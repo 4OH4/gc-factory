@@ -1,7 +1,7 @@
 export const meta = {
-  name: 'gc-factory-batch',
+  name: 'batch',
   description: 'Take each task of a batch through test author, worker, review and delivery',
-  whenToUse: 'The lead runs it by scriptPath (gc-factory workflow path batch), with the batch as args',
+  whenToUse: 'The lead runs it by name, gc-factory:batch, with the batch as args',
   phases: [
     { title: 'Steps', detail: 'usage readings, settling worktrees and delivery' },
     { title: 'Build', detail: 'test authors and workers' },
@@ -10,9 +10,9 @@ export const meta = {
   ],
 }
 
-// The batch workflow (task #229, decision record 0062). The lead passes this file's path, from
-// `gc-factory workflow path batch`, to the Workflow tool as `scriptPath`, with the batch as
-// `args` (relies on CC-18: no prompt in auto mode; CC-21: a script outside the project).
+// The batch workflow (task #229, decision record 0062). The plugin's manifest registers
+// this folder, so the lead runs the workflow by name, `gc-factory:batch`, with the batch as
+// `args` (relies on CC-18: no prompt in auto mode; CC-28: a plugin workflow run by name).
 // Each task moves through its stages on its own. The script has no clock, shell or files, so a
 // step agent runs `gc-factory workflow step` between stages, and a model is called only for the
 // work and for one judgement call where a stage doesn't come back clean. Every prompt and
