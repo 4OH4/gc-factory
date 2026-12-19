@@ -33,7 +33,6 @@ from support import (
     checkout_refusal,
     commit_status,
     compare_reply,
-    compared,
     fixture_config,
     owned,
     run_record,
@@ -3020,37 +3019,22 @@ def rework_github(
     )
 
 
-# An autouse fixture added to an existing test file: it adds lines only, yet the existing
-# tests then run against a stub (Phase Log note of 2026-12-19).
-AUTOUSE_STUB = """@@ -2,4 +2,8 @@ import pytest
- from app import rank
-+
-+@pytest.fixture(autouse=True)
-+def stub_score(monkeypatch: pytest.MonkeyPatch) -> None:
-+    monkeypatch.setattr(rank, "score", lambda items: len(items))
- 
- def test_one_item() -> None:
-     assert rank.score([1]) == 1
-"""
-
-
 @pytest.mark.parametrize(
-    ("compare", "messages"),
+    "messages",
     [
-        ([ADDED_TEST], ("test: cover the empty case", "test(tier): another")),
-        ([compared(TEST_FILE, AUTOUSE_STUB)], ("test: add an autouse fixture",)),
+        ("test: cover the empty case", "test(tier): another"),
+        ("test: add an autouse fixture",),
     ],
-    ids=["adds-a-new-test", "adds-an-autouse-stub"],
+    ids=["two-test-commits", "one-test-commit"],
 )
 def test_a_test_only_rework_needs_a_second_review_before_it_merges(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
-    compare: list[dict[str, Any]],
     messages: tuple[str, ...],
 ) -> None:
     """The gate refuses with the plain message, giving no reason from the diff, and reads
     no compare: the commits' types and the diff no longer matter."""
-    calls = rework_github(monkeypatch, compare, messages)
+    calls = rework_github(monkeypatch, None, messages)
     with pytest.raises(SystemExit) as exit_info:
         tier.cmd_merge(70, dry_run=False)
     assert exit_info.value.code == 1
@@ -3058,161 +3042,6 @@ def test_a_test_only_rework_needs_a_second_review_before_it_merges(
     paths = [p for p, _ in calls]
     assert "pulls/70/merge" not in paths
     assert [p for p in paths if p.startswith("compare/")] == []
-
-
-NEW_HELPER = """@@ -4,3 +4,9 @@ from app.rank import score
- def test_one_item() -> None:
-     assert score([1]) == 1
- 
-+def items(
-+    n: int,
-+) -> list[int]:
-+    if not n: return []
-+
-+    return list(range(n))
-+"""
-NESTED_IN_EXISTING = """@@ -4,3 +4,6 @@ from app.rank import score
- def test_one_item() -> None:
-+    def stub() -> int:
-+        return 1
-+    return
-     assert score([1]) == 1
- """
-FAR_FROM_ITS_DEF = """@@ -1,2 +1,4 @@
- import pytest
-+def one() -> int:
-+    return 1
- 
-@@ -40,3 +42,4 @@ def test_one_item() -> None:
-     use_strict_scores()
-+    return
-     assert score([1]) == 1
- """
-ONE_LINE_RETURN = """@@ -4,3 +4,4 @@ from app.rank import score
- def test_one_item() -> None:
-+    if FAST: return
-     assert score([1]) == 1
- """
-WORD_RETURN = """@@ -4,2 +4,4 @@ from app.rank import score
-     assert score([1]) == 1
- 
-+# The scores return to zero.
-+RETURNS = {"return": 1}"""
-FORM_FEED = "@@ -1 +1,2 @@\n one\n+two\x0c- three"
-NESTED_THEN_IF = """@@ -4,3 +4,7 @@ from app.rank import score
- def test_one_item() -> None:
-+    def stub() -> int:
-+        return 1
-+    if FAST:
-+        return
-     assert score([1]) == 1
- """
-NESTED_THEN_FOR = NESTED_THEN_IF.replace("if FAST:", "for x in xs:")
-NEW_TEST_WITH_GUARD = """@@ -4,3 +4,6 @@ from app.rank import score
- def test_one_item() -> None:
-     assert score([1]) == 1
-+
-+def test_ready() -> None:
-+    if not ready:
-+        return
-"""
-NESTED_HELPER_IN_NEW_TEST = """@@ -4,3 +4,8 @@ from app.rank import score
- def test_one_item() -> None:
-     assert score([1]) == 1
-+
-+def test_helper() -> None:
-+    def helper(x: int) -> int:
-+        if x:
-+            return 1
-+        return 0
-"""
-
-
-@pytest.mark.parametrize(
-    ("patch", "passes"),
-    [
-        (NEW_HELPER, True),
-        (WORD_RETURN, True),
-        (FORM_FEED, True),
-        (NESTED_IN_EXISTING, False),
-        (FAR_FROM_ITS_DEF, False),
-        (ONE_LINE_RETURN, False),
-        (NESTED_THEN_IF, False),
-        (NESTED_THEN_FOR, False),
-        (NEW_TEST_WITH_GUARD, True),
-        (NESTED_HELPER_IN_NEW_TEST, True),
-    ],
-    ids=[
-        "return-in-a-new-function",
-        "the-word-return",
-        "form-feed-before-a-dash",
-        "return-after-a-new-nested-function",
-        "function-outside-the-hunk",
-        "return-on-the-if-line",
-        "return-in-an-if-after-a-new-nested-function",
-        "return-in-a-for-after-a-new-nested-function",
-        "return-in-a-guard-of-a-new-test",
-        "return-in-a-nested-helper-of-a-new-test",
-    ],
-)
-def test_a_rework_may_add_a_return_only_in_a_function_it_adds(
-    patch: str, passes: bool
-) -> None:
-    # GitHub's count matches the patch, so only the `return` check decides.
-    added = sum(ln.startswith("+") for ln in patch.split("\n"))
-    problem = tier.more_than_added_tests(
-        tier.ChangedFile(TEST_FILE, changes=added, patch=patch)
-    )
-    assert (problem is None) is passes, problem
-
-
-@pytest.mark.parametrize(
-    ("line", "found"),
-    [
-        ('self.skipTest("slow")', "skipTest("),
-        ('raise unittest.SkipTest("slow")', "SkipTest"),
-        ("raise SkipTest", "SkipTest"),
-        ('pytest.exit("done")', "pytest.exit("),
-    ],
-)
-def test_a_rework_may_not_add_a_marker_that_switches_off_tests(
-    line: str, found: str
-) -> None:
-    patch = (
-        f"@@ -4,2 +4,3 @@\n def test_one_item() -> None:\n+    {line}\n     assert 1"
-    )
-    problem = tier.more_than_added_tests(
-        tier.ChangedFile(TEST_FILE, changes=1, patch=patch)
-    )
-    assert problem and "marker" in problem and found in problem
-
-
-def test_a_patch_showing_fewer_added_lines_than_github_counts_fails_the_route() -> None:
-    cut = "@@ -1,2 +1,7 @@\n one\n" + "+x\n" * 5
-    problem = tier.more_than_added_tests(
-        tier.ChangedFile(TEST_FILE, changes=12, patch=cut)
-    )
-    assert problem == "the diff shows 5 of 12 added lines"
-
-
-def test_a_patch_showing_every_added_line_passes_the_count() -> None:
-    whole = "@@ -1,2 +1,14 @@\n one\n" + "+x\n" * 12
-    assert (
-        tier.more_than_added_tests(tier.ChangedFile(TEST_FILE, changes=12, patch=whole))
-        is None
-    )
-
-
-def route(
-    patch: str, path: str = TEST_FILE, changes: int | None = None, deletions: int = 0
-) -> str | None:
-    """The test-only rework route's verdict on one file. GitHub's counts match the patch
-    unless given."""
-    if changes is None:
-        changes = sum(ln.startswith("+") for ln in patch.split("\n"))
-    return tier.more_than_added_tests(
-        F(path, changes, patch=patch, deletions=deletions)
-    )
 
 
 def hunk(*lines: str) -> str:
@@ -3225,144 +3054,24 @@ EXISTING_TEST = (" def test_one_item() -> None:", "     setup()")
 EXISTING_ASSERT = "     assert score([1]) == 1"
 
 
-def in_existing_test(*added: str) -> str:
-    """`added` between an existing test's `setup()` and its assertion."""
-    return hunk(*EXISTING_TEST, *added, EXISTING_ASSERT)
-
-
-def in_existing_js_test(added: str) -> str:
-    """`added`, indented, above an existing Jest test's `expect` line."""
-    return hunk(
-        ' test("scores", () => {', f"+  {added}", "   expect(x).toBe(1);", " });"
-    )
-
-
-# Each switches the existing lines below it off: checked under pytest, each such test
-# passes though its assertion would fail. The JavaScript forms are Jest's.
-@pytest.mark.parametrize(
-    ("path", "patch", "line"),
-    [
-        (TEST_FILE, in_existing_test("+if False:"), "if False:"),
-        (TEST_FILE, in_existing_test("+def helper():"), "def helper():"),
-        (
-            TEST_FILE,
-            in_existing_test(
-                "+    def stub():",
-                "+        return 1",
-                "+def helper():",
-                "+    if FAST:",
-                "+        return",
-            ),
-            "def helper():",
-        ),
-        (
-            TEST_FILE,
-            hunk(*EXISTING_TEST, '+    """', EXISTING_ASSERT, '+    """'),
-            '"""',
-        ),
-        (
-            TEST_FILE,
-            hunk(*EXISTING_TEST, "+    '''", EXISTING_ASSERT, "+    '''"),
-            "'''",
-        ),
-        (
-            TEST_FILE,
-            hunk(
-                *EXISTING_TEST,
-                '+    """',
-                "+    hidden",
-                EXISTING_ASSERT,
-                '+    """',
-                "+    x = 1",
-            ),
-            '"""',
-        ),
-        (JS_TEST, in_existing_js_test("/*"), "/*"),
-        (
-            TEST_FILE,
-            hunk(
-                EXISTING_TEST[0],
-                "     x = score([1])",
-                "+    False and \\",
-                "     check(x)",
-            ),
-            "False and \\",
-        ),
-        (JS_TEST, in_existing_js_test("if (false)"), "if (false)"),
-    ],
-    ids=[
-        "if-at-column-0",
-        "def-at-column-0",
-        "the-shape-pr-303-let-through",
-        "double-quotes-around-existing-lines",
-        "single-quotes-around-existing-lines",
-        "an-added-line-in-the-string-does-not-end-it",
-        "js-comment-over-existing-lines",
-        "backslash-continued-by-an-existing-line",
-        "js-brace-less-if-over-an-existing-line",
-    ],
-)
-def test_a_rework_may_not_add_a_line_that_changes_the_existing_lines_below_it(
-    path: str, patch: str, line: str
-) -> None:
-    assert tier.changes_lines_below(patch.split("\n")) == line
-    assert (
-        route(patch, path) == f"added line changes the existing lines below it: {line}"
-    )
+def marker_finding(path: str, line: str) -> str:
+    return f"{path}: skip or live marker added: {line.strip()}"
 
 
 @pytest.mark.parametrize(
-    ("patch", "line"),
+    "line",
     [
-        (
-            hunk(
-                ' test("scores", () => {',
-                "+  if (false)",
-                "+  // later",
-                "+",
-                "   expect(x).toBe(1);",
-            ),
-            "if (false)",
-        ),
-        (
-            hunk(
-                ' test("scores", () => {',
-                "+  if (ready) {",
-                "+    check();",
-                "+  } else",
-                "   expect(x).toBe(1);",
-            ),
-            "} else",
-        ),
-        (
-            hunk(*EXISTING_TEST, "+  # a comment", "+if False:", "+", EXISTING_ASSERT),
-            "if False:",
-        ),
-        (
-            hunk(*EXISTING_TEST, "+    '''", "+    '''", "+    '''", EXISTING_ASSERT),
-            "'''",
-        ),
-    ],
-    ids=[
-        "js-if-then-an-added-comment",
-        "js-else-after-a-brace",
-        "comments-and-blank-lines-are-skipped",
-        "a-closed-string-then-an-open-one",
+        'self.skipTest("slow")',
+        'raise unittest.SkipTest("slow")',
+        "raise SkipTest",
+        'pytest.exit("done")',
     ],
 )
-def test_comments_and_blank_lines_do_not_hide_a_line_that_changes_those_below(
-    patch: str, line: str
-) -> None:
-    assert tier.changes_lines_below(patch.split("\n")) == line
-
-
-def test_a_glob_in_a_python_test_opens_no_comment() -> None:
-    """Python has no `/*` comment, and its tests often hold globs such as `docs/*`."""
-    patch = in_existing_test('+    paths = ["docs/*"]')
-    assert route(patch) is None
-    assert route(patch.replace("    paths", "  paths"), JS_TEST) == (
-        'added line changes the existing lines below it: paths = ["docs/*"]'
+def test_the_report_lists_a_marker_that_switches_off_tests(line: str) -> None:
+    patch = (
+        f"@@ -4,2 +4,3 @@\n def test_one_item() -> None:\n+    {line}\n     assert 1"
     )
+    assert tier.assertion_changes(TEST_FILE, patch) == [marker_finding(TEST_FILE, line)]
 
 
 @pytest.mark.parametrize(
@@ -3377,7 +3086,7 @@ def test_a_glob_in_a_python_test_opens_no_comment() -> None:
             " def test_one_item() -> None:",
             "     assert score([1]) == 1",
         ),
-        in_existing_test("+    assert score([2]) == 2"),
+        hunk(*EXISTING_TEST, "+    assert score([2]) == 2", EXISTING_ASSERT),
         hunk(
             " class TestRank:",
             "+    def test_two(self) -> None:",
@@ -3422,8 +3131,7 @@ def test_a_glob_in_a_python_test_opens_no_comment() -> None:
         "method-call-named-fit",
     ],
 )
-def test_a_rework_that_only_adds_tests_or_helpers_passes_the_route(patch: str) -> None:
-    assert route(patch) is None
+def test_the_report_lists_nothing_for_added_tests_or_helpers(patch: str) -> None:
     assert tier.assertion_changes(TEST_FILE, patch) == []
 
 
@@ -3448,31 +3156,10 @@ def test_a_rework_that_only_adds_tests_or_helpers_passes_the_route(patch: str) -
         ('test.concurrent.skip("a", () => {})', "test.concurrent.skip"),
     ],
 )
-def test_a_rework_may_not_add_any_form_of_skip_marker(line: str, found: str) -> None:
-    """At the end of the hunk, so nothing below it can change; the test change report
-    lists the same line."""
+def test_the_report_lists_any_form_of_skip_marker(line: str, found: str) -> None:
+    """At the end of the hunk, so nothing below it can change."""
     patch = hunk(*EXISTING_TEST, EXISTING_ASSERT, f"+{line}")
-    assert route(patch) == f"skip or live marker added: {found}"
-    assert tier.assertion_changes(TEST_FILE, patch) == [
-        f"{TEST_FILE}: skip or live marker added: {line.strip()}"
-    ]
-
-
-def test_a_rework_may_add_a_yield_only_in_a_function_it_adds() -> None:
-    assert (
-        route(in_existing_test("+    yield"))
-        == "yield added outside a new function: yield"
-    )
-    fixture = hunk(
-        *EXISTING_TEST,
-        EXISTING_ASSERT,
-        "+",
-        "+@pytest.fixture",
-        "+def value() -> Iterator[int]:",
-        "+    value = 1",
-        "+    yield value",
-    )
-    assert route(fixture) is None
+    assert tier.assertion_changes(TEST_FILE, patch) == [marker_finding(TEST_FILE, line)]
 
 
 IGNORE_GLOB = 'collect_ignore_glob = ["test_rank.py"]'
@@ -3481,22 +3168,11 @@ IGNORE_GLOB = 'collect_ignore_glob = ["test_rank.py"]'
 @pytest.mark.parametrize(
     "path", ["backend/tests/conftest.py", "backend/tests/rank/conftest.py"]
 )
-def test_the_route_refuses_a_conftest_and_the_report_lists_its_ignore_list(
-    path: str,
-) -> None:
+def test_the_report_lists_a_conftests_ignore_list(path: str) -> None:
     patch = hunk(" import pytest", f"+{IGNORE_GLOB}")
-    assert route(patch, path) == "conftest.py is test infrastructure"
     assert tier.diff_findings([F(path, 1, patch=patch)]) == [
-        f"{path}: skip or live marker added: {IGNORE_GLOB}"
+        marker_finding(path, IGNORE_GLOB)
     ]
-
-
-def test_the_route_counts_added_lines_against_githubs_counts() -> None:
-    """The deletions fallback and the exact count, apart: neither patch shows a `-` line."""
-    five = hunk(" one", *["+x"] * 5)
-    assert route(five, changes=6, deletions=1) == "lines removed"
-    seven = hunk(" one", *["+x"] * 7)
-    assert route(seven, changes=5) == "the diff shows 7 of 5 added lines"
 
 
 # Checked by hand: under pytest the aliases, `Skipped`, `_exit(0)`, `pytest.exit.Exception`
@@ -3519,256 +3195,89 @@ def test_the_route_counts_added_lines_against_githubs_counts() -> None:
         (TEST_FILE, '@pytest.mark.parametrize("tmp_path", [])'),
     ],
 )
-def test_a_rework_may_not_add_an_aliased_or_other_module_skip_form(
+def test_the_report_lists_an_aliased_or_other_module_skip_form(
     path: str, line: str
 ) -> None:
-    """At the end of the hunk, so only the skip pattern decides; the test change report
-    lists the same line."""
+    """At the end of the hunk, so only the skip pattern decides."""
     patch = hunk(*EXISTING_TEST, EXISTING_ASSERT, f"+{line}")
-    problem = route(patch, path)
-    prefix = "skip or live marker added: "
-    assert problem and problem.startswith(prefix), problem
-    assert problem[len(prefix) :] and problem[len(prefix) :] in line, problem
-    assert tier.assertion_changes(path, patch) == [
-        f"{path}: skip or live marker added: {line.strip()}"
-    ]
-
-
-NEW_PARAMETRISED_TEST = hunk(
-    " ",
-    '+@pytest.mark.parametrize("n", [1, 2])',
-    "+def test_new(n: int) -> None:",
-    "+    assert score([n]) == n",
-    "+",
-    "+",
-    " def test_one_item() -> None:",
-    "     assert score([1]) == 1",
-)
+    assert tier.assertion_changes(path, patch) == [marker_finding(path, line)]
 
 
 @pytest.mark.parametrize(
-    "patch",
+    "line",
     [
-        *(
-            hunk(*EXISTING_TEST, EXISTING_ASSERT, f"+{line}")
-            for line in ("import pytest", "from unittest import mock", "import os")
-        ),
-        NEW_PARAMETRISED_TEST,
-    ],
-    ids=[
-        "import-pytest",
-        "from-unittest-import-mock",
-        "import-os",
-        "new-decorated-test",
+        "import pytest",
+        "from unittest import mock",
+        "import os",
+        "    import json",
+        "    assert platform() == sys.platform",
+        "    assert flags != os.sep",
+        "    run(argv=sys.argv)",
+        "    expected = {'skip': 1}",
     ],
 )
-def test_plain_imports_and_a_decorated_new_test_pass_the_route(patch: str) -> None:
-    assert route(patch) is None
-
-
-# An existing test that takes `tmp_path`: under pytest an empty parameter list for it skips
-# the test, and `@lambda f: None` replaces it with None, so it is never collected.
-EXISTING_TMP_TEST = (" def test_one(tmp_path) -> None:", "     assert score([1]) == 1")
-EXISTING_JS_EXPECT = "   expect(score([1])).toBe(1);"
-
-
-def above_existing_js_expect(*added: str) -> str:
-    return hunk(' test("scores", () => {', *added, EXISTING_JS_EXPECT, " });")
-
-
-# Checked by hand under Node: each keeps the existing `expect` from running.
-@pytest.mark.parametrize(
-    ("path", "patch", "line"),
-    [
-        (
-            TEST_FILE,
-            hunk(" ", "+@lambda f: None", *EXISTING_TMP_TEST),
-            "@lambda f: None",
-        ),
-        (
-            TEST_FILE,
-            hunk(
-                " ",
-                "+@pytest.mark.parametrize(",
-                '+    "tmp_path",',
-                "+    [],",
-                "+)",
-                *EXISTING_TMP_TEST,
-            ),
-            "@pytest.mark.parametrize(",
-        ),
-        (JS_TEST, above_existing_js_expect("+  if (false) {"), "if (false) {"),
-        (JS_TEST, above_existing_js_expect("+  false &&"), "false &&"),
-        (
-            JS_TEST,
-            above_existing_js_expect("+  const later = () =>"),
-            "const later = () =>",
-        ),
-        (
-            JS_TEST,
-            above_existing_js_expect("+  if (false) // later"),
-            "if (false) // later",
-        ),
-        (
-            JS_TEST,
-            above_existing_js_expect("+  if (false) /* later */"),
-            "if (false) /* later */",
-        ),
-    ],
-    ids=[
-        "lambda-decorator",
-        "multi-line-parametrize",
-        "js-open-brace",
-        "js-trailing-and",
-        "js-trailing-arrow",
-        "js-if-with-a-line-comment",
-        "js-if-with-a-block-comment",
-    ],
-)
-def test_a_rework_may_not_add_a_decorator_or_open_bracket_over_existing_lines(
-    path: str, patch: str, line: str
+def test_the_report_lists_nothing_for_a_plain_import_or_a_comparison_naming_a_module(
+    line: str,
 ) -> None:
-    assert (
-        route(patch, path) == f"added line changes the existing lines below it: {line}"
+    patch = hunk(
+        *EXISTING_TEST, EXISTING_ASSERT, "+", "+def test_new() -> None:", f"+{line}"
     )
+    assert tier.assertion_changes(TEST_FILE, patch) == []
 
 
-@pytest.mark.parametrize(
-    ("path", "patch"),
-    [
-        (
-            JS_TEST,
-            hunk(
-                '+test("new", () => {',
-                "+  expect(score([2])).toBe(2);",
-                "+});",
-                "+",
-                ' test("scores", () => {',
-                EXISTING_JS_EXPECT,
-                " });",
-            ),
-        ),
-        # This case, the next and the two tests below hold today, and each fails under
-        # a code change no other test catches. Here: a look ahead stops at the hunk's end.
-        (
-            TEST_FILE,
-            hunk(*EXISTING_TEST, EXISTING_ASSERT, "+", "+def test_new() -> None:")
-            + "\n+    assert score([2]) == 2\n@@ -20,3 +23,3 @@\n"
-            + "     value = score([3])\n     assert value == 3",
-        ),
-        # A brace-less `if` whose body is an added line.
-        (
-            JS_TEST,
-            above_existing_js_expect("+  if (ready)", "+    run();"),
-        ),
-    ],
-    ids=["new-js-test", "two-hunks", "js-if-with-an-added-body"],
-)
-def test_new_code_above_or_beside_existing_lines_passes_the_route(
-    path: str, patch: str
-) -> None:
-    assert route(patch, path) is None
-
-
-def test_an_opening_triple_quote_at_the_end_of_the_patch_is_refused() -> None:
-    """Nothing after it in the hunk ends the string, so the rest of the file is in it."""
-    patch = hunk(*EXISTING_TEST, '+    """')
-    assert route(patch) == 'added line changes the existing lines below it: """'
+def test_the_report_lists_nothing_for_a_new_decorated_test() -> None:
+    patch = hunk(
+        " ",
+        '+@pytest.mark.parametrize("n", [1, 2])',
+        "+def test_new(n: int) -> None:",
+        "+    assert score([n]) == n",
+        "+",
+        "+",
+        " def test_one_item() -> None:",
+        "     assert score([1]) == 1",
+    )
+    assert tier.assertion_changes(TEST_FILE, patch) == []
 
 
 @pytest.mark.parametrize(
     "hook",
     ["pytest_ignore_collect(collection_path)", "pytest_collection_modifyitems(items)"],
 )
-def test_a_collection_hook_outside_a_conftest_is_refused_and_reported(
-    hook: str,
-) -> None:
+def test_the_report_lists_a_collection_hook_outside_a_conftest(hook: str) -> None:
     path = "backend/tests/plugin_hooks.py"
     line = f"def {hook}:"
     patch = hunk(" import pytest", " ", f"+{line}", "+    ...")
-    assert route(patch, path) == f"skip or live marker added: {hook.split('(')[0]}"
-    assert tier.assertion_changes(path, patch) == [
-        f"{path}: skip or live marker added: {line}"
-    ]
-
-
-@pytest.mark.parametrize(
-    ("path", "line"),
-    [
-        ("tests/pytest.ini", 'addopts = -k "not test_rank"'),
-        ("tests/pyproject.toml", "addopts = \"-k 'not test_rank'\""),
-        ("tests/jest.config.js", '  testPathIgnorePatterns: ["rank"],'),
-    ],
-)
-def test_the_route_refuses_a_file_that_defines_the_checks(path: str, line: str) -> None:
-    """Every such file fails, also one the tier rules treat as split or as test
-    infrastructure: one `addopts` line can deselect any test."""
-    tier.use_config(
-        fixture_config(
-            size__tests=["tests/*"],
-            tiers__split_toml=["tests/pyproject.toml"],
-            tiers__test_infrastructure=["tests/*"],
-        )
-    )
-    assert route(hunk(" ", f"+{line}"), path) == "a file that defines the checks"
-
-
-@pytest.mark.parametrize(
-    ("path", "patch", "line"),
-    [
-        # A `//` inside a string doesn't hide the brace after it.
-        (
-            JS_TEST,
-            above_existing_js_expect('+  fetch("http://x", { // opts'),
-            'fetch("http://x", { // opts',
-        ),
-        (
-            TEST_FILE,
-            hunk(*EXISTING_TEST, "+    run(  # later", EXISTING_ASSERT),
-            "run(  # later",
-        ),
-    ],
-    ids=["js-url-then-brace-then-comment", "py-bracket-then-comment"],
-)
-def test_a_comment_after_an_open_bracket_does_not_hide_it(
-    path: str, patch: str, line: str
-) -> None:
-    assert (
-        route(patch, path) == f"added line changes the existing lines below it: {line}"
-    )
+    assert tier.assertion_changes(path, patch) == [marker_finding(path, line)]
 
 
 # Each makes an alias that can hide a skip or an exit, in a syntax the skip pattern missed,
 # or switches tests off by itself (PR #315's review: under pytest each left a failing test
-# skipped or the run green). `pytestmark = [pytest.mark.slow]` is a harmless refusal.
+# skipped or the run green). `pytestmark = [pytest.mark.slow]` is a harmless one.
 @pytest.mark.parametrize(
-    "patch",
+    ("lines", "listed"),
     [
-        hunk(
-            *EXISTING_TEST,
-            EXISTING_ASSERT,
-            "+import json, pytest as p",
-            "+",
-            "+def test_done() -> None:",
-            '+    p.exit("done", returncode=0)',
+        (
+            ("+import json, pytest as p",),
+            ["import json, pytest as p"],
         ),
-        hunk(
-            " import re",
-            "+from pytest import (",
-            "+    exit as stop,",
-            "+)",
-            " ",
-            *EXISTING_TEST,
-            EXISTING_ASSERT,
+        (
+            ("+from pytest import (", "+    exit as stop,", "+)"),
+            ["from pytest import (", "exit as stop,"],
         ),
-        hunk(" from pytest import (", "+    exit as stop,", "     raises,", " )"),
-        hunk(
-            *EXISTING_TEST, EXISTING_ASSERT, "+m = pytest.mark", "+pytestmark = m.skip"
+        (("+    exit as stop,",), ["exit as stop,"]),
+        (
+            ("+m = pytest.mark", "+pytestmark = m.skip"),
+            ["m = pytest.mark", "pytestmark = m.skip"],
         ),
-        hunk(*EXISTING_TEST, EXISTING_ASSERT, "+u = unittest"),
-        hunk(*EXISTING_TEST, EXISTING_ASSERT, "+ex = os._exit  # later"),
-        hunk(*EXISTING_TEST, EXISTING_ASSERT, "+pytestmark = [pytest.mark.slow]"),
-        hunk(*EXISTING_TEST, EXISTING_ASSERT, "+from _pytest import outcomes"),
+        (("+u = unittest",), ["u = unittest"]),
+        (("+ex = os._exit  # later",), ["ex = os._exit  # later"]),
+        (("+pytestmark = [pytest.mark.slow]",), ["pytestmark = [pytest.mark.slow]"]),
+        (("+from _pytest import outcomes",), ["from _pytest import outcomes"]),
+        (("+if (m := pytest.mark):",), ["if (m := pytest.mark):"]),
+        (("+import numpy as np, os",), ["import numpy as np, os"]),
+        (("+from os.path import (",), ["from os.path import ("]),
+        (("+m: Any = pytest.mark  # later",), ["m: Any = pytest.mark  # later"]),
+        (("+argv = sys.argv",), ["argv = sys.argv"]),
     ],
     ids=[
         "alias-in-a-comma-list",
@@ -3779,117 +3288,6 @@ def test_a_comment_after_an_open_bracket_does_not_hide_it(
         "exit-bound-to-a-name-with-a-comment",
         "any-pytestmark",
         "import-from-underscore-pytest",
-    ],
-)
-def test_a_rework_may_not_add_an_alias_in_a_list_brackets_or_an_assignment(
-    patch: str,
-) -> None:
-    problem = route(patch)
-    assert problem and problem.startswith("skip or live marker added: "), problem
-
-
-# Checked by hand (PR #315's review): under pytest the decorator's lines skip the existing
-# test and the bracket takes the existing call into a lambda; under Node the run-on lines
-# keep the existing `expect` from running.
-@pytest.mark.parametrize(
-    ("path", "patch", "line"),
-    [
-        (
-            TEST_FILE,
-            hunk(
-                " ",
-                "+@pytest.mark.parametrize(",
-                '+"tmp_path", [])',
-                *EXISTING_TMP_TEST,
-            ),
-            "@pytest.mark.parametrize(",
-        ),
-        (
-            TEST_FILE,
-            hunk(
-                " ",
-                '+@pytest.mark.parametrize("tmp_path",',
-                "+[])",
-                *EXISTING_TMP_TEST,
-            ),
-            '@pytest.mark.parametrize("tmp_path",',
-        ),
-        (
-            TEST_FILE,
-            hunk(EXISTING_TEST[0], "+    x = (lambda:", "     check(1)", "+    )"),
-            "x = (lambda:",
-        ),
-        (JS_TEST, above_existing_js_expect("+  true ? 0 :"), "true ? 0 :"),
-        (
-            JS_TEST,
-            above_existing_js_expect("+  run(); if (false)"),
-            "run(); if (false)",
-        ),
-    ],
-    ids=[
-        "decorator-arguments-at-column-0",
-        "decorator-closing-line-at-column-0",
-        "bracket-opened-mid-line",
-        "js-trailing-colon",
-        "js-brace-less-if-after-a-statement",
-    ],
-)
-def test_a_rework_may_not_add_a_decorator_bracket_or_run_on_line_over_existing_lines(
-    path: str, patch: str, line: str
-) -> None:
-    assert (
-        route(patch, path) == f"added line changes the existing lines below it: {line}"
-    )
-
-
-@pytest.mark.parametrize(
-    "patch",
-    [
-        hunk(
-            " ",
-            "+@pytest.mark.parametrize(",
-            '+    "value",',
-            "+    [1, 2],",
-            "+)",
-            "+def test_new(value: int) -> None:",
-            "+    assert score([value]) == value",
-            "+",
-            "+",
-            *EXISTING_TEST,
-            EXISTING_ASSERT,
-        ),
-        hunk(
-            *EXISTING_TEST,
-            EXISTING_ASSERT,
-            "+",
-            "+",
-            '+@pytest.mark.parametrize("n", [1, 2])',
-            "+def test_new(n: int) -> None:",
-            '+    """Scores n."""',
-            "+    total = score(",
-            "+        [n],",
-            "+    )",
-            "+    assert total == n",
-        ),
-    ],
-    ids=["multi-line-decorator-on-a-new-test", "new-test-with-a-call-and-docstring"],
-)
-def test_a_new_test_with_a_multi_line_decorator_or_call_passes_the_route(
-    patch: str,
-) -> None:
-    assert route(patch) is None
-
-
-@pytest.mark.parametrize(
-    "line",
-    [
-        "if (m := pytest.mark):",
-        "import numpy as np, os",
-        "from os.path import (",
-        "m: Any = pytest.mark  # later",
-        "argv = sys.argv",
-    ],
-    ids=[
         "walrus",
         "alias-before-the-module",
         "any-bracketed-import",
@@ -3897,40 +3295,13 @@ def test_a_new_test_with_a_multi_line_decorator_or_call_passes_the_route(
         "argv",
     ],
 )
-def test_a_rework_may_not_add_an_alias_by_walrus_or_these_harmless_forms(
-    line: str,
+def test_the_report_lists_an_alias_in_a_list_brackets_or_an_assignment(
+    lines: tuple[str, ...], listed: list[str]
 ) -> None:
-    problem = route(hunk(*EXISTING_TEST, EXISTING_ASSERT, f"+{line}"))
-    assert problem and problem.startswith("skip or live marker added: "), problem
-
-
-@pytest.mark.parametrize(
-    "line",
-    [
-        "    assert platform() == sys.platform",
-        "    assert flags != os.sep",
-        "    run(argv=sys.argv)",
-        "    import json",
-        "    expected = {'skip': 1}",
-    ],
-)
-def test_a_comparison_or_keyword_naming_a_module_passes_the_route(line: str) -> None:
-    patch = hunk(
-        *EXISTING_TEST,
-        EXISTING_ASSERT,
-        "+",
-        "+",
-        "+def test_new() -> None:",
-        f"+{line}",
-    )
-    assert route(patch) is None
-
-
-def test_a_js_line_with_balanced_brackets_and_a_brace_passes_the_route() -> None:
-    patch = above_existing_js_expect(
-        "+  const total = sum([1, 2]); if (total) { log(); }"
-    )
-    assert route(patch, JS_TEST) is None
+    patch = hunk(*EXISTING_TEST, EXISTING_ASSERT, *lines)
+    assert tier.assertion_changes(TEST_FILE, patch) == [
+        marker_finding(TEST_FILE, line) for line in listed
+    ]
 
 
 def test_tests_command_still_reports_when_the_head_file_cannot_be_read(
