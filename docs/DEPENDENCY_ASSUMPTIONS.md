@@ -142,12 +142,12 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - How to check: run a workflow of two agents that each run `sleep 120`; note when the call returns, run a command, start a background `sleep 40` and go idle; note when its exit and the workflow's end each wake the session.
 - Last confirmed: holds on 2.1.347, VS Code extension (2026-12-16, task #217). The call returned 23 ms after it was made, and its agents ran for another 2 minutes. The background exit woke the session under 1 second after it ended, and the workflow's end woke it about 0.1 seconds after its last agent finished.
 
-**CC-18. Starting a workflow raises no prompt in a session in auto mode, with no permission rule for the Workflow tool; the opt-in the tool asks for is an instruction to the model, which a skill's instruction to call it satisfies.**
+**CC-18. In a session in auto mode, with no permission rule for the Workflow tool, no permission dialog appeared when a workflow started in headless runs; the opt-in the tool asks for is an instruction to the model, which a skill's instruction to call it satisfies.**
 - How solid: the opt-in rule is in the tool's description; that no dialog appears is observed.
 - Relied on by: `skills/lead-start/SKILL.md` (step 4, "Start it": the skill's instruction is the opt-in, and an unattended lead starts each run with no prompt), `templates/docs/AUTOMATION.md` §5.3.
 - If wrong: hard stop. An unattended lead waits on a prompt nobody answers, and no batch runs.
 - How to check: from a lead session in auto mode, with no rule naming the Workflow tool, start a workflow and watch for a prompt; repeat in the default permission mode.
-- Last confirmed: holds in auto mode on 2.1.347 (2026-12-16, task #217), across six calls. The docs say auto mode asks on a session's first workflow launch and records the consent in user settings, and a `Workflow(<name>)` permission rule can pre-approve a named workflow; the owner has not yet seen the interactive launch of a named run (a headless run cannot show a prompt). The default permission mode is not yet confirmed.
+- Last confirmed: holds in auto mode on 2.1.347 (2026-12-16, task #217), across six calls. The docs say auto mode asks on a session's first workflow launch and records the consent in user settings, and a `Workflow(<name>)` permission rule can pre-approve a named workflow; the owner has not yet seen the interactive launch of a named run (a headless run cannot show a prompt). At batch 19's first launch (2026-12-18, Claude Code 2.1.352), the owner saw a launch warning calling the dynamic workflow very expensive (Phase Log, #215); its exact text, and whether it asked for an answer, were not recorded. The default permission mode is not yet confirmed.
 
 **CC-19. In a workflow, `agent()` with `agentType: 'gc-factory:<name>'`, `isolation: 'worktree'` and a `schema` starts the plugin's agent in a new worktree `.claude/worktrees/wf_<run id>-<n>` on a branch `worktree-wf_<run id>-<n>`, and returns the validated object. The agent runs its brief's `model:` unless `opts.model` is given. The worktree is locked while its agent runs, with the reason `claude agent <folder name> (pid <pid> start <n>)`, the pid being the lead session's Claude Code process, and unlocked once the agent ends; it is removed with its branch if the agent changed nothing, and kept with that branch otherwise. A `SubagentStop` block doesn't send back an agent that has returned its result.**
 - How solid: `agentType`, `isolation` and `schema` are in the tool's description; the folder and branch names, the model rule and the hook behaviour are undocumented and observed.
@@ -169,13 +169,6 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - If wrong: fails loud. The call errors, and the script can be passed inline instead.
 - How to check: run `Workflow({scriptPath: <a file in the installed plugin's folder>, args: {...}})` with a script that only returns `args`.
 - Last confirmed: holds for a file in the session's scratch folder under `/tmp` on 2.1.347 (2026-12-16, task #217). A `scriptPath` in the installed plugin's folder is refused on 2.1.352 (batch 19, 2026-12-18: "must be a script path this tool returned, or a file you can already read"); the copy in the session's scratch folder was accepted.
-
-**CC-28. A plugin whose manifest has `"workflows": "<folder>"` registers each script there under its `meta.name`, and `Workflow({name: "<plugin>:<name>", args})` runs it with no `script` or `scriptPath`.**
-- How solid: documented (Claude Code's page on workflows); observed on 2.1.353.
-- Relied on by: `.claude-plugin/plugin.json`, `scripts/workflows/batch.js` (`meta.name: 'batch'`), `skills/lead-start/SKILL.md` (step 4).
-- If wrong: fails loud. The tool finds no such workflow, and the skill falls back to the copy route (CC-21).
-- How to check: `claude plugin validate .` lists `workflows: gc-factory:batch`; in a session with the plugin, call `Workflow({name: "gc-factory:batch", args: ...})` and watch it start with no refusal. To pre-approve it in the default permission mode, add the rule `Workflow(gc-factory:batch)`.
-- Last confirmed: holds on Claude Code 2.1.353 (2026-12-19, lead). A throwaway plugin with `{"name": "probe", "version": "0.0.1", "workflows": "./wf"}` and `wf/echo.js` with `meta.name: 'echo'`: `claude plugin validate` passed and listed `workflows: probe:echo`; a headless session (`claude -p --plugin-dir <probe> --permission-mode auto`) called the tool with exactly `{"name": "probe:echo", "args": {"tasks": [12, 9], "note": "hello"}}`, launched at once with no refusal or permission denial, and returned `{"echoed":{"tasks":[12,9],"note":"hello"}}`. Not shown: an interactive launch prompt, and `resumeFromRunId` by name.
 
 **CC-22. Claude Code loads `CLAUDE.md`, and `CLAUDE.local.md` beside it when present, into every session and every subagent it starts, the plugin's agents and workflow agents included, and expands an `@path` import of a file inside the working directory into that context with no prompt; an import of a file outside the working directory asks once ("Allow external CLAUDE.md file imports?", in Claude Code 2.1.334's own text).**
 - How solid: documented (Claude Code's memory page; not re-read for this entry, as agents make no outbound requests).
@@ -221,6 +214,13 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - If wrong: loud. The call fails, and the owner stops the run in `/workflows`.
 - How to check: start a workflow of one agent that sleeps, call `TaskStop` with the call's task ID, and see whether the agent's transcript stops growing.
 - Last confirmed: not yet confirmed.
+
+**CC-28. A plugin whose manifest has `"workflows": "<folder>"` registers each script there under its `meta.name`, and `Workflow({name: "<plugin>:<name>", args})` runs it with no `script` or `scriptPath`.**
+- How solid: documented (Claude Code's page on workflows); observed on 2.1.353.
+- Relied on by: `.claude-plugin/plugin.json`, `scripts/workflows/batch.js` (`meta.name: 'batch'`), `skills/lead-start/SKILL.md` (step 4).
+- If wrong: fails loud. The tool finds no such workflow, and the skill falls back to the copy route (CC-21).
+- How to check: `claude plugin validate .` lists `workflows: gc-factory:batch`; in a session with the plugin, call `Workflow({name: "gc-factory:batch", args: ...})` and watch it start with no refusal. To pre-approve it in the default permission mode, add the rule `Workflow(gc-factory:batch)`.
+- Last confirmed: holds on Claude Code 2.1.353 (2026-12-19, lead). A throwaway plugin with `{"name": "probe", "version": "0.0.1", "workflows": "./wf"}` and `wf/echo.js` with `meta.name: 'echo'`: `claude plugin validate` passed and listed `workflows: probe:echo`; a headless session (`claude -p --plugin-dir <probe> --permission-mode auto`) called the tool with exactly `{"name": "probe:echo", "args": {"tasks": [12, 9], "note": "hello"}}`, launched at once with no refusal or permission denial, and returned `{"echoed":{"tasks":[12,9],"note":"hello"}}`. Not shown: an interactive launch prompt, and `resumeFromRunId` by name.
 
 ## GitHub
 
