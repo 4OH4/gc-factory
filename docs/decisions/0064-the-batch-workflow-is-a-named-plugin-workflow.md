@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-19
-- **Related:** task #319; supersedes part of [0062](0062-the-batch-workflow-is-javascript-under-scripts.md); register entries CC-18, CC-21 and CC-28 in `docs/DEPENDENCY_ASSUMPTIONS.md`
+- **Related:** task #319; supersedes part of [0062](0062-the-batch-workflow-is-javascript-under-scripts.md) and of [0063](0063-a-batch-runs-as-a-workflow-script.md); register entries CC-18, CC-21 and CC-28 in `docs/DEPENDENCY_ASSUMPTIONS.md`
 
 ## Context
 

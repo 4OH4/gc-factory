@@ -1,6 +1,7 @@
 # 0063: A batch runs as a workflow script, and the delivery manager makes its judgement calls
 
 - **Status:** Accepted
+- **Superseded in part by:** [0064](0064-the-batch-workflow-is-a-named-plugin-workflow.md) (the lead passes the script's path to the Workflow tool; it now runs the named workflow `gc-factory:batch`, with a copy in its scratch folder as fallback)
 - **Date:** 2026-12-17
 - **Related:** supersedes in part [0005](0005-the-two-gear-model.md), [0012](0012-fixed-batches-with-overlap-at-closing.md) and [0048](0048-long-work-and-delivery-manager-rounds.md); [0061](0061-a-rework-skips-a-second-review-only-when-it-is-test-commits.md), [0062](0062-the-batch-workflow-is-javascript-under-scripts.md); tasks #229 (the script), #230 (this switch-over) and #217 ([`docs/PHASE_5_FINDINGS.md`](../PHASE_5_FINDINGS.md), "What a live run showed"); [`docs/phases/phase-5.md`](../phases/phase-5.md)
 
