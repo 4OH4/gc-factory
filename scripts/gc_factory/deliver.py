@@ -224,10 +224,7 @@ def deliver(
         )
     comments = tier.fetch_comments(number)
     commits = tier.fetch_commits(number)
-    section = tier.human_review_section(pr.get("body") or "")
-    if problem := tier.review_failure(
-        comments, head, commits, section, tier.rebase_unchanged
-    ):
+    if problem := tier.review_failure(comments, head, commits, tier.rebase_unchanged):
         return stop(f"tier {result.tier}: {problem}")
 
     review = "\n".join(

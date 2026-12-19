@@ -1,6 +1,6 @@
 # 0061: A rework skips a second review only when it is test commits
 
-- **Status:** Accepted. Supersedes in part [0058](0058-the-gate-requires-a-review-of-the-head.md) (that the gate's review check accepts any later commits that aren't `feat`)
+- **Status:** Superseded by [0065](0065-every-rework-after-a-review-needs-a-review-of-the-head.md)
 - **Date:** 2026-12-16
 - **Related:** task #257; [0058](0058-the-gate-requires-a-review-of-the-head.md); task #229 (the batch workflow) and task #230 (the delivery manager's brief rewrite, which builds on this); tasks #272, #300, #304, #311 and #318 (the check of the diff); [`scripts/gc_factory/tier.py`](../../scripts/gc_factory/tier.py) (`review_gap`, `rework_failure`, `more_than_added_tests`, `changes_lines_below`)
 
