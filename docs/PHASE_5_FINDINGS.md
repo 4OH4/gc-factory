@@ -121,7 +121,7 @@ Phase 4B changed the loop these findings were written against:
 - **Rounds with no long waits** (#105, [0048](decisions/0048-long-work-and-delivery-manager-rounds.md)): the delivery manager starts agents in the background and ends its turn, and long tasks are the lead's one-offs. A workflow's pipeline does the same job without rounds: each task moves on as soon as its own stage finishes. Long tasks stay the lead's.
 - **`gc-factory watch`** (#109, [0055](decisions/0055-watch-long-jobs-with-a-script.md)): a background command that exits on a change, so a model wakes only then. The lead's poller (#226) follows the same pattern for GitHub, and a script cannot read the clock, so time-based checks such as the stalled-PR check belong in the poller, not the workflow.
 - **`gc-factory checks`** (#99) and local checks: in local mode no CI check run follows each push, so there is no GitHub event to react to; the merge check runs on the machine. A workflow's delivery step runs it through `gc-factory deliver` (#225).
-- **#107 and #28**: the parallel-work setting waits for #28, which the owner holds. Once released, it is revised to count workflow runs rather than delivery managers.
+- **#107 and #28**: the parallel-work setting counts workflow runs rather than delivery managers, and became a question on the project's priority: more parallel work, or more regular milestone check-ins (#107). The context counter goes, and the lead rewrites its handoff note at every batch start and close (#28). Neither depends on the other.
 
 ## Routines, not pursued
 
