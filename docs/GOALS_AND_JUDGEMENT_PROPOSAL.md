@@ -144,5 +144,5 @@ The method's own measures (§10 of the method: PRs merged by agents, stop-the-li
 ## Next steps
 
 1. Review how the plugin has worked on the live project, collecting the evidence above.
-2. Decide each open recommendation, in [task 89](https://github.com/4OH4/gc-factory/issues/89). It has no milestone and no `agent-ready` label, so the factory won't pick it up until the owner schedules it.
+2. Decide each open recommendation, in [task 89](https://github.com/4OH4/gc-factory/issues/89). It is in Phase 6 and has no `agent-ready` label, so the factory won't pick it up until the owner schedules it.
 3. Turn the agreed recommendations into tasks. A likely shape is two PRs. One covers this repo's documents (recommendations 1, 3 and 4). The other changes the method, briefs, skills and the `CLAUDE.md` template together (2, 5, 6, 7 and 8), because this repo's rules require a rule to change in all its homes in one PR. That PR includes the decision records for 2 and 7.
