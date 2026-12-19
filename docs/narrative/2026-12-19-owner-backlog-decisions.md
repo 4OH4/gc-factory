@@ -1,6 +1,6 @@
 ## 2026-12-19: The owner settles the backlog outside Phase 5's batches
 
-Six tasks had sat outside Phase 5's batches, most of them held since Phase 4 or 4B. On 2026-12-19 the owner decided each one in chat, and the plan now says where each stands.
+Seven tasks had sat outside Phase 5's batches, most of them held since Phase 4 or 4B. On 2026-12-19 the owner decided each one in chat, and the plan now says where each stands.
 
 - **The context counter (#28)** is released from its hold with a new scope. The lead rewrites its handoff note at every batch start and close, not every three batches, and the note becomes a short statement of the work in flight, with the history left to the Phase Log. `gc-factory lead context`, which read Claude Code's undocumented session transcripts to count the lead's tokens, goes, and so does the suggestion that the owner restart a session to save usage. A new decision record will supersede record 0019's checkpoint.
 - **Parallel work as a setup choice (#107)** was written for delivery managers that no longer run batches. It is now a question on the project's priority: more parallel work, today's behaviour and the default, or more regular milestone check-ins, with one batch run at a time, smaller batches and smaller phases. A new command, `gc-factory pace`, prints what the choice means at the moments the lead and the architect need it, so no brief carries both versions. It no longer waits for #28: the two share files but neither needs the other.
