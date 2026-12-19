@@ -91,7 +91,7 @@ If `gc-factory usage` prints `pause:`, don't start a batch: go to "Usage pauses"
 - A carried PR or branch is an item with `from`: its `gc-factory tier queue` stage (`needs-review`, `rework`, `ci-failing`, `ready-for-delivery-review` or `ready-to-merge`) with `pr`, or `tests-committed` for a branch with tests and no PR. Give its `branch` whenever an agent's worktree may still hold it, so the run frees it first.
 - `consuming`: the tasks outside the batch that consume its output. `parallel`: the `parallel:` number from `gc-factory usage`, less the one-offs still running. If that leaves 0, start no run until a one-off finishes.
 
-The call returns at once and the run goes on by itself: it starts every agent, and calls `gc-factory:delivery-manager` only for a judgement where a stage doesn't come back clean. No delivery-manager session runs a batch. Add the batch's tasks, the run's ID, the Workflow call's task ID and `SINCE` to the handoff note. Stop the waiter's background command and start it again with `--batch 309,311` (the batch's task IDs, comma-separated) and `--run <the run's ID>`, from the Workflow call's result (step 1).
+The call returns at once and the run goes on by itself: it starts every agent, and calls `gc-factory:delivery-manager` only for a judgement where a stage doesn't come back clean. No delivery-manager session runs a batch. Rewrite the handoff note (`/gc-factory:lead-finish` step 4) with the new run. Stop the waiter's background command and start it again with `--batch 309,311` (the batch's task IDs, comma-separated) and `--run <the run's ID>`, from the Workflow call's result (step 1).
 
 **Two at most.** When the waiter prints `closing:` for the batch (every task has a PR), you may start a second run at once, from Ready tasks that share no files with the first batch's open PRs (the shared files in `CLAUDE.md` count) and don't depend on them. If none qualify, wait for the first run's end. Never start a third. Each run holds only its own items, so two don't collide.
 
@@ -101,7 +101,7 @@ The call returns at once and the run goes on by itself: it starts every agent, a
 - each `escalated` item's PR is now yours: handle it by the rules below. When it needs agent work again, it goes into a new run as an item `from` its stage, with its `branch`; so do `open` items, and `notStarted` tasks rejoin a batch;
 - curate the Phase Log (step 5) from `confirmLater`, `notes` and `friction`, because results and lead sessions don't persist to the milestone. If `friction` says usage was unavailable, pacing was off: run `gc-factory usage` yourself until it reads again, and mention it in your report;
 - check the numbers against `docs/AUTOMATION.md` §10, and raise anything drifting;
-- run `gc-factory lead context`. If it prints `checkpoint:`, or it prints `context unavailable` and this session has run three batches, rewrite the handoff note as in `/gc-factory:lead-finish` step 4, and tell the human they can restart to save usage. Then carry on: don't stop for this, because work must continue unattended;
+- rewrite the handoff note (`/gc-factory:lead-finish` step 4), after curating the Phase Log;
 - report to the human (below), then start the next batch or go to step 6.
 
 An escalation's `question` says what it needs:

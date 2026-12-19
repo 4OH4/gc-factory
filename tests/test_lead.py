@@ -14,7 +14,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from gc_factory import config, context, gh, lead, status
+from gc_factory import config, gh, lead, status
 from gc_factory import workflow as workflow_mod
 from gc_factory.config import Config
 from support import (
@@ -600,23 +600,16 @@ def test_a_default_branch_read_from_anywhere_but_origin_runs_nothing(
     warning_naming(warnings, "setup command skipped", "touch from-working")
 
 
-# --- lead context -----------------------------------------------------------------------
+# --- a removed command -----------------------------------------------------------------------
 
 
-def test_context_uses_the_configured_checkpoint(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
+def test_lead_context_is_no_longer_a_command(
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    (repo / ".factory").mkdir()
-    (repo / ".factory" / "config.toml").write_text(
-        "[limits]\ncheckpoint_tokens = 90000\n", encoding="utf-8"
-    )
-    seen: list[tuple[Path, int]] = []
-    monkeypatch.setattr(lead, "main_checkout", lambda: repo)
-    monkeypatch.setattr(
-        context, "main", lambda folder, limit: seen.append((folder, limit))
-    )
-    lead.main(["context"])
-    assert seen == [(repo, 90_000)]
+    with pytest.raises(SystemExit) as err:
+        lead.main(["context"])
+    assert err.value.code == 2
+    assert "invalid choice" in capsys.readouterr().err
 
 
 # --- the owner command for leftover worktrees ------------------------------------------

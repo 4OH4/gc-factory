@@ -1,6 +1,6 @@
 # 0019: The lead checkpoints at 150k tokens and carries on, with a compaction recovery hook
 
-- **Status:** Accepted
+- **Status:** Superseded by [0066](0066-handoff-note-at-every-batch.md) in its checkpoint; the compaction hooks stand
 - **Date:** 2026-11-01
 - **Related:** [0013](0013-pace-against-usage-limits.md), [0015](0015-a-curated-phase-log.md), [0020](0020-briefs-are-complete-by-themselves.md), [0027](0027-hook-in-the-plugin-permissions-as-a-snippet.md); [case study: the lead's context](../case-studies/news-bot.md#the-leads-context); [`hooks/hooks.json`](../../hooks/hooks.json); [`scripts/gc_factory/context.py`](../../scripts/gc_factory/context.py)
 

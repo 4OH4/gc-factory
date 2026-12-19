@@ -37,7 +37,7 @@ The method is the product, so this file becomes `templates/docs/AUTOMATION.md`: 
 | §8 The life of an issue | Parameterise | Template §8. "Issue" becomes "task"; test infrastructure paths and the evaluation step come from config |
 | §9 Risk tiers and the merge gate | Parameterise | Template §9 describes the tiers by role. The path tables move to config, with defaults in `docs/CONFIGURATION.md`. The Terraform rules become an optional rule set. The "19 of 25 PRs" analysis goes to the case study |
 | §10 Measuring it, the improvement loop | Generic | Template §10 |
-| §11 Operating limits, the compaction hook, usage limits | Parameterise | Template §11. Thresholds (parallelism, the 150k checkpoint, 15-minute checks, the 90% pause) move to config. The hook now ships inside the plugin |
+| §11 Operating limits, the compaction hook, usage limits | Parameterise | Template §11. Thresholds (parallelism, the 150k checkpoint, 15-minute checks, the 90% pause) move to config; the checkpoint was later replaced by a handoff note at every batch start and close (decision record 0066). The hook now ships inside the plugin |
 | §12 Moving to this model | Product-specific | The migration story goes to `docs/PROJECT_NARRATIVE.md` and the case study. The general part (adopting the factory) becomes `docs/ADOPTION.md` |
 | §13 Where things live | Parameterise | Template §13, rewritten to the documentation convention, with paths from config |
 | §14 Decisions | Generic content, dated form | One record per lasting decision in `docs/decisions/`, with superseded entries merged into the record that stands. The story goes into `docs/PROJECT_NARRATIVE.md` |
@@ -115,7 +115,7 @@ All stay standard-library Python, and run through one launcher, `bin/gc-factory`
 | `scripts/tier.py` (1013) | Parameterise | `REPO`, the required and conditional checks, every path table (Tier B, Tier C, check configuration names, the split `pyproject.toml`, test, source and generated paths, test infrastructure), the size limits, the evaluation paths and the base branch move to config. The Terraform rules are dropped: every file in `[tiers.infra] paths` is Tier C ([0036](decisions/0036-every-infrastructure-file-is-tier-c.md)). The owner check uses the configured login. The legacy-PR note in the docstring is dropped |
 | `scripts/board.py` (412) | Parameterise | Repo and owner from config. Reads status from GitHub on each call, over REST only, and stores nothing (record 0035). |
 | `scripts/lead.py` (257) | Parameterise | `uv sync` and the pre-commit hook check become the optional `[lead] setup_command`; the rest is generic |
-| `scripts/context.py` (80) | Generic | The 150k threshold moves to config |
+| `scripts/context.py` (80) | Generic | The 150k threshold moved to config; the counter was later removed (decision record 0066) |
 | `scripts/usage.py` (126) | Generic | The thresholds move to config. The token handling is unchanged: never printed or saved, fail-open |
 | `scripts/bootstrap_github.py` (795) | Mostly product-specific | Keeps labels and milestones; drops the board and the 21 seed issues. Milestones come from the phases in `docs/PROJECT_PLAN.md` |
 | `backend/tests/scripts/test_{tier,tier_queue,board,lead,context,usage}.py` | Parameterise | Ported to `tests/`, made to run against the config-driven scripts, with news-bot paths replaced by a test config |

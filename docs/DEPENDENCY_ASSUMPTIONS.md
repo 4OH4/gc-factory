@@ -88,8 +88,8 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 
 **CC-10. Session transcripts are `<session-id>.jsonl` files under `~/.claude/projects/<folder>/`; each subagent has an `agent-*.jsonl` and a `.meta.json` beside it, with `agentType`, a description, `requestShape`, `spawnDepth`, `model` and `worktreePath`; a workflow's agents are in `<session-id>/subagents/workflows/<run id>/`, beside a `journal.jsonl`.**
 - How solid: undocumented (Claude Code's internal format).
-- Relied on by: `docs/FACTORY_ANALYSIS.md`, the checks in `docs/ARCHITECTURE.md` (CC-01), and `scripts/gc_factory/context.py`, which reads the folder layout, `isSidechain` and the `message.usage` token counts.
-- If wrong: silent. An analysis could mislabel how agents ran or what they cost, and the context check could read a wrong size and restart the lead too early or too late.
+- Relied on by: `docs/FACTORY_ANALYSIS.md`, and the checks in `docs/ARCHITECTURE.md` (CC-01), which read the folder layout, `isSidechain` and the `message.usage` token counts.
+- If wrong: silent. An analysis could mislabel how agents ran or what they cost.
 - How to check: list a recent session's `subagents/` folder and read a few `.meta.json` files and transcript lines before relying on the field names.
 - Last confirmed: `requestShape` and `spawnDepth` on 2.1.334 (2026-12-05); all the fields, and the workflow folder, on 2.1.347 (2026-12-16, task #217). A headless `claude -p` run with `--worktree` writes its transcript to a different folder, named after the worktree (`docs/PHASE_5_FINDINGS.md`, question 10).
 

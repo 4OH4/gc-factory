@@ -10,7 +10,7 @@ The problem: the lead's context grows with every batch, and most of the growth i
 
 | Option | For | Against |
 |---|---|---|
-| **Checkpoint and carry on, with a recovery hook (current)** | Unattended work continues, no new infrastructure, and little depends on the summary | Compaction can land mid-batch, and the context stays large between compactions, which costs more usage |
+| **A short handoff note rewritten at every batch start and close, and a recovery hook (current)** | Unattended work continues, no new infrastructure, and little depends on the summary | Compaction can land mid-batch, and the context stays large between compactions, which costs more usage |
 | **Stop at a threshold and wait for the human** | A clean handoff at a chosen moment, and a small context | Ends unattended work after a few batches, against the aim in §1 of the method document. Rejected, though the human can still choose to restart when present |
 | **Restart from outside the session** | Clean restarts with no human, and the only unattended way to keep context small | Needs a spike: a headless `claude -p` session waits only a limited time for background agents, a permission prompt has nobody to answer it, the human can't follow the session in the chat, and the machine must stay on. Cloud scheduled tasks lack the local state a project may need |
 | **Leave compaction to happen unaided** | The simplest | Nothing makes sure the record is fresh, or brings the lead back to its open work |
@@ -20,8 +20,7 @@ Still unknown:
 
 - whether recovery works when automatic compaction lands mid-batch, which only a real case can show (a manual `/compact` mid-batch leaves the run, its agents and the lead's waiter running);
 - whether scheduled checks always survive compaction, on which the docs are silent;
-- how much usage a large context really costs;
-- whether 150k tokens is the right checkpoint for a given project.
+- how much usage a large context really costs.
 
 If compaction proves costly, the next step is a spike on restarting from outside the session.
 

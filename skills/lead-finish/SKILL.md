@@ -34,15 +34,16 @@ Before you replace the handoff note, go through this session's reports to the hu
 
 ## 4. Hand off
 
-Update the `lead-handoff` memory file, replacing its contents. Use absolute dates. Record:
+Update the `lead-handoff` memory file, replacing its contents. It is a statement of the work in flight now, in at most 250 words, with absolute dates and times in UTC. Record:
 - the phase, its stage (`/gc-factory:lead-start` step 2) and where the Phase Log is (`gc-factory log where`);
-- what the last batch merged and what is parked, and the merge queue (tasks in "Human review") with what each merge unlocks;
-- what is In progress, in Agent review or kept back, and why;
-- any usage pause: which limit and when it resets. A scheduled check dies with the session, so the next `/gc-factory:lead-start` picks the work up;
-- the time in the waiter's last `next:` line, in UTC, which the next session uses as `SINCE`;
-- the next steps, including the next batch and any decision waiting on the user.
+- each running workflow run: its ID, the Workflow call's task ID and its batch's tasks; and any one-off agent you started;
+- the waiter's arguments (`--batch`, `--run`, `--idle-after`) and `SINCE`, the time in its last `next:` line;
+- any usage pause, which limit, and when it resets;
+- the PRs waiting on the owner, and what each merge unlocks;
+- the questions open with the owner, and the constraints on the next batch (tasks that share files, an order to keep);
+- the next step.
 
-Don't copy information the board, git history or the Phase Log already holds. Record only what the next session needs to act.
+No history: what merged, what happened and why belong in the Phase Log, which step 3 has brought up to date. Don't copy what the board, git history or the Phase Log already holds.
 
 ## 5. Report
 
