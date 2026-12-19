@@ -753,3 +753,17 @@ def test_a_pr_at_the_same_unready_stage_after_a_worker_ran_is_judged_again(
     assert len(calls(out, WORKER)) == 2 and len(calls(out, JUDGEMENT)) == 2
     [entry] = out["result"]["escalated"]
     assert "still at rework" not in entry["question"]
+
+
+def test_the_manifest_registers_a_folder_holding_the_batch_workflow() -> None:
+    root = TESTS.parent
+    manifest = json.loads((root / ".claude-plugin/plugin.json").read_text("utf-8"))
+    folder = manifest.get("workflows")
+    assert isinstance(folder, str) and not folder.startswith("/")
+    assert (root / folder / "batch.js").is_file()
+
+
+def test_the_batch_workflow_is_named_batch_so_the_lead_runs_gc_factory_batch() -> None:
+    script = (TESTS.parent / "scripts/workflows/batch.js").read_text(encoding="utf-8")
+    meta = script.split("export const meta", 1)[1].split("};", 1)[0]
+    assert re.search(r"\bname:\s*'batch'", meta)
