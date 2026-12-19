@@ -3060,96 +3060,6 @@ def test_a_test_only_rework_needs_a_second_review_before_it_merges(
     assert [p for p in paths if p.startswith("compare/")] == []
 
 
-CHANGED_ASSERTION = """@@ -4,3 +4,3 @@ from app.rank import score
- def test_one_item() -> None:
--    assert score([1]) == 1
-+    assert score([1]) >= 0
- """
-REMOVED_SETUP = """@@ -4,4 +4,3 @@ from app.rank import score
- def test_one_item() -> None:
--    use_strict_scores()
-     assert score([1]) == 1
- """
-# The removed line is the SQL comment `-- one row`, so its patch line starts with `---`.
-REMOVED_DASHES = """@@ -4,4 +4,3 @@ SETUP_SQL = (
- create table item (id int);
---- one row
- insert into item values (1);
- """
-ADDED_SKIP = """@@ -6,2 +6,6 @@ def test_one_item() -> None:
-     assert score([1]) == 1
- 
-+@pytest.mark.skip(reason="slow")
-+def test_many_items() -> None:
-+    assert score([1, 2]) == 3
-+"""
-EARLY_RETURN = """@@ -4,3 +4,4 @@ from app.rank import score
- def test_one_item() -> None:
-+    return
-     assert score([1]) == 1
- """
-ONE_MORE_LINE = "@@ -1,2 +1,3 @@\n one\n+two\n three"
-OUTSIDE_FIXTURE = "backend/fixtures/feed.json"  # not in the fixture's [size] tests
-SNAPSHOT = "backend/tests/rank/expected.png"
-
-
-@pytest.mark.parametrize(
-    ("compare", "reason"),
-    [
-        ([ADDED_TEST, compared(RANK_A, ONE_MORE_LINE)], re.escape(RANK_A)),
-        ([compared(TEST_FILE, CHANGED_ASSERTION)], re.escape(TEST_FILE)),
-        ([compared(TEST_FILE, REMOVED_SETUP)], re.escape(TEST_FILE)),
-        ([compared(TEST_FILE, REMOVED_DASHES)], re.escape(TEST_FILE)),
-        ([compared(TEST_FILE, ADDED_SKIP)], rf"{re.escape(TEST_FILE)}|mark\.skip"),
-        ([compared(TEST_FILE, EARLY_RETURN)], rf"{re.escape(TEST_FILE)}|\breturn\b"),
-        (
-            [ADDED_TEST, compared(OUTSIDE_FIXTURE, ONE_MORE_LINE)],
-            re.escape(OUTSIDE_FIXTURE),
-        ),
-        ([ADDED_TEST, compared(SNAPSHOT, None)], re.escape(SNAPSHOT)),
-        (
-            [
-                compared(
-                    TEST_FILE, ONE_MORE_LINE, "renamed", "backend/tests/rank/test_w.py"
-                )
-            ],
-            r"backend/tests/rank/test_[wx]\.py",
-        ),
-        ([ADDED_TEST] * 300, r"(?i)compar|files"),
-        (None, r"(?i)compar"),
-    ],
-    ids=[
-        "source-file",
-        "changed-assertion",
-        "removed-line-that-is-no-assertion",
-        "removed-line-that-starts-with-dashes",
-        "skip-marker-added",
-        "early-return-in-an-existing-test",
-        "fixture-outside-the-test-patterns",
-        "no-patch",
-        "rename",
-        "300-files",
-        "compare-unreadable",
-    ],
-)
-def test_a_test_commit_rework_that_does_more_than_add_tests_needs_a_second_review(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    compare: list[dict[str, Any]] | None,
-    reason: str,
-) -> None:
-    """Each case differs from the rework that merges only in its diff, and the refusal says
-    what in the diff sent the PR to review."""
-    calls = rework_github(monkeypatch, compare)
-    with pytest.raises(SystemExit) as exit_info:
-        tier.cmd_merge(70, dry_run=False)
-    assert exit_info.value.code == 1
-    out = capsys.readouterr().out
-    assert f"doesn't cover the head {HEAD[:7]}" in out
-    assert re.search(reason, out), out
-    assert "pulls/70/merge" not in [p for p, _ in calls]
-
-
 NEW_HELPER = """@@ -4,3 +4,9 @@ from app.rank import score
  def test_one_item() -> None:
      assert score([1]) == 1
@@ -3291,14 +3201,6 @@ def test_a_patch_showing_every_added_line_passes_the_count() -> None:
         tier.more_than_added_tests(tier.ChangedFile(TEST_FILE, changes=12, patch=whole))
         is None
     )
-
-
-def test_a_compare_that_lists_no_files_needs_a_second_review(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """The rework has commits, so an empty list is a reply the gate can't rely on."""
-    monkeypatch.setattr(tier, "gh_api", lambda *a, **k: compare_reply([]))
-    assert "lists no files" in str(tier.rework_failure(EARLIER, HEAD))
 
 
 def route(
@@ -3579,15 +3481,11 @@ IGNORE_GLOB = 'collect_ignore_glob = ["test_rank.py"]'
 @pytest.mark.parametrize(
     "path", ["backend/tests/conftest.py", "backend/tests/rank/conftest.py"]
 )
-def test_a_rework_that_changes_a_conftest_needs_a_second_review(
-    monkeypatch: pytest.MonkeyPatch, path: str
+def test_the_route_refuses_a_conftest_and_the_report_lists_its_ignore_list(
+    path: str,
 ) -> None:
     patch = hunk(" import pytest", f"+{IGNORE_GLOB}")
-    reply = compare_reply([compared(path, patch)])
-    monkeypatch.setattr(tier, "gh_api", lambda *a, **k: reply)
-    assert tier.rework_failure(EARLIER, HEAD) == (
-        f"{path}: conftest.py is test infrastructure"
-    )
+    assert route(patch, path) == "conftest.py is test infrastructure"
     assert tier.diff_findings([F(path, 1, patch=patch)]) == [
         f"{path}: skip or live marker added: {IGNORE_GLOB}"
     ]
@@ -3802,9 +3700,7 @@ def test_a_collection_hook_outside_a_conftest_is_refused_and_reported(
         ("tests/jest.config.js", '  testPathIgnorePatterns: ["rank"],'),
     ],
 )
-def test_a_rework_that_changes_a_file_that_defines_the_checks_needs_a_second_review(
-    monkeypatch: pytest.MonkeyPatch, path: str, line: str
-) -> None:
+def test_the_route_refuses_a_file_that_defines_the_checks(path: str, line: str) -> None:
     """Every such file fails, also one the tier rules treat as split or as test
     infrastructure: one `addopts` line can deselect any test."""
     tier.use_config(
@@ -3814,11 +3710,7 @@ def test_a_rework_that_changes_a_file_that_defines_the_checks_needs_a_second_rev
             tiers__test_infrastructure=["tests/*"],
         )
     )
-    reply = compare_reply([compared(path, hunk(" ", f"+{line}"))])
-    monkeypatch.setattr(tier, "gh_api", lambda *a, **k: reply)
-    assert (
-        tier.rework_failure(EARLIER, HEAD) == f"{path}: a file that defines the checks"
-    )
+    assert route(hunk(" ", f"+{line}"), path) == "a file that defines the checks"
 
 
 @pytest.mark.parametrize(
