@@ -21,7 +21,6 @@ import pytest
 from gc_factory import checks, cli, deliver, gh, status, tier
 from gc_factory import config as config_mod
 from support import (
-    ADDED_TEST,
     CHECKS_LINE,
     CHECKS_PATH_RE,
     CLEAN_BODY,
@@ -30,7 +29,6 @@ from support import (
     check_pages,
     check_run,
     checkout_refusal,
-    compare_reply,
 )
 
 HEAD = "abc1234" + "e" * 33
@@ -210,8 +208,6 @@ class FakeGitHub:
             runs = [check_run(n) for n in tier.cfg().get("checks", "required")]
             items = runs if found.group(2) == "check-runs" else []
             return check_pages(found.group(2), items, paginate)
-        if route.startswith("compare/"):  # a rework after the review only adds a test
-            return compare_reply([ADDED_TEST])
         return listed([]) if paginate else {}
 
     def pr_commits(self) -> list[dict[str, Any]]:
@@ -958,19 +954,30 @@ def checked_at(sha: str) -> dict[str, Any]:
     )
 
 
+@pytest.mark.parametrize(
+    ("message", "item"),
+    [
+        ("fix: address review", None),  # PR #251 before its second review
+        ("test: cover the empty case", RESOLVED),  # a test-only rework, Resolved
+    ],
+    ids=["fix-not-resolved", "test-only-resolved"],
+)
 @pytest.mark.parametrize("flags", [(), ("--dry-run",)], ids=["run", "dry-run"])
 def test_a_head_the_latest_review_does_not_cover_stops_before_the_delivery_review(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     flags: tuple[str, ...],
+    message: str,
+    item: str | None,
 ) -> None:
-    """PR #251 before its second review: reviewed at an earlier commit, then a `fix:`
-    commit that no **Resolved** line names."""
-    body = tier_b_body(ONE_ENTRY)
+    """Reviewed at an earlier commit, then reworked: a review must name the new head."""
+    body = (with_item(item) if item else CLEAN_BODY).replace(
+        "Closes #70 · Tier A\n", f"Closes #70 · Tier B\n{ONE_ENTRY}"
+    )
     fake = github(monkeypatch, TIER_B_FILE, body, comments=[checked_at(EARLIER)])
     fake.commits = [
         pr_commit(EARLIER, "feat: x", "2026-12-16T09:00:00Z", "0" * 40),
-        pr_commit(HEAD, "fix: address review", REWORKED_AT, EARLIER),
+        pr_commit(HEAD, message, REWORKED_AT, EARLIER),
     ]
     code, lines = run(capsys, 70, *flags)
     assert code == 1
@@ -1037,21 +1044,3 @@ def test_a_review_a_rebase_kept_lets_a_dry_run_end_where_a_real_run_merges(
         "would merge through the gate: gc-factory tier merge 70",
     )
     assert fake.writes == []
-
-
-def test_a_test_only_rework_resolved_at_the_head_is_delivered_on_the_first_review(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """`deliver` reads the PR's "For human review" section for the **Resolved** line, as
-    the gate does."""
-    body = with_item(RESOLVED).replace(
-        "Closes #70 · Tier A\n", f"Closes #70 · Tier B\n{ONE_ENTRY}"
-    )
-    fake = github(monkeypatch, TIER_B_FILE, body, comments=[checked_at(EARLIER)])
-    fake.commits = [
-        pr_commit(EARLIER, "feat: x", "2026-12-16T09:00:00Z", "0" * 40),
-        pr_commit(HEAD, "test: cover the empty case", REWORKED_AT, EARLIER),
-    ]
-    code, lines = run(capsys, 70)
-    assert (code, lines[-2]) == (0, "merged PR #70 (Tier B)")
-    assert len(fake.requests("pulls/70/merge")) == 1

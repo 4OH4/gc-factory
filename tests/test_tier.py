@@ -1354,28 +1354,28 @@ def with_resolved(item: str) -> str:
 
 
 @pytest.mark.parametrize(
-    ("messages", "item", "expected"),
+    ("messages", "item"),
     [
-        (["fix: address review"], None, [UNCOVERED]),  # PR #251 before its 2nd review
-        (["test: cover the empty case", "test(tier): another"], TEST_ONLY, []),
-        (["test!: drop a stale case"], TEST_ONLY, []),
-        (["test(tier)!: drop a stale case"], TEST_ONLY, []),
-        (["fix: handle the empty case"], TEST_ONLY, [UNCOVERED]),
-        (["docs: reword the note"], WORDING, [UNCOVERED]),  # no wording-only route
-        (["fix: address review"], ACCEPTED, [UNCOVERED]),
-        (["test: cover the guard", "refactor: tidy"], TEST_ONLY, [UNCOVERED]),
-        (["refactor: tidy", "test: cover the guard"], TEST_ONLY, [UNCOVERED]),
-        (["tests: add cases"], TEST_ONLY, [UNCOVERED]),
-        (["testing: x"], TEST_ONLY, [UNCOVERED]),
-        (["Merge branch 'main' into task-9-x"], TEST_ONLY, [UNCOVERED]),
-        (['Revert "test: cover the guard"'], TEST_ONLY, [UNCOVERED]),
-        (["wip test: cover the guard"], TEST_ONLY, [UNCOVERED]),
-        (["fix: x\n\ntest: cover the guard"], TEST_ONLY, [UNCOVERED]),
-        (["test(tier: unclosed scope"], TEST_ONLY, [UNCOVERED]),
-        (["feat: more"], TEST_ONLY, [UNCOVERED]),  # new behaviour needs a 2nd review
-        (["test: cover the guard"], None, [UNCOVERED]),  # no Resolved line at the head
-        (["Test: cover the guard"], TEST_ONLY, [UNCOVERED]),
-        (["test(a\nb): cover the guard"], TEST_ONLY, [UNCOVERED]),
+        (["fix: address review"], None),  # PR #251 before its 2nd review
+        (["test: cover the empty case", "test(tier): another"], TEST_ONLY),
+        (["test!: drop a stale case"], TEST_ONLY),
+        (["test(tier)!: drop a stale case"], TEST_ONLY),
+        (["fix: handle the empty case"], TEST_ONLY),
+        (["docs: reword the note"], WORDING),  # no wording-only route
+        (["fix: address review"], ACCEPTED),
+        (["test: cover the guard", "refactor: tidy"], TEST_ONLY),
+        (["refactor: tidy", "test: cover the guard"], TEST_ONLY),
+        (["tests: add cases"], TEST_ONLY),
+        (["testing: x"], TEST_ONLY),
+        (["Merge branch 'main' into task-9-x"], TEST_ONLY),
+        (['Revert "test: cover the guard"'], TEST_ONLY),
+        (["wip test: cover the guard"], TEST_ONLY),
+        (["fix: x\n\ntest: cover the guard"], TEST_ONLY),
+        (["test(tier: unclosed scope"], TEST_ONLY),
+        (["feat: more"], TEST_ONLY),  # new behaviour needs a 2nd review
+        (["test: cover the guard"], None),  # no Resolved line at the head
+        (["Test: cover the guard"], TEST_ONLY),
+        (["test(a\nb): cover the guard"], TEST_ONLY),
     ],
     ids=[
         "fix-not-resolved",
@@ -1400,22 +1400,18 @@ def with_resolved(item: str) -> str:
         "newline-in-scope",
     ],
 )
-def test_a_review_of_an_earlier_commit_covers_only_test_commits_resolved_at_the_head(
-    monkeypatch: pytest.MonkeyPatch,
-    messages: list[str],
-    item: str | None,
-    expected: list[str],
+def test_a_review_of_an_earlier_commit_does_not_cover_the_head_whatever_the_rework(
+    monkeypatch: pytest.MonkeyPatch, messages: list[str], item: str | None
 ) -> None:
-    """The rework route holds only when every commit after the reviewed one is typed
-    `test` (decision record 0058, narrowed by #257); "no `feat` commit" is not enough.
-    The rework's diff only adds a test, so the commit types decide."""
+    """No rework after a review merges on it, `test:` commits that only add a test and a
+    Resolved line naming the head included (decision record 0065, retiring 0061)."""
     monkeypatch.setattr(tier, "gh_api", lambda *a, **k: compare_reply([ADDED_TEST]))
     data = pr(body=with_resolved(item) if item else CLEAN_BODY)
     comments = reviewed_at(f"Checked at {EARLIER}")
     failures = tier.gate_failures(
         data, TIER_A, GREEN, comments, commits=reworked(*messages)
     )
-    assert failures == expected
+    assert failures == [UNCOVERED]
 
 
 @pytest.mark.parametrize(
@@ -1424,7 +1420,8 @@ def test_a_review_of_an_earlier_commit_covers_only_test_commits_resolved_at_the_
     ids=["names-the-head", "posted-after-the-head"],
 )
 @pytest.mark.parametrize(
-    "message", ["fix: x", "docs: reword", "feat: more", "Merge branch 'main'"]
+    "message",
+    ["fix: x", "docs: reword", "feat: more", "Merge branch 'main'", "test: cover it"],
 )
 def test_a_review_of_the_head_covers_it_whatever_the_commit_types(
     line: str, posted: str, message: str
@@ -1498,15 +1495,23 @@ def test_the_gate_given_no_commits_takes_only_a_review_naming_the_head() -> None
     assert tier.gate_failures(data, TIER_A, GREEN, comments) == [UNCOVERED]
 
 
+def test_review_covers_with_no_commits_takes_only_a_review_naming_the_head() -> None:
+    at_earlier = reviewed_at(f"Checked at {EARLIER}", "12:00")[0]
+    at_head = reviewed_at(f"Checked at {HEAD}")[0]
+    assert tier.review_covers(at_earlier, HEAD, []) is False
+    assert tier.review_covers(at_head, HEAD, []) is True
+
+
 def test_review_failure_reads_only_the_owners_latest_review() -> None:
-    commits = reworked("fix: address review")
+    """It takes no "For human review" section: the head's review alone decides."""
+    commits = reworked("test: cover the empty case")
     at_head = reviewed_at(f"Checked at {HEAD}")[:1]
     at_earlier = reviewed_at(f"Checked at {EARLIER}")[:1]
-    assert tier.review_failure(REVIEWED[1:], HEAD, commits, None) == NO_REVIEW
-    assert tier.review_failure(at_head, HEAD, commits, None) is None
-    assert tier.review_failure(at_head + at_earlier, HEAD, commits, None) == UNCOVERED
+    assert tier.review_failure(REVIEWED[1:], HEAD, commits) == NO_REVIEW
+    assert tier.review_failure(at_head, HEAD, commits) is None
+    assert tier.review_failure(at_head + at_earlier, HEAD, commits) == UNCOVERED
     others = [{**c, "user": {"login": "someone-else"}} for c in at_head]
-    assert tier.review_failure(at_earlier + others, HEAD, commits, None) == UNCOVERED
+    assert tier.review_failure(at_earlier + others, HEAD, commits) == UNCOVERED
 
 
 # --- gate_failures: statement of the review checks ---------------------------------
@@ -2999,29 +3004,60 @@ def test_merge_refuses_a_head_the_latest_review_does_not_cover(
 
 
 def rework_github(
-    monkeypatch: pytest.MonkeyPatch, compare: list[dict[str, Any]] | None
+    monkeypatch: pytest.MonkeyPatch,
+    compare: list[dict[str, Any]] | None,
+    messages: tuple[str, ...] = ("test: cover the empty case", "test: another"),
 ) -> list[tuple[str, tuple[str, ...]]]:
-    """PR #70, otherwise ready to merge: reviewed at EARLIER, then reworked with two `test:`
-    commits, with a Resolved line naming the head. The compare is as for `fake_github`."""
+    """PR #70, otherwise ready to merge: reviewed at EARLIER, then reworked with commits of
+    these `messages`, with a Resolved line naming the head. The compare is as for
+    `fake_github`."""
     return fake_github(
         monkeypatch,
         pr(body=with_resolved(TEST_ONLY)),
         reviewed_at(f"Checked at {EARLIER}"),
-        commits=reworked("test: cover the empty case", "test: another"),
+        commits=reworked(*messages),
         compare=compare,
     )
 
 
-def test_a_rework_that_only_adds_tests_merges_on_the_first_review(
+# An autouse fixture added to an existing test file: it adds lines only, yet the existing
+# tests then run against a stub (Phase Log note of 2026-12-19).
+AUTOUSE_STUB = """@@ -2,4 +2,8 @@ import pytest
+ from app import rank
++
++@pytest.fixture(autouse=True)
++def stub_score(monkeypatch: pytest.MonkeyPatch) -> None:
++    monkeypatch.setattr(rank, "score", lambda items: len(items))
+ 
+ def test_one_item() -> None:
+     assert rank.score([1]) == 1
+"""
+
+
+@pytest.mark.parametrize(
+    ("compare", "messages"),
+    [
+        ([ADDED_TEST], ("test: cover the empty case", "test(tier): another")),
+        ([compared(TEST_FILE, AUTOUSE_STUB)], ("test: add an autouse fixture",)),
+    ],
+    ids=["adds-a-new-test", "adds-an-autouse-stub"],
+)
+def test_a_test_only_rework_needs_a_second_review_before_it_merges(
     monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    compare: list[dict[str, Any]],
+    messages: tuple[str, ...],
 ) -> None:
-    calls = rework_github(monkeypatch, [ADDED_TEST])
-    tier.cmd_merge(70, dry_run=False)
+    """The gate refuses with the plain message, giving no reason from the diff, and reads
+    no compare: the commits' types and the diff no longer matter."""
+    calls = rework_github(monkeypatch, compare, messages)
+    with pytest.raises(SystemExit) as exit_info:
+        tier.cmd_merge(70, dry_run=False)
+    assert exit_info.value.code == 1
+    assert f"  - {UNCOVERED}" in capsys.readouterr().out.splitlines()
     paths = [p for p, _ in calls]
-    assert "pulls/70/merge" in paths
-    # One read, from the reviewed commit to the head, not one for each commit.
-    compares = [p for p in paths if p.startswith("compare/")]
-    assert compares == [f"compare/{EARLIER}...{HEAD}"]
+    assert "pulls/70/merge" not in paths
+    assert [p for p in paths if p.startswith("compare/")] == []
 
 
 CHANGED_ASSERTION = """@@ -4,3 +4,3 @@ from app.rank import score
