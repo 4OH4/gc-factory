@@ -155,6 +155,14 @@ For projects that score output quality with a command (an extraction benchmark, 
 |---|---|---|
 | `sign_off` | `"owner"` | Who signs off each phase. `"owner"`: the owner, by merging the milestone report, which is Tier C. `"none"`: the milestone reports folder is Tier B, so the lead merges the report through `gc-factory tier merge` after the independent review, with a `Confirm later` entry, and starts the next phase without waiting. The report's Tier C parts (the cost of failure in `CLAUDE.md`, the method notes in `docs/AUTOMATION.md`) go to the owner in a separate Tier C PR. For a low-risk project run with no oversight. Only these two values are accepted, matched exactly. Owner-set: the file is Tier C, and the lead reads it with `config get --gate` (decision record [0041](decisions/0041-milestone-sign-off-can-be-turned-off.md)) |
 
+## `[pace]`
+
+| Key | Default | Meaning |
+|---|---|---|
+| `priority` | `"parallel"` | What the project favours. `"parallel"`: up to two batch runs at once, batches of about 5 to 8 tasks and about 2 hours of work, a phase with several distinct features split into named epics; more work at once, milestones further apart. `"check-ins"`: one run at a time (the waiter, `gc-factory status --wait`, prints no `closing:` line), batches of about 3 to 4 tasks and about 1 hour, a phase of about ten tasks at most (the architect splits a larger one into consecutive phases); a milestone to review more often, and slower. Only these two values are accepted. Owner-set: the file is Tier C |
+
+`gc-factory pace` prints what the value means for the run count, the batch size and the phase size. It reads the key from the default branch, as `[limits]` is read, so an uncommitted edit can't change it. It leaves alone the tasks in progress (`parallel:` from `gc-factory usage`, set by `[limits]`), which protects the usage allowance, and phases never overlap under either value. Decision record [0067](decisions/0067-pace-is-a-setup-choice.md).
+
 ## `[lead]`
 
 | Key | Default | Meaning |

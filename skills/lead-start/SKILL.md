@@ -73,7 +73,7 @@ gc-factory task triage
 
 ## 4. Run a batch
 
-Group the Ready tasks into a batch of about 5 to 8 tasks and about 2 hours of work, in dependency order, with no two in progress touching the same files. Take them from `gc-factory board show`, which works out each task's status from GitHub. A task it marks `long` never goes into a batch: start its test author, then its worker, yourself with `isolation: worktree` and `run_in_background: true`, as one-offs. When the worker opens its PR, it is an orphan ("When the waiter exits", step 5). One-off workers and reviewers you start count against the `parallel` you pass to the next run. A large epic takes several batches. A batch is fixed when it starts: tasks that become Ready mid-batch wait for the next batch.
+Group the Ready tasks into a batch of the size `gc-factory pace` prints, in dependency order, with no two in progress touching the same files. Take them from `gc-factory board show`, which works out each task's status from GitHub. A task it marks `long` never goes into a batch: start its test author, then its worker, yourself with `isolation: worktree` and `run_in_background: true`, as one-offs. When the worker opens its PR, it is an orphan ("When the waiter exits", step 5). One-off workers and reviewers you start count against the `parallel` you pass to the next run. A large epic takes several batches. A batch is fixed when it starts: tasks that become Ready mid-batch wait for the next batch.
 
 **Long jobs.** While a job runs outside any agent (for example a training run a worker launched detached), run `gc-factory watch plan <job> --expect <duration>` and follow what it prints.
 

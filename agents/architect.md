@@ -33,7 +33,7 @@ A change at a higher level flows down: when the concept, architecture or plan ch
 1. **A phase design** at `docs/phases/phase-<n>.md`, kept short, following `docs/phases/phase-N.md` if the project has that skeleton:
    - the approach;
    - the demo: the exact thing the human will run or open at the milestone;
-   - the epics. A phase with several distinct features, usually more than about ten tasks, gets named epics, each demo-able by itself; a smaller phase is one epic and needs no name. An epic is a parent issue with a checklist of its child issues;
+   - the epics. `gc-factory pace` prints how large a phase may be and when it gets named epics, each demo-able by itself; a phase of one epic needs no name. An epic is a parent issue with a checklist of its child issues;
    - the task graph, with dependencies;
    - expected contract changes and decision records;
    - a check against later phases;

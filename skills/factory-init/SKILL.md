@@ -54,7 +54,12 @@ Use AskUserQuestion for the choices, and ask in the chat for the free text. Prop
    - **On GitHub Actions**: GitHub runs the checks on each PR. On a private repository (`gh repo view --json isPrivate`) each run bills Actions minutes: say that this is `doctor.ROUGH_MINUTES_PER_PR`, about 5 to 10 billed minutes per merged PR with the one-job template and a test suite of a minute or two (it allows for the runs rebases and rework cause, and about 30 nightly runs a month), that GitHub Free includes 2,000 minutes a month for private repositories, which a busy factory can use in one to two weeks, and that the owner's own allowance is at `https://github.com/settings/billing` (the plugin can't read the plan). Say that the figures are rough, and that `/gc-factory:factory-doctor` replaces them with an estimate from the project's own runs.
 
    Say that the choice is stored in `.factory/config.toml` as `[checks] where`, which only the owner changes.
-9. **Autonomy settings**, asked only after the others: for a low-risk project the owner wants to run with no oversight. An `AskUserQuestion` with `multiSelect`, one option per setting, recommending none. The options: "Resume after the weekly usage reset without waiting for you" (`[limits] weekly_resume = true`); "No milestone sign-off: agents merge each phase's report and carry on" (`[milestones] sign_off = "none"`); "Early-project tiers: agents merge changes to check configuration, `.gitignore` and `Dockerfile`" (`[tiers] early_project = true`), recommended only for a new project that has no settled checks. Tell the owner that CI workflow changes still come to them, because a workflow can read the repository's secrets and ask for write access, so one an agent merged could push or merge around the merge gate.
+9. **What the project favours**, asked before the autonomy settings: an `AskUserQuestion` with two answers.
+   - **More parallel work (recommended)**: up to two batch runs at once, batches of about 5 to 8 tasks, phases split into epics when large; faster, with milestones further apart.
+   - **More regular check-ins**: one run at a time, batches of about 3 to 4 tasks, phases of about ten tasks; a milestone to review more often, and slower.
+
+   Say that the answer is stored as `[pace] priority`, which only the owner changes.
+10. **Autonomy settings**, asked only after the others: for a low-risk project the owner wants to run with no oversight. An `AskUserQuestion` with `multiSelect`, one option per setting, recommending none. The options: "Resume after the weekly usage reset without waiting for you" (`[limits] weekly_resume = true`); "No milestone sign-off: agents merge each phase's report and carry on" (`[milestones] sign_off = "none"`); "Early-project tiers: agents merge changes to check configuration, `.gitignore` and `Dockerfile`" (`[tiers] early_project = true`), recommended only for a new project that has no settled checks. Tell the owner that CI workflow changes still come to them, because a workflow can read the repository's secrets and ask for write access, so one an agent merged could push or merge around the merge gate.
 
 ## 4. Install the templates
 
@@ -70,7 +75,7 @@ Add `--checks local` or `--checks actions` for the answer to the merge-check que
 
 If the owner confirmed another infrastructure tool, then edit the `[tiers.infra]` section of the written `.factory/config.toml`. Run `gc-factory config get tiers.infra.paths` first, and set `paths` to those default entries plus the confirmed patterns (setting `paths` replaces the default list). For Pulumi: `paths = [<the default entries>, "Pulumi.yaml", "Pulumi.*.yaml", "<the program folder>/*"]`, with the entries written out. If the owner said no other tool, leave `paths` unset.
 
-For each autonomy setting the owner chose, add it to the written `.factory/config.toml`, uncommented, under its section (for example `weekly_resume = true` under `[limits]`, replacing the commented line). Write nothing for a setting the owner didn't choose.
+For each autonomy setting the owner chose, add it to the written `.factory/config.toml`, uncommented, under its section (for example `weekly_resume = true` under `[limits]`, replacing the commented line). Write nothing for a setting the owner didn't choose. If the owner chose regular check-ins, also write `priority = "check-ins"` under `[pace]`, uncommented; write nothing for the default.
 
 ## 5. Map existing documents
 
