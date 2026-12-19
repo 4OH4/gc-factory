@@ -127,7 +127,7 @@ Retiring the test-only rework route, and batch 22's notes
 
 ## Check against later phases
 
-Phase 5 is the last phase in the plan. Three things outlast it:
+Three things outlast Phase 5:
 
 - **Phase 3's evaluation** is deferred work (`docs/DEFERRED_WORK.md`), not a task. The workflow makes a batch's steps checkable by its own harness, so the eval suite is no longer the only way to show the steps are followed.
 - **Phase 6** holds #88 and #89 and starts from the open question of what runs batches (`docs/PROJECT_PLAN.md`, Phase 6).
@@ -197,7 +197,7 @@ None of these tasks loosens a limit on its own: merges still go through `gc-fact
 - **`deliver` stops at every judgement point**, and a Tier C PR needs a second call with `--mark-ready`, so that marking ready is always a decision.
 - **The exit target is a third fewer orchestration tokens per merged PR** than Phase 4B's batches 25 to 33, weighted as `docs/FACTORY_ANALYSIS.md` weights them. A smaller saving is reported, not a failed exit: the measure is new and the baseline window is small.
 - **#107's two values:** check-ins means one run at a time, batches of about 3 to 4 tasks and about 1 hour, and phases of about ten tasks as one epic; tasks in progress (`parallel:` from `gc-factory usage`) are unchanged under both, and phases never overlap. Undo: change the lines `gc-factory pace` prints.
-- **`[pace] priority` is read from the checkout,** not the default branch, because the default is the most parallel value. Undo: read it as the gate reads its settings.
+- **`[pace] priority` is read from the default branch, as `[limits]` is (#132),** so an uncommitted edit can't switch a check-ins project back to parallel work. Undo: read the working copy again.
 - **The handoff note's limit is 250 words** (the owner asked for a limit, not a number). Undo: change the number in lead-finish step 4.
 - **#28 and #107 have no dependency on each other;** they share files, so the lead runs them in separate batches.
 - **#88 and #89 open Phase 6, and #22 and #25 closed as deferred work** (the owner's decisions of 2026-12-19).
