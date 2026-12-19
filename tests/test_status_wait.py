@@ -148,6 +148,14 @@ def queued(number: int, stage: str, minutes: int) -> dict[str, Any]:
     }
 
 
+def fixture_config_with_pace(priority: str) -> Any:
+    from gc_factory import config as config_mod
+    from support import FIXTURE
+
+    text = FIXTURE.read_text(encoding="utf-8") + f'\n[pace]\npriority = "{priority}"\n'
+    return config_mod.parse(text, "test.toml")
+
+
 @dataclass
 class Run:
     code: int | None  # None: still polling when the test stopped it
@@ -190,6 +198,7 @@ def wait(
     changes: dict[int, Callable[[str], None]] | None = None,
     polls: int | None = None,
     start: datetime = START,
+    config: Any = None,
 ) -> Run:
     """Run `gc-factory status --since SINCE --wait <args>` (or `argv`) on the fake clock."""
     clock = Clock(changes or {}, polls, start)
@@ -204,7 +213,8 @@ def wait(
     code: int | None = 0
     try:
         status.main(
-            argv or ["--since", SINCE, "--wait", *args], config=fixture_config()
+            argv or ["--since", SINCE, "--wait", *args],
+            config=config or fixture_config(),
         )
     except StillPolling:
         code = None
@@ -478,6 +488,34 @@ def test_a_batch_wakes_the_lead_once_every_task_has_an_owner_pr(
     assert run.code == 0 and len(run.clock.sleeps) == 2
     assert run.news() == ["news: closing: batch 30, 31"]
     assert "--batch 30,31" in run.out.splitlines()[-1]
+
+
+def test_a_check_ins_project_gets_no_closing_line_for_a_batch_with_pull_requests(
+    repo: Path,
+    records: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    github = Repo(
+        [
+            owner_pr(301, "feat: parse dates", "Closes #30"),
+            owner_pr(303, "feat: format dates", "Closes #31"),
+        ],
+        issues=[issue(n, f"Task {n}", OWNER, "agent-ready") for n in (30, 31)],
+    )
+
+    run = wait(
+        monkeypatch,
+        capsys,
+        github,
+        "--batch",
+        "30,31",
+        polls=3,
+        config=fixture_config_with_pace("check-ins"),
+    )
+
+    assert run.code is None and run.news() == []
+    assert "closing:" not in run.out
 
 
 @pytest.mark.parametrize(("login", "wakes"), [(OWNER, True), (STRANGER, False)])

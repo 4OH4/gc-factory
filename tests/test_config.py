@@ -74,6 +74,11 @@ def test_the_fixture_is_a_valid_config() -> None:
         ("[project]\nrepo = 'a/b/c'\n", "project.repo must look like owner/name"),
         ("[project\n", "not valid TOML"),
         ("[checks]\nwhere = 'github'\n", 'checks.where must be "actions" or "local"'),
+        (
+            "[pace]\npriority = 'fast'\n",
+            'pace.priority must be "parallel" or "check-ins"',
+        ),
+        ("[pace]\nspeed = 2\n", "unknown key pace.speed"),
     ],
 )
 def test_an_invalid_config_is_refused_with_the_reason(text: str, message: str) -> None:
