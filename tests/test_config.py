@@ -65,6 +65,10 @@ def test_the_fixture_is_a_valid_config() -> None:
             "removed key checks.conditional: delete the line",
         ),
         ("[project]\nareas = ['core']\n", "removed key project.areas: delete the line"),
+        (
+            "[limits]\ncheckpoint_tokens = 90000\n",
+            "removed key limits.checkpoint_tokens: delete the line, as the lead rewrites",
+        ),
         ("[github]\nboard = 3\n", "github\\]: delete it and its lines, as task status"),
         ("[project]\nrepo = 'app'\n", "project.repo must look like owner/name"),
         ("[project]\nrepo = 'a/b/c'\n", "project.repo must look like owner/name"),
@@ -75,6 +79,11 @@ def test_the_fixture_is_a_valid_config() -> None:
 def test_an_invalid_config_is_refused_with_the_reason(text: str, message: str) -> None:
     with pytest.raises(ConfigError, match=message.replace(".", r"\.")):
         parse(text, "test.toml")
+
+
+def test_limits_without_the_removed_key_is_accepted() -> None:
+    config = parse("[limits]\npause_at = 80\n", "test.toml")
+    assert config.get("limits", "pause_at") == 80
 
 
 @pytest.mark.parametrize("value", ["true", "false"])

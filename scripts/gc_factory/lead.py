@@ -3,7 +3,6 @@
   gc-factory lead start     # before starting work
   gc-factory lead finish    # before ending the session
   gc-factory lead sync      # after a merge: fast-forward the main checkout, nothing else
-  gc-factory lead context   # at a batch close: is it time to checkpoint?
 
 Both commands are safe to re-run. They run from any worktree, but always act on
 the main checkout:
@@ -663,19 +662,12 @@ def main(argv: list[str] | None = None) -> None:
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("command", choices=["start", "finish", "sync", "context"])
+    parser.add_argument("command", choices=["start", "finish", "sync"])
     args = parser.parse_args(argv)
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
     if args.command == "sync":
         sync()
-        return
-    if args.command == "context":
-        from . import context
-
-        root = main_checkout()
-        limit = int(config_mod.load(root).get("limits", "checkpoint_tokens"))
-        context.main(root, limit)
         return
     cmd(args.command)

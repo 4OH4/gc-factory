@@ -218,7 +218,6 @@ DEFAULTS: dict[str, Any] = {
         "parallel_low": 10,
         "parallel_high": 5,
         "parallel_unreadable": 3,
-        "checkpoint_tokens": 150_000,
         "weekly_resume": False,  # resume by itself after a weekly pause (owner-set)
     },
     "milestones": {
@@ -276,6 +275,7 @@ REMOVED_KEYS = {
     "project.tracking": "tasks are always GitHub issues (decision record 0038)",
     "project.areas": "tasks carry no area label, and the issue forms have no Area field",
     "docs.backlog": "tasks are always GitHub issues, so there is no backlog file (decision record 0038)",
+    "limits.checkpoint_tokens": "the lead rewrites its handoff note at every batch start and close (decision record 0066)",
     # A whole section: every key in it went.
     "github": "task status is worked out from GitHub, with no board (decision record 0035)",
 }

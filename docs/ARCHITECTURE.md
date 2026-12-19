@@ -59,7 +59,6 @@ Claude Code loads the agents, skills and hook while the plugin is enabled, and p
 | Long jobs are watched by a script, not model turns (§11) | `gc-factory watch` |
 | Parallelism follows usage (§11), and what to do on a weekly pause (wait, or resume after the reset) | `gc-factory usage` |
 | Narrative entries are files, folded at each milestone (§13) | `gc-factory narrative fold` (`scripts/gc_factory/narrative.py`) |
-| Checkpoint the lead's context (§11) | `gc-factory lead context` |
 | Never delete unmerged work when tidying (§11); `lead start` prints the owner a command for leftovers whose work is merged and never forces | `gc-factory lead start` / `finish` |
 | Agents leave their worktree clean (§11) | `gc-factory hook clean-tree` |
 | The lead reads the default branch as merged, not as it was at session start (§11) | `gc-factory lead sync` (`lead.update_main`) |
