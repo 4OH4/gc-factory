@@ -5,6 +5,7 @@
   "author": { "name": "4OH4" },
   "homepage": "https://github.com/4OH4/gc-factory",
   "repository": "https://github.com/4OH4/gc-factory",
+  "workflows": "./scripts/workflows",
   "license": "Apache-2.0",
   "keywords": ["agents", "delivery", "github", "code-review", "merge-gate", "workflow"]
 }

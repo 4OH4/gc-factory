@@ -34,7 +34,7 @@ Read the comments on PRs merged since the last check (`gc-factory status --since
 
 Then read the handoff note, the Phase Log (step 5) and "Cost of failure" in `CLAUDE.md`, and run `gc-factory usage`.
 
-Last, start the waiter: `gc-factory status --since <SINCE> --wait` as a background command (`run_in_background: true`), adding `--batch <task IDs>` and `--run <run id>` for each run while a run is going (step 4), and `--idle-after 45m` only when idle ("Idle shutdown"). `SINCE` is the time in its last `next:` line, kept in the handoff note, or failing that 30 minutes ago. It reads GitHub every 5 minutes without a model turn, and its exit wakes you ("When the waiter exits"). If it says another waiter is running, leave that one.
+Last, start the waiter: `gc-factory status --since <SINCE> --wait` as a background command (`run_in_background: true`), adding `--batch 309,311` (the batch's task IDs, comma-separated with no spaces) and `--run <run id>` for each run while a run is going (step 4), and `--idle-after 45m` only when idle ("Idle shutdown"). `SINCE` is the time in its last `next:` line, kept in the handoff note, or failing that 30 minutes ago. It reads GitHub every 5 minutes without a model turn, and its exit wakes you ("When the waiter exits"). If it says another waiter is running, leave that one.
 
 ## 2. Find where the phase stands
 
@@ -79,7 +79,7 @@ Group the Ready tasks into a batch of about 5 to 8 tasks and about 2 hours of wo
 
 If `gc-factory usage` prints `pause:`, don't start a batch: go to "Usage pauses" below.
 
-**Start it.** Run `gc-factory usage`, then `gc-factory workflow path batch`, and call the Workflow tool with that path as `scriptPath` and the batch as `args`. This instruction is the opt-in the tool asks for, and in auto mode it needs no permission rule; if it asks for permission, tell the owner. Only your own session can call it: a background subagent has no Workflow tool.
+**Start it.** Run `gc-factory usage`, then call the Workflow tool by name, `{"name": "gc-factory:batch", "args": <the batch>}`, with no `script` or `scriptPath`. If the tool says there is no such workflow, copy the file `gc-factory workflow path batch` prints to the session's scratch folder, pass the copy as `scriptPath` instead, and tell the owner. This instruction is the opt-in the tool asks for, and in auto mode it needs no permission rule; if it asks for permission, tell the owner. Only your own session can call it: a background subagent has no Workflow tool.
 
 ```
 {"tasks": [{"task": 12, "testFirst": true, "risk": "normal"},
@@ -91,7 +91,7 @@ If `gc-factory usage` prints `pause:`, don't start a batch: go to "Usage pauses"
 - A carried PR or branch is an item with `from`: its `gc-factory tier queue` stage (`needs-review`, `rework`, `ci-failing`, `ready-for-delivery-review` or `ready-to-merge`) with `pr`, or `tests-committed` for a branch with tests and no PR. Give its `branch` whenever an agent's worktree may still hold it, so the run frees it first.
 - `consuming`: the tasks outside the batch that consume its output. `parallel`: the `parallel:` number from `gc-factory usage`, less the one-offs still running. If that leaves 0, start no run until a one-off finishes.
 
-The call returns at once and the run goes on by itself: it starts every agent, and calls `gc-factory:delivery-manager` only for a judgement where a stage doesn't come back clean. No delivery-manager session runs a batch. Add the batch's tasks, the run's ID, the Workflow call's task ID and `SINCE` to the handoff note. Stop the waiter's background command and start it again with `--batch <the batch's task IDs>` and `--run <the run's ID>`, from the Workflow call's result (step 1).
+The call returns at once and the run goes on by itself: it starts every agent, and calls `gc-factory:delivery-manager` only for a judgement where a stage doesn't come back clean. No delivery-manager session runs a batch. Add the batch's tasks, the run's ID, the Workflow call's task ID and `SINCE` to the handoff note. Stop the waiter's background command and start it again with `--batch 309,311` (the batch's task IDs, comma-separated) and `--run <the run's ID>`, from the Workflow call's result (step 1).
 
 **Two at most.** When the waiter prints `closing:` for the batch (every task has a PR), you may start a second run at once, from Ready tasks that share no files with the first batch's open PRs (the shared files in `CLAUDE.md` count) and don't depend on them. If none qualify, wait for the first run's end. Never start a third. Each run holds only its own items, so two don't collide.
 

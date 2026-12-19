@@ -1,6 +1,7 @@
 # 0062: The batch workflow is JavaScript under `scripts/`
 
 - **Status:** Accepted
+- **Superseded in part by:** [0064](0064-the-batch-workflow-is-a-named-plugin-workflow.md) (a plugin's `workflows/` folder registers nothing; the script is passed by path or inline)
 - **Date:** 2026-12-17
 - **Related:** task #229; task #217 and [`docs/PHASE_5_FINDINGS.md`](../PHASE_5_FINDINGS.md) ("What a live run showed"); task #230 (the switch-over); [`docs/phases/phase-5.md`](../phases/phase-5.md); `CLAUDE.md` rule 1
 

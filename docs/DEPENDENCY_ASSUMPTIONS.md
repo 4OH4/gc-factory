@@ -147,7 +147,7 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - Relied on by: `skills/lead-start/SKILL.md` (step 4, "Start it": the skill's instruction is the opt-in, and an unattended lead starts each run with no prompt), `templates/docs/AUTOMATION.md` §5.3.
 - If wrong: hard stop. An unattended lead waits on a prompt nobody answers, and no batch runs.
 - How to check: from a lead session in auto mode, with no rule naming the Workflow tool, start a workflow and watch for a prompt; repeat in the default permission mode.
-- Last confirmed: holds in auto mode on 2.1.347 (2026-12-16, task #217), across six calls. The default permission mode is not yet confirmed.
+- Last confirmed: holds in auto mode on 2.1.347 (2026-12-16, task #217), across six calls. The docs say auto mode asks on a session's first workflow launch and records the consent in user settings, and a `Workflow(<name>)` permission rule can pre-approve a named workflow; the owner has not yet seen the interactive launch of a named run (a headless run cannot show a prompt). The default permission mode is not yet confirmed.
 
 **CC-19. In a workflow, `agent()` with `agentType: 'gc-factory:<name>'`, `isolation: 'worktree'` and a `schema` starts the plugin's agent in a new worktree `.claude/worktrees/wf_<run id>-<n>` on a branch `worktree-wf_<run id>-<n>`, and returns the validated object. The agent runs its brief's `model:` unless `opts.model` is given. The worktree is locked while its agent runs, with the reason `claude agent <folder name> (pid <pid> start <n>)`, the pid being the lead session's Claude Code process, and unlocked once the agent ends; it is removed with its branch if the agent changed nothing, and kept with that branch otherwise. A `SubagentStop` block doesn't send back an agent that has returned its result.**
 - How solid: `agentType`, `isolation` and `schema` are in the tool's description; the folder and branch names, the model rule and the hook behaviour are undocumented and observed.
@@ -165,10 +165,17 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 
 **CC-21. `Workflow({scriptPath})` runs a script file outside the project folder, and passes `args` to it.**
 - How solid: `scriptPath` is in the tool's description; a path outside the project is observed.
-- Relied on by: `skills/lead-start/SKILL.md` (step 4: the lead passes the path `gc-factory workflow path batch` prints, and the batch as `args`), `scripts/workflows/batch.js`, which ships in the plugin and runs by path.
+- Relied on by: only the fallback in `skills/lead-start/SKILL.md` (step 4: if the named workflow isn't found, the lead copies the file `gc-factory workflow path batch` prints to the scratch folder and passes the copy).
 - If wrong: fails loud. The call errors, and the script can be passed inline instead.
 - How to check: run `Workflow({scriptPath: <a file in the installed plugin's folder>, args: {...}})` with a script that only returns `args`.
-- Last confirmed: holds for a file in the session's scratch folder under `/tmp` on 2.1.347 (2026-12-16, task #217). The plugin's own folder is not yet confirmed.
+- Last confirmed: holds for a file in the session's scratch folder under `/tmp` on 2.1.347 (2026-12-16, task #217). A `scriptPath` in the installed plugin's folder is refused on 2.1.352 (batch 19, 2026-12-18: "must be a script path this tool returned, or a file you can already read"); the copy in the session's scratch folder was accepted.
+
+**CC-28. A plugin whose manifest has `"workflows": "<folder>"` registers each script there under its `meta.name`, and `Workflow({name: "<plugin>:<name>", args})` runs it with no `script` or `scriptPath`.**
+- How solid: documented (Claude Code's page on workflows); observed on 2.1.353.
+- Relied on by: `.claude-plugin/plugin.json`, `scripts/workflows/batch.js` (`meta.name: 'batch'`), `skills/lead-start/SKILL.md` (step 4).
+- If wrong: fails loud. The tool finds no such workflow, and the skill falls back to the copy route (CC-21).
+- How to check: `claude plugin validate .` lists `workflows: gc-factory:batch`; in a session with the plugin, call `Workflow({name: "gc-factory:batch", args: ...})` and watch it start with no refusal. To pre-approve it in the default permission mode, add the rule `Workflow(gc-factory:batch)`.
+- Last confirmed: holds on Claude Code 2.1.353 (2026-12-19, lead). A throwaway plugin with `{"name": "probe", "version": "0.0.1", "workflows": "./wf"}` and `wf/echo.js` with `meta.name: 'echo'`: `claude plugin validate` passed and listed `workflows: probe:echo`; a headless session (`claude -p --plugin-dir <probe> --permission-mode auto`) called the tool with exactly `{"name": "probe:echo", "args": {"tasks": [12, 9], "note": "hello"}}`, launched at once with no refusal or permission denial, and returned `{"echoed":{"tasks":[12,9],"note":"hello"}}`. Not shown: an interactive launch prompt, and `resumeFromRunId` by name.
 
 **CC-22. Claude Code loads `CLAUDE.md`, and `CLAUDE.local.md` beside it when present, into every session and every subagent it starts, the plugin's agents and workflow agents included, and expands an `@path` import of a file inside the working directory into that context with no prompt; an import of a file outside the working directory asks once ("Allow external CLAUDE.md file imports?", in Claude Code 2.1.334's own text).**
 - How solid: documented (Claude Code's memory page; not re-read for this entry, as agents make no outbound requests).
