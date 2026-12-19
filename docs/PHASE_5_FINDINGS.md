@@ -17,10 +17,10 @@ So the answers below are "what the installed tool says about itself", not "what 
 
 ### 1. Can a plugin ship a workflow script?
 
-**Not as a named workflow, but as a script file the lead runs by path** (answered by the live run).
+**Not as a named workflow, but as a script file the lead runs by path** (answered by the live run on 2.1.334). The lead now runs it by name, `gc-factory:batch`, with the path route as fallback (CC-28, record 0064).
 
 - A plugin's `workflows/` folder isn't a component Claude Code knows. With a `workflows/hello.js` added to a scratch copy of this repo, `claude plugin validate` (CLI 2.1.334, the one on PATH) passed without mentioning it, and `claude --plugin-dir <copy> plugin details gc-factory` (also 2.1.334) listed skills, agents and hooks but no workflows.
-- `Workflow({scriptPath})` ran a script from a folder outside the project and passed it `args`. So the batch workflow (#229) can ship as a file in the plugin that the lead runs by path.
+- `Workflow({scriptPath})` ran a script from a folder outside the project and passed it `args`. So the batch workflow (#229) could ship as a file in the plugin. The first real run (batch 19) then found the tool refuses a path in the installed plugin's folder (CC-21), so the lead now runs the script by name, `gc-factory:batch` (CC-28, record 0064), with a copy in its scratch folder as fallback.
 - A script can't call `gc-factory` itself, because it has no filesystem or Node.js access. Anything it needs from `gc-factory` (usage, PR states, task lists) must come in as `args` or through an `agent()` call that runs the command and returns the result. The rule "briefs call `gc-factory` by name" then holds for those agents' briefs.
 
 ### 2. Can a workflow start the plugin's own agents, in worktrees?
@@ -109,7 +109,7 @@ The Workflow tool route goes ahead as designed. The assumptions in #217:
 - **A2**, an unattended start needs at most a standing permission rule the owner applies once (#230): held in auto mode only, where it needs none; unresolved in the default permission mode.
 - **A3**, `gc-factory:` agents resolve with a worktree and a schema (the batch workflow, #229): held.
 - **A4**, workflow agents run `gc-factory` commands without a prompt (#229): held in auto mode only; in the default permission mode only the headless run (question 10) showed the allow rule applying.
-- **A5**, the script runs by `scriptPath` from outside the project (#229): held for the session's scratch folder, which the session is allowed to use; the plugin's own folder (which Claude Code manages) is untried.
+- **A5**, the script runs by `scriptPath` from outside the project (#229): held for the session's scratch folder, which the session is allowed to use. The first real run (batch 19) found the tool refuses a path in the installed plugin's folder (CC-21); the lead now runs the script by name, `gc-factory:batch` (CC-28, record 0064), with the scratch-folder copy as fallback.
 - **A6**, a headless run starts a plugin agent in a worktree without a prompt (nothing yet): held, but it leaves its worktree locked. It isn't needed while A1 to A3 hold.
 
 #229 rests on one thing that wasn't on that list and didn't hold: today an agent ends with a clean tree because the hook sends it back, and for a workflow agent given a schema the hook can't. #229 needs its own check after each agent: read the agent's worktree, and if it isn't clean, start the agent again with what is left. `lead start` also needs to know the `wf_` worktrees and their `worktree-wf_*` branches as agent leftovers.
@@ -159,7 +159,7 @@ Not tried: setting a token in the cloud environment, because that is a credentia
 The investigation proposed five tasks, T-A to T-E. The workflow half went ahead, rewritten against Phase 4B's loop and the owner's direction of 2026-12-15 to keep the delivery manager's judgement and script the rest; the routine half was dropped.
 
 - **T-A, the spike,** is #217: a live run of the Workflow tool from the lead's session, answering questions 1 and 2 and the opt-in question, with the owner at hand. It adds a section, "What a live run showed", to this document.
-- **T-B, the loop as a workflow script,** is three tasks: delivery as one command, `gc-factory deliver` (#225); the batch workflow script, which calls the delivery-manager agent only for judgement calls (#229); and the switch-over, where the lead runs each batch with it (#230). The script ships as a file the lead runs by path, so question 1 no longer blocks it, and its tests run it under Node with stub agents rather than on the eval fixture.
+- **T-B, the loop as a workflow script,** is three tasks: delivery as one command, `gc-factory deliver` (#225); the batch workflow script, which calls the delivery-manager agent only for judgement calls (#229); and the switch-over, where the lead runs each batch with it (#230). The script ships as a file in the plugin, which the lead runs by name with a scratch-folder copy as fallback (record 0064), so question 1 no longer blocks it, and its tests run it under Node with stub agents rather than on the eval fixture.
 - **A local poller** replaces the 15-minute check (#226), which T-C and T-D had aimed to replace with routines.
 - **T-C and T-D** are dropped ([0056](decisions/0056-the-driver-stays-on-the-owners-machine.md)).
 - **T-E, measuring,** is #218: tokens by role from this repo's session transcripts, rather than a comparison on the eval fixture, which still doesn't run.
