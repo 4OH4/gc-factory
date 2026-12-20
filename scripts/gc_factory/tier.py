@@ -342,6 +342,8 @@ class Classification:
     # SHA that still counted.
     not_counted: str | None = None
     size_notes: list[str] = field(default_factory=list)
+    # Changes code or tests (`touches_code_or_tests`), so the review needs `Checks done:`.
+    touches_code: bool = True
 
 
 def settings_related(path: str) -> bool:
@@ -475,6 +477,20 @@ def size_counts(files: list[ChangedFile]) -> SizeCount:
     return SizeCount(src_lines, sum(f.changes for f in counted))
 
 
+def touches_code_or_tests(paths: list[str], config: Config) -> bool:
+    """True if any path counts as source or as a test under the size rules, so the review
+    must carry a `Checks done:` line (§7.3). Generated files count for neither."""
+    size = config.data["size"]
+    return any(
+        not matches(p, size["generated"])
+        and (
+            matches(p, size["tests"])
+            or (matches(p, size["source"]) and not matches(p, size["not_source"]))
+        )
+        for p in paths
+    )
+
+
 def size_blocks(files: list[ChangedFile]) -> list[str]:
     return count_blocks(size_counts(files))
 
@@ -514,6 +530,9 @@ def classify(
     once, from `size_files` when given (what changed after a confirmed reformat), else from
     `files`."""
     result = _classify(files, needs_human, size_files)
+    # A rename changes both paths: moving code out of a source folder changes code.
+    paths = [p for f in files for p in (f.path, f.previous_path) if p]
+    result.touches_code = touches_code_or_tests(paths, cfg())
     result.settings_change, result.settings_mix = settings_mix(files)
     if result.settings_mix:
         result.blocks.append(settings_block(result.settings_mix))
@@ -657,10 +676,14 @@ def confirm_later_failure(body: str) -> str | None:
     )
 
 
-def checks_statement_failure(review: str) -> str | None:
-    """Why this review doesn't state the §7.3 checks, or None if it does."""
+def checks_statement_failure(review: str, needs_checks: bool = True) -> str | None:
+    """Why this review doesn't state the §7.3 checks, or None if it does. Without
+    `needs_checks` (a PR that changes no code or tests) the line may be left out, but a
+    line that is present is read as always."""
     found = CHECKS_LINE_RE.search(review)
     if not found:
+        if not needs_checks:
+            return None
         return "the latest Independent review has no 'Checks done:' line"
     line = found.group(0)
     missing = [
@@ -1010,7 +1033,9 @@ def gate_failures(
     if problem := review_failure(comments, head, commits, unchanged):
         failures.append(problem)
     review = latest_review(comments)
-    if review is not None and (problem := checks_statement_failure(review)):
+    if review is not None and (
+        problem := checks_statement_failure(review, classification.touches_code)
+    ):
         failures.append(problem)
     delivery = [c for c in owned if heading(c).lower().startswith("delivery review")]
     if not any(head[:7] in c and VERDICT_RE.search(c) for c in delivery):
@@ -2103,7 +2128,11 @@ def queue_stage(
         return entered(f"ci-{ci}")
     latest = reviews[-1] if reviews else None
     covered = latest is not None and review_covers(latest, head, commits, unchanged)
-    checks_problem = checks_statement_failure(latest["body"]) if latest else None
+    checks_problem = (
+        checks_statement_failure(latest["body"], classification.touches_code)
+        if latest
+        else None
+    )
     if latest is not None and covered:
         since.append(parse_time(latest["created_at"]))
         if checks_problem:
