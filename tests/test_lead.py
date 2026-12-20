@@ -694,14 +694,21 @@ TASK_TREE = "wf_run-7"
 
 def task_worktree(root: Path, state: str) -> Path:
     """A worktree on the pushed branch `TASK`, holding an untracked `notes.md` and an
-    edited tracked file. `TASK` is merged into main unless `state` is "unmerged"; the
-    worktree is also locked, or mid-rebase, when `state` says so."""
-    push_task_branch(root, TASK)
-    if state != "unmerged":
-        git("push", "--quiet", "origin", f"{TASK}:main", cwd=root)  # the PR's merge
-        git("fetch", "--quiet", "origin", cwd=root)
+    edited tracked file. `TASK` is merged into main unless `state` is "unmerged", or
+    "fresh": a worker's new branch, pushed at `origin/main` with no commits of its own
+    yet. The worktree is also locked, or mid-rebase, when `state` says so."""
     path = root / ".claude" / "worktrees" / TASK_TREE
-    git("worktree", "add", "--quiet", str(path), TASK, cwd=root)
+    if state == "fresh":
+        git(
+            "worktree", "add", "--quiet", "-b", TASK, str(path), "origin/main", cwd=root
+        )
+        git("push", "--quiet", "origin", TASK, cwd=path)
+    else:
+        push_task_branch(root, TASK)
+        if state != "unmerged":
+            git("push", "--quiet", "origin", f"{TASK}:main", cwd=root)  # the PR's merge
+            git("fetch", "--quiet", "origin", cwd=root)
+        git("worktree", "add", "--quiet", str(path), TASK, cwd=root)
     (path / "notes.md").write_text("draft\n", encoding="utf-8")
     (path / "README.md").write_text("edited\n", encoding="utf-8")
     if state == "locked":
@@ -718,6 +725,9 @@ def task_worktree(root: Path, state: str) -> Path:
         ("locked", "locked"),
         ("rebasing", "a rebase in progress"),
         ("unmerged", "not merged yet"),
+        # On `origin/main` but no merged PR's head: a worker cut off before its first
+        # commit. Only the placeholder-name rule keeps it from counting as merged.
+        ("fresh", "not merged yet"),
     ],
 )
 def test_start_removes_a_merged_worktree_with_its_leftover_files_and_keeps_the_rest(
@@ -731,7 +741,7 @@ def test_start_removes_a_merged_worktree_with_its_leftover_files_and_keeps_the_r
     root = make_repo(tmp_path)
     path = task_worktree(root, state)
     fake_session(root, monkeypatch)
-    merged = set() if state == "unmerged" else {TASK}
+    merged = set() if state in ("unmerged", "fresh") else {TASK}
     monkeypatch.setattr(lead, "merged_pr_heads", lambda repo_slug: merged)
     removals = spy_removals(monkeypatch)
 
@@ -796,6 +806,61 @@ def test_start_keeps_a_merged_worktree_with_a_merge_or_cherry_pick_in_progress(
     ]
     assert kept_as in entry
     assert "Owner:" not in printed
+
+
+@pytest.mark.parametrize(
+    ("marker", "kept_as"),
+    [
+        ("MERGE_HEAD", "a merge in progress"),
+        ("CHERRY_PICK_HEAD", "a cherry-pick in progress"),
+    ],
+)
+def test_a_merged_worktree_whose_operation_probe_fails_is_kept(
+    tmp_path: Path,
+    git_env: None,
+    monkeypatch: pytest.MonkeyPatch,
+    marker: str,
+    kept_as: str,
+) -> None:
+    root = make_repo(tmp_path)
+    path = task_worktree(root, "merged")
+    real = lead.run
+
+    def refuse_probe(
+        *args: str, cwd: Path | None = None, check: bool = True
+    ) -> subprocess.CompletedProcess[str]:
+        if args[1] == "rev-parse" and marker in args:
+            return subprocess.CompletedProcess(args, 128, "", "fatal: simulated")
+        return real(*args, cwd=cwd, check=check)
+
+    monkeypatch.setattr(lead, "run", refuse_probe)
+    removals = spy_removals(monkeypatch)
+
+    kept = lead.tidy_worktrees(root, {TASK})
+
+    assert path.exists()
+    assert removals == []
+    [entry] = [k for k in kept if TASK_TREE in k]
+    assert kept_as in entry
+
+
+def test_a_merged_worktree_that_git_status_cannot_inspect_is_never_removed(
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = make_repo(tmp_path)
+    path = task_worktree(root, "merged")
+    # Clean, so that git itself would remove it without `--force`.
+    git("checkout", "--quiet", "--", "README.md", cwd=path)
+    (path / "notes.md").unlink()
+    fail_git(monkeypatch, "status")
+    removals = spy_removals(monkeypatch)
+
+    kept = lead.tidy_worktrees(root, {TASK})
+
+    assert path.exists()
+    assert removals == []
+    [entry] = [k for k in kept if TASK_TREE in k]
+    assert "git status failed" in entry
 
 
 def test_start_removes_a_clean_merged_worktree_without_force(
