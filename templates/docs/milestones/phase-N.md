@@ -14,7 +14,7 @@ few minutes to read. The human signs off the phase by merging it (Tier C), unles
 
 ## Decisions to confirm
 
-<!-- Every `Confirm later` item from the Phase Log: what, why, how to undo it. -->
+<!-- Every `Confirm later` item and every `Waived:` note from the Phase Log: what, why, how to undo it. -->
 
 ## What was built
 
