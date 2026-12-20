@@ -159,6 +159,8 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A test must fail when the behaviour it covers is broken. Break the code and watch it fail.
 - A fixture that reads the time once at import (`NOW = datetime.now(UTC)` at module level) and is compared with a clock the code reads at run time drifts by the length of the suite, so a tight tolerance fails at random in a full run. Take the time inside the test, or inject the clock (PR #398, which emptied the import-time `NOW` in the queue tests).
 - A test for a guard must reach the guard's line.
+- A scan that enforces a rule in `CLAUDE.md` (the rule 1 and 2 scans in `tests/test_plugin_rules.py`, the `gh api` scan in `tests/test_setup.py`) needs tests of its own pattern, with text it must catch and text it must leave alone, or a form it misses passes unnoticed: the old-mode scan missed "mode-specific" (PR #60).
+- A scan that forbids a word must not spell that word in a file where another scan forbids it, such as the rule 1 and 2 scans: a launcher test spelled the names PR #228's proposed name check (closed unmerged) would have banned, so whichever PR merged second would have left `main` with a failing test. Read the value from the test config (PR #232).
 - A test of a rule must use the real input that showed the defect, not a tidied-up copy.
 - A case-insensitive comparison needs a test where the configured value, not only the input, differs in case (PR #45).
 - A test that needs a git checkout makes its own (`support.make_repo`) and runs from it: reviewers run the suite in a copy made with `git archive`, which has no `.git` (PR #276).
