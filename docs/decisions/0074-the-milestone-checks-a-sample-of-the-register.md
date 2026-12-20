@@ -1,0 +1,23 @@
+# 0074: The milestone confirms a rolling sample of the dependency register
+
+- **Status:** Accepted. Supersedes the review cadence in [0049](0049-dependency-assumptions-register.md)
+- **Date:** 2026-12-20
+- **Related:** task #392; [`docs/RULES_REVIEW.md`](../RULES_REVIEW.md) "Questions for the owner" 4 and 5, group 6; #390; `docs/DEPENDENCY_ASSUMPTIONS.md`
+
+## Context
+
+Record 0049 asked the lead to check every `silent` entry of the register at each milestone. A `silent` entry is an assumption about Claude Code or GitHub whose failure nothing would report. Each check needs a live run, and about twenty entries is too many for one milestone. In practice the sweep was not done, and no confirmation so far has found an assumption wrong. The owner answered yes to questions 4 and 5 in #390 on 2026-12-20 ("go with the recommendations on all items").
+
+## Decision
+
+At each milestone the lead confirms a sample of `silent` entries: those that the release notes of the current Claude Code or `gh` touch, plus the three confirmed longest ago or never. Each result goes in the entry's "Last confirmed". Every entry is then reached in turn, and the ones most likely to have moved are checked first. The other cadence points in 0049 (each factory analysis, each plugin release) are unchanged.
+
+`claude plugin validate .` moves from the checks before every PR to the release review, because the manifest changes only at a release and no catch is on record.
+
+## Why
+
+The sample puts the live runs where a change is most likely and still lets no entry go unconfirmed for long. A full sweep that is skipped gives less assurance than a small one that is done.
+
+## The cost
+
+An assumption that breaks between sweeps and that no release notes mention can go unnoticed for several milestones. A broken manifest is found at the release, not in the PR that broke it. Both are cheap at this stage (`CLAUDE.md`, "Cost of failure"). Undo by restoring the full sweep in `docs/AUTOMATION.md` "Project-specific".
