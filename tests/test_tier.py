@@ -1565,6 +1565,35 @@ def test_a_reviews_checked_at_line_alone_decides_which_commit_it_covers(
     assert tier.review_covers(review, FULL_HEAD, [], Unchanged(result)) is expected
 
 
+@pytest.mark.parametrize(
+    ("line", "expected"),
+    [
+        (
+            f"Checked at {EARLIER[:7]}\nA push to {FULL_HEAD[:7]} landed while I reviewed.",
+            False,
+        ),
+        (f"Checked at commit {FULL_HEAD}", False),
+        (f"Checked at {FULL_HEAD[:7]}", False),
+        (f"Checked at {FULL_HEAD}", True),
+        (f"No defects at {FULL_HEAD[:7]}.", True),
+        (f"> Checked at {FULL_HEAD}", True),
+    ],
+    ids=[
+        "short-sha-of-another-commit-then-the-head-mentioned",
+        "word-before-the-full-sha",
+        "short-sha-of-the-head",
+        "full-sha-of-the-head",
+        "no-checked-at-naming-the-head",
+        "quoted-checked-at-only",
+    ],
+)
+def test_a_malformed_checked_at_line_covers_nothing(line: str, expected: bool) -> None:
+    """A `Checked at` line that names no full SHA doesn't fall back to a mention of the
+    head elsewhere in the review; a quoted line is still no line at all (task #409)."""
+    review = reviewed_at(line)[0]
+    assert tier.review_covers(review, FULL_HEAD, [], Unchanged(True)) is expected
+
+
 def test_review_failure_reads_only_the_owners_latest_review() -> None:
     """It takes no "For human review" section: the head's review alone decides."""
     commits = reworked("test: cover the empty case")
