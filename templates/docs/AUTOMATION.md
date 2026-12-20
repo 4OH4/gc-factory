@@ -287,7 +287,7 @@ Tests catch the cases somebody thought of, and review looks for the ones nobody 
 - A bug fix starts with a regression test that reproduces the bug.
 - A feature that crosses components has a test that runs through the real path the data takes.
 - Docs, config-only changes, spikes and tooling chores skip the test author. A `refactor` or `perf` change also skips it, because the existing tests must pass unchanged.
-- Fixtures stay synthetic, and tests stay offline, as `CLAUDE.md` requires.
+- Fixtures stay synthetic, and tests stay offline, as `CLAUDE.md` requires. Tests check what code does, never the wording of a document, brief or skill, which the reviewer checks. Checks that enforce a rule in `CLAUDE.md` stay.
 - Every test runs under a time limit, so a hung test fails instead of blocking a batch. For the Python default that is `--timeout=300` with `pytest-timeout`.
 - Red tests never go on the default branch, because they would fail required CI for every other PR.
 - Tasks are sized with their tests counted, under the size limit set in `[size]` in config (by default 400 source lines and 1,500 lines in total). The count follows what a reviewer has to read: a removed line counts towards the total but not the source limit, because checking that nothing still uses it takes a search and the tests, not a reading. A reformat goes in a commit of its own as the PR's first commit. Once the reviewer confirms it, by re-running the formatter on its parent and getting exactly that commit, and names it on a `Formatting only:` line in its "Independent review" comment, the PR's size is counted from what changed after it (GitHub's compare of that commit with the head), so later edits to the reformatted lines still count. A reformat anywhere else in the PR counts. In a test-first task the reformat goes in a reformat-only PR of its own, merged first, so the test change report still reads the test author's commits at the start of the branch. A task aims at the source limit and about four-fifths of the total, so rework still fits. The test author keeps tests lean: one per acceptance example, shared setup in fixtures, parametrised rather than near-duplicate tests.
@@ -433,7 +433,7 @@ The numbers below are defaults. Those the scripts read are set in `[limits]` in 
 
 ### The compaction hooks
 
-The plugin ships two hooks for compaction, in its `hooks/hooks.json`. The plugin's `docs/LEAD_CONTEXT.md` has the code. Each prints one block of plain text.
+The plugin ships two hooks for compaction, in its `hooks/hooks.json`. The plugin's `docs/LEAD_CONTEXT.md` explains them and `hooks/hooks.json` has the code. Each prints one block of plain text.
 
 A `PreCompact` hook (no matcher, so it covers automatic compaction and `/compact`) runs just before compaction. Claude Code passes what it prints to the model that writes the summary, as instructions, and doesn't add it to the conversation. It says that if the conversation ran `/gc-factory:lead-start`, the summary must keep the phase and batch in progress, each running workflow run (its run ID and items), questions from agents not yet answered, scheduled checks (the waiter and its `--since` time, and any usage check), and any usage pause with its reset time, PRs waiting on the lead, and decisions made since the handoff note was last written. Otherwise the summary is written as usual.
 
