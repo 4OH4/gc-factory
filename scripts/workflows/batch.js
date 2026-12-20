@@ -136,7 +136,8 @@ const quote = (word) => (/^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replace
 const worktreeOf = (answer) => answer.worktree || answer.release?.worktree || ''
 const listed = (items) => (items?.length ? items.join(', ') : 'none')
 
-// Roles whose empty answer is retried once with a fresh agent: they leave no partial work. A
+// Roles whose empty answer is retried once with a fresh agent: a reviewer may have posted before it died, and the fresh one replaces
+// that section; the others leave nothing behind. A
 // build or delivery agent that returns nothing escalates at once (its work needs the lead's look).
 const RETRIED = ['usage step', 'settle step', 'reviewer', 'judgement']
 

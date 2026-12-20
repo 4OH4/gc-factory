@@ -12,6 +12,8 @@ import argparse
 import sys
 from datetime import datetime, timedelta
 
+from . import config
+
 CHECK_PROMPT = 'Lead usage check: follow /gc-factory:lead-start "Usage pauses".'
 
 _PAUSE_CHECK = """\
@@ -161,7 +163,7 @@ def cron_after(reset: datetime, minutes: int = 5) -> str:
     A minute of :00 or :30 moves one minute later, because those are the minutes everything else
     schedules on.
     """
-    at = reset + timedelta(minutes=minutes)
+    at = reset + timedelta(minutes=minutes)  # relies on CC-04
     if at.minute in (0, 30):
         at += timedelta(minutes=1)
     return f"{at.minute} {at.hour} {at.day} {at.month} *"
@@ -210,4 +212,10 @@ def main(argv: list[str] | None = None) -> None:
             parser.error(
                 f"--reset takes a time such as 2026-12-21T09:12:00+00:00, not {args.reset!r}"
             )
-    print(text(args.topic, args.reset))
+    reset = args.reset
+    if (
+        args.topic == "pause-weekly"
+        and config.load().data["limits"]["weekly_resume"] is not True
+    ):
+        reset = None  # only `resume after the reset` schedules a check
+    print(text(args.topic, reset))

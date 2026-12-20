@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 from gc_factory import cli, steps
+from gc_factory import config as config_mod
 
 SKILL = Path(__file__).resolve().parents[1] / "skills" / "lead-start" / "SKILL.md"
 TOPICS = (
@@ -120,3 +121,22 @@ def test_the_lead_curates_each_waived_note_with_its_reason_under_decisions_to_co
 def test_the_second_review_topic_says_what_follows_a_failed_third_review() -> None:
     text = steps.TOPICS["second-review"]
     assert "third" in text and "Phase Log" in text and "human" in text
+
+
+@pytest.mark.parametrize("resume", [False, True])
+def test_pause_weekly_prints_its_cron_call_only_when_weekly_resume_is_on(
+    resume: bool,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    config = config_mod.parse(f"[limits]\nweekly_resume = {str(resume).lower()}\n")
+    monkeypatch.setattr(config_mod, "load", lambda cwd=None: config)
+    monkeypatch.setattr(config_mod, "load_for_gate", lambda cwd=None: config)
+    code, out = run(["pause-weekly", "--reset", "2026-12-21T09:12:00+00:00"], capsys)
+    assert code == 0
+    assert ("CronCreate call" in out) is resume
+
+
+def test_the_skill_sends_a_firing_five_hour_check_to_its_steps_topic() -> None:
+    section = SKILL.read_text(encoding="utf-8").split("Usage pauses", 2)[-1]
+    assert re.search(r"when it fires, run `gc-factory steps pause-5h`", section)

@@ -140,7 +140,7 @@ Run `/gc-factory:lead-milestone` part 2, "Milestone review", for the human's com
 
 `gc-factory usage` reads the 5-hour and weekly limits (`docs/AUTOMATION.md` §11). A workflow run reads it with each task's first build agent. At the pause threshold (by default 90%) it starts no new agent, lets running ones finish, and ends with the rest as `open` or `notStarted`, its `friction` naming the limit and reset.
 
-- **5-hour limit:** schedule one one-shot check for just after the reset and note the pause in the handoff: `gc-factory steps pause-5h --reset <the reset time, as usage printed it>` prints the call. Its prompt is `Lead usage check: follow /gc-factory:lead-start "Usage pauses".`
+- **5-hour limit:** schedule one one-shot check for just after the reset and note the pause in the handoff: `gc-factory steps pause-5h --reset <the reset time, as usage printed it>` prints the call. Its prompt is `Lead usage check: follow /gc-factory:lead-start "Usage pauses".` Then, when it fires, run `gc-factory steps pause-5h`.
 - **Weekly limit:** start no new batches and stop the waiter's background command, so that nothing runs against the remaining allowance. The `weekly pause:` line says whether to wait for the owner (the default) or schedule a check: `gc-factory steps pause-weekly --reset <time>`.
 - **Human override:** the human can tell you to pause, or to carry on past the threshold.
 
