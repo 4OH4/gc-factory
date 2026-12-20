@@ -1068,3 +1068,33 @@ def test_a_build_agent_that_returns_nothing_is_escalated_at_once_with_no_retry(
     assert calls(out, REVIEWER) == []
     [entry] = out["result"]["escalated"]
     assert entry["task"] == 7 and "twice" not in entry["question"]
+
+
+@pytest.mark.parametrize(
+    ("second", "ends"), [(judged("deliver"), "merged"), (None, "escalated")]
+)
+def test_a_judgement_that_returns_nothing_is_retried_once_and_only_once(
+    second: dict[str, str] | None, ends: str, tmp_path: Path
+) -> None:
+    out = run(
+        one_task(
+            {
+                "step:7:1": not_ready("needs-review"),
+                f"{JUDGEMENT}:7:1": None,
+                f"{JUDGEMENT}:7:2": second,
+            }
+        ),
+        tmp_path,
+    )
+    assert len(calls(out, JUDGEMENT)) == 2
+    assert tasks_in(out, ends) == [7]
+
+
+def test_a_delivery_step_that_returns_nothing_is_escalated_at_once_with_no_retry(
+    tmp_path: Path,
+) -> None:
+    out = run(one_task({"step:7:1": None}), tmp_path)
+    assert len(calls(out, "step")) == 1
+    assert calls(out, JUDGEMENT) == []
+    [entry] = out["result"]["escalated"]
+    assert entry["task"] == 7 and "twice" not in entry["question"]

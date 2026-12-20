@@ -1357,3 +1357,16 @@ def test_a_stalled_wait_ends_its_output_with_the_do_line(
     run = wait(monkeypatch, capsys, github, changes={1: stall})
     assert run.code == 0
     assert run.out.splitlines()[-1] == "do: gc-factory steps stalled"
+
+
+def test_an_unreachable_exit_ends_its_output_with_the_do_line(
+    repo: Path,
+    records: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    github = Repo()
+    github.failing = FAILURE
+    run = wait(monkeypatch, capsys, github, polls=5)
+    assert run.code == 3
+    assert run.out.splitlines()[-1] == "do: gc-factory steps unreachable"
