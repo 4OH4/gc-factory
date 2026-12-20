@@ -1,4 +1,4 @@
-# The step-agent briefs lose their copies of other rules
+## 2026-12-20: the step-agent briefs lose their copies of other rules
 
 The rules review (`docs/RULES_REVIEW.md`, group 1) found that the worker, test author, reviewer and delivery manager briefs repeated what is stated or enforced elsewhere, and that every agent start pays for those words. This change cuts the copies and keeps every rule an agent acts on.
 
