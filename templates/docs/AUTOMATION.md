@@ -309,7 +309,7 @@ It records them in its "Independent review" comment on a `Checks done:` line, wh
 
 ### 7.4 `docs/REVIEW.md`
 
-`docs/REVIEW.md` records what failure looks like in this project, and workers and test authors read it before starting. It grows when a review finds a new kind of defect. The batch workflow gets new lines merged before it ends, so the next batch has them, instead of leaving them for the milestone: a judgement call opens a task for them, and the run takes it through a worker, a reviewer and delivery. Examples:
+`docs/REVIEW.md` records what failure looks like in this project, and workers and test authors read it before starting. It grows when a review finds a new kind of defect. The batch workflow gets new lines merged before it ends, so the next batch has them, instead of leaving them for the milestone: a judgement call opens a task for them (or, when none is a new kind of defect, says so in the batch report's notes), and the run takes it through a worker, a reviewer and delivery. Examples:
 
 - A field a feature reads must be set by the real code path, shown by a test that runs it.
 - Code that promises never to raise must handle malformed input, including non-ASCII digits and malformed URLs.

@@ -322,12 +322,12 @@ async function runItem(item, reviewMdItem = false) {
         stage = 'review' // always: no rework reaches delivery unreviewed (the method, §8 step 6)
       } else if (stage === 'review') {
         const second = st.reviews >= 1
-        const prompt = `${second ? 'Second review. ' : ''}Review PR #${st.pr} for task ${st.task}. ${CONSUMING}`
+        const prompt = `${second ? 'Second review. ' : ''}Review PR #${st.pr} for task ${st.task}. ${CONSUMING} \`reviewMdLines\` holds only a proposed new \`docs/REVIEW.md\` line, written as a pattern to check with the PR that showed it, for a kind of defect this review found that no existing line covers; otherwise leave \`reviewMdLines\` empty. Findings, notes and your check of the existing lines go in the other fields.`
         const r = await call(st, 'reviewer', prompt, { phase: 'Review', agentType: 'gc-factory:reviewer', isolation: 'worktree', model: 'opus', schema: REVIEWER })
         addWorktree(st, r)
         st.reviews++
         out.notes.push(...r.notes.map((n) => `task ${st.task}, PR #${st.pr}: ${n}`))
-        if (!st.reviewMd) for (const line of r.reviewMdLines) if (!reviewMd.includes(line)) reviewMd.push(line)
+        if (!st.reviewMd) for (const line of r.reviewMdLines) if (line.trim() && !reviewMd.includes(line)) reviewMd.push(line)
         if (r.verdict === 'clean' && !r.defects.length && !r.needsHuman.length) {
           stage = 'deliver'
           continue
@@ -385,12 +385,16 @@ async function runItem(item, reviewMdItem = false) {
 // this batch, taken through a worker, a reviewer and delivery.
 async function fileReviewMdLines() {
   const lines = reviewMd.map((line) => `- ${line.replace(/^-\s*/, '')}`).join('\n')
-  const prompt = `Judgement call for the batch workflow, before its report: the batch's reviews named new kinds of defect for \`docs/REVIEW.md\`. Open a task issue for these lines, part of this batch, and answer \`accept\` with the new task's number as \`#<n>\` in \`instructions\`, or \`escalate\` with the reason. Start no agent.\n${lines}`
+  const prompt = `Judgement call for the batch workflow, before its report: the batch's reviews named new kinds of defect for \`docs/REVIEW.md\`. Open a task issue for these lines, part of this batch, and answer \`accept\` with the new task's number as \`#<n>\` in \`instructions\`, or \`escalate\` with the reason. When no line is a new kind of defect (each repeats a line already in \`docs/REVIEW.md\`, or is a finding, a note or a check rather than a pattern), open nothing and answer \`accept\` with no task number, giving the reason in \`reason\`. Start no agent.\n${lines}`
   const opts = { label: 'judgement · REVIEW.md lines', phase: 'Judgement', agentType: 'gc-factory:delivery-manager', schema: JUDGEMENT }
   const j = await Promise.resolve()
     .then(() => agent(prompt, opts))
     .catch(() => null)
   const task = Number(/#(\d+)/.exec(j?.instructions ?? '')?.[1])
+  if (j && j.action === 'accept' && !isNumber(task)) {
+    out.notes.push(`REVIEW.md lines: no task opened: ${j.reason}\n${lines}`)
+    return
+  }
   if (!j || j.action === 'escalate' || j.action === 'park' || !isNumber(task)) {
     out.escalated.push({ task: null, pr: null, question: `No task was opened for the REVIEW.md lines (${j ? j.reason : 'the judgement call returned nothing'}):\n${lines}` })
     return
