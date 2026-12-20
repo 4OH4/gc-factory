@@ -48,6 +48,8 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - When an epic joins a design, its "Cost of failure" section (the high-risk list and any claim that the statement holds) is checked against each new task's `**Risk:**` line and against what the epic changes (PR #275, first review).
 - A rebase conflict settled by taking the default branch's side drops the PR's own change to that line, while the PR text still claims it. After a rebase that had a conflict, run `git range-diff` on the old and new commits and check each ticked criterion against the new diff (PR #295).
 - A rework the lead directs past the task's "Out of scope" line goes into the PR's decisions list for the owner, not only into a **Resolved** line, because the owner merges on the header and Summary. Check that both still describe the diff afterwards: PR #381's rework added to the never-waived list while its Summary still said the list was unchanged (PR #381).
+- A design's tier claim for each task is worked out from every file in the task's scope against the Tier B documents as well as the Tier C list: the Phase 6 design called #387 Tier A, though its scope includes `docs/ARCHITECTURE.md` (PR #396).
+- A rework that restores cut text changes the figures the PR quotes. Rerun every measurement quoted in the Evidence and the narrative entry (word counts, sizes) after a rework, and untick a criterion it no longer meets (PR #397, second review).
 - A rework that shortens a line in a box-drawing graph moves its connector: check the corners still meet (PR #275, second review).
 - A release PR's list of register entries covers every section of the register (Claude Code, GitHub, Anthropic) and takes "silent" from each entry's "If wrong" line, as the previous release PR did: PR #343 listed only the Claude Code entries and called a "fails loud" entry silent (PR #343).
 
@@ -95,6 +97,8 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A step meant to run at a set point (a milestone, the start of a session) goes in the skill or brief that runs at that point, because nothing reads a document about the step at that moment (PR #155).
 - A PR that raises a count from `uv run python tests/word_counts.py` (also in the CI `lint` log) says why in its description, and why the text couldn't go in config, a command or a rarely run skill. The reviewer runs the script and asks when it doesn't.
 - A brief's or skill's description of what a command does in a case covers everything it changes in that case: the doctor skill said `upgrade` only adds missing documents, though it also rewrites the method and the `CLAUDE.md` sections (PR #163).
+- A wording trim can drop a single word that carries a limit: "never read or act on another account's text" was cut to "never act on", which loosened the trust rule in a brief for a workflow-started session. Diff each shortened sentence for the verbs and qualifiers of its limits ("read", "at any review", "or check"), not only for whole rules (PR #397).
+- Cutting a rule in an owner-held document down to the line a test checks narrows the rule to what the test can see. Keep the rule's scope in the prose and say which part the test covers: rule 2's "a path that varies by project" became "a home-folder path", which drops `/opt/<project>` and, read literally, forbids the `~/.claude` paths the skills rightly name (PR #399, including its second review).
 - A trim to fit the size limit can drop behaviour the PR text still claims: diff the trim commit against the one before it (PR #213, which lost an encoding guard and a test).
 - A change split across PRs must leave the default branch coherent after each merge: cut it by rule, not by file type, and check the route to Ready and Done (PR #14).
 - Text that orders one PR against another ("Merge after", "run after") is checked against that PR's state when the PR is opened, because the other PR may have merged or closed since the text was drafted (PR #16).
@@ -111,6 +115,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 
 ## Scripts
 
+- A check that scans files and skips the ones it cannot decode or read gives a PR an exemption: a file in another encoding can carry what the check forbids. Read bytes, or fail on a file it cannot read (PR #399).
 - A script that reads a credential must never print or save it, and must fail open (work continues) when it can't read it.
 - Network calls must have timeouts, so a session can't hang.
 - A script that tidies must never delete unmerged committed work, a locked worktree or one with an operation in progress; uncommitted files in a merged, unlocked worktree are discarded (decision record 0068).
@@ -146,7 +151,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 
 - A test or check for unfilled template placeholders uses the installer's own pattern (`setup.PLACEHOLDER_RE`), because a shipped workflow legitimately contains `${{ ... }}` expressions (PR #180).
 - A test must fail when the behaviour it covers is broken. Break the code and watch it fail.
-- A fixture that reads the time once at import (`NOW = datetime.now(UTC)` at module level) and is compared with a clock the code reads at run time drifts by the length of the suite, so a tight tolerance fails at random in a full run. Take the time inside the test, or inject the clock (`tests/test_tier_queue.py`, line 44).
+- A fixture that reads the time once at import (`NOW = datetime.now(UTC)` at module level) and is compared with a clock the code reads at run time drifts by the length of the suite, so a tight tolerance fails at random in a full run. Take the time inside the test, or inject the clock (PR #398, which emptied the import-time `NOW` in the queue tests).
 - A test for a guard must reach the guard's line.
 - A test of a rule must use the real input that showed the defect, not a tidied-up copy.
 - A case-insensitive comparison needs a test where the configured value, not only the input, differs in case (PR #45).
