@@ -2,7 +2,7 @@
 
 Agents working in a project get detailed rules from gc-factory but almost no statement of what the rules are for. That limits the judgement and flexibility that are the reason for using agents at all. This proposal sets out nine recommendations. Four tidy how the plugin's own goals are recorded in this repo, and five change what the plugin gives agents in the projects it serves.
 
-The owner has agreed two of them: adopt a principle that agents are trusted with judgement (recommendation 2), and let the lead waive a process step without waiting for the owner (recommendation 7). A simplification pass over the briefs (recommendation 9) is not being pursued now. Nothing is implemented yet. The open recommendations will be decided after a review of how the plugin has worked on a live project, in [task 89](https://github.com/4OH4/gc-factory/issues/89).
+The owner has agreed two of them: adopt a principle that agents are trusted with judgement (recommendation 2), and let the lead waive a process step without waiting for the owner (recommendation 7). A simplification pass over the briefs (recommendation 9) is not being pursued now. Recommendations 2 and 7 are implemented. The open recommendations will be decided after a review of how the plugin has worked on a live project, in [task 89](https://github.com/4OH4/gc-factory/issues/89).
 
 ## Background
 
@@ -111,17 +111,17 @@ For each point where an agent has to judge something (what matters, what to skip
 
 ## Decisions so far
 
-The owner decided recommendations 2, 7 and 9 on 2026-12-05. The rest wait for the review of the plugin in use. Agreed does not mean implemented: no rule, brief or script has changed.
+The owner decided recommendations 2, 7 and 9 on 2026-12-05. The rest wait for the review of the plugin in use. Recommendations 2 and 7 are implemented (task #374).
 
 | # | Recommendation | Decision | Note |
 |---|---|---|---|
 | 1 | Principles section in the concept document | Open | |
-| 2 | Judgement principle as a decision record | Agreed | Wording as proposed |
+| 2 | Judgement principle as a decision record | Agreed, implemented | Wording as proposed; record [0069](decisions/0069-a-rule-earns-its-place-by-the-cost-of-failure.md) (task #374) |
 | 3 | One copy of each goal | Open | |
 | 4 | README status | Open | |
 | 5 | Purpose paragraph for the judgement roles | Open | |
 | 6 | Shared stance in the `CLAUDE.md` template | Open | |
-| 7 | Lead waives steps itself, unattended | Agreed | Supersedes record 0021 |
+| 7 | Lead waives steps itself, unattended | Agreed, implemented | Record [0070](decisions/0070-the-lead-waives-a-process-step-itself.md), superseding 0021; method principle 8 and the lead's start and milestone skills (task #374) |
 | 8 | Lead reads the project's goals | Open | |
 | 9 | Simplify the incident-driven rules | Not pursued now | |
 
