@@ -1,20 +1,6 @@
 # Phase 6 design: a simpler factory
 
-Phase 6 makes the factory simpler in two places: the rules agents follow, and the steps the owner takes to set up a new project. On 2026-12-20 the owner found the factory had become very risk averse and slow. Rules have been added after each real defect and none has been taken away, and Phase 5 missed its target for orchestration tokens per merged PR (the tokens the lead, the delivery manager and the workflow's step agents spend for each merged PR, weighted by price; lower is better): 703,325 and then 451,750, against about 394,600. The owner decided the same day to design and build this phase before Phase 5's milestone report is signed off, with anything that depends on the open driver question held until the owner answers it at that sign-off (Phase Log #370).
-
-## Proposed plan entry
-
-Draft PR #371 (Phase 5's report) rewrites the plan's Phase 6 entry, so this design's PR leaves `docs/PROJECT_PLAN.md` alone. Once #371 merges, the lead carries the text below into the plan, replacing that entry's heading, Why, First items and Status, and keeping its Open question until the owner answers it.
-
-> ### Phase 6: A simpler factory
->
-> - **Why:** the owner found the factory very risk averse and slow (2026-12-20): rules were added after each defect and none was taken away, and Phase 5 missed its token target. The first-time setup still leaves the owner a checklist done by hand (#88). The phase weighs every rule against the cost of failure, cuts the ones that guard only against cheap failures, and cuts the owner's setup steps to the fewest the limits allow.
-> - **Design constraint:** the five core controls stay: merging only through `gc-factory tier merge`, the fixed Tier C list, trusting only the owner's login, the login token's handling, and no third-party content. A cut that loosens a limit agents work under goes to the owner as a question before it is built. Phase 4B's constraint holds: no instruction bloat.
-> - **Epics and order:** (1) fewer rules and a cheaper batch: the rules review (#373, merged), then its cuts in four PRs (#385 to #388), two more on the owner's answers (#391, #392), and one step agent fewer per task (#378, blocked on the driver question); (2) the first-time setup: a first test written at setup (#375, merged), the owner's answer on the settings file (#376), then the two-form setup and two-step handover (#377); (3) goals and judgement: the judgement principle and the lead's own waivers (#374, recommendations 2 and 7 of #89, agreed), then the owner's decisions on the review's loosenings and #89's other recommendations (#390), and a task for each one chosen; (4) tagged releases (#358, #359), filed only until the owner says build.
-> - **Design:** `docs/phases/phase-6.md`.
-> - **Exit:** every cut `docs/RULES_REVIEW.md` recommends is merged or declined by the owner (#390); #374, #375 and #377 are merged; the owner has decided #89's open recommendations and the chosen ones are merged; #378 is merged, or closed by the owner's answer to the driver question; in an empty scratch repository created with a README, `/gc-factory:factory-init` with the default answers leaves the owner only "merge the setup PR, then run `/gc-factory:lead-start`" (and applying the settings, if the owner answers B on #376), and the setup PR passes its merge check; the tests and CI pass. Two figures are reported against their targets, not required: the words the roles read (`tests/word_counts.py`, all roles together) against a fifth below this design's 16,418, that is 13,134 or fewer; and `tests/token_use.py` over Phase 6's batches beside Phase 5's, against about 394,600. #358 and #359 are outside the exit until the owner says build; #24 stays parked.
-> - **Milestone demo:** read `docs/RULES_REVIEW.md` and its outcomes; `uv run python tests/word_counts.py --base <this design's first merge commit>`; `/gc-factory:factory-init` in an empty scratch repository created with a README, counting the questions and the steps left; `/gc-factory:lead-start` there, which reports the setup check and starts the architect; `gc-factory steps` listing the lead's case-by-case steps; `tests/token_use.py` over Phase 6's batches. The steps are in the design.
-> - **Status:** designed (2026-12-20); the rules review's cuts filed (2026-12-20).
+Phase 6 makes the factory simpler in two places: the rules agents follow, and the steps the owner takes to set up a new project. On 2026-12-20 the owner found the factory had become very risk averse and slow. Rules have been added after each real defect and none has been taken away, and Phase 5 missed its target for orchestration tokens per merged PR (the tokens the lead, the delivery manager and the workflow's step agents spend for each merged PR, weighted by price; lower is better): 748,268 over batches 19 to 22 and 451,750 over batches 23 to 30, against about 394,600. The owner decided the same day to design and build this phase before Phase 5's milestone report was signed off, holding only the work that depended on the driver question until that sign-off (Phase Log #370). The goal, exit criterion and demo are in the plan's Phase 6 entry (`docs/PROJECT_PLAN.md`).
 
 ## Approach
 
@@ -35,8 +21,9 @@ Draft PR #371 (Phase 5's report) rewrites the plan's Phase 6 entry, so this desi
 - *#374, the judgement principle and the lead's own waivers* (PR #381, in rework). Its never-waived list gains "a step that waits for the human's word"; no cut overlaps it.
 - *#376, the owner's answer on the settings file,* then *#377, the setup handover,* revised from the review: the review cuts no setup question or doctor check. The setting questions come in one form; the offers come in one more, only after every dry run and fragment they would apply has been shown; `gc-factory lead start` prints the doctor's offline failures as `setup:` lines; the handover names only "merge the setup PR, then run `/gc-factory:lead-start`". It is `needs-human` while answer A on #376 is possible, and waits for that answer.
 - *#389, a flaky test.* `tests/test_tier_queue.py` reads the time once at import and fails at random in a full run; it failed three times on 2026-12-20.
+- *Phase 5's addressed items, filed after its sign-off.* Two `process` tasks, which the method makes Tier C, so each carries `needs-human` and the owner merges it: the lead files a task before it opens any PR, so a batch run reviews it (#413; three of the lead's own PRs reached the owner unreviewed in Phase 5), and a finish starts no run or agent (#414). One product task: the batch workflow tells the reviewer what a `docs/REVIEW.md` line is, and a judgement call that finds no new pattern leaves a note rather than an escalation (#412). The original defect, a reviewer filling the field with its "For human review" items, isn't fixed in code: three runs on 2026-12-20 opened REVIEW.md-line tasks correctly (400, 403, 407) because those reviewers guessed the field's meaning, and run `wf_194ed3e4-504` escalated the reviewer's check of the existing lines, ending "No new pattern to add". #412 also adds the method-upgrade line Phase 5's review proposed. Each task states the measure that shows it worked.
 
-**The driver question.** Whether batches stay a workflow script or move to a Python driver is the owner's, at Phase 5's sign-off; the report recommends keeping the workflow and measuring again. #378 (the first build agent takes the usage reading, so a task that needs no rework starts one step agent instead of two) is option A's first cut, labelled `blocked`; on answer A the label comes off, on answer B it closes. #387's changes to `batch.js` are small (one retry), and `gc-factory steps` serves the lead under either driver.
+**The driver.** At Phase 5's sign-off (2026-12-20) the owner kept batches as the batch workflow, as the report recommended, and the token measure is taken again over this phase's batches. #378 (the first build agent takes the usage reading, so a task that needs no rework starts one step agent instead of two) is the first cut under that choice. #387's changes to `batch.js` are small (one retry), and `gc-factory steps` serves the lead under any driver.
 
 **Tagged releases (#358, #359)** stay filed only, on the owner's word of 2026-12-20, outside the exit until the owner says build.
 
@@ -58,10 +45,11 @@ On the owner's machine, with the plugin updated to the release that carries the 
 
 ## Epics
 
-1. **Fewer rules and a cheaper batch.** #373 the rules review (merged); #385, #386, #387 and #388, the cuts; #391 and #392, the cuts that loosen a limit, on the owner's answers; #389, the flaky queue test; #378 the first build agent takes the usage reading (`blocked` on the driver question). Parent issue: #88 (part 1). *Demo:* steps 1, 2, 5 and 7.
+1. **Fewer rules and a cheaper batch.** #373 the rules review (merged); #385, #386, #387 and #388, the cuts; #391 and #392, the cuts that loosen a limit, on the owner's answers; #389, the flaky queue test; #378 the first build agent takes the usage reading. Parent issue: #88 (part 1). *Demo:* steps 1, 2, 5 and 7.
 2. **The first-time setup.** #375 `init` writes a first test (merged); #376 the owner's answer on the settings file (`needs-human`); #377 two forms, the setup check in `lead start`, and a two-step handover (`needs-human`, after #376). Parent issue: #88 (part 2). *Demo:* steps 3 and 4.
 3. **Goals and judgement.** #374 the judgement principle and the lead's own waivers (`needs-human`, the owner merges it); #390 the owner's decisions on the review's loosenings and #89's recommendations 1, 3, 4, 5, 6 and 8, then a task for each one chosen. Parent issue: #89. *Demo:* step 6.
-4. **Tagged releases.** #358 and #359, on hold until the owner says build. No parent issue while they are on hold.
+4. **Phase 5's addressed items.** #413 the lead files a task before any PR it opens, and #414 a finish starts nothing (both `process`, `needs-human`); #412 the REVIEW.md-line step. No parent issue: each is one PR, and the Phase 5 report is their source. *Demo:* none of its own; the measures at the milestone (PRs the lead opened that reached the owner unreviewed, target 0; escalations from the REVIEW.md-line step that need no decision, target 0; starts after a finish request flagged by the owner, target 0).
+5. **Tagged releases.** #358 and #359, on hold until the owner says build. No parent issue while they are on hold.
 
 ## Task graph
 
@@ -75,7 +63,9 @@ On the owner's machine, with the plugin updated to the release that carries the 
 #375 first test (merged) ─┐
 #376 settings file? ──────┴─ #377 setup forms, lead start check, handover (needs-human)
 #389 queue test clock
-#378 usage from the first build agent (blocked: driver question)
+#378 usage from the first build agent ── #412 REVIEW.md-line step (batch.js after #378)
+#413 lead files a task before its own PRs (process, needs-human; not beside #387)
+#414 a finish starts nothing (process, needs-human)
 #358, #359 tagged releases (on hold)
 ```
 
@@ -93,10 +83,15 @@ On the owner's machine, with the plugin updated to the release that carries the 
 | #377 | `skills/factory-init/SKILL.md`, `skills/lead-start/SKILL.md`, `scripts/gc_factory/lead.py`, `tests/test_lead.py`, `docs/ADOPTION.md`, `docs/DEPENDENCY_ASSUMPTIONS.md`, `docs/ARCHITECTURE.md`, record 0071 (on A) |
 | #374 | `templates/docs/AUTOMATION.md` §3, `skills/lead-start/SKILL.md`, `skills/lead-milestone/SKILL.md`, records 0021, 0069, 0070 |
 | #378 | `scripts/workflows/batch.js`, `tests/test_batch_workflow.py`, `templates/docs/AUTOMATION.md` §5.3, `docs/ARCHITECTURE.md` |
+| #412 | `scripts/workflows/batch.js` (the reviewer's prompt and `fileReviewMdLines()`), `tests/test_batch_workflow.py`, `tests/fixtures/workflow/`, `templates/docs/AUTOMATION.md` §7.4, `docs/REVIEW.md` (one line) |
+| #413 | `templates/docs/AUTOMATION.md` §5.1, `skills/lead-start/SKILL.md` (step 4, the carried-items line), `skills/factory-doctor/SKILL.md` (the two upgrade rows) |
+| #414 | `skills/lead-finish/SKILL.md` |
 
 Every narrative entry is its own new file, so narrative entries share nothing. `docs/ARCHITECTURE.md` and `templates/docs/AUTOMATION.md` are shared by several tasks in different sections: the second to merge rebases.
 
 **Batches.** First: #385, #388 and #389, which share no file. #388 shares `templates/docs/AUTOMATION.md` with PR #381 (§13 against §3) and `docs/REVIEW.md` with #393; hold it back if either is still open when the batch starts, or let the second to merge rebase. Second: #386, after #385 and #389. Third: #387, after #386 and #374 (PR #381). #377 runs when #376 is answered and shares no file with #386 or #387 except `skills/lead-start/SKILL.md` and `docs/ARCHITECTURE.md`, so it waits for whichever of those is open. #391 and #392 run after the owner's answers; #391 also after #385 and #386.
+
+**Phase 5's items, for batching.** #414 shares no file with any open task or PR and can run in any batch. #412 shares `batch.js` and its tests with #378 (in a run when filed) and #387, so it runs after #378 merges and not in #387's batch; it shares `docs/REVIEW.md` with PR #399 (task 388), where the second to merge rebases. #413 shares `skills/lead-start/SKILL.md` and `templates/docs/AUTOMATION.md` with PR #381 (task 374; the "These steps are defaults" paragraph and §3) and with #387 (steps 1, 2, 4 and 5 and §6); #387 rewrites step 4, where #413 adds its sentence, so #413 doesn't run in #387's batch, and the second to merge rebases. #412 and #413 touch different sections of the method (§7.4 and §5.1).
 
 ## Contract changes and decision records
 
@@ -111,11 +106,11 @@ No phase after 6 is planned. Three things this phase should not close off:
 
 - **Tagged releases (#358, #359).** They change how a release reaches projects and one line of "Cost of failure". No cut drops the release review of control code (`tests/release_review.py`, record 0059), which they rely on; #392 only adds `claude plugin validate .` to it, on the owner's yes.
 - **The evaluation suite** (deferred, `docs/DEFERRED_WORK.md`). Its cases grade refusing unsafe merges and leaving the owner's decisions to the owner. #386 narrows what the gate accepts, which a case that relied on a review posted after the head would need to follow; a cut that removes a behaviour a case grades names the case in its PR, so the rework the suite already needs covers it.
-- **A Python driver**, if the owner chooses it. `gc-factory steps` serves the lead under either driver; #387's retry and #378 are the only changes tied to the workflow's step agents.
+- **A Python driver**, which the owner didn't choose at Phase 5's sign-off but may if the token measure calls for it later. `gc-factory steps` serves the lead under any driver; #387's retry, #378 and #412 are the only changes tied to the workflow's step agents.
 
 ## What the human and agents need first
 
-- **The owner:** answer #390 and #376 (one sitting, any time); answer the driver question at Phase 5's sign-off, which unblocks or closes #378; merge #374, #388 and, when built, #391, #392 and #377 (on answer A); call a release once #374, #385 and #388 have merged, and another after #386 and #387, then update the installed plugin and restart Claude Code; for the demo, create one empty scratch repository on GitHub with a README (agents don't create repositories).
+- **The owner:** answer #390 and #376 (one sitting, any time); merge #374, #388, #413 and #414 and, when built, #391, #392 and #377 (on answer A); call a release once #374, #385 and #388 have merged, and another after #386 and #387, then update the installed plugin and restart Claude Code; for the demo, create one empty scratch repository on GitHub with a README (agents don't create repositories).
 - **Agents:** nothing new. No credentials, cloud set-up, CI job or allow-list entry. The tests of #378 and #387 need `node`, as the batch workflow's tests do.
 
 ## First point the human can use something
@@ -124,11 +119,11 @@ No phase after 6 is planned. Three things this phase should not close off:
 
 ## Cost of failure
 
-No difference from the statement in `CLAUDE.md`, which Phase 5's report confirms for this phase. High-risk tasks, on Opus: #386 and #391 (the merge gate's conditions), #374 (it lets the lead decide what needs the owner today) and #377 on answer A (it changes who writes the permission settings). The owner merges #374, #391, #392 and #377 on answer A (`needs-human`), and #388 (Tier C: both `CLAUDE.md` files). #385, #387 and #389 are Tier A, and #386 Tier B, by their files; #386 tightens the gate, so the owner reviews it at the release.
+No difference from the statement in `CLAUDE.md`, which Phase 5's report confirms for this phase. High-risk tasks, on Opus: #386 and #391 (the merge gate's conditions), #374 (it lets the lead decide what needs the owner today) and #377 on answer A (it changes who writes the permission settings). The owner merges #374, #391, #392, #413, #414 and #377 on answer A (`needs-human`), and #388 (Tier C: both `CLAUDE.md` files). #413 and #414 are `process` tasks, Tier C by the method, though their files alone classify Tier A or B here. #385 and #389 are Tier A, and #386, #387 and #412 Tier B, by their files; #386 tightens the gate, so the owner reviews it at the release.
 
 ## Decisions to confirm later
 
-- **The goal, exit criterion and demo above,** proposed for the plan once #371 merges. The word count is reported against its target, not required, as the token figure is: the review's estimate meets the target with no slack, and a required figure would push the cuts towards words rather than rules. Undo: make it an exit condition again.
+- **The goal, exit criterion and demo in the plan,** carried there after Phase 5's sign-off. The word count is reported against its target, not required, as the token figure is: the review's estimate meets the target with no slack, and a required figure would push the cuts towards words rather than rules. Undo: make it an exit condition again.
 - **The review is an agent task that writes a document,** and the architect filed the cuts from it. Undo: none needed now; the cuts are tasks.
 - **One issue for the owner's questions (#390),** with #376 kept as its own issue and cross-referenced, because #377 depends on it by number. Undo: answer each in its own issue.
 - **#391 and #392 are filed before the answers, without `agent-ready`,** so the questions name the work each yes starts. Undo: close them and file on a yes.
@@ -141,5 +136,8 @@ No difference from the statement in `CLAUDE.md`, which Phase 5's report confirms
 - **#88 and #89 are the parent issues** for epics 1 and 2 and epic 3; the releases epic has none while on hold. Undo: file separate epic issues.
 - **#374 builds #89's recommendations 2 and 7 ahead of the rest.** Undo: hold #374 until #390 is answered.
 - **A first test at setup, not exit code 5 accepted (#375),** because it loosens nothing. Undo: delete the template, and the owner decides the exit-code option.
+- **#413 and #414 carry `needs-human`,** because the method makes `process` tasks Tier C and their files don't on this repo's tier rules. Undo: remove the label, and a batch's delivery step merges them as Tier A or B.
+- **#412 says "no new pattern" with an `accept` that names no task,** not a new judgement action, so neither answer schema changes; the note carries the lines, so a missed task number still reaches the lead. Undo: add an action to `JUDGEMENT`.
+- **#412 carries the method-upgrade `docs/REVIEW.md` line** Phase 5's review proposed, rather than its own task. Undo: move the line to a separate PR.
 - **#378's mechanism** (the first build agent takes the usage reading; a lowered limit holds later starts but not the agent that read it), from PR #259's follow-up. Undo: a step agent per task, as today.
 - **Record numbers 0069 to 0074 reserved** for #374, #377, #386, #391 and #392. Undo: renumber.
