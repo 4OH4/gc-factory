@@ -2,7 +2,7 @@
 
 Agents working in a project get detailed rules from gc-factory but almost no statement of what the rules are for. That limits the judgement and flexibility that are the reason for using agents at all. This proposal sets out nine recommendations. Four tidy how the plugin's own goals are recorded in this repo, and five change what the plugin gives agents in the projects it serves.
 
-The owner has agreed two of them: adopt a principle that agents are trusted with judgement (recommendation 2), and let the lead waive a process step without waiting for the owner (recommendation 7). A simplification pass over the briefs (recommendation 9) is not being pursued now. Recommendations 2 and 7 are implemented. The open recommendations will be decided after a review of how the plugin has worked on a live project, in [task 89](https://github.com/4OH4/gc-factory/issues/89).
+The owner has agreed eight of them. Recommendations 2 (agents are trusted with judgement) and 7 (the lead waives a process step without waiting for the owner) are implemented. Recommendations 1, 3, 4, 5, 6 and 8 were decided on 2026-12-20 in [task 390](https://github.com/4OH4/gc-factory/issues/390), with the evidence from the rules review (`docs/RULES_REVIEW.md`), and each has a task. A simplification pass over the briefs (recommendation 9) is not being pursued now; the rules review covered its ground.
 
 ## Background
 
@@ -111,23 +111,23 @@ For each point where an agent has to judge something (what matters, what to skip
 
 ## Decisions so far
 
-The owner decided recommendations 2, 7 and 9 on 2026-12-05. The rest wait for the review of the plugin in use. Recommendations 2 and 7 are implemented (task #374).
+The owner decided recommendations 2, 7 and 9 on 2026-12-05, and the rest on 2026-12-20 in task #390, each as the rules review recommended. Recommendations 2 and 7 are implemented (task #374).
 
 | # | Recommendation | Decision | Note |
 |---|---|---|---|
-| 1 | Principles section in the concept document | Open | |
+| 1 | Principles section in the concept document | Agreed | Task #429, with 3 and 4 |
 | 2 | Judgement principle as a decision record | Agreed, implemented | Wording as proposed; record [0069](decisions/0069-a-rule-earns-its-place-by-the-cost-of-failure.md) (task #374) |
-| 3 | One copy of each goal | Open | |
-| 4 | README status | Open | |
-| 5 | Purpose paragraph for the judgement roles | Open | |
-| 6 | Shared stance in the `CLAUDE.md` template | Open | |
+| 3 | One copy of each goal | Agreed | Task #429; the repeated rule text was cut in tasks #385 and #386 |
+| 4 | README status | Agreed | Task #429 |
+| 5 | Purpose paragraph for the judgement roles | Agreed | Task #430, with 8: the lead's start skill, the architect and the reviewer, at most 60 words each |
+| 6 | Shared stance in the `CLAUDE.md` template | Agreed, as it fits in what task #388 cut | Task #431, at most 100 words; #388 cut the template by 456 |
 | 7 | Lead waives steps itself, unattended | Agreed, implemented | Record [0070](decisions/0070-the-lead-waives-a-process-step-itself.md), superseding 0021; method principle 8 and the lead's start and milestone skills (task #374) |
-| 8 | Lead reads the project's goals | Open | |
+| 8 | Lead reads the project's goals | Agreed | Task #430: before it checks a design and before it prepares a milestone |
 | 9 | Simplify the incident-driven rules | Not pursued now | |
 
-## What the review of the plugin in use should look for
+## What the review of the plugin in use looked for
 
-The review of the live project (its history, Phase Log, PRs, agent reports and token usage) should collect evidence for each open recommendation. It should look as hard for evidence against the owner's view as for it: a case where a detailed rule caught real harm argues for keeping that rule.
+The review of the plugin in use collected evidence for each open recommendation from the projects' history, Phase Logs, PRs, agent reports and token usage, looking as hard for evidence against the owner's view as for it: a case where a detailed rule caught real harm argues for keeping that rule. The rules review (`docs/RULES_REVIEW.md`, "#89's open recommendations") gives what it found.
 
 | Question | Evidence to look for | Bears on |
 |---|---|---|
@@ -143,6 +143,4 @@ The method's own measures (§10 of the method: PRs merged by agents, stop-the-li
 
 ## Next steps
 
-1. Review how the plugin has worked on the live project, collecting the evidence above.
-2. Decide each open recommendation, in [task 89](https://github.com/4OH4/gc-factory/issues/89). It is in Phase 6 and has no `agent-ready` label, so the factory won't pick it up until the owner schedules it.
-3. Turn the agreed recommendations into tasks. A likely shape is two PRs. One covers this repo's documents (recommendations 1, 3 and 4). The other changes the method, briefs, skills and the `CLAUDE.md` template together (2, 5, 6, 7 and 8), because this repo's rules require a rule to change in all its homes in one PR. That PR includes the decision records for 2 and 7.
+Tasks #429, #430 and #431 build the recommendations agreed on 2026-12-20; the Phase 6 design (`docs/phases/phase-6.md`) orders them. Rule changes go in one PR across all their homes (this repo's rule 3).
