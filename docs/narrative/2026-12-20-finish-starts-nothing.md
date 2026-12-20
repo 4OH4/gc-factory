@@ -1,4 +1,4 @@
-# A finish starts nothing new
+## 2026-12-20: A finish starts nothing new
 
 On 2026-12-20 the owner asked the lead to finish its session, and the lead started a batch run anyway. The finish skill told the lead to wait for a running run and then handle its result as the start skill does, and that includes starting the next batch, a one-off worker or the architect. A run started during a finish stops when the session ends, which cuts off its agents' work.
 
