@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -472,11 +473,11 @@ def test_queue_is_read_only(
     assert not [c for c in calls if "-X" in c[1]]
 
 
-# --- real reviews name no SHA; conflicts ----------------------------------------------
+# --- reviews that don't name the head; conflicts --------------------------------------
 
 
 def unnamed_review(minutes: float) -> dict[str, Any]:
-    """A review as the reviewer writes it: no commit SHA anywhere."""
+    """A review that names no commit SHA anywhere."""
     return {
         "body": f"## Independent review\nNo defects.\n{CHECKS_LINE}",
         "user": {"login": OWNER},
@@ -484,11 +485,20 @@ def unnamed_review(minutes: float) -> dict[str, Any]:
     }
 
 
-def test_review_naming_no_sha_posted_after_the_head_commit_covers_it(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize(
+    "posted",
+    [unnamed_review, lambda minutes: review(OLD, minutes)],
+    ids=["no-sha", "an-older-commit"],
+)
+def test_a_review_posted_after_the_head_that_does_not_name_it_is_needs_review(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    posted: Callable[[float], dict[str, Any]],
 ) -> None:
-    rec = Recorded(comments=[unnamed_review(30)], commits=[commit(HEAD_SHA, 60)])
-    assert stage_of(monkeypatch, capsys, rec) == "ready-for-delivery-review"
+    """Posted 30 minutes ago, after the head commit 60 minutes ago (decision record 0072)."""
+    commits = [commit(OLD, 90), commit(HEAD_SHA, 60)]
+    rec = Recorded(comments=[posted(30)], commits=commits)
+    assert stage_of(monkeypatch, capsys, rec) == "needs-review"
 
 
 def test_review_naming_no_sha_posted_before_the_head_commit_is_needs_review(
@@ -982,7 +992,8 @@ def test_a_review_whose_checks_line_skips_a_check_is_needs_review_and_says_why(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     line = "Checks done: red, mutation skipped, test change report, REVIEW.md"
-    skipped = {**review(HEAD_SHA), "body": f"## Independent review\nFine.\n{line}"}
+    body = f"## Independent review\nFine at {HEAD_SHA[:7]}.\n{line}"
+    skipped = {**review(HEAD_SHA), "body": body}
     serve(monkeypatch, Recorded(comments=[skipped]))
     out = run_queue(capsys)
     assert "needs-review" in line_for(out, 301)
@@ -1346,7 +1357,7 @@ def test_a_review_of_the_head_before_a_rebase_counts_only_when_the_commits_are_u
 
 def test_a_review_that_already_covers_the_head_does_not_compare_the_commits() -> None:
     fake = Unchanged(False)
-    stage, _ = stage_after_rebase([checked_review(10)], fake)
+    stage, _ = stage_after_rebase([checked_review(10, sha=HEAD_SHA)], fake)
     assert stage == "ready-for-delivery-review"
     assert fake.calls == []
 
