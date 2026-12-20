@@ -22,7 +22,7 @@ gc-factory checks    [setup | PR]                    (lint and test, or the merg
 gc-factory deliver   PR [--dry-run] [--mark-ready]   (merge check, Delivery review, merge)
 gc-factory doctor                                    (check the project's setup)
 gc-factory init      --owner LOGIN ...               (install the templates; factory-init)
-gc-factory settings                                  (the settings snippet for the human)
+gc-factory settings                                  (the permission settings; the owner approves)
 gc-factory automode  [--json]                        (the owner's auto-mode exception; read-only)
 gc-factory launcher  [--install] [--dir FOLDER]      (let your own terminal run gc-factory)
 gc-factory upgrade                                   (update the method to the plugin's)

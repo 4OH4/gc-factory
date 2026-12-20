@@ -29,7 +29,7 @@ In Claude Code, in your project:
 
 The repository is its own plugin marketplace (`.claude-plugin/marketplace.json`). On Claude Code older than 2.1.275, add the marketplace first with `/plugin marketplace add 4OH4/gc-factory`, then `/plugin install gc-factory@gc-factory`. To try a local clone for one session instead, run `claude --plugin-dir /path/to/gc-factory`.
 
-Apply the settings snippet it prints, then run `/gc-factory:factory-doctor`. If your own terminal says `gc-factory: command not found` (Claude Code puts the plugin on the PATH only in its own shell), ask Claude Code to run `gc-factory launcher --install`, or run `/gc-factory:factory-doctor`. The full steps are in [`docs/ADOPTION.md`](docs/ADOPTION.md); every setting is in [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md).
+Merge the setup PR it opens, which carries the permission settings on your yes, then run `/gc-factory:lead-start`, which checks the setup first. If your own terminal says `gc-factory: command not found` (Claude Code puts the plugin on the PATH only in its own shell), ask Claude Code to run `gc-factory launcher --install`, or run `/gc-factory:factory-doctor`. The full steps are in [`docs/ADOPTION.md`](docs/ADOPTION.md); every setting is in [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md).
 
 ## Status
 

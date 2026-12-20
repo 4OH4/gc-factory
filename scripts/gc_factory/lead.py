@@ -15,7 +15,9 @@ the main checkout:
   discarding any uncommitted files left in them, and delete local branches that are
   merged or whose PR was merged;
 * read the board, which works out each task's status from GitHub;
-* print a status summary: open PRs, Ready tasks, and worktrees kept back.
+* print a status summary: open PRs, Ready tasks, and worktrees kept back;
+* `start` only: run the doctor's offline checks and print `setup: <check>: <detail>` for
+  each that fails (nothing when none does), so a broken setup is seen before any agent.
 
 Nothing with unmerged committed work, an operation in progress or a lock is ever
 deleted; it is listed instead.
@@ -35,7 +37,7 @@ import sys
 from pathlib import Path
 
 from . import config as config_mod
-from . import nightly
+from . import doctor, nightly
 
 TIMEOUT = 180  # seconds; network calls must never hang a session
 # Where `gc-factory workflow` saves what a workflow agent left in a worktree.
@@ -638,6 +640,20 @@ def watched_jobs(root: Path) -> list[str]:
     return lines
 
 
+def setup_failures(root: Path) -> list[str]:
+    """`setup: <check>: <detail>` for each FAIL of the doctor's offline checks.
+
+    Offline, so it makes no GitHub call; warnings are left to `/gc-factory:factory-doctor`.
+    A check that raises (a `CLAUDE.md` that isn't UTF-8) is one line too, so the session
+    still prints the rest of its summary.
+    """
+    try:
+        checks = doctor.run_checks(root, offline=True)
+    except Exception as exc:  # noqa: BLE001 - any error is reported, never fatal
+        return [f"setup: doctor: {type(exc).__name__}: {exc}"]
+    return [f"setup: {c.name}: {c.detail}" for c in checks if c.status == doctor.FAIL]
+
+
 def cmd(kind: str) -> None:
     root = main_checkout()
     default = config_mod.load(root).default_branch
@@ -676,6 +692,8 @@ def cmd(kind: str) -> None:
             print(nightly_text)
         if result.kind == "unreadable":
             warnings.append(nightly_text)
+        for line in setup_failures(root):
+            print(line)
 
     if warnings:
         step("Kept back / needs attention")

@@ -14,7 +14,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from gc_factory import config, gh, lead, status
+from gc_factory import automode, cli, config, doctor, gh, lead, setup, status
 from gc_factory import workflow as workflow_mod
 from gc_factory.config import Config
 from support import (
@@ -1641,3 +1641,155 @@ def test_step_4_starts_the_batch_by_name_not_by_the_plugin_folders_path() -> Non
     assert "gc-factory:batch" in start
     assert "gc-factory workflow path batch`, and call" not in start
     assert "with that path as `scriptPath`" not in start
+
+
+# --- the setup check at the start of a session (#377) ----------------------------------
+
+
+@pytest.fixture
+def project(tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A main checkout set up by `gc-factory init`, with the settings snippet applied and
+    the cost of failure filled in, so the doctor's offline checks find no FAIL."""
+    root = make_repo(tmp_path)
+    monkeypatch.chdir(root)
+    cli.main(["init", "--owner", OWNER, "--name", "Fresh", "--repo", REPO])
+    (root / ".claude").mkdir(exist_ok=True)
+    (root / ".claude/settings.json").write_text(
+        setup.snippet(config.load(root)), encoding="utf-8"
+    )
+    claude = root / "CLAUDE.md"
+    text = claude.read_text(encoding="utf-8")
+    for placeholder, value in (
+        ("{{STAGE}}", "development"),
+        ("{{CHEAP}}", "a wrong total"),
+        ("{{MATTERS}}", "lost data"),
+    ):
+        text = text.replace(placeholder, value)
+    claude.write_text(text, encoding="utf-8")
+    return root
+
+
+def start_setup_lines(
+    root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> list[str]:
+    """The `setup:` lines `gc-factory lead start` prints; GitHub answers 404 to all."""
+    monkeypatch.setattr(
+        gh,
+        "run",
+        lambda *args, **_: subprocess.CompletedProcess(args, 1, "", "HTTP 404"),
+    )
+    fake_session(root, monkeypatch)
+    capsys.readouterr()
+    lead.cmd("start")
+    out = capsys.readouterr().out
+    return [ln.strip() for ln in out.splitlines() if ln.strip().startswith("setup:")]
+
+
+def test_start_prints_a_setup_line_naming_a_missing_deny_rule(
+    project: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    settings = project / ".claude/settings.json"
+    data = json.loads(settings.read_text(encoding="utf-8"))
+    rule = "Bash(gh pr merge:*)"
+    data["permissions"]["deny"].remove(rule)
+    settings.write_text(json.dumps(data), encoding="utf-8")
+
+    (line,) = lead.setup_failures(project)
+    assert line.startswith("setup: settings snippet: ") and rule in line
+    assert start_setup_lines(project, monkeypatch, capsys) == [line]
+
+
+@pytest.mark.parametrize("exception", ["present", "missing"])
+def test_start_prints_no_setup_line_when_no_offline_check_fails(
+    project: Path,
+    user_home: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    exception: str,
+) -> None:
+    """Passing checks print nothing, and neither does a warning alone (the auto-mode
+    exception missing from the owner's settings)."""
+    if exception == "present":
+        (user_home / ".claude").mkdir(exist_ok=True)
+        (user_home / ".claude/settings.json").write_text(
+            json.dumps(automode.fragment()), encoding="utf-8"
+        )
+    checks = doctor.run_checks(project, offline=True)
+    assert not [c for c in checks if c.status == doctor.FAIL]
+    (auto,) = [c for c in checks if c.name == "auto mode exception"]
+    assert auto.status == (doctor.OK if exception == "present" else doctor.WARN)
+
+    assert lead.setup_failures(project) == []
+    assert start_setup_lines(project, monkeypatch, capsys) == []
+
+
+def test_the_setup_check_makes_no_github_call(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (project / ".claude/settings.json").unlink()  # one FAIL, so the check has work
+    real, asked = subprocess.run, []
+
+    def recording(*args: Any, **kwargs: Any) -> Any:
+        argv = args[0] if args else kwargs["args"]
+        if Path(str(argv[0])).name == "gh":
+            asked.append(list(argv))
+            return subprocess.CompletedProcess(argv, 1, "", "no network")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", recording)
+
+    assert lead.setup_failures(project)
+    assert asked == []
+
+
+def test_a_setup_check_that_raises_is_a_setup_line_and_the_kept_back_list_prints(
+    project: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A `CLAUDE.md` that isn't UTF-8 makes a doctor check raise; `lead start` must
+    still reach its "Kept back" list, with the error as a `setup:` line."""
+    (project / "CLAUDE.md").write_bytes(b"\xff\xfe")
+    monkeypatch.setattr(lead, "tidy_branches", lambda *_: ["kept: probe-branch"])
+
+    (line,) = lead.setup_failures(project)
+    assert line.startswith("setup: ") and "UnicodeDecodeError" in line
+    monkeypatch.setattr(
+        gh,
+        "run",
+        lambda *args, **_: subprocess.CompletedProcess(args, 1, "", "HTTP 404"),
+    )
+    fake_session(project, monkeypatch)
+    capsys.readouterr()
+
+    lead.cmd("start")
+
+    status, kept = capsys.readouterr().out.split("Kept back", 1)
+    assert line in status
+    assert "probe-branch" in kept
+
+
+def test_finish_runs_no_setup_check(
+    project: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (project / ".claude/settings.json").unlink()  # one FAIL, which `start` would print
+    assert lead.setup_failures(project)
+    ran: list[Path] = []
+    real = doctor.run_checks
+    monkeypatch.setattr(
+        doctor,
+        "run_checks",
+        lambda root, **kw: ran.append(root) or real(root, **kw),
+    )
+    monkeypatch.setattr(
+        gh,
+        "run",
+        lambda *args, **_: subprocess.CompletedProcess(args, 1, "", "HTTP 404"),
+    )
+    fake_session(project, monkeypatch)
+    capsys.readouterr()
+
+    lead.cmd("finish")
+
+    out = capsys.readouterr().out
+    assert "Session tidy-up complete" in out
+    assert "setup:" not in out
+    assert ran == []

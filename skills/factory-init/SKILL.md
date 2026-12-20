@@ -1,6 +1,6 @@
 ---
 name: factory-init
-description: Set up the gc-factory delivery method in this repository. Reads the repo, asks the owner a few questions (purpose, cost of failure), writes .factory/config.toml, the CLAUDE.md sections and the docs/ convention from the plugin's templates, maps existing documents onto the convention, offers the GitHub bootstrap and the GitHub settings (branch protection, deleting merged branches), and prints the permission settings for the human to apply. Use when the user runs /gc-factory:factory-init or asks to add the factory to a repo.
+description: Set up the gc-factory delivery method in this repository. Reads the repo, asks the owner a few questions (purpose, cost of failure), writes .factory/config.toml, the CLAUDE.md sections and the docs/ convention from the plugin's templates, maps existing documents onto the convention, offers the GitHub bootstrap, the GitHub settings (branch protection, deleting merged branches), the auto-mode exception and the launcher in one form, writes the permission settings into the setup PR on the owner's yes, and hands over the steps left to the owner. Use when the user runs /gc-factory:factory-init or asks to add the factory to a repo.
 disable-model-invocation: true
 ---
 
@@ -9,12 +9,12 @@ disable-model-invocation: true
 You are installing the gc-factory method in the repository in the current folder. The method is in `${CLAUDE_PLUGIN_ROOT}/templates/docs/AUTOMATION.md`; you don't need to read it all. The templates you install are in `${CLAUDE_PLUGIN_ROOT}/templates/`. The `gc-factory init` command copies them and fills in what it can know; you fill in the rest from the repo and the owner's answers.
 
 Rules for the whole skill:
-- Never edit `.claude/settings.json` or `.claude/settings.local.json`. Permission rules are the human's step (step 8).
-- The one file outside the repository you may edit is the owner's `~/.claude/settings.json`, and only its `autoMode.allow` list, only after the owner says yes in step 8.
+- Never edit `.claude/settings.json` or `.claude/settings.local.json`; permission rules are the owner's. The one exception: when `.claude/settings.json` doesn't exist, step 7 may create it with `gc-factory settings > .claude/settings.json` and no other way, only after the owner's yes, and only in the setup commit. Never change an existing one.
+- The one file outside the repository you may edit is the owner's `~/.claude/settings.json`, and only its `autoMode.allow` list, only after the owner says yes in step 7.
 - Never overwrite an existing document. Map it onto the convention, or merge the factory's sections into it (step 5).
 - Ask before anything that changes the repository on GitHub (labels, milestones, branch protection, a push to the default branch).
 - Every document you write describes the project as it is now. History goes only in `docs/PROJECT_NARRATIVE.md` and the entry files in `docs/narrative/`.
-- Keep it short for the owner: a few questions, then a summary of what you did and the one step left to them.
+- Keep it short for the owner: a few questions in the chat, one form of settings, one form of offers, then a summary of what you did and the steps left to them.
 
 ## 1. Check the repository
 
@@ -37,29 +37,30 @@ Read, without changing anything:
 
 ## 3. Ask the owner
 
-Use AskUserQuestion for the choices, and ask in the chat for the free text. Propose an answer for each from what you read, so the owner can accept it.
+Ask the free-text questions in the chat, then the four setting questions in one form. Propose an answer for each from what you read, so the owner can accept it.
+
+**In the chat:**
 
 1. **The owner's login**: the only account whose issues and comments agents will trust. Propose the one from `gh api user`.
 2. **What the project is for**: its purpose, its motivations, who it is for, what's in and out of scope, and what success looks like. For an existing repo, draft these from the README and ask the owner to correct them.
 3. **The cost of failure**: the project's stage (for example "development; the owner is the only user"), what failures are cheap, and what failures matter (third parties harmed, a bill, a leaked secret, data that can't be recreated, anything public that shouldn't be). Agents use this to judge how much a problem matters, and the owner confirms it at each milestone.
 4. **The commands**: confirm your proposed setup, worktree setup, lint and test commands, and the source paths. For the uv defaults, ask only whether to keep them; if the owner has other commands, pass `--setup-command` (it fills the setup line in `CLAUDE.md` and both setup commands in the config), replace `[checks] lint` and `test` in the config and, in Actions mode only, the names in `[checks] required` (in local mode `required` stays empty). In Actions mode, when a kept workflow runs the lint and tests on pull requests, propose its job names for `[checks] required`. When a kept workflow runs on pull requests but not the lint and tests (for example CodeQL or a docs build), propose `--with-ci` (uv defaults only), which installs `ci.yml` beside it: without it, in Actions mode the merge gate passes any PR whose reported checks pass, with no lint or tests run. In local mode `gc-factory checks` runs them either way; without `--with-ci` local mode gets no nightly workflow (`ci-local.yml`), the one check agents can't influence. A kept workflow that doesn't run on pull requests (a release workflow) changes nothing: `init` installs the CI workflow, nightly included, as usual.
-5. **Infrastructure tool**: does the project use an infrastructure tool other than Terraform (for example OpenTofu, Terragrunt, Pulumi, CloudFormation, Bicep or CDK)? Propose what step 2 found. If yes, propose the tool's file patterns for the owner to confirm; step 4 uses them. For a tool whose program is ordinary code (Pulumi, CDK), settings files alone are not enough: also propose the folder holding the program (for example `deploy/*`), or moving it under `infra/`. If no, leave `paths` unset, so the project follows the plugin's default.
+5. **Infrastructure tool**, only when step 2 found an infrastructure file other than Terraform's: does the project use that tool (for example OpenTofu, Terragrunt, Pulumi, CloudFormation, Bicep or CDK)? If yes, propose the tool's file patterns for the owner to confirm; step 4 uses them. For a tool whose program is ordinary code (Pulumi, CDK), settings files alone are not enough: also propose the folder holding the program (for example `deploy/*`), or moving it under `infra/`. If no, leave `paths` unset, so the project follows the plugin's default. When step 2 found no such file, don't ask, and leave `paths` unset.
 6. **For an existing repo only**: how to map each document you found (step 5): keep it where it is and point the config at it (recommended), or move it into the convention.
-7. **Branch protection on the default branch**: an `AskUserQuestion` with three answers. Protection is a GitHub ruleset that requires a pull request for every change to the default branch and refuses force pushes and its deletion; `gc-factory protect` sets it up, and also turns on GitHub's "automatically delete head branches".
-   - **Protection with the admin bypass** (proposed): the owner can still push to the default branch directly, and so can agents, because they act as the owner's account. It holds every other account.
+
+**In one form:** the four questions below go in one `AskUserQuestion` call, each with its recommended answer first (relies on CC-29: the tool takes up to four questions in one call, and `multiSelect`). Keep each option's description to a line; anything longer goes in one message just before the form. In that message say that each answer is stored in `.factory/config.toml`, which only the owner changes.
+
+7. **Branch protection on the default branch**, three answers. Protection is a GitHub ruleset that requires a pull request for every change to the default branch and refuses force pushes and its deletion; `gc-factory protect` sets it up, and also turns on GitHub's "automatically delete head branches".
+   - **Protection with the admin bypass** (recommended): the owner can still push to the default branch directly, and so can agents, because they act as the owner's account. It holds every other account.
    - **Protection without the bypass**: nobody can push to the default branch directly; every change goes through a pull request.
    - **Not now**: nothing is recorded, and `/gc-factory:factory-doctor` warns until the owner chooses.
-8. **Where the merge check runs**, asked before the autonomy settings: an `AskUserQuestion` with two answers.
+8. **Where the merge check runs** (`[checks] where`), two answers.
    - **Locally (recommended)**: `gc-factory checks` runs lint and tests on your machine for each PR, merged with the latest default branch, and posts the result. GitHub runs the same checks once a night as an independent check, so a fault seen only on a clean machine (a missing dependency, a test that needs local data) shows within a day rather than before the merge. PRs queue for your machine.
-   - **On GitHub Actions**: GitHub runs the checks on each PR. On a private repository (`gh repo view --json isPrivate`) each run bills Actions minutes: say that this is `doctor.ROUGH_MINUTES_PER_PR`, about 5 to 10 billed minutes per merged PR with the one-job template and a test suite of a minute or two (it allows for the runs rebases and rework cause, and about 30 nightly runs a month), that GitHub Free includes 2,000 minutes a month for private repositories, which a busy factory can use in one to two weeks, and that the owner's own allowance is at `https://github.com/settings/billing` (the plugin can't read the plan). Say that the figures are rough, and that `/gc-factory:factory-doctor` replaces them with an estimate from the project's own runs.
-
-   Say that the choice is stored in `.factory/config.toml` as `[checks] where`, which only the owner changes.
-9. **What the project favours**, asked before the autonomy settings: an `AskUserQuestion` with two answers.
+   - **On GitHub Actions**: GitHub runs the checks on each PR. On a private repository (`gh repo view --json isPrivate`) each run bills Actions minutes: in the message before the form, say that this is `doctor.ROUGH_MINUTES_PER_PR`, about 5 to 10 billed minutes per merged PR with the one-job template and a test suite of a minute or two (it allows for the runs rebases and rework cause, and about 30 nightly runs a month), that GitHub Free includes 2,000 minutes a month for private repositories, which a busy factory can use in one to two weeks, and that the owner's own allowance is at `https://github.com/settings/billing` (the plugin can't read the plan). Say that the figures are rough, and that `/gc-factory:factory-doctor` replaces them with an estimate from the project's own runs.
+9. **What the project favours** (`[pace] priority`), two answers.
    - **More parallel work (recommended)**: up to two batch runs at once, batches of about 5 to 8 tasks, phases split into epics when large; faster, with milestones further apart.
    - **More regular check-ins**: one run at a time, batches of about 3 to 4 tasks, phases of about ten tasks; a milestone to review more often, and slower.
-
-   Say that the answer is stored as `[pace] priority`, which only the owner changes.
-10. **Autonomy settings**, asked only after the others: for a low-risk project the owner wants to run with no oversight. An `AskUserQuestion` with `multiSelect`, one option per setting, recommending none. The options: "Resume after the weekly usage reset without waiting for you" (`[limits] weekly_resume = true`); "No milestone sign-off: agents merge each phase's report and carry on" (`[milestones] sign_off = "none"`); "Early-project tiers: agents merge changes to check configuration, `.gitignore` and `Dockerfile`" (`[tiers] early_project = true`), recommended only for a new project that has no settled checks. Tell the owner that CI workflow changes still come to them, because a workflow can read the repository's secrets and ask for write access, so one an agent merged could push or merge around the merge gate.
+10. **Autonomy settings**: for a low-risk project the owner wants to run with no oversight. A question with `multiSelect`, one option per setting, recommending none. The options: "Resume after the weekly usage reset without waiting for you" (`[limits] weekly_resume = true`); "No milestone sign-off: agents merge each phase's report and carry on" (`[milestones] sign_off = "none"`); "Early-project tiers: agents merge changes to check configuration, `.gitignore` and `Dockerfile`" (`[tiers] early_project = true`), recommended only for a new project that has no settled checks. In the message before the form, tell the owner that CI workflow changes still come to them, because a workflow can read the repository's secrets and ask for write access, so one an agent merged could push or merge around the merge gate.
 
 ## 4. Install the templates
 
@@ -98,48 +99,60 @@ Replace every `{{...}}` placeholder `init` listed, from the repo and the owner's
 
 Then run `grep -rn "{{" CLAUDE.md docs .factory` and fill anything left.
 
-## 7. Offer the GitHub settings, then commit
+## 7. Show the offers, ask once, then commit
 
-If `init` wrote `.github/workflows/ci.yml`:
-1. Add the development dependencies to the setup PR yourself: `uv init --bare` if there is no `pyproject.toml`, then `uv add --dev ruff pytest pytest-timeout`. `pyproject.toml` is a file agents can't change through the gate later, so it goes in now.
-2. For an existing project, tell the owner that the merge check fails until the code is formatted with Ruff (the `checks` job on every PR in Actions mode, `gc-factory checks` in local mode), and that agents can merge nothing while it does. Offer two commits in the setup PR, each apart from the setup commit:
-   - a formatting-only commit, `uv run ruff format .`, named in a new `.git-blame-ignore-revs` so blame skips it;
-   - Ruff's automatic lint fixes, `uv run ruff check --fix .`, as a separate commit that is *not* named in `.git-blame-ignore-revs`, because those fixes can change behaviour. Run the test command before and after it, and drop the commit if a test fails after it that passed before.
-3. Then run `uv run ruff check .` and tell the owner how many lint errors are left: `checks` stays red until they are fixed. Also say that `.git-blame-ignore-revs` names the formatting commit by its hash, so it works only if the PR is merged with a merge commit (a squash merge gives the commit a new hash).
+If `init` wrote `.github/workflows/ci.yml`, add the development dependencies to the setup PR yourself: `uv init --bare` if there is no `pyproject.toml`, then `uv add --dev ruff pytest pytest-timeout`. `pyproject.toml` is a file agents can't change through the gate later, so it goes in now.
 
-If the owner declines the commits, the handover says `checks` stays red until that is done.
+**Show.** Gather what each offer would change, changing nothing yet, and show it all in one message:
+- **The GitHub bootstrap:** what `gc-factory bootstrap --dry-run` prints: the labels and one milestone per phase in the plan, created on GitHub.
+- **Branch protection,** if the owner chose it in step 3 and the default branch exists on the remote: what `gc-factory protect --dry-run` prints. If it says the plan doesn't offer rulesets (a private repository on GitHub's free plan), say so in one line; it still turns on deleting merged branches. If the repository has no commits yet, there is no offer: the handover tells the owner to run `gc-factory protect` after their first push.
+- **The auto-mode exception,** unless the owner doesn't use auto mode: run `gc-factory automode` and show the fragment it printed, which would go in `autoMode.allow` of the owner's `~/.claude/settings.json`. If its last line says the file already has the entry, say so; there is no offer. Auto mode's classifier has refused agents' task-branch pushes in a form the snippet's allow rules were expected to match, and the cause is unknown: Claude Code's documentation says such rules resolve before the classifier. The plain push forms cover the allow rules' side, and this exception covers the classifier's side. Its exceptions are read only from the owner's own settings, never from a project or a plugin, so the plugin can't ship one. Tell the owner in two lines:
+  - it lets agents push, force-push with `--force-with-lease` and delete branches named `task-<ID>-<slug>`, and open PRs from them, in a repository with `.factory/config.toml`;
+  - it doesn't cover pushes to the default branch, pushes that don't name their task branch, any other force push, or changes to repository settings, rulesets, branch protection or Claude Code's permission settings.
+- **The owner's own-terminal launcher:** Claude Code puts `gc-factory` on the PATH only in its own shell, so a command the owner runs elsewhere fails with "command not found". Run `gc-factory launcher`; if it says `missing`, the offer is `gc-factory launcher --install`, which writes only `~/.local/bin/gc-factory`, never over another file. Otherwise there is no offer.
+- **The permission settings,** when `.claude/settings.json` doesn't exist: what `gc-factory settings` prints, which would be written as `.claude/settings.json` in the setup commit. Say that the snippet denies agents' edits to it, that a change to it is Tier C, and that the owner approves it again by merging the setup PR. When the file exists, there is no offer: the handover asks the owner to merge the snippet into it.
+- **The formatting commits,** for an existing project when `init` wrote `ci.yml`: the merge check fails until the code is formatted with Ruff (the `checks` job on every PR in Actions mode, `gc-factory checks` in local mode), and agents can merge nothing while it does. Say what `uv run ruff format --check .` reports, and that the offer is two commits in the setup PR, each apart from the setup commit: a formatting-only commit, and Ruff's automatic lint fixes, which can change behaviour.
 
-Offer the GitHub bootstrap, saying exactly what it creates (`gc-factory bootstrap --dry-run` prints it): the labels and one milestone per phase in the plan. It changes the repository's settings, so run it only if the owner says yes.
+**Ask once.** Then ask in one `AskUserQuestion` call (relies on CC-29), with only the questions that have an offer:
+- **Which of these should I apply?** With `multiSelect`, one option per offer shown of the first four above, each saying in one line what it changes and where (for example "Bootstrap: creates the labels and phase milestones on GitHub"). When only one of them has an offer, ask it as yes (recommended) or no instead, because a question needs two options.
+- **Write the permission settings into the setup PR?** Yes (recommended) or no.
+- **Add the formatting commits?** Yes (recommended) or no.
 
-Then, if the owner chose protection in step 3:
-- **If the default branch exists on the remote:** run `gc-factory protect --dry-run` and show its output. Run `gc-factory protect` only if the owner says yes. If the owner declines, take the `[branch_protection]` section out of the new `.factory/config.toml` again (comment it out as the template has it), so the config never records protection the owner turned down.
-- **If the repository has no commits yet:** tell the owner to run `gc-factory protect` after their first push.
-- If it says the plan doesn't offer rulesets (a private repository on GitHub's free plan), say so in one line and carry on; it still turns on deleting merged branches.
+Take no offer before its dry run or fragment has been shown, and none the owner didn't choose.
 
-Then commit:
-- **If the default branch exists on the remote:** create the branch `task-factory-init`, commit (`chore: set up the gc-factory delivery method`), push it (`git push -u origin task-factory-init`), and open a PR. The files are Tier C, so the owner merges it. Don't merge it yourself.
-- **If the repository has no commits yet:** commit on the default branch locally, and tell the owner to push it (`git push -u origin <branch>`): pushing to the default branch is theirs.
+**Apply** each chosen offer:
+- **Bootstrap:** run `gc-factory bootstrap`.
+- **Protection:** run `gc-factory protect`. If the owner didn't take this offer, take the `[branch_protection]` section out of the new `.factory/config.toml` again (comment it out as the template has it), so the config never records protection the owner turned down.
+- **The auto-mode exception:** edit `~/.claude/settings.json` with your file-editing tools, which ask the owner before changing a file outside the project:
+  - create the file, or `autoMode` or `autoMode.allow`, if it is missing;
+  - put `"$defaults"` first in `autoMode.allow` if it isn't there, because without it the list replaces Claude Code's built-in exceptions;
+  - add the entry once, word for word from the fragment. If `gc-factory automode` said the file has a task-branch entry in another wording, show the owner both and ask whether to replace it;
+  - change nothing else: not `autoMode.environment`, `soft_deny`, `hard_deny` or `classifyAllShell`, and no other key.
 
-## 8. Hand over the settings step
+  Run `gc-factory automode` again: its last line should say the file has the entry.
+- **The launcher:** run `gc-factory launcher --install`.
+- **The permission settings,** on yes: run `mkdir -p .claude`, then `gc-factory settings > .claude/settings.json`, so the file is the snippet exactly; never type or edit it yourself. Add it to the setup commit. If Claude Code or auto mode refuses the write (relies on CC-30), don't try another way: the handover's step 2 gives it to the owner. On no, the handover gives the owner the same commands.
+- **The formatting commits,** on yes:
+  - a formatting-only commit, `uv run ruff format .`, named in a new `.git-blame-ignore-revs` so blame skips it;
+  - Ruff's automatic lint fixes, `uv run ruff check --fix .`, as a separate commit that is *not* named in `.git-blame-ignore-revs`, because those fixes can change behaviour. Run the test command before and after it, and drop the commit if a test fails after it that passed before.
 
-Run `gc-factory settings` and show its output. Tell the owner, in a few lines:
-- merge this into `.claude/settings.json` (create the file if it doesn't exist), adding the project's own build, lint and test commands to `allow` (the snippet already allows the uv defaults); agents can't make this change, by design;
-- while the code is unformatted, if the owner declined the formatting in step 7, the uv defaults fail: in Actions mode the `checks` job of every PR stays red, and in local mode `gc-factory checks` (the merge check) fails instead, so agents can merge nothing either way;
-- then run `/gc-factory:factory-doctor` to check the setup;
-- then write or confirm the first phase in `docs/PROJECT_PLAN.md` and run `/gc-factory:lead-start`.
+  Then run `uv run ruff check .` and tell the owner how many lint errors are left: `checks` stays red until they are fixed. Also say that `.git-blame-ignore-revs` names the formatting commit by its hash, so it works only if the PR is merged with a merge commit (a squash merge gives the commit a new hash).
 
-Then offer the auto-mode exception, unless the owner doesn't use auto mode. Auto mode's classifier has refused agents' task-branch pushes in a form the snippet's allow rules were expected to match, and the cause is unknown: Claude Code's documentation says such rules resolve before the classifier. The plain push forms cover the allow rules' side, and this exception covers the classifier's side. The classifier's exceptions are read only from the owner's own `~/.claude/settings.json`, never from a project or a plugin, so the plugin can't ship one. Run `gc-factory automode`, and tell the owner in two lines:
-- it lets agents push, force-push with `--force-with-lease` and delete branches named `task-<ID>-<slug>`, and open PRs from them, in a repository with `.factory/config.toml`;
-- it doesn't cover pushes to the default branch, pushes that don't name their task branch, any other force push, or changes to repository settings, rulesets, branch protection or Claude Code's permission settings.
+**Commit:**
+- **If the default branch exists on the remote:** create the branch `task-factory-init`, commit (`chore: set up the gc-factory delivery method`), push it (`git push -u origin task-factory-init`), and open a PR. Name `.claude/settings.json` in the PR description if you wrote it. The files are Tier C, so the owner merges it. Don't merge it yourself.
+- **If the repository has no commits yet:** commit on the default branch locally; the handover tells the owner to push it.
 
-Show the fragment it printed and ask whether to add it to `~/.claude/settings.json`. If its last line says the file already has the entry, say so and change nothing. If the owner says no, skip it. On yes, and only then, edit `~/.claude/settings.json` with your file-editing tools, which ask the owner before changing a file outside the project:
-- create the file, or `autoMode` or `autoMode.allow`, if it is missing;
-- put `"$defaults"` first in `autoMode.allow` if it isn't there, because without it the list replaces Claude Code's built-in exceptions;
-- add the entry once, word for word from the fragment. If `gc-factory automode` said the file has a task-branch entry in another wording, show the owner both and ask whether to replace it;
-- change nothing else: not `autoMode.environment`, `soft_deny`, `hard_deny` or `classifyAllShell`, and no other key.
+## 8. Hand over
 
-Run `gc-factory automode` again: its last line should say the file has the entry.
+Give a short summary: the files written, the documents mapped, the PR link, whether the bootstrap ran, which GitHub settings are on (branch protection, with or without the bypass, and deleting merged branches), whether the auto-mode exception and the launcher were added, and whether `.claude/settings.json` is in the setup PR.
 
-Then offer the owner's own-terminal launcher: Claude Code puts `gc-factory` on the PATH only in its own shell, so the commands you've told the owner to run themselves fail with "command not found" elsewhere. Run `gc-factory launcher`, and if it says `missing`, ask whether to run `gc-factory launcher --install` (it writes only `~/.local/bin/gc-factory`, never over another file); run it only if the owner agrees.
+Then list only the steps left to the owner, numbered, each with why only the owner can take it:
+1. **Merge the setup PR:** its files are Tier C, which only the owner merges. For a repository with no commits yet, this step is instead the owner's push of the default branch (`git push -u origin <branch>`), because pushing to the default branch is theirs, followed by `gc-factory protect` if they chose protection.
+2. **When `.claude/settings.json` isn't in the setup PR:** if the file didn't exist (the owner said no, or the write was refused), create it with `mkdir -p .claude`, then `gc-factory settings > .claude/settings.json`; if it existed, merge into it the snippet `gc-factory settings` prints, which you show here. The snippet denies agents' edits to it, and a change to it is Tier C.
+3. **Run `/gc-factory:lead-start`:** only the owner starts the lead's session. It first runs the setup check (the doctor's offline checks) and shows the fix for anything that fails, then starts the architect for the first phase.
 
-Finish with a short summary: the files written, the documents mapped, the PR link, whether the bootstrap ran, which GitHub settings are on (branch protection, with or without the bypass, and deleting merged branches), whether the auto-mode exception was added, and the settings step left to the owner.
+Number the steps that apply, so the default case has two. Then, in a line each, only when they apply:
+- if the project's own build, lint or test commands differ from the uv defaults, the owner adds them to `allow` in `.claude/settings.json`, or agents are asked for permission each time they run one;
+- if the owner declined the formatting commits, the uv defaults fail while the code is unformatted: in Actions mode the `checks` job of every PR stays red, and in local mode `gc-factory checks` (the merge check) fails instead, so agents can merge nothing either way.
+
+End by saying that the first batch may show Claude Code's warning that a workflow is expensive: this is expected, and the lead paces batches by `gc-factory usage`. `/gc-factory:factory-doctor` runs the full check, GitHub included, at any time.

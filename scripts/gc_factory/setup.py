@@ -3,7 +3,7 @@
   gc-factory init --owner LOGIN [--name NAME]
                   [--source src/*] [--setup-command CMD] [--with-action] [--with-ci] [--checks local|actions]
                   [--dry-run] [--admin-bypass | --no-admin-bypass]
-  gc-factory settings                 # the settings snippet for the human, filled in
+  gc-factory settings                 # the settings snippet, filled in, for the owner to approve
   gc-factory upgrade [--dry-run]      # replace the method and CLAUDE.md's factory sections,
                                       # and add documents the convention gained
 
@@ -22,8 +22,10 @@ the project was set up (`added_doc_paths`: `docs/RISKS.md` and the operating not
 starts importing operating notes the project already had, it names them for the owner to read.
 
 The files these commands write are Tier C: the skill commits them to a branch and opens a
-PR for the human to merge. Agents never write `.claude/settings.json`; `settings` prints the
-snippet for the human to apply.
+PR for the human to merge. `settings` prints the permission snippet. When the project has no
+`.claude/settings.json`, factory-init writes it, on the owner's yes, with
+`gc-factory settings > .claude/settings.json` into that PR (decision record 0071); otherwise
+the owner applies it. Agents never edit the file after setup.
 """
 
 from __future__ import annotations
@@ -428,7 +430,7 @@ def cmd_init(args: argparse.Namespace) -> None:
         for target, left in todo.items():
             print(f"  {target}: {' '.join(left)}")
     print(
-        "next: fill the placeholders, commit to a branch, open a PR; then `gc-factory settings` for the human"
+        "next: fill the placeholders, commit to a branch, open a PR (with `.claude/settings.json` on the owner's yes)"
     )
 
 

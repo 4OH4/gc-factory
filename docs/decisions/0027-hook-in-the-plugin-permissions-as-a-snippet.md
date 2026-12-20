@@ -1,6 +1,6 @@
 # 0027: The compaction hook ships in the plugin; permissions are a snippet the human applies
 
-- **Status:** Accepted
+- **Status:** Accepted. Amended by [0071](0071-factory-init-writes-a-new-settings-file-on-the-owners-yes.md): `factory-init` may write a new settings file into the setup PR, on the owner's yes
 - **Date:** 2026-11-29
 - **Related:** [0019](0019-lead-context-checkpoint-and-compaction-hook.md), [0026](0026-one-gc-factory-launcher.md); [extraction map: settings, hooks and templates](../EXTRACTION_MAP.md#settings-hooks-and-templates); [`hooks/hooks.json`](../../hooks/hooks.json)
 
