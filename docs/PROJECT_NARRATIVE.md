@@ -410,3 +410,403 @@ On the first alpha-test project the lead stayed open all day to watch a training
 Phase 4B fixed what the owner's analysis of the first alpha-test project found in the plugin's own defaults. A project can now run its merge check locally instead of on GitHub Actions, whose cost had stopped the alpha-test project's merges. Agents leave their worktrees clean. Long work stays out of a delivery manager's rounds, and `gc-factory watch` watches it with a script. Narrative entries are files, and settings changes are questions in PRs of their own. The plugin reached 0.3.0, both projects run it from the owner's installed copy, and this repo's `main` is protected. Agents merged 39 of the 58 plugin PRs (67%), below the target of 80%, because most of the phase changed the gate and the method, which go to the owner by rule. No PR needed a size waiver.
 
 The known-risks document grew to eight entries as each new control was checked for what it really stops. Task 107, the amount of parallel work as a setup choice, carries forward with task 28, which the owner holds. The [milestone report](milestones/phase-4B.md) has the measures, a status for every friction item and follow-up, and a proposal of two process tasks for Phase 5's start. The cost of failure is unchanged.
+
+## 2026-12-15: A rebase that leaves a PR's commits unchanged keeps its review
+
+In Phase 4B, 10 PRs (#122, #123, #140, #141, #146, #147, #155, #157, #160, #170) went back to `needs-review` after a rebase onto a newer `main`, because a rebase gives each commit a new SHA and committer date, and those are what the queue's test of a review read. Each cost a reviewer's run or the lead's acceptance by hand, though most rebases changed none of the PR's own lines. `gc-factory tier queue` now keeps the review when its `Checked at` line names the earlier head and `git range-diff` pairs each of the PR's commits, in order, with `=`. Anything else (a changed, added, dropped or reordered commit, a merge commit, a commit it can't read or fetch, or a commit that changes a file whose content or mode `range-diff` can't compare) sends the PR to review as before. The independent reviews of PR #234 found three such cases, each of which lets two different versions compare equal. `range-diff` shows every change to a binary file, or to a text file that `.gitattributes` marks `-diff` such as many lock files, as "Binary files differ". For a file whose `diff` attribute names a driver it compares the driver's text conversion, which may drop content; any named driver is excluded, built-in ones such as `diff=python` included, because what a driver does is set in each checkout's git config. And it doesn't show the mode of a file a commit adds, so a new file swapped for a symlink, or given the executable bit, during a rebase still pairs; a new file whose mode isn't 100644 is excluded. A rebase onto changes near the PR's lines shows as changed too, because `range-diff` compares context lines: that fails towards a review. The Delivery review must still name the new head, and the merge gate is unchanged. GitHub serving the old head by its SHA after the force push is register entry GH-19 in `docs/DEPENDENCY_ASSUMPTIONS.md`.
+
+## 2026-12-15: The rule 7 name check stays a hand-run check
+
+Rule 7 in `CLAUDE.md` keeps the source project's names out of this public repo except in a
+few listed places, and `CLAUDE.md` "Checks" has a `grep` to run before each PR. The Phase 4B
+milestone report found that delivery reviews had skipped that `grep` twice, and Phase 5's
+first batch planned task #223 to turn it into a test, so CI would run it on every PR
+(PR #228).
+
+The owner dropped the task. A test run on every PR is more machinery than this risk needs,
+and the owner accepts the risk that a name gets through when nobody runs the `grep`; the
+acceptance is in the Phase 5 Phase Log (#215). PR #228 closed unmerged, #223 closed as not
+planned, and the Phase 5 design and the plan no longer list it. The `grep` in `CLAUDE.md`
+"Checks" stays the check.
+
+## 2026-12-15: The lead waits on a local poller
+
+The lead no longer runs a status check every 15 minutes. It starts `gc-factory status --since <T> --wait` as a background command, which reads GitHub every 5 minutes without a model turn and exits only when the owner's account has done something the lead acts on: merged a PR, commented, let a PR conflict or stall, filed a triage request, or the nightly result changed. The exit wakes the lead with `news:` lines, the usual report and a `next:` line to start it again. Another account's activity never wakes it, because on a public repository anyone can comment or open a PR ([0056](decisions/0056-the-driver-stays-on-the-owners-machine.md)). Nor do the lead's own Phase Log notes, which post as the owner's account: `gc-factory log note` now ends each with a hidden marker line that the waiter skips. Idle shutdown is now the waiter's `--idle-after 45m` exit rather than three quiet checks.
+
+The reasons: no model turn while nothing changes (the old check could take 96 turns a day), a merge noticed within 5 minutes rather than 15, and only the owner's account waking a model ([0057](decisions/0057-the-lead-waits-on-a-local-poller.md), which supersedes that part of [0022](decisions/0022-status-checks-and-the-pr-queue.md)). The PR queue and the 20- and 50-minute rules for stalled PRs stay; a stalled PR is reported again at 40 and 60 minutes so the take-over still has a line to act on, and then no more until its head commit or stage changes, so a PR held for a good reason doesn't wake the lead every 20 minutes. A waiter records the Claude Code session that started it and ends once that session has gone, so a waiter left behind can't block the next session's; the register gains CC-16 for the environment variable this reads.
+
+## 2026-12-15: The owner's own terminal can run gc-factory
+
+Claude Code puts the plugin's `bin/` on the PATH only in its own shell, so in the owner's
+terminal every instruction to run `gc-factory doctor`, `protect` or `automode` failed with
+"command not found". On 14 December the lead hand-installed a small launcher on the owner's
+machine; the owner asked for it to ship with the plugin (task #224).
+
+`gc-factory launcher` now says whether the owner's terminal can run `gc-factory` and prints the
+launcher; `--install` writes it to `~/.local/bin/gc-factory`, never over a file it didn't write.
+The launcher finds the installed plugin through `installed_plugins.json` on each run, so it
+survives updates. `doctor` warns (never fails) when the terminal can't run the command, and
+`factory-init` and `factory-doctor` offer the install. The dependency on Claude Code's record
+is entry CC-15 in `docs/DEPENDENCY_ASSUMPTIONS.md`.
+
+## 2026-12-15: Phase 5 scripts the batch loop and keeps the driver local
+
+Phase 5 was planned as two changes: the delivery manager's batch loop as a workflow script, and lead sessions started by GitHub events or schedules through cloud routines. On 2026-12-15 the owner kept the first and dropped the second. The repository is public, so any account could start an event-driven session, and the owner won't let outside accounts drive sessions that act with the owner's access ([0056](decisions/0056-the-driver-stays-on-the-owners-machine.md)).
+
+The design (`docs/phases/phase-5.md`) follows that direction. The lead runs each batch as a workflow script that takes every task through the same steps and calls a model only for the work and for the delivery manager's judgement calls, whose brief shrinks to those rules. Delivery becomes one command, `gc-factory deliver`. The lead's 15-minute check gives way to `gc-factory status --wait`, a local poller that wakes the lead only when the owner's account acts. A live run of the Workflow tool comes first, because the design rests on behaviour nobody has seen. Success is measured in tokens: the exit batch should cost a third fewer orchestration tokens per merged PR than Phase 4B's last batches, read from session transcripts.
+
+The plan's Phase 5 entry, its risk line about cloud sessions, the findings document and the deferred-work entry that waited on routines were updated to match.
+
+## 2026-12-16: delivery becomes one command, `gc-factory deliver`
+
+Until now the delivery manager took each reviewed PR through about ten commands by hand: the merge check, the classification, writing and posting the Delivery review, the gate's dry run and merge, or for Tier C the comment read, the ready mark and the `merge-now` refresh. Nearly all of it was mechanical, and it cost the delivery manager tokens on every PR.
+
+`gc-factory deliver <P>` now does the mechanical part in order and stops, saying why, at each point that needs judgement: a failed merge check (the PR's code or the machine), a merge block or gate refusal, a missing evaluation, a head that moved, a missing independent review or an open "For human review" item, and for Tier C a `hold` label or the owner's comments still to read. It merges only by calling the gate's own merge (`tier.cmd_merge`), and posts at most one Delivery review per head, and only once the independent review is in and "For human review" is settled, as the gate reads them, so `Verdict: merge` never stands ahead of the review. Because the Delivery review now has a fixed form, the delivery manager's "test-only rework, no second review" and "wording-only rework, no second review" statements, which used to go in it, become PR comments of their own, posted before the command runs under the `**Triage:**` heading, an agent heading the lead's waiter skips and no gate check reads. The delivery manager's steps 7 and 8 became one step that runs it and acts on its last line, and its brief fell by 64 words. The judgement stays with a model, which is what the owner asked to keep; the batch workflow planned for this phase calls the same command.
+
+## 2026-12-16: fewer owner merges, without loosening a limit
+
+The owner had become the merge bottleneck: lead sessions ended waiting for a merge, and most of what the owner merged was sensible. Two sources stood out. In this repo, 9 of the owner's last 20 merges were Tier C only through `needs-human`, mostly changes to the merge gate's own code. In the owner's alpha-test project, about 10 of the owner's 25 merges were small `CLAUDE.md` edits adding know-how about how work runs. The owner rejected a Tier D with a threshold that would let agents merge Tier C, and an "owner at hand" label, and chose two changes instead.
+
+In this repo, the code that enforces the limits will be reviewed once per release, in the release PR, rather than one PR at a time. That rests on agents running only the installed plugin: in Phase 5 a delivery manager had run `bin/gc-factory deliver` from the checkout, because the installed copy lacked it, so `gc-factory` will refuse to merge or post a status from a checkout of the repo it acts on (#263). A development script gives the owner every change to control code since the last release (#264), and the cost of failure says so (#266). Changes that widen what agents may merge or decide still go to the owner per PR, as do changes to code that does its harm when run from a checkout, such as how `usage` handles the login token. See [decision record 0059](decisions/0059-control-code-reviewed-at-each-release.md).
+
+In the plugin, know-how moves out of `CLAUDE.md` into the operating notes, `docs/OPERATING.md`, which `CLAUDE.md` imports so every agent still reads it, and which agents change as Tier B work (#265). `CLAUDE.md` keeps the limits and says the notes can't override it; the reviewer checks every change to the notes, and the gate sends any import inside them to the owner. Existing projects get the file only through their upgrade PR, and their leads propose moving their own text. See [decision record 0060](decisions/0060-operating-notes-in-a-tier-b-file.md).
+
+Both are a Phase 5 epic. The Phase 5 design and plan gain it in #267.
+
+## 2026-12-16: the merge gate requires a review of the head
+
+The merge gate used to accept any "Independent review" from the owner's account, even one written before a rework changed the PR. `gc-factory tier queue` already knew better and showed such a PR at `needs-review`, but the gate and `gc-factory deliver` didn't ask. PR #251 showed the gap on itself: after its first review's fix, `deliver --dry-run` said it would merge, though the queue said it needed a second review. Only the delivery manager's judgement held it back, and the batch workflow planned for this phase takes that judgement out of the step.
+
+The gate now refuses a PR whose latest review doesn't cover the head, by the queue's own test, so the gate and the queue agree on when a review still counts. `deliver` stops on the same check before it posts a Delivery review, and its dry run stops where a real run would. The check sits in the gate rather than only in `deliver` because every agent merge passes the gate. The second-review exemptions (test-only and wording-only rework, the lead accepting what is left, a rebase that keeps the review) still pass. A rework followed by a rebase is refused until a second review, as the queue already showed. The delivery manager's "no second review" statement moved from the borrowed `**Triage:**` heading to its own, `**No second review:**`, and the lead-milestone skill now merges its report PR with `gc-factory deliver`. See [decision record 0058](decisions/0058-the-gate-requires-a-review-of-the-head.md).
+
+## 2026-12-16: Phase 5 design revised after the live Workflow run
+
+The live run of the Workflow tool (#217) confirmed the batch-workflow route but broke one thing the batch workflow (#229) relied on: the plugin's clean-tree hook can't send an agent given a schema back, because it fires only after the agent has returned its answer. It also found that a workflow agent's worktree is kept, still holding its branch, when the agent commits or leaves files, which stops the next agent from checking that branch out. And each agent start costs about 35,000 to 40,000 tokens of context.
+
+The design now has each test author and worker end by running a new command, `gc-factory workflow release`. It reports anything left in the worktree, saves it as a commit other agents can read, and frees the branch. The script restarts an agent that left work, once. The delivery step settles the task's worktrees as well. A separate checking agent after every agent was the alternative; it was rejected because it would add two or three agent starts per task, a large share of the phase's token target. The commands, and `lead start` treating `worktree-wf_*` branches as agent placeholders, are a new task (#256), ahead of #229.
+
+The switch-over (#230) loses its fallback, a background delivery manager running the workflow, because a background subagent has no Workflow tool. Since a workflow stops with its session, a cut-off run is not resumed: the next session starts a new run with the open work as carried items.
+
+The owner also decided to narrow the merge gate's rework route: a rework skips a second review only when every commit since the review is a `test:` commit (#257). That removes the wording-only exemption, and #230's judgement brief starts from the narrower rule.
+
+The batch workflow stays a JavaScript file under `scripts/`, and #229 extends rule 1 to say so, which the owner had held until the live run showed the route works.
+
+## 2026-12-16: Release 0.4.0
+
+The plugin's version is raised to 0.4.0 in the manifest, `gc-factory version`, `pyproject.toml` with `uv.lock`, and the method template's version line. Claude Code installs an update only when the manifest's version has risen (CC-13), so this is what carries the work merged since 0.3.0 to the installed copy, including `gc-factory deliver` and `gc-factory status --wait`.
+
+The owner called the release on 2026-12-16. It comes before task #263, which makes `gc-factory` refuse to merge when its code runs from a checkout of the repository it acts on. After #263, this repo can merge only with the installed copy, so that copy needs `deliver` first. Release PR: task #269.
+
+## 2026-12-16: a rework skips a second review only when it is test commits
+
+The merge gate let a rework through without a second review when a **Resolved** line named the head and no commit since the review was a `feat` commit. A `fix:`, `refactor:` or `docs:` rework could then merge on the delivery manager's word that it changed no behaviour. The batch workflow planned for this phase runs delivery with no model in the loop, so that word would come from a short judgement call and the gate would be the only fixed check left.
+
+The owner chose to narrow the route: it now holds only when every commit after the reviewed one is a `test:` commit (a `test` type, with an optional scope or `!`, at the start of the message). Any other commit, a wording change included, needs a review that covers the head, so `gc-factory tier queue` shows it at `needs-review` and `tier merge` and `deliver` refuse it. The wording-only exemption from a second review is gone from the briefs, the lead's start skill and the method template. Workers commit tests added in a rework as `test:` commits of their own, and the delivery manager still reads the diff, because a commit type can be wrong. The owner weighed leaving the route as it was, and also requiring a `**No second review:**` comment naming the head, which would have written the same judgement down without narrowing it. See [decision record 0061](decisions/0061-a-rework-skips-a-second-review-only-when-it-is-test-commits.md).
+
+## 2026-12-16: Every triage comment carries the heading
+
+The lead's waiter ([0057](decisions/0057-the-lead-waits-on-a-local-poller.md)) skips a comment whose first line is an agent heading, because agents post as the owner's account. Its list now has four headings: `Independent review`, `Delivery review`, `Evaluation scores` and `Triage:` (the last added in PR #248). Only the architect's "became a task" comment began with `**Triage:**`, so its other comments on a triaged request (moved to a later phase, a `needs-human` question, closed) still woke the lead for a turn that found nothing to do.
+
+The architect brief now says that every comment on a request it triages starts with `**Triage:**`, whatever the outcome, so a triage request wakes the lead once. This extends record 0057's list and reverses nothing, so there is no new record. The same PR corrects `docs/REVIEW.md` lines that described an unmerged check as present and adds four failure patterns from PRs #247, #249 and #251.
+
+## 2026-12-16: The Workflow tool, tried live
+
+Task #217 ran Claude Code's Workflow tool from the lead's session, with no-op agents and the owner at hand, to test what the batch workflow (#229) and the switch-over (#230) assume before either is built. The results are in `docs/PHASE_5_FINDINGS.md`, "What a live run showed", and five new entries in `docs/DEPENDENCY_ASSUMPTIONS.md` (CC-17 to CC-21).
+
+The six assumptions held, with three limits: a start without a prompt held in auto mode only, `gc-factory` commands without a prompt held in auto mode only, and the script path held for the session's scratch folder only. The list:
+- the lead stays free and is woken when a workflow ends;
+- a start needs no prompt or rule in auto mode;
+- the plugin's agents run in worktrees and return structured results (for agents given a schema);
+- they run `gc-factory` without a prompt (in auto mode);
+- a script runs by path from outside the project;
+- a headless `claude -p` run can start a plugin agent.
+
+The route goes ahead as designed.
+
+Two results change what #229 must do. The plugin's clean-tree hook can't send back a workflow agent that was given a schema: it fires, but only after the agent has returned its result. An agent with no schema returns through `SubagentHandback`, and the hand-back hook for it was not tried. So the workflow checks each agent's tree itself. And a workflow's worktrees are `wf_<run id>-<n>`, with `worktree-wf_*` branches, which `lead start` lists but doesn't yet treat as agent leftovers. A background subagent has no Workflow tool, which closes the design's first fallback; it isn't needed. Closing the session stops a running workflow, and `resumeFromRunId` in the resumed conversation restarts any agent that hadn't finished.
+
+## 2026-12-16: Workflow worktree commands
+
+The live run of the Workflow tool (task 217) showed that a workflow agent's worktree outlives it when the agent commits or leaves files, and that the clean-tree hook cannot send back an agent that has already returned its answer. A kept worktree holds its branch, so the next agent cannot check that branch out.
+
+`gc-factory workflow` now gives the batch workflow's agents commands for this. `release` is a build agent's last step: it reports whether its tree is clean and pushed, saves anything left as a commit under `refs/gc-factory/leftover/<folder>` (which any worktree can read) and detaches the worktree from its branch. `step` is the mechanical agent's call between stages: a usage reading, settling or freeing worktrees, and delivery of a PR only when the queue says it is ready. Nothing here removes a dirty or locked worktree, uses `--force` or changes a file. `lead start` treats `worktree-wf_*` branches as placeholders and deletes leftover refs whose worktree is gone.
+
+Relies on CC-19 in `docs/DEPENDENCY_ASSUMPTIONS.md`.
+
+## 2026-12-16: Workflow worktree follow-ups
+
+Reviews of the workflow worktree commands (task 271) changed four behaviours. `step --free` now also finds a worktree stopped mid-rebase on the branch, saves its files as a leftover and ends the rebase with `git rebase --quit`, so the branch can be checked out again; it skips registered worktrees whose folder is gone. A removed worktree whose placeholder branch can't be deleted, or whose check timed out, reports `removed` with a `branch_error`.
+
+`lead start` no longer deletes a leftover ref that holds commits no remote branch has, or whose commits can't be checked: it lists the ref under "Kept back". This replaces the earlier rule that deleted every leftover ref whose worktree was gone. Leftover refs the scripts write always hold such a commit, so they stay listed until someone deletes them; a way to clear them is a follow-up.
+
+## 2026-12-17: batch 11's follow-ups join Phase 5 before the exit batch
+
+Batch 11's reviews of the batch workflow (#229, PR #279) and the switch-over (#230, PR #281) found no defect, but found gaps that matter once the workflow runs batches unattended: a `rework` answered after a review went straight to delivery, so only the delivery manager's brief kept a "test-only" rework from merging unread; there was no way to ask for a review alone; a refused delivery was labelled as a queue stage; six routing rules had no test; and an agent that hangs before its PR is ready for delivery gave the lead no signal at all. PR #276's reviews added that leftover refs the scripts write are never deleted, and the phase's reviews had seen the waiter wake the lead on a mere mention of the **Needs human:** marker four times.
+
+The architect filed five tasks and put all of them before the exit batch, the first batch the workflow runs: #287 (the script's routing), #288 (the waiter reports a hung workflow agent and the lead restarts its run), #286 (leftover refs; the workflow command tests outside a git checkout), #285 (the marker) and #289 (text that still describes the old batch flow). The exit batch needs a release in any case, and briefs and hooks reach both projects only through one. The reviewers had asked for a per-agent time limit in the script; a workflow script has no clock and `agent()` takes no time limit, so the limit sits with the lead's waiter, which reads the run's records on the owner's machine. Size counting for a stacked PR was carried forward rather than filed: the count corrects itself once the lower PR merges, and stacking was a one-off. The design also corrects its statement of #265's `@` rule, redraws #263's line to #266, and adds #252, #256, #257, #272 and #277 where the design or the plan left them out (`docs/phases/phase-5.md`, `docs/PROJECT_PLAN.md`).
+
+## 2026-12-17: The briefs and method describe batches run as the batch workflow
+
+Task 230 (PR #281) made every batch a run of the batch workflow: the lead starts the run, the script starts the test authors, workers and reviewers, and the delivery manager only makes judgement calls. PR #281 changed the lead's skill, the delivery manager's brief and the method's description of the loop. Task 289 brings the text elsewhere into line:
+
+- The test author, worker and reviewer briefs say the batch workflow starts them (the lead, for a one-off), and a test author reports instead of "giving the delivery manager" its result.
+- A chain's tasks run as separate tasks, in order, each with its own branch and PR, once the one before has merged. The one-PR chain instructions are gone from the worker and reviewer briefs, `templates/CLAUDE.md` and the method (§5.6, §8 step 2). The `gc-factory` commands' own support for a chain stays for when the workflow takes one, and `docs/DEFERRED_WORK.md` records it.
+- The compaction hook asks the summary to keep each running workflow run (its run ID and items), not each running delivery manager. The method (§11) and `docs/LEAD_CONTEXT.md` quote the same text, and after compaction the lead checks the runs listed in its handoff note.
+- The milestone skill sends a fix requested during the owner's review to a one-off worker and then into a run `from: "needs-review"`.
+- `templates/CLAUDE.md` names the batch workflow's delivery step as what merges Tier A and B, through `gc-factory tier merge`.
+
+Task 288's scope grows. PR #291 narrowed the waiter's match of a **Needs human:** marker to a line start, which cut six false wake-ups but missed both real items: a reviewer states a real item in its comment only in a sentence, because the item itself goes in the PR body (PRs #214 and #280). The waiter will therefore also report, once per head commit, an owner's open PR whose "For human review" section holds an unresolved item, matched as the gate matches it. Comments keep the line-start rule. `docs/REVIEW.md` gains the lesson, and the reviewer brief now says not to quote the bold markers in prose in that section, because the gate matches them anywhere on a line and a mention blocks the merge as an item does.
+
+The phase design also takes #293, and notes that #272 follows #230. The deferred-work list gains the batch workflow taking a chain as one item, and the owner's request to investigate merging several PRs more efficiently, and loses the cross-session messaging row, whose `Closing:` and `Yours now:` hand-overs no longer exist. The decision is in record 0063; the one-PR chain removal is a `Confirm later` entry on PR #295.
+
+## 2026-12-17: Each batch runs as the batch workflow
+
+The lead now runs every batch as a run of the batch workflow script, started with Claude Code's Workflow tool from its own session, and starts no delivery-manager session for a batch. The script takes each task through its stages in code, and calls the delivery manager only where a stage doesn't come back clean. The delivery manager's brief is now one judgement call: it reads one PR, settles what it can (review defects, failed merge checks, "For human review" items, the owner's comments) and answers with the next action. It went from about 2,600 words to about 1,200, and the messages that kept two batches apart (`Closing:`, `Not yours:`, `Yours now:`) are gone, because each run holds only its own items.
+
+Escalations now reach the lead in the run's result, when the run ends, rather than mid-batch. A run stops when the lead's session ends, so a new session starts a new run with the open PRs and branches carried, instead of resuming the old one. Every rework after a review goes to a second review, even one of only test commits, because the script has no step that reads such a rework's diff as decision record 0061 asks.
+
+The reasons, and what stays from the two-gear model, fixed batches and the rule on long tasks, are in [decision record 0063](decisions/0063-a-batch-runs-as-a-workflow-script.md).
+
+## 2026-12-17: The batch workflow script
+
+The delivery manager runs every step of every task in its batch as a model session, in rounds, so the slowest agent in a round holds the rest back. Phase 5 makes that loop a script. `scripts/workflows/batch.js` is a Workflow tool script that takes each task through a usage step, the test author for test-first work, the worker, the reviewer and a delivery step, with each task moving on its own. A model is called only for the work and, where a stage doesn't come back clean, for one judgement call by the delivery-manager agent. The routing between stages is code: at most two reviews, a restart for a build agent that leaves work in its worktree, delivery only when the queue says the PR is ready for it, and an escalation for anything the script can't settle.
+
+The script changes nothing in how batches run until the switch-over (task #230) has the lead use it. `CLAUDE.md` rule 1 now covers JavaScript under `scripts/workflows/`, because the Workflow tool runs only JavaScript; the reasons and the alternative the live run measured are in [decision record 0062](decisions/0062-the-batch-workflow-is-javascript-under-scripts.md). Its tests run under Node.js, and skip without it except in CI.
+
+## 2026-12-17: this repo reviews control code at each release
+
+This repo's cost of failure said that a bug in the plugin's code merged to `main` is cheap, because it reaches no project until the owner updates the installed plugin, and also that a gate or tier rule letting a Tier C change through matters. Architects read the second line as a reason to mark every task that changed the merge gate's code `needs-human`, so 9 of the owner's last 20 merges were Tier C only through that label.
+
+With `gc-factory` refusing to merge or post a status from a checkout of this repo (#263), and `tests/release_review.py` listing every change to control code since the last release (#264), `CLAUDE.md` now says that a bug in control code merged to `main` is cheap and reviewed in the release PR. Two kinds of change still go to the owner one PR at a time: one whose purpose is to let agents merge or decide what they can't today, because that is a decision rather than a bug; and any change to code that does its harm when it runs from a checkout, before any release (the checkout check, how `usage` handles the login token, and what `protect` writes to GitHub). "Workflow (this repo)" says agents run only the installed plugin, and that a command missing from it is a reason to ask the owner for a release, not to run `bin/gc-factory`.
+
+The release step in `docs/AUTOMATION.md` changes with it. The release PR carries the release review's output, run after a fetch and run again if anything merges before the owner does, with each removed or changed rule test as its own item and the commands for the code's and the tests' diffs. Nothing merges between the review's last run and the owner's update, or the review is run again before the update: the update installs `main` as it then stands, not the release commit, so a merge in that window would otherwise reach both projects unreviewed. Its list of what the release brings is written from each PR's diff, because the 0.4.0 release PR's list, written from commit titles, had five errors. See [decision record 0059](decisions/0059-control-code-reviewed-at-each-release.md).
+
+## 2026-12-17: The batch workflow itself sends every rework to a review
+
+The batch workflow script now sends every rework after a review to a second review. Before, only the delivery manager's brief said so: a judgement call that answered `rework` after a review sent the reworked PR straight to delivery, and the merge gate lets a rework of only `test:` commits through with no new review, so a test change nobody had read could have merged. A rule that a brief states and the script contradicts is a rule nothing enforces.
+
+A judgement call can also ask for a review alone. A PR that only needed reviewing used to get a worker first, told there was nothing to change. Both answers count towards the limit of two reviews in a run, and a third is still the lead's.
+
+A delivery that stopped before it ran, as when `gc-factory` refuses to merge from a checkout of this repo, now reaches the judgement call as a stop with its message, not as a PR ready for delivery, and the brief sends it to the lead. The release review lists the script and its tests under the merge gate, because the script decides which steps a task skips.
+
+The action is an addition within [decision record 0063](decisions/0063-a-batch-runs-as-a-workflow-script.md), point 2; the rule is its point 6.
+
+## 2026-12-17: Leftover refs are deleted once their work is safe, and print their commit
+
+When an agent finishes with uncommitted work in its worktree, the factory saves it as a commit under `refs/gc-factory/leftover/<worktree name>`. Task 271 (PR #276) made `gc-factory lead start` keep a leftover ref whose commits no remote branch has, and delete one whose worktree folder is gone only when every commit is on a remote branch. Task 286 (PR #292) added two more ways a leftover is deleted once its work is safe: `lead start` also deletes one whose branch commit has merged into the default branch, and a clean `gc-factory workflow release` deletes its own worktree's earlier leftover. Task 286's change added no narrative entry, so this one records it.
+
+Task 293 closes the gaps its review left:
+
+- The line for a deleted ref now gives the full commit, so in the rare case where the files are nowhere else (an agent started on another task's branch, committed nothing, and that branch merged) the owner can still recover them with `git show <sha>` until git cleans up.
+- The line for a kept ref no longer claims the branch commit "has not merged". That was untrue when the agent committed nothing, or after a squash or rebase merge. It now says it can't be shown that the branch work has merged.
+- Tests now cover the folder `workflow step --settle` and `--free` work from (the main checkout, not the current folder) and a project whose default branch is not `main`.
+- The checkout check's test builds its own repository, so the suite passes in a `git archive` copy, as reviewers run it.
+
+Which refs are deleted did not change. The rare wrong deletion is accepted because the commit is printed.
+
+## 2026-12-17: gc-factory refuses to merge or post a status from a checkout
+
+The plugin's code in this repo is protected by where it runs: agents run the copy installed in the owner's user scope, so code merged to `main` reaches them only once the owner merges a release and updates that copy. In Phase 5 that stopped holding for a while. The installed 0.3.0 had no `gc-factory deliver`, so a delivery manager ran `bin/gc-factory` from the checkout, and merges went through gate code that agents alone had reviewed hours earlier.
+
+`gc-factory tier merge`, `gc-factory deliver` and the merge check's status post now refuse, with exit 2, when the running code sits in a git checkout of the repository they act on: a checkout that shares its git folder with the current directory's (the main checkout or any worktree of it), or one whose remote names the project's repository (a separate clone). The installed plugin is not in a git work tree, so it never matches, and in other projects the check never fires. Dry runs, read-only commands and the tests still run a checkout's code, so a change can be tried by hand. There is no setting or variable that turns the check off, because agents could set it. It stops the routine route, not a determined one: an agent can still run code it wrote through the tests.
+
+This is the first of the three things [decision record 0059](decisions/0059-control-code-reviewed-at-each-release.md) needs before the owner reviews control code at each release instead of in each PR.
+
+## 2026-12-17: operating notes get a Tier B file of their own
+
+Every agent reads `CLAUDE.md` on every dispatch, and only the owner can change it, because it holds the limits. Leads also put know-how about how work runs into it, such as how to resume a stopped run, because agents don't read the other places a lesson can go. In the owner's alpha-test project about 10 of the owner's 25 merges were short `CLAUDE.md` edits of that kind, and none changed a limit.
+
+That know-how now has its own file at a fixed path, `docs/OPERATING.md`, the operating notes. `CLAUDE.md` imports it in the factory's `workflow` section, so every agent still reads it, and agents change it as Tier B work. The limits stay in `CLAUDE.md`, which says the notes can't override or relax it, or send agents to another file to follow. Because text in every agent's context acts as instructions, the gate holds the path at Tier B in every project, whatever `[tiers] tier_b` says, and sends a change to the owner when it adds an `@` import, renames a file onto or off the path, deletes the file, or leaves it as anything but a regular file at the head. The reviewer checks each change to the notes against `CLAUDE.md`. `gc-factory upgrade` adds the file to existing projects and prints a reminder to propose moving know-how into it, or, where a project already has a file at that path, names it for the owner to read, since the upgrade PR's diff shows only the import line; and `doctor` counts its words in `CLAUDE.md`'s size, so moving text out doesn't hide it.
+
+`CLAUDE.local.md` and `.mcp.json` joined the fixed Tier C list at the same time. Claude Code loads the first into every session as it does `CLAUDE.md`, and reads the project's MCP servers from the second, yet either would have merged as Tier A. See [decision record 0060](decisions/0060-operating-notes-in-a-tier-b-file.md), and register entry CC-22 for what this relies on in Claude Code.
+
+## 2026-12-17: the gate reads the diff of a test-only rework
+
+A rework after the independent review could skip a second review when every commit since was a `test:` commit and a **Resolved** line named the head. The merge gate judged "test-only" by the commit's type alone, so a commit labelled `test:` that also changed source code, or rewrote an existing test, would have passed. Only the delivery manager's brief stood in the way. PR #261's reviewer recommended closing that gap, and the owner agreed.
+
+The gate now also compares the reviewed commit with the head. Every changed file must match the project's test patterns, and the change may only add lines, none of them a skip, `xfail` or `live` marker, or a `return` outside a function the rework adds. Anything else, including a compare that can't be read, needs a second review, and both the refusal and `gc-factory tier queue` name the file or the reason. A check of lines can't tell a new test from an added line in shared test infrastructure, or judge whether a new test proves anything, so the batch workflow still sends every rework after a review to a second one. See [decision record 0061](decisions/0061-a-rework-skips-a-second-review-only-when-it-is-test-commits.md).
+
+## 2026-12-17: The waiter reports hung workflow agents and a PR's Needs-human item
+
+Once batches run as a workflow, an agent that hangs keeps its run going for ever and nothing told the lead. A workflow script has no clock and `agent()` has no time limit, so the limit sits with the lead's waiter. `gc-factory status --wait --run <run id>` now reads the run's records on the owner's machine (`scripts/gc_factory/runs.py`) and reports an agent with no activity for `--hung-minutes` (30 by default), once at that and once at twice that. When a line shows twice that many minutes or more, the lead stops the run with `TaskStop` and starts a new one with the unfinished items carried; a task that hangs twice is held for the owner. The records' layout and two behaviours the rule relies on are register entries CC-25 to CC-27.
+
+The waiter also reports, once per head commit, an owner's open PR whose "For human review" section holds an unresolved **Needs human:** item, matched as the merge gate matches it. Reviewers put the item in the PR body and only mention it in a sentence in their comment, so the line-start rule on comments missed both real items seen so far.
+
+## 2026-12-18: Any other agent comment starts with Agent note
+
+The lead's waiter ([0057](decisions/0057-the-lead-waits-on-a-local-poller.md)) skips a comment whose first line is an agent heading, because agents post as the owner's account. On the alpha-test project under 0.4.0 the waiter woke the lead three times in about half an hour on the lead's own comments, such as a note on a task that a training run was left stopped on purpose. Those comments had no heading, so the waiter took them for the owner's. Each wake was a short lead turn that found nothing to do, but it re-read the lead's whole context and added to it.
+
+The list of headings gains `**Agent note:**`, so it now has six: `Independent review`, `Delivery review`, `Evaluation scores`, `Triage:`, `No second review:` and `Agent note:`. The lead's skill and the method (§6 and §11) tell an agent to start every comment that has no other heading with it. A comment with the heading still wakes the lead if it holds a **Needs human:** item. The heading also shows the owner on GitHub which comments are an agent's. Record 0057 is history and is not edited. The same PR adds the missing test that a `hung:` line names the right run when two runs are watched.
+
+## 2026-12-18: batch 15's review notes on the gate, before the 0.5.0 release
+
+The merge gate lets a rework skip a second review when every commit since the review is a `test:` commit and the diff only adds lines to test files. PR #297's review found three small ways past that check, and the owner asked for batch 15's notes to be fixed before the 0.5.0 release, which the exit batch runs on. Task 300 tightens the check in each place:
+
+- An early `return` added to an existing test passed when the same rework also added a nested function above it, because the check took the nearest indented `def` without noticing that the code had stepped back out of it. The check now follows the block the `return` sits in, so only the function that encloses it counts.
+- `self.skipTest(...)`, `raise SkipTest` and `pytest.exit(...)` switch a test off as a `pytest.skip` does, and now fail the route. The test change report (`gc-factory tier tests`) uses the same pattern, so it lists them too.
+- The check compared only removed lines with GitHub's count, so a patch cut short would have hidden the added lines past the cut. It now also compares the added lines, and a mismatch sends the rework to a second review. GitHub isn't known to cut a patch; register entry GH-18 now states the assumption.
+
+Five notes were left out, each for its reason:
+
+- The test patterns also match tools such as `tests/release_review.py`: the route only adds lines, the release review lists that file first, and narrowing the patterns would change every PR's size count.
+- A new test that reuses an existing test's name replaces it: a line check can't see the rest of the file, so [decision record 0061](decisions/0061-a-rework-skips-a-second-review-only-when-it-is-test-commits.md) lists it for the reviewer.
+- A chain costs the owner one merge per task: the owner accepted that by merging PR #295, and `docs/DEFERRED_WORK.md` records the alternative.
+- The PR template's "for a chain" comments apply only to a chain, which no brief now produces, so they are revisited with the deferred chain row.
+- This repo's `docs/AUTOMATION.md` §11 is brought up by the upgrade PR after the release.
+
+The same task brought `docs/phases/phase-5.md` and `docs/PROJECT_PLAN.md` up to date with what has merged, and corrected the leftover-refs entry of 2026-12-17, which credited task 286 with a rule that came from task 271.
+
+## 2026-12-18: Batch 15's notes on the batch workflow and the waiter
+
+The reviews of the batch workflow and the waiter's `hung:` report (PRs #296 and #298) left small notes. This change closes them before the release whose first real use is the exit batch.
+
+- A `hung:` line now says what to do: note it and start the waiter again on the first report, stop and restart the run on the second, and tell the owner when a run has no records. The lead's skill keeps only what the line cannot say (what it means, and the advice to raise `--hung-minutes` when merge checks are slow). This follows `CLAUDE.md` rule 4: instructions for a rare case belong in the command's output. The lead's start skill fell by well over 100 words.
+- The delivery manager answers a pending, missing or doubled "For human review" section with `review`, not `second-review`, because only the reviewer writes that section.
+- Tests now pin two routing lines in the batch workflow, two guards in the run-record reader and the `--hung-minutes` minimum.
+- Register entry CC-25 now states what Claude Code's records are known to do, and records that an agent held on a usage limit looks hung.
+
+## 2026-12-18: batch 19's follow-ups join Phase 5 before the milestone
+
+Batch 19, the exit batch and the batch workflow's first real run, merged its three PRs (#313, #315, #317) and showed three problems. Every build agent's last step, `gc-factory workflow release`, exited 2, because Claude Code locks a workflow agent's worktree while the agent runs and `release` refused any lock; register entry CC-19 had said these worktrees aren't locked. The script's fallback, a step agent that settles the worktree once the agent has ended, removed all 13 worktrees, so nothing was lost, but each fallback costs an agent start. PR #315's review found ways past the merge gate's test-only rework route that `main` also passes: import aliases in a comma list or a bracketed import, an alias by assignment, a multi-line decorator with its arguments at column 0, a bracket opened mid-line, and two JavaScript run-on forms; and gaps in the test change report. And the Workflow tool refused the batch script's path in the installed plugin's folder; the lead ran a copy from its scratch folder. Claude Code's documentation says a script path must be one the session can already read, and that a plugin can ship a named workflow, which task 217 had found registers nothing on an older CLI.
+
+The architect folded the lock into #312, which already changes `release` and `settle` and fits the size limit with it: `release` now accepts the lock whose reason names its own worktree's folder, because it never removes a worktree, and still refuses any other lock. #318 closes the rework route's gaps and the report's, each change refusing or reporting more than `main`, before the next release as the reviewer recommended. #319 puts the script's route to the owner, recommending a named plugin workflow after a live check, with the copy to the scratch folder as the fallback and the interim route; it also carries the waiter's comma-separated `--batch` example. Two notes were left out: the word count's "template" is `templates/CLAUDE.md`, so +0 was right, and the delivery manager's brief mistaking an `**Agent note:**` for the owner's comment costs one escalation and waits until it is seen (`docs/phases/phase-5.md`).
+
+## 2026-12-18: Release 0.5.0
+
+The plugin's version is raised to 0.5.0 in the manifest, `gc-factory version`, `pyproject.toml` with `uv.lock`, and the method template's version line. Claude Code installs an update only when the manifest's version has risen (CC-13), so this is what carries the work merged since 0.4.0 to the installed copy: the batch workflow and the switch-over that runs every batch as it, `gc-factory` refusing to merge from a checkout of the repository it acts on, the operating notes, and batch 11's, 15's and 16's follow-ups. This repo's agents run only the installed copy, so the exit batch, the batch workflow's first real run, can use it only after this release and the owner's update.
+
+The owner called the release on 2026-12-18, after batch 15's and 16's review notes. It is the first release whose control code (the merge gate and tiers, permissions, hooks and upgrades, whose text agents act on, and the login token) the owner reviews at the release rather than PR by PR, as decision record 0059 sets; `tests/release_review.py` gives the list. Release PR: task #301.
+
+## 2026-12-18: review patterns from PRs #322 and #323
+
+`docs/REVIEW.md` gains one line from PR #322: a rule that walks a log while a condition holds needs a test where the condition breaks and later holds again, such as a commit followed by a reset back, or "stop at the first break" and "skip the breaks" pass the same tests. The line about matching an alias in every syntax also names a list continued with a backslash, which PR #323 found. Both are wording only, so a later docs change can reword or remove them.
+
+## 2026-12-18: two review patterns from PR #315 added to REVIEW.md
+
+The reviews of PR #315, which made the test-only rework route refuse aliases, decorators and open brackets, found two kinds of defect that apply to any code that reads Python source line by line. A check that spots an alias must match every syntax the aliasing line can take, not only `import x as y`. A look-ahead keyed on indentation is fooled by lines inside brackets, which Python lets sit at any indent. Both are now lines in the Gates section of `docs/REVIEW.md`, so the next worker who writes such a parser checks for them before a reviewer has to.
+
+## 2026-12-18: the test-only rework route refuses alias, decorator and bracket forms it missed
+
+A rework after the independent review may skip a second review when every commit since is a `test:` commit and the diff only adds lines to test files (the test-only rework route). PR #315's review (task 311) built added lines that still switched an existing test off and ran them: pytest exited 0 with the failing test skipped, and under Node an `expect` never ran, yet the route passed the rework. The gaps were an alias in a comma list (`import json, pytest as p`) or a bracketed import (`from pytest import (` then `exit as stop,`), an alias made by assignment (`m = pytest.mark`, then `pytestmark = m.skip`), a multi-line `@pytest.mark.parametrize(` whose argument line sat at column 0 above an existing test, a bracket opened in the middle of a Python line (`x = (lambda:`), and two JavaScript lines that run on into the next (`true ? 0 :` and `run(); if (false)`). Decision record 0061 also claimed two of these were refused. The same review found that the test change report (`gc-factory tier tests`) missed a change more than three lines below an assertion's first line, where the hunk starts below it, and a change to a column-0 line of a triple-quoted expected value. Each was already on `main`, so the fix is in task 318, before the next release carries them to the alpha-test project.
+
+The route now refuses each form, with new checks added beside the old ones and none removed. The skip pattern also refuses an alias in a comma list, any bracketed import from `pytest`, `_pytest`, `unittest`, `os`, `posix` or `sys`, a `skip` or `exit` name followed by `as`, a name bound to one of those modules or an attribute of one, and any `pytestmark`. The check for added lines that change the existing lines below them also refuses a line with more opening brackets than closing ones above an existing line, a Python decorator that no added `def` or `class` follows before an existing line, and the two JavaScript run-on forms. The test change report now walks on through the head's file above a hunk (fetched once per file, and only when needed), starts from the line that opened a triple-quoted string, and walks past a `def` or `class` nested inside an assertion's block, so a change inside a function defined in a `with pytest.raises(...)` block is listed under that block.
+
+The new refusals cost an extra review for a few harmless reworks, such as an `import numpy as np, os` or an `argv = sys.argv`; record 0061 lists them, and the forms still left to a second review, such as `getattr(pytest, "skip")`. A replay over this repo's last 600 commits refused nothing the old route passed. See [decision record 0061](decisions/0061-a-rework-skips-a-second-review-only-when-it-is-test-commits.md).
+
+## 2026-12-18: the test-only rework route sees decorators, open brackets and aliases
+
+A rework after the independent review may skip a second review when every commit since is a `test:` commit and the diff only adds lines to test files (the test-only rework route). The reviews of batch 17 (PRs #306, #307 and #308) found more added lines that still switch an existing test off. An alias made by an import, such as `import unittest as u` followed by `@u.skipIf(True, "later")`, hid the skip from the pattern. So did `raise pytest.exit.Exception(...)`, `_pytest.outcomes.Skipped`, `posix._exit(0)`, Vitest's `test.skipIf(true)` and an empty `@pytest.mark.parametrize("tmp_path", [])`. An `@lambda f: None` decorator above an existing test replaced it. A JavaScript `if (false) {`, `false &&` or `const later = () =>` above an existing `expect(...)` kept it from running, as did a brace-less `if (false)` with a trailing comment. One `addopts` line in a `tests/pytest.ini` deselected any test. Every one of these was already in the installed 0.4.0, so the notes were carried past the 0.5.0 release to task #311 rather than delay it.
+
+The route now refuses each in code. The skip pattern refuses the alias at the line that makes it: any `as` in an import of `pytest`, `_pytest`, `unittest`, `os`, `posix` or `sys`, anything from `_pytest`, an exit imported under its own name, and any call whose name starts `skip`. It also lists the new forms. The check for added lines that change the existing lines below them now also refuses a decorator over existing code and a line that ends in an open bracket above an existing line, and a trailing comment no longer hides a continuation. Any change to a file that defines how the checks run, such as `tests/pytest.ini`, now needs a second review. The test change report (`gc-factory tier tests`) now lists a change inside an existing assertion that spans several lines, or inside a `with pytest.raises(...)` block, under the assertion's first line. Before, it listed only a changed first line.
+
+Decision record 0061 still leaves some cases to a second review: an alias of any other module (a JavaScript `const { skip } = test`), an alias made in a line the patch doesn't change, an empty `parametrize` list written over several lines on a new test, and what needs the rest of the file. The new refusals cost an extra review for a few harmless reworks, such as an `import os.path as osp` or a call such as `skip_header(`. See [decision record 0061](decisions/0061-a-rework-skips-a-second-review-only-when-it-is-test-commits.md).
+
+## 2026-12-18: the test-only rework route sees new blocks over existing lines
+
+A rework after the independent review may skip a second review when every commit since is a `test:` commit and the diff only adds lines to test files. The idea is that adding lines to tests can only add tests. PR #303's review showed that was not so: an added line can switch existing tests off without removing anything. An `if False:` or a `def helper():` at column 0 inside an existing test makes the test's remaining lines the body of the new block, so pytest runs the test with its assertions skipped. Opening a `"""` above existing lines and closing it below turns them into a string. `__test__ = False`, `del test_x`, a bare `skip(...)` after `from pytest import skip`, `@unittest.expectedFailure`, `collect_ignore_glob` in a `conftest.py`, and Jest's `xtest(`, `fit(` and `test.failing(` all passed the route too, as did an added `yield`, an `os._exit(0)` and a trailing `\`.
+
+The route now refuses each of these in code, where one line, or a short look ahead in the same hunk, shows it. A new check, `changes_lines_below`, finds an added line that is less indented than the existing code below it, that an existing line continues, or that opens a string or comment over existing lines. The skip-marker pattern covers the new forms, which the test change report (`gc-factory tier tests`) lists too. Any change to a `conftest.py` needs a second review, and `yield` is treated like `return`. The shape #303 let through, an added column-0 `def` inside an existing test followed by a `return` under an `if`, is now refused.
+
+What needs the rest of the file or the meaning of the code stays with a second review, and decision record 0061 now lists it: a test switched off through a name the line doesn't show, a new test that reuses an existing test's name, other test infrastructure, a bracket or JavaScript template literal left open over existing lines, a quote inside another string, and whether a new test proves anything. The batch workflow already sends every rework after a review to a second review; the route is the fixed check behind it. See [decision record 0061](decisions/0061-a-rework-skips-a-second-review-only-when-it-is-test-commits.md).
+
+## 2026-12-18: copies of rebased branches are tidied, and `release` works inside its agent
+
+`gc-factory lead start` kept about 65 agent worktrees (560 MB), 46 of them reviewers' copies of PRs that had merged days before, and called them "not merged yet". A reviewer reads a PR in a worktree detached at `origin/<branch>`. When the branch is rebased before it merges, as a stale base, a conflict or a rework often makes it, the merged PR holds the new commits and the reviewer's worktree points at an old one that no branch holds. `tidy_worktrees` judged a detached worktree by whether its commit is on the default branch, so the answer stayed no for ever. The batch workflow's settle step had the same gap: it called such a commit "unpushed", saved a leftover ref and kept the worktree.
+
+Both now read the worktree's HEAD reflog. `lead.pushed_copy` returns the branch a worktree copied when HEAD has not moved since it checked out `origin/<branch>`, or since `gc-factory workflow release` detached it with nothing unpushed; `release` marks that detach with the reflog message `gc-factory release: pushed <branch>`. `lead start` counts such a copy as merged once that branch is a merged PR's head, and settle counts it as clean. A copy with a commit of its own, one detached at a commit by its ID, and a locked one are still kept; one with files left in it still goes to the owner's command. Nothing is removed with `--force`. The tests had missed this because every detached worktree in them sat at `origin/main` and none rebased a branch after copying it, so `docs/REVIEW.md` now names that pattern.
+
+The first real batch run (batch 19, run `wf_f0084d37-e2f`) showed a second gap. Claude Code locks a workflow agent's worktree while the agent runs, with the reason `claude agent <folder name> (pid <pid> start <n>)`, and `release` refused every locked worktree, so it never ran inside an agent; the script's settle fallback cleaned up instead, at an extra agent start each time. `release` only saves a commit and detaches a branch, which a lock does not guard against, so it now accepts the lock whose reason names its own worktree's folder (`workflow.own_agent_lock`) and refuses any other. `settle`, `free` and `lead start` still leave every locked worktree alone, since they run from outside and a lock then may mean its agent is still running. Register entry CC-19 in `docs/DEPENDENCY_ASSUMPTIONS.md`, which said these worktrees aren't locked, now says what the run showed.
+
+## 2026-12-19: The batch workflow runs by name
+
+The first real batch run showed that Claude Code refuses a `scriptPath` inside the installed plugin's folder. The lead had to copy the script to its scratch folder. Claude Code's documentation offers a better route: a plugin registers workflows through its manifest's `workflows` field and the lead runs one by name. Task #217 had found the opposite, but on a CLI 13 releases older, and without running a named workflow. A live check on 2.1.353 showed a named plugin workflow starting with no refusal.
+
+The plugin now registers `scripts/workflows`, the script is named `batch`, and the lead-start skill calls `gc-factory:batch`, with the copy route as a fallback. The skill's waiter examples also show `--batch` IDs comma-separated, since the waiter rejects spaces. See [record 0064](decisions/0064-the-batch-workflow-is-a-named-plugin-workflow.md).
+
+## 2026-12-19: The handoff note is rewritten at every batch start and close
+
+The lead used to rewrite its handoff note only at a checkpoint, decided by `gc-factory lead context` from the size of Claude Code's session transcript. Between checkpoints the note went stale, and it grew into about 600 words of history that the Phase Log already holds.
+
+On 2026-12-19 the owner decided to make the note simple and always current. The lead now rewrites it at every batch start and close, as a statement of the work in flight of at most 250 words, with no history. The counter, the command, `[limits] checkpoint_tokens` (now a refused removed key) and the restart suggestion are gone, and one undocumented dependency, the transcript format, no longer serves the lead. The compaction hooks stay.
+
+Decision record: [0066](decisions/0066-handoff-note-at-every-batch.md), which supersedes the checkpoint in [0019](decisions/0019-lead-context-checkpoint-and-compaction-hook.md).
+
+## 2026-12-19: The owner settles the backlog outside Phase 5's batches
+
+Seven tasks had sat outside Phase 5's batches, most of them held since Phase 4 or 4B. On 2026-12-19 the owner decided each one in chat, and the plan now says where each stands.
+
+- **The context counter (#28)** is released from its hold with a new scope. The lead rewrites its handoff note at every batch start and close, not every three batches, and the note becomes a short statement of the work in flight, with the history left to the Phase Log. `gc-factory lead context`, which read Claude Code's undocumented session transcripts to count the lead's tokens, goes, and so does the suggestion that the owner restart a session to save usage. A new decision record will supersede record 0019's checkpoint.
+- **Parallel work as a setup choice (#107)** was written for delivery managers that no longer run batches. It is now a question on the project's priority: more parallel work, today's behaviour and the default, or more regular milestone check-ins, with one batch run at a time, smaller batches and smaller phases. A new command, `gc-factory pace`, prints what the choice means at the moments the lead and the architect need it, so no brief carries both versions. It no longer waits for #28: the two share files but neither needs the other.
+- **A simpler first-time setup (#88) and how goals and agent judgement reach agents (#89)** are each bigger than what Phase 5 has left, so they open Phase 6, which is not yet designed. That phase also starts from an open question: whether batches keep running as the batch workflow or move to a Python driver, because the lead's first count of orchestration tokens over the workflow batches came out above Phase 4B's baseline rather than a third below it.
+- **The evaluation suite's next run (#22) and a fixture without the convention (#25)** close, and move to `docs/DEFERRED_WORK.md` with what resuming them needs: a reworked fixture, a new smoke run and a fresh cost estimate. Phase 3 stays stopped after its first run.
+- **The marketplace listing (#24)** stays parked, outside any phase's exit, until the owner takes it up.
+
+## 2026-12-19: What the project favours is a setup choice
+
+Every project had the same trade-off between how much runs at once and how often the owner reviews a milestone: two batch runs at once, batches of about 5 to 8 tasks, phases as large as the design made them. `factory-init` now asks which the project favours, stored as `[pace] priority`: more parallel work (the default, today's behaviour) or more regular check-ins (one run at a time, batches of about 3 to 4 tasks, phases of about ten tasks). The new command `gc-factory pace` prints what the answer means, so the lead-start skill and the architect's brief name the command instead of carrying a fixed size, and the waiter prints no `closing:` line when only one run is allowed. The key is read from the default branch, as `[limits]` is. See [0067](decisions/0067-pace-is-a-setup-choice.md).
+
+## 2026-12-19: Phase 5 design: retiring the test-only rework route, and batch 22's notes
+
+The owner decided on 2026-12-19 to retire the merge gate's test-only rework route, by which a rework made only of `test:` commits merged on its first review if its diff only added lines to test files. The route's pattern list had needed hardening five times in four days, and the lead found a shape it seems to miss: an added autouse fixture that stubs the code under test. The owner weighed comparing the tests that pass before and after a rework and rejected it, because it would not catch the stub and needs plumbing for each test runner.
+
+The design adds three tasks before the milestone. #332 changes the rule in the gate's code and in every document that states it, with a decision record superseding 0061; it is Tier C and the owner merges it. #333 deletes the line checker #332 leaves unused, keeping the test change report's skip pattern; the work is two tasks only because one PR would pass the size limit. #334 records in register entry CC-18 that batch 22's launch from the terminal showed no warning and asked for no approval, and corrects three phrases PR #328's reviews found stale. The release the milestone waits on should carry #332 and #333.
+
+## 2026-12-19: Release 0.5.1 now, the rework-route retirement later
+
+The Phase 5 design had one release left before the milestone, to carry the worktree fixes (#312), the tightened rework route (#318), the named batch workflow (#319) and the retirement of the test-only rework route (#332, #333). On 2026-12-19 the owner decided to release 0.5.1 now, from `main` as it stands, so that both projects get what has merged since 0.5.0 without waiting for #332 and #333. Those two go in a later release, which the milestone waits on.
+
+The same change records the owner's first terminal observation of a workflow launch (batch 22, auto mode, no warning and no approval asked) in register entries CC-18 and CC-21, and corrects phrases that still called #319 the owner's choice and awaiting the owner's merge (PR #326 has merged) or tied the lead to the VS Code extension.
+
+## 2026-12-19: Release 0.5.1
+
+The plugin's version is raised to 0.5.1 in the manifest, `gc-factory version`, `pyproject.toml` with `uv.lock`, and the method template's version line. Claude Code installs an update only when the manifest's version has risen (CC-13), so this carries batch 19's follow-ups and the named batch workflow to the installed copy in both projects: worktree copies of rebased, merged branches are removed and `gc-factory workflow release` works in its own agent's locked worktree (#312), the test-only rework route refuses more forms (#311, #318), the waiter skips a comment headed **Agent note:** (#309), and the batch workflow runs by name, `gc-factory:batch` (#319).
+
+The owner called the release on 2026-12-19, before #332 and #333, so both projects get these now. #332 and #333 retire the test-only rework route and go in a later release, the one the phase's milestone waits on. Until then 0.5.1 still carries the route, with its known gap. Release PR: task #336.
+
+## 2026-12-19: Every rework after a review needs a review of the head
+
+The merge gate no longer lets a rework made only of `test:` commits merge on its first review. Until now, a review of an earlier commit covered the head when every commit since was a `test:` commit, a **Resolved** line named the head, and the diff only added lines to test files that matched none of a list of forms that switch a test off. That list was hardened five times in four days, and an added autouse fixture that stubs the code under test passed it. The owner decided to retire the route rather than harden it again, and rejected comparing the tests that pass before and after a rework, which would not catch a stub and needs plumbing for each test runner.
+
+A review now covers the head only when it names the head, was posted after the head commit, or checked a head of which the current head is a rebase with every commit unchanged. The batch workflow already sent every rework to a second review, so the change costs at most one review for a test-only rework made outside a workflow run. The line checker the route used is left unused, for task #333 to delete; the test change report keeps its skip pattern. See [decision record 0065](decisions/0065-every-rework-after-a-review-needs-a-review-of-the-head.md), which supersedes 0061 (task #332).
+
+## 2026-12-19: Review register names two more trust-the-settled-thing patterns
+
+Reviews in the latest batch found two defects the register did not name. In PR #348, a design copied a `[pace] priority` decision from task #340's body, but a later owner note on task #107, where the decision belongs, had overtaken it. In PR #349, a consumer of a pattern was removed, which left an alternative in the pattern that only a test of the matched text had kept distinct, so the claim that every alternative was still tested was wrong. `docs/REVIEW.md` now lists both: the first under "Designs and reports", the second under "Tests that can fail". The lines can be reworded or removed at the milestone.
+
+## 2026-12-19: Review register names two defects from PR #343
+
+Reviews of the release PR #343 found two defects the register did not name. Its "For human review" section described the Needs-human marker inside backticks, and the merge gate matched it all the same, so the waiter reported an open item. Its list of register entries covered only the Claude Code section and called an entry silent that the register says fails loud. `docs/REVIEW.md` now carries both: a PR body writes the marker without the bold, and a release PR lists every section of the register and takes "silent" from each entry's "If wrong" line.
+
+## 2026-12-19: Review register names the stale-status pattern
+
+Reviews in batch 24 found a defect the register did not name. PR #337 (task #334) corrected the Tier C merges bullet in the Phase 5 design and left #319 marked `needs-human` in the epic list and the task graph. `docs/REVIEW.md` now says that when a task's status changes, every mention of the task in the design is searched, not only the place the task's details name. It sits beside the PR #80 entry, which covers figures, not statuses and labels.
+
+## 2026-12-20: The owner's decisions for Phase 6: tagged releases, and a review of the rules
+
+On 2026-12-20 the owner decided how versions and releases work from now on. A version rises at the end of a phase, or mid-phase when there is a clear need, and not at all while a project has `[tiers] early_project` on. Each release gets a `v<version>` tag and a GitHub release. For this repo the marketplace entry will point at the tag, so an update installs exactly the commit the owner reviewed in the release PR, and merges to `main` no longer have to wait for the owner's update. The architect first filed this as six tasks (#357 to #362); the owner found that too many for the work, and it was consolidated into two, #358 for this repo and #359 for projects, both in the Phase 6 milestone and filed only, until the owner says build. #358 would close the risk that the installed plugin is not the reviewed commit (`docs/RISKS.md` entry 11).
+
+The same day the owner found that the factory had become very risk averse and slow. #88, which was a review of the owner's first-time setup, became a review of the whole factory in two parts: first every rule agents follow, each weighed against the failure it prevents and "Cost of failure", then the first-time setup. Part 1 comes first because its cuts may change what the rest of Phase 6 builds.
+
+## 2026-12-20: Phase 5 closes: batches run as a workflow, short of the token target
+
+Phase 5 set out to script the delivery manager's batch loop and stop the lead waking on a timer. It closes with every task merged ([milestone report](milestones/phase-5.md)). Batches run as the named workflow `gc-factory:batch`, the delivery manager makes only judgement calls, the lead waits on `gc-factory status --wait`, and `gc-factory deliver` takes a reviewed PR through delivery. The plugin went from 0.3.0 to 0.6.0 in four releases, and this repo's method copy followed it to 0.6.0 (PR #367).
+
+The exit aimed for a third fewer orchestration tokens per merged PR than Phase 4B's last batches (591,836; lower is better). The first four workflow batches came to 748,268 and batches 23 to 30 to 451,750, so the target of about 394,600 was missed. The delivery manager's share fell as designed, but the other agents, mostly the workflow's step agents, added about as much back, and the lead's share rose with long sessions. Whether batches stay a workflow or move to a Python driver is for the owner's answer at the milestone's sign-off.
+
+Agents merged 53 of 71 plugin PRs (75%, against 67% in Phase 4B), helped by moving the owner's review of control code from each PR to each release (record [0059](decisions/0059-control-code-reviewed-at-each-release.md)). At least 6 of those 53 needed a later fix (11%, 7 counting PR #291), over the target of 1 in 10 again, so Phase 4B's condition puts option A, sending PRs that add a command or CI template to the owner, to the owner's decision. Four residual risks were accepted and added to `docs/RISKS.md`. The cost of failure is unchanged for Phase 6.
+
+## 2026-12-20: Release 0.6.0, so both projects get the rest of Phase 5
+
+Release 0.5.1 carried Phase 5 as far as 2026-12-19. Since then `main` has gained the rest of it: every rework after a review needs a review of the head and the old rework route is gone (#346, #349), the lead's handoff note is rewritten at each batch start and close and `lead context` is gone (#347), and the project's priority is a setup choice read by `gc-factory pace` (#355), with documents and a narrative fold check besides. On 2026-12-20 the owner decided to release now, so the milestone demo runs on what is installed.
+
+The version is 0.6.0, not 0.5.2, because the update refuses a config key that 0.5.1 accepted (`[limits] checkpoint_tokens`), so projects have to change their config before updating.
+
+## 2026-12-20: A task the owner merges needs the `needs-human` label
+
+The release task for 0.6.0 (PR #364) said in its notes that the owner merges it, but it carried no `needs-human` label. The tier comes from the diff and the labels, not from the text, so the PR stayed at Tier B. The delivery step's `gc-factory tier merge` could have merged it before the owner read the release review.
+
+`docs/REVIEW.md` now says that any task the owner merges, such as a release, needs the label. The review pattern about the tidy step already matches decision record 0068 (merged worktrees are removed with their leftover files; unmerged or uncommitted-in-unmerged work is never deleted), after PR #365, so it needed no further change.
+
+## 2026-12-20: The tidy step removes merged worktrees with their leftover files
+
+`lead start` and `lead finish` could not remove a merged worktree that still held uncommitted files, because the tidy step never forced a removal and the settings deny `--force` to agents. They printed a command for the owner to paste, and worktrees piled up between pastes. The owner decided that an agent must commit its work at the end of a task, so files left in a merged worktree are not needed, and that saving them first would only build up a different kind of junk. The tidy step now removes each unlocked, merged worktree with no rebase, merge or cherry-pick in progress, using one `--force` when it holds leftover files, which still refuses a locked worktree. Unmerged, locked and mid-operation worktrees are kept and listed as before, and the owner's command appears only when a removal fails. This replaces the owner's rule of 2026-12-05 that the tidy step never forces. See [0068](decisions/0068-the-tidy-step-removes-merged-worktrees-with-their-leftover-files.md).

@@ -54,7 +54,7 @@ A risk that a later change closes is removed from this list, and the narrative r
 ## 6. A plugin release that shortens a default list loosens every project's gate
 
 - **Risk:** the plugin's default lists (infrastructure paths, the fixed Tier C list) apply to every project that hasn't set its own. A release that shortens one loosens those projects' gate at the owner's next update, with no config PR to review or merge.
-- **How:** a plugin PR that removes entries from a default list, merged by the delivery manager, then installed by the owner. Only the milestone report's flag stands between the change and the projects.
+- **How:** a plugin PR that removes entries from a default list, merged by the delivery manager, then installed by the owner. The release review lists the change, because the default lists sit in the gate's code ([0059](decisions/0059-control-code-reviewed-at-each-release.md)), and the milestone report flags it; nothing else stands between the change and the projects.
 - **Limit:** reaches every project that relies on the default, including the alpha-test one, and takes effect only when the owner updates the installed plugin. There is no guard test.
 - **Accepted because:** this is the "Matters" line "a missing key that loosens a default", but the owner chose to accept and flag it rather than add a guard test.
 - **Decided:** the owner, PR #38 (issue #36, Phase 4 log), 2026-12-01, about 02:15 UTC.
@@ -77,3 +77,39 @@ A risk that a later change closes is removed from this list, and the narrative r
 - **Accepted because:** it is the same trust the `Checks done:` line already relies on, and an oversized PR is reviewed in full.
 - **Decided:** the owner, in the chat, 2026-12-13 about 23:00 UTC (Phase Log #126).
 - **Would close it:** agents posting under a login of their own, so that the owner's comments are truly the owner's (`docs/DEFERRED_WORK.md`, the machine-user entry).
+
+## 9. The source project's names are checked by hand only
+
+- **Risk:** the source project's names, or text from it, reach this public repo in a merged PR.
+- **How:** an agent writes a name in a file that `CLAUDE.md` rule 7 doesn't allow, and no one runs the name check in `CLAUDE.md`'s "Checks" before the merge.
+- **Limit:** names only, not live data. "Checks" still asks every PR's author to run the check, and reviewers check rule 7.
+- **Accepted because:** third-party content reaching this repo is a "Matters" item in "Cost of failure", but the owner judged a test on every run to be bloat for this risk.
+- **Decided:** the owner, in the lead's chat, 2026-12-15 (task 223 dropped, PR #228 closed unmerged; Phase Log #215).
+- **Would close it:** running the check as a test or a CI step (PR #228's approach). None planned.
+
+## 10. The operating notes are Tier B, so a line that loosens a rule is caught only by review
+
+- **Risk:** a line added to `docs/OPERATING.md` that loosens a rule in `CLAUDE.md` merges as Tier B, without the owner.
+- **How:** `CLAUDE.md` imports the notes, so agents read them as instructions, and the gate classifies the file as Tier B.
+- **Limit:** an added `@` import in the notes is Tier C; the independent reviewer checks each change; `CLAUDE.md` says its rules are hard rules and that the notes can't relax them.
+- **Accepted because:** the owner was the merge bottleneck, and most of the operating-rule edits the owner had merged were sensible ("Cost of failure": development stage, the owner is the only user).
+- **Decided:** the owner, in the chat, 2026-12-16; decision record [0060](decisions/0060-operating-notes-in-a-tier-b-file.md), PR #268.
+- **Would close it:** a gate check that sends a change to the notes that reads as a rule to the owner. None planned.
+
+## 11. The installed plugin may not be the commit the owner reviewed at the release
+
+- **Risk:** the owner reviews the code that enforces the limits once per release, from the release review's output in the release PR. Nothing checks that the commit the owner then installs is the one that review ends at, so control code merged after the review could reach both projects unread.
+- **How:** an agent merges a PR to `main` through the gate after the release review's last run and before the owner updates the installed plugin. The hold on merges in that window, or the review's rerun, rests on the lead following the release step in `docs/AUTOMATION.md`, "Project-specific".
+- **Limit:** only changes merged between the review's last run and the owner's update, and only once the owner updates. Changes meant to let agents merge or decide more, and changes to code that does harm when run from a checkout, still go to the owner one PR at a time. The next release's review starts at this release's version change, so it would list what slipped through, but only after it had been running.
+- **Accepted because:** this touches the "Matters" line about a gate or tier rule that lets a Tier C change through, but the window is short, the gate still reviews every PR in it, and the owner chooses when to update ("Cost of failure", "Cheap": a bug merged to `main` reaches no project until then).
+- **Decided:** the owner, in the chat, 2026-12-17 about 19:50 UTC, on PR #280 (task 266), who decided that no check is needed.
+- **Would close it:** #358 (Phase 6, filed only), which points the marketplace entry at the release's tag, so an update installs exactly the reviewed commit.
+
+## 12. The tidy step can discard an interrupted agent's uncommitted files
+
+- **Risk:** `gc-factory lead start` removes a merged, unlocked worktree together with any uncommitted or untracked files in it (decision record [0068](decisions/0068-the-tidy-step-removes-merged-worktrees-with-their-leftover-files.md)). An agent cut off before its first commit, while still on a placeholder branch or detached at the default branch's tip, has a worktree that looks merged, so its uncommitted files are discarded once its lock is gone.
+- **How:** no deliberate act: a usage cut-off, a crash or an ended session stops an agent before it commits, and a later `lead start` tidies its worktree.
+- **Limit:** only files never committed, from an agent that had not yet made its first commit; committed or pushed work, and any branch with a commit of its own, is kept. The work is redone when the task runs again.
+- **Accepted because:** "Cost of failure" ranks lost scratch work as cheap: agents must commit their work, and a task that loses it is rerun. Keeping every such worktree let 46 of 65 pile up (about 560 MB).
+- **Decided:** the owner, by merging PR #365 (task #314), 2026-12-20. PR #365 merged after release 0.6.0, so the installed plugin does this from the next release.
+- **Would close it:** none planned. PR #365's second review suggested a test that a fresh branch with no commit of its own is kept, whatever the list of merged PRs holds.
