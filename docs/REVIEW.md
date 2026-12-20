@@ -57,6 +57,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - An audit that claims to cover every match is checked by re-running its search, not by reading its table: PR #451's table of tests that check document wording missed four in a file the task itself named (PR #451).
 - A release PR's list of register entries covers every section of the register (Claude Code, GitHub, Anthropic) and takes "silent" from each entry's "If wrong" line, as the previous release PR did: PR #343 listed only the Claude Code entries and called a "fails loud" entry silent (PR #343).
 - A risk entry added to `docs/RISKS.md` outside the milestone report is marked as copied in the Phase Log, or the milestone step, which copies every Accepted-risk note, adds it a second time (PR #444).
+- A risk entry's claim that a route needs a permission the settings snippet lacks is checked against the allowed commands that run arbitrary code or write any file (`uv run pytest`, `tar -xf`), and against the register's other entries: PR #457 said widening the local allow list needed a write the snippet doesn't allow, while entry 2 says `uv run pytest` runs any code (PR #457).
 
 ## Gates
 
