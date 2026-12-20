@@ -761,13 +761,62 @@ def test_doctor_reports_the_missing_deny_failure_before_the_extra_allow_warning(
     assert checks.index(warning) > fail
 
 
-def test_doctor_gives_no_extra_allow_warning_for_a_missing_or_broken_file(
+def test_doctor_names_both_files_and_both_rules_when_each_adds_an_allow_rule(
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = settings_repo(tmp_path, git_env, monkeypatch)
+    allow = snippet_allow(root)
+    write_settings(root, snippet_deny(root), allow=[*allow, "Bash(curl:*)"])
+    write_settings(root, [], allow=["Bash(wget:*)"], name="settings.local.json")
+    (warning,) = extra_allow_warnings(root)
+    assert ".claude/settings.json" in warning.detail
+    assert ".claude/settings.local.json" in warning.detail
+    assert "Bash(curl:*)" in warning.detail and "Bash(wget:*)" in warning.detail
+
+
+def test_doctor_gives_no_settings_warning_when_neither_file_exists(
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = settings_repo(tmp_path, git_env, monkeypatch)
+    for name in ("settings.json", "settings.local.json"):
+        (root / ".claude" / name).unlink(missing_ok=True)
+    assert extra_allow_warnings(root) == []
+
+
+@pytest.mark.parametrize(
+    "name, content",
+    [
+        ("settings.local.json", "[1, 2]"),
+        ("settings.json", "{not json"),
+        ("settings.local.json", '{"permissions": []}'),
+        ("settings.json", '{"permissions": {"allow": "Bash(curl:*)"}}'),
+        ("settings.local.json", '{"permissions": {"deny": "Bash(curl:*)"}}'),
+    ],
+)
+def test_doctor_warns_about_a_settings_file_it_cannot_read_as_settings(
+    tmp_path: Path,
+    git_env: None,
+    monkeypatch: pytest.MonkeyPatch,
+    name: str,
+    content: str,
+) -> None:
+    root = settings_repo(tmp_path, git_env, monkeypatch)
+    write_settings(root, snippet_deny(root), allow=snippet_allow(root))
+    (root / ".claude" / name).write_text(content, encoding="utf-8")
+    (warning,) = extra_allow_warnings(root)
+    assert f".claude/{name}" in warning.detail
+    assert not any(len(rule) == 1 for rule in warning.detail.split())
+
+
+def test_doctor_warns_about_a_settings_file_that_cannot_be_read(
     tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = settings_repo(tmp_path, git_env, monkeypatch)
     write_settings(root, snippet_deny(root), allow=snippet_allow(root))
-    (root / ".claude" / "settings.local.json").write_text("{not json", encoding="utf-8")
-    assert extra_allow_warnings(root) == []
+    path = root / ".claude" / "settings.local.json"
+    path.write_bytes(b"\xff\xfe not utf-8")
+    (warning,) = extra_allow_warnings(root)
+    assert ".claude/settings.local.json" in warning.detail
 
 
 # The uv lint and test commands, which init writes to [checks] in the config, not CLAUDE.md.
