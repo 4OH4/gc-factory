@@ -430,7 +430,7 @@ def cmd_init(args: argparse.Namespace) -> None:
         for target, left in todo.items():
             print(f"  {target}: {' '.join(left)}")
     print(
-        "next: fill the placeholders, commit to a branch, open a PR; then `gc-factory settings` for the human"
+        "next: fill the placeholders, commit to a branch, open a PR (with `.claude/settings.json` on the owner's yes)"
     )
 
 

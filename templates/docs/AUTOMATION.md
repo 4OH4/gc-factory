@@ -446,7 +446,7 @@ That section of `/gc-factory:lead-start` has the lead read its handoff note and 
 - **The `PreCompact` hook never blocks.** A hook can stop compaction (exit code 2 or a block decision), but Claude Code doesn't retry a blocked compaction. A routine one is skipped and the context keeps growing, and one recovering from the context limit makes the current request fail. Either would stop unattended work. The hook always exits 0 and prints plain text.
 - **Why `SessionStart` for the second:** `PostCompact` can't add to the context. Its documented use is side effects, such as logging the summary.
 - **Why plain text:** every session sees the text, and the test is a fact a session can check about itself, so the lead always gets it. Limiting a hook to the lead would need a marker file keyed by session ID, because a variable set by a Bash command never reaches the hook. A broken marker would silently hide the message from the one session that needs it, while a wrongly read message costs a few harmless reads.
-- **Who changes them:** they change with the plugin version. A project that needs a different hook asks the human to add it to `.claude/settings.json`, because agents can't edit that file.
+- **Who changes them:** they change with the plugin version. A project that needs a different hook asks the human to add it to `.claude/settings.json`, because agents don't edit that file.
 
 ### Usage limits
 
@@ -569,7 +569,7 @@ What building this way has taught, written as guidance. A project's own learning
 - **Stubs must copy real side effects.** A stub that leaves out a side effect, such as a tool writing its lock file, hides a defect that stops the first real run.
 - **A mutation spot-check is cheap.** It finds tests that can't fail, including tests of the gate's own patterns.
 - **A "Resolved" marker is a claim to verify, not evidence.** Later reviews find markers that overclaim.
-- **Agents can't edit their own permission settings.** Plan that change as a human step, and never route round a refusal.
+- **Agents don't edit their own permission settings.** Plan that change as a human step, and never route round a refusal.
 - **Agents post as the owner's account.** GitHub doesn't notify the owner of those comments, so status must be visible in the lead chat or in the task's status.
 - **Check the token after a `gh` re-login.** An invalid token falls back silently to 60 anonymous calls an hour.
 - **Reversing a recorded decision needs a new decision record.** Reviewers should catch a decision being overturned without one.
