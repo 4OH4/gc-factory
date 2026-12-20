@@ -760,6 +760,66 @@ def test_start_removes_a_merged_worktree_with_its_leftover_files_and_keeps_the_r
     assert "Owner:" not in printed
 
 
+@pytest.mark.parametrize(
+    ("marker", "kept_as"),
+    [
+        ("MERGE_HEAD", "a merge in progress"),
+        ("CHERRY_PICK_HEAD", "a cherry-pick in progress"),
+    ],
+)
+def test_start_keeps_a_merged_worktree_with_a_merge_or_cherry_pick_in_progress(
+    tmp_path: Path,
+    git_env: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    marker: str,
+    kept_as: str,
+) -> None:
+    root = make_repo(tmp_path)
+    path = task_worktree(root, "merged")
+    head = git("rev-parse", "HEAD", cwd=path)
+    state = git("rev-parse", "--path-format=absolute", "--git-path", marker, cwd=path)
+    Path(state).write_text(f"{head}\n", encoding="utf-8")
+    fake_session(root, monkeypatch)
+    monkeypatch.setattr(lead, "merged_pr_heads", lambda repo_slug: {TASK})
+    removals = spy_removals(monkeypatch)
+
+    lead.cmd("start")
+
+    printed = capsys.readouterr().out
+    assert path.exists()
+    assert removals == []
+    [entry] = [
+        ln
+        for ln in printed.split("Kept back", 1)[-1].splitlines()
+        if ln.lstrip().startswith("- ") and TASK_TREE in ln
+    ]
+    assert kept_as in entry
+    assert "Owner:" not in printed
+
+
+def test_start_removes_a_clean_merged_worktree_without_force(
+    tmp_path: Path,
+    git_env: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = make_repo(tmp_path)
+    path = task_worktree(root, "merged")
+    git("checkout", "--quiet", "--", "README.md", cwd=path)
+    (path / "notes.md").unlink()
+    fake_session(root, monkeypatch)
+    monkeypatch.setattr(lead, "merged_pr_heads", lambda repo_slug: {TASK})
+    removals = spy_removals(monkeypatch)
+
+    lead.cmd("start")
+
+    printed = capsys.readouterr().out
+    assert not path.exists()
+    assert [a for a in removals if "--force" in a] == []
+    assert f"removed worktree {TASK_TREE}\n" in printed
+
+
 def test_a_merged_worktree_whose_removal_fails_is_kept_and_named_in_the_owner_command(
     leftovers: Path,
     tmp_path: Path,
