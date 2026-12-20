@@ -7,10 +7,12 @@ description: End a factory lead development session cleanly. Accounts for a runn
 
 ## 1. Account for agents
 
+A finish starts nothing new: no workflow run, one-off agent or architect, even for Ready tasks, an orphan PR that needs work, or a result that arrives now. Record it, and name what would have started as the handoff note's next step. Only a later, explicit request from the owner in this chat overrides this.
+
 First stop the waiter (`gc-factory status --wait`) by stopping its background command, unless it has already exited, so that it can't wake you during the finish. Delete any usage-reset check too (`CronList`, then `CronDelete`), unless the handoff records a pause it serves.
 
 List any batch workflow run or architect still running. For each one, either:
-- wait for it to end or report, then handle its result as in `/gc-factory:lead-start`; or
+- wait for it to end or report, then record its result (Phase Log note, handoff note) and start nothing; or
 - if the user is leaving now, note it as still running. A workflow run stops when this session ends, and its agents' worktrees are kept and listed next session. Record its batch, open PRs and pushed branches in the handoff note, so the next session starts a new run with them as carried items, each with its `branch`.
 
 Never remove a worktree that a running agent is using.
