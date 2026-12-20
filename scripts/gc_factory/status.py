@@ -59,7 +59,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import launcher, nightly, phaselog, runs, tasks, tier, watch
+from . import launcher, nightly, pace, phaselog, runs, tasks, tier, watch
 from .config import Config
 
 # relies on CC-03, CC-16, CC-25 and CC-27 (docs/DEPENDENCY_ASSUMPTIONS.md)
@@ -407,7 +407,9 @@ def read_snapshot(
     ]
     result, text = nightly.line_for(tier.cfg())
     night = text if text and nightly.is_news(result, since, when) else ""
-    closing = batch if batch and batch_closing(batch, open_mine) else []
+    # One run at a time (`[pace] priority = "check-ins"`) never starts a second at closing.
+    two_runs = pace.pace_for(tier.cfg()).runs > 1
+    closing = batch if two_runs and batch and batch_closing(batch, open_mine) else []
     return Snapshot(
         merged,
         items,

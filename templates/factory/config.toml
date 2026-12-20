@@ -100,6 +100,12 @@ source = {{SOURCE_PATHS}}
 # and merge the report and start the next phase, for a low-risk project run with no oversight.
 # sign_off = "owner"
 
+[pace]
+# What the project favours. "parallel": up to two batch runs at once, batches of about 5 to 8
+# tasks, milestones further apart. "check-ins": one run at a time, smaller batches and phases,
+# a milestone to review more often. `gc-factory pace` prints what it means.
+# priority = "parallel"
+
 # [watch]
 # For jobs of hours that run outside any agent. Read from the default branch only.
 # status_command = "ssh trainer '~/proj/scripts/run-status {job}'"

@@ -225,6 +225,11 @@ DEFAULTS: dict[str, Any] = {
         # "none": agents merge the report (Tier B) and start the next phase.
         "sign_off": "owner",
     },
+    "pace": {
+        # Owner-set. "parallel": more work at once, milestones further apart. "check-ins": one
+        # run at a time, smaller batches and phases, a milestone to review more often.
+        "priority": "parallel",
+    },
     "lead": {
         # Run in the main checkout by `gc-factory lead start` and `finish`, e.g.
         # "uv --directory backend sync". Empty skips the step.
@@ -258,6 +263,7 @@ FOLDER_DOCS = ("decisions", "phases", "milestones", "narrative_entries")
 CHOICES = {
     "milestones.sign_off": ("owner", "none"),
     "checks.where": ("actions", "local"),
+    "pace.priority": ("parallel", "check-ins"),
 }
 
 # The context of the commit status that `gc-factory checks` posts in local mode (decision

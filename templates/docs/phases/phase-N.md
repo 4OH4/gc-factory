@@ -13,8 +13,8 @@ phase of the plan into its epics and tasks. Kept short. It goes in as the phase'
 
 ## Epics
 
-<!-- One epic, unnamed, for a small phase. Named epics, each demo-able by itself, when the
-phase has several distinct features (usually more than about ten tasks). -->
+<!-- `gc-factory pace` prints how large a phase may be. One epic, unnamed, for a small phase;
+named epics, each demo-able by itself, when it says so. -->
 
 ## Task graph
 
