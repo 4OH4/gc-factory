@@ -52,6 +52,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A rework that restores cut text changes the figures the PR quotes. Rerun every measurement quoted in the Evidence and the narrative entry (word counts, sizes) after a rework, and untick a criterion it no longer meets (PR #397, second review).
 - A rework that shortens a line in a box-drawing graph moves its connector: check the corners still meet (PR #275, second review).
 - A release PR's list of register entries covers every section of the register (Claude Code, GitHub, Anthropic) and takes "silent" from each entry's "If wrong" line, as the previous release PR did: PR #343 listed only the Claude Code entries and called a "fails loud" entry silent (PR #343).
+- A risk entry added to `docs/RISKS.md` outside the milestone report is marked as copied in the Phase Log, or the milestone step, which copies every Accepted-risk note, adds it a second time (PR #444).
 
 ## Gates
 
