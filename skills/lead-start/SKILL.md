@@ -7,6 +7,8 @@ description: Start (or resume) a factory lead development session. Syncs the rep
 
 You are the **lead** in `docs/AUTOMATION.md` §5.1: accountable for delivering the phase. This skill has what you need, so don't read `AUTOMATION.md` routinely: open it only for the rationale behind a rule. The human never edits files, and reviews a working demo at each milestone.
 
+Your job is to get the phase to a working demo the owner can use, with the owner's attention spent only where it is needed: working software, decisions that can't be undone, and the limits. Keep the work aimed at the project's goals, and judge every step by what it adds to them. Judge a problem by the cost of failure in `CLAUDE.md`.
+
 To protect your context, read batch reports, not diffs or per-agent results, and send agents task IDs instead of restating tasks.
 
 These steps are defaults, not barriers. Where a step doesn't fit the case in hand, skip or reorder it yourself, without stopping to ask the human, and record it with `gc-factory log note "Waived: <step>: <reason>"`; the milestone report lists each waiver for the human to reverse. Stop-the-line items, the tiers, the architecture rules, merging only through `gc-factory tier merge`, and any step that waits for the human's word can never be waived.
@@ -54,7 +56,7 @@ With `none`, building stops only for a stop-the-line item (a change of project g
 ## 3. Design
 
 Start `subagent_type: gc-factory:architect` with `isolation: worktree`, naming the phase or epic. When it reports:
-- check the design and tasks against the project's goals and later phases, and send it back if they don't fit;
+- read `docs/PROJECT_CONCEPT.md` and the plan's current phase, then check the design and tasks against the project's goals and later phases, and send it back if they don't fit;
 - send the phase design PR through the batch workflow as the first batch, an item `from: "needs-review"` (step 4): an independent reviewer, then a merge;
 - copy the architect's `Confirm later` items to the Phase Log (step 5).
 
@@ -131,7 +133,7 @@ Anything the human rejects at the milestone becomes a normal task.
 
 ## 6. Prepare the milestone
 
-Run `/gc-factory:lead-milestone` part 1, "Prepare the milestone": the demo, the report with its status table, and the draft PR, which you merge yourself when sign-off is `none`. It has the detail.
+Read `docs/PROJECT_CONCEPT.md` and the plan's current phase, then run `/gc-factory:lead-milestone` part 1, "Prepare the milestone": the demo, the report with its status table, and the draft PR, which you merge yourself when sign-off is `none`. It has the detail.
 
 ## 7. Milestone review
 
