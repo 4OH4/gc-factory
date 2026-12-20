@@ -1032,3 +1032,39 @@ def test_a_known_pause_holds_an_item_carried_with_a_branch_and_a_pr_open_with_th
     assert (entry["task"], entry["pr"]) == (8, 40)
     assert "92% used" in entry["stage"]
     assert calls(out, task=8) == []  # the pause was already known: no usage step
+
+
+def test_a_reviewer_that_returns_nothing_is_retried_once_and_the_item_goes_on(
+    tmp_path: Path,
+) -> None:
+    out = run(one_task({f"{REVIEWER}:7:1": None}), tmp_path)
+    reviewers = calls(out, REVIEWER)
+    assert len(reviewers) == 2
+    assert reviewers[1]["prompt"] == reviewers[0]["prompt"]
+    assert reviewers[1]["started"] > reviewers[0]["ended"]
+    assert tasks_in(out, "merged") == [7] and out["result"]["escalated"] == []
+    assert any(
+        "retried the reviewer once" in f and "task 7" in f
+        for f in out["result"]["friction"]
+    )
+
+
+def test_a_reviewer_that_returns_nothing_twice_is_escalated_saying_so(
+    tmp_path: Path,
+) -> None:
+    out = run(one_task({f"{REVIEWER}:7:1": None, f"{REVIEWER}:7:2": None}), tmp_path)
+    assert len(calls(out, REVIEWER)) == 2
+    [entry] = out["result"]["escalated"]
+    assert entry["task"] == 7
+    assert "nothing twice" in entry["question"]
+
+
+@pytest.mark.parametrize("kind", [TEST_AUTHOR, WORKER])
+def test_a_build_agent_that_returns_nothing_is_escalated_at_once_with_no_retry(
+    kind: str, tmp_path: Path
+) -> None:
+    out = run(one_task({f"{kind}:7:1": None}, testFirst=kind == TEST_AUTHOR), tmp_path)
+    assert len(calls(out, kind)) == 1
+    assert calls(out, REVIEWER) == []
+    [entry] = out["result"]["escalated"]
+    assert entry["task"] == 7 and "twice" not in entry["question"]

@@ -189,6 +189,11 @@ def records(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
     return found
 
 
+def next_line(out: str) -> str:
+    """The `next:` line: the `do:` lines, when there are any, come after it."""
+    return next(x for x in out.splitlines() if x.startswith("next:"))
+
+
 def wait(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -448,7 +453,7 @@ def test_a_stalled_or_conflicting_pr_wakes_the_lead_once_across_restarts(
 
     first = wait(monkeypatch, capsys, github, *args, changes={1: change})
     assert first.code == 0 and first.news() == [expected]
-    assert " ".join(args) in first.out.splitlines()[-1]
+    assert " ".join(args) in next_line(first.out)
 
     end_process()
     again = wait(
@@ -1040,7 +1045,7 @@ def test_a_quiet_workflow_agent_is_reported_at_the_limit_and_at_twice_it_and_no_
     assert first.news() == [
         f"news: hung: run {RUN_ID} agent worker-30 quiet for 31 min; {FIRST_ACTION}"
     ]
-    assert "--run" in first.out.splitlines()[-1]
+    assert "--run" in next_line(first.out)
 
     end_process()
     second = wait(
@@ -1092,7 +1097,7 @@ def test_two_quiet_agents_in_a_run_are_each_reported_and_next_keeps_the_limit(
         f"news: hung: run {RUN_ID} agent worker-a quiet for 31 min; {FIRST_ACTION}",
         f"news: hung: run {RUN_ID} agent worker-b quiet for 31 min; {FIRST_ACTION}",
     ]
-    assert "--hung-minutes 20" in run.out.splitlines()[-1]
+    assert "--hung-minutes 20" in next_line(run.out)
 
 
 def test_a_failed_workflow_agent_is_never_reported_as_hung(
@@ -1302,3 +1307,53 @@ def test_more_than_two_runs_is_a_usage_error(
         monkeypatch, capsys, Repo(), "--run", "a-1", "--run", "b-2", "--run", "c-3"
     )
     assert run.code == 2 and "at most two" in run.out
+
+
+@pytest.mark.parametrize(
+    ("lines", "expected"),
+    [
+        (
+            [
+                "stalled: PR #301 ready-to-merge for 25 min",
+                "stalled: PR #302 ready-to-merge for 30 min",
+                "hung: run abc agent worker quiet for 20 min",
+            ],
+            ["do: gc-factory steps stalled", "do: gc-factory steps hung"],
+        ),
+        (
+            [
+                "needs-human: PR #5 asks a question",
+                "unreachable: gh: Server Error",
+                "stalled: PR #301 ready-to-merge for 25 min",
+            ],
+            [
+                "do: gc-factory steps needs-human-pr",
+                "do: gc-factory steps unreachable",
+                "do: gc-factory steps stalled",
+            ],
+        ),
+        (["news: PR #12 merged", "closing: batch done", "next: gc-factory status"], []),
+        (["idle: nothing for 45m"], []),
+    ],
+    ids=["once-per-kind", "order-first-seen", "routine-news", "idle"],
+)
+def test_do_lines_name_one_steps_topic_per_rare_kind_in_order_first_seen(
+    lines: list[str], expected: list[str]
+) -> None:
+    assert status.do_lines(lines) == expected
+
+
+def test_a_stalled_wait_ends_its_output_with_the_do_line(
+    repo: Path,
+    records: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    github = Repo([owner_pr(301, "feat: parse dates")])
+
+    def stall(_at: str) -> None:
+        records.append(queued(301, "ready-to-merge", 25))
+
+    run = wait(monkeypatch, capsys, github, changes={1: stall})
+    assert run.code == 0
+    assert run.out.splitlines()[-1] == "do: gc-factory steps stalled"

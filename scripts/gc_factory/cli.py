@@ -12,6 +12,7 @@ gc-factory watch     plan, run, status, done         (long-running jobs, watched
 gc-factory narrative fold                            (fold the narrative entries; milestone)
 gc-factory hook      clean-tree                      (the clean-worktree hook)
 gc-factory usage                                     (usage limits and parallelism)
+gc-factory steps     [TOPIC] [--reset TIME]          (the lead's steps for one case)
 gc-factory pace                                      (runs at once, batch and phase size)
 gc-factory workflow  path | release | step           (the batch workflow's worktree commands)
 gc-factory bootstrap                                 (labels, milestones)
@@ -144,6 +145,10 @@ def main(argv: list[str] | None = None) -> None:
             from . import usage
 
             usage.main(rest)
+        elif command == "steps":
+            from . import steps
+
+            steps.main(rest)
         elif command == "pace":
             from . import pace
 

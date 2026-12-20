@@ -506,6 +506,24 @@ def next_line(
     return f"next: gc-factory status --since {since} --wait {' '.join(words)}"
 
 
+DO_TOPICS = (
+    ("stalled:", "stalled"),
+    ("hung:", "hung"),
+    ("needs-human:", "needs-human-pr"),
+    ("unreachable:", "unreachable"),
+)
+
+
+def do_lines(lines: list[str]) -> list[str]:
+    """One `do: gc-factory steps <topic>` line per kind of rare line, in the order first seen."""
+    topics: list[str] = []
+    for line in lines:
+        for prefix, topic in DO_TOPICS:
+            if line.startswith(prefix) and topic not in topics:
+                topics.append(topic)
+    return [f"do: gc-factory steps {topic}" for topic in topics]
+
+
 def first_error_line(err: BaseException) -> str:
     lines = str(err).strip().splitlines()
     return lines[0] if lines else type(err).__name__
@@ -559,7 +577,8 @@ def wait_loop(
             except READ_ERRORS as err:
                 failures += 1
                 if failures >= FAILURES_ALLOWED:
-                    return 3, [f"unreachable: {first_error_line(err)}"]
+                    down = [f"unreachable: {first_error_line(err)}"]
+                    return 3, [*down, *do_lines(down)]
             else:
                 failures = 0
                 if lines:
@@ -577,6 +596,7 @@ def wait_loop(
                             run_ids,
                             hung_minutes,
                         ),
+                        *do_lines(lines),
                     ]
             if idle_s is not None and (now() - started).total_seconds() >= idle_s:
                 return 4, [f"idle: nothing for {minutes_text(idle_s)}"]

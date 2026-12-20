@@ -40,15 +40,15 @@ Last, start the waiter: `gc-factory status --since <SINCE> --wait` as a backgrou
 
 Run `gc-factory lead sync` first: merges happen on GitHub, so the main checkout falls behind during a session, and the files below are read from it. If it prints a warning, say so, and read the plan and design from `origin/<default>` (`git show origin/<default>:<path>`) until it's cleared.
 
-The current phase is the first one after the last phase marked done in `docs/PROJECT_PLAN.md` (`gc-factory phase` prints it). Read `gc-factory config get --gate milestones.sign_off`: `owner` (the default) means the human signs off each phase by merging its report; `none` means the owner has turned sign-off off, and agents merge it. If the read fails, act as for `owner`. Take the first of these that applies:
+The current phase is the first one after the last phase marked done in `docs/PROJECT_PLAN.md` (`gc-factory phase` prints it). `gc-factory config get --gate milestones.sign_off` is `owner` (the default, and the answer if the read fails) when the human signs off each phase by merging its report, or `none` when agents merge it. Take the first that applies:
 
-1. **The milestone is awaiting sign-off** (with `owner` only): the report PR is open and not a draft. A draft report is a preview: it doesn't mean this, and it isn't an unfinished PR for item 3. Act on any comments from the human (step 7, which points to `/gc-factory:lead-milestone` part 2). Building stops until the human merges it, though the architect may draft the next phase, and that design PR can merge. With `none`, an open report PR means part 1 isn't finished: finish it (step 6), unless its review left an item for the owner; then say what it waits for, and go idle.
-2. **The phase has no design:** no `docs/phases/phase-<n>.md`. Confirm the goal and exit criterion from `docs/PROJECT_PLAN.md`, then start the architect (step 3).
-3. **Ready tasks, other than those agreed to carry forward, or unfinished PRs exist:** start the next batch (step 4). With `none`, a PR that waits only for the owner (stage `awaiting-owner` or `held` in `gc-factory tier queue`), such as a milestone's owner-notes PR, isn't unfinished. With either setting, a `question` PR waiting only for the owner isn't unfinished either.
-4. **The phase is waiting on evidence or the human:** for example, an exit criterion that needs elapsed time, until the human says it's enough. Say what it's waiting for, and go idle. With `none`, you judge an elapsed-time criterion yourself and record the reason in the Phase Log (`gc-factory log note`), so this item applies only while the evidence is still coming in.
-5. **The phase's work is done:** every task in the phase is closed or parked, or the human has agreed what carries forward, recorded in the Phase Log. The Phase Log itself doesn't count, because the report closes it. With `none`, tasks waiting only for the owner (a milestone's owner-notes task, Tier C `process` tasks) don't count either: they carry forward to the next phase. Prepare the milestone (step 6, which points to `/gc-factory:lead-milestone` part 1).
+1. **A milestone report PR is open and not a draft** (a draft is a preview, not an unfinished PR): with `owner`, act on the human's comments (step 7) and build nothing until they merge it, though the architect may draft the next phase. With `none`, finish it (step 6), unless its review left an item for the owner: then say what it waits for, and go idle.
+2. **No `docs/phases/phase-<n>.md`:** confirm the goal and exit criterion in the plan, then start the architect (step 3).
+3. **Ready tasks (other than those agreed to carry forward) or unfinished PRs exist:** start the next batch (step 4). A `question` PR waiting only for the owner isn't unfinished, and with `none` neither is any PR in stage `awaiting-owner` or `held` in `gc-factory tier queue`.
+4. **The phase waits on evidence or the human** (an exit criterion that needs elapsed time): say what for, and go idle. With `none` you judge an elapsed-time criterion yourself and record the reason with `gc-factory log note`.
+5. **Every task in the phase is closed or parked, or the human agreed what carries forward** (recorded in the Phase Log, which doesn't count as a task): prepare the milestone (step 6). With `none`, tasks waiting only for the owner carry forward.
 
-With `none`, building stops only for a stop-the-line item (a change of project goal is still one), for a milestone report whose review left an item for the owner (item 1), or when the plan's last phase is done: then stop and tell the owner.
+With `none`, building stops only for a stop-the-line item (a change of project goal is one), a report whose review left an item for the owner, or the plan's last phase being done: then stop and tell the owner.
 
 ## 3. Design
 
@@ -104,34 +104,25 @@ The call returns at once and the run goes on by itself: it starts every agent, a
 - rewrite the handoff note (`/gc-factory:lead-finish` step 4), after curating the Phase Log;
 - report to the human (below), then start the next batch or go to step 6.
 
-An escalation's `question` says what it needs:
+An escalation's `question` says what it needs. Run `gc-factory steps <topic>` for the how-to:
 
-- **Design problem,** a blocked agent or an oversized PR: decide it, or call in the architect; for a split, open one sub-task per part (`docs/AUTOMATION.md` §7.2).
-- **Evaluation** for PR `<P>`: subagents may not be able to run the project's evaluation, so you do. In a checkout of the PR's branch, run the evaluation command in `CLAUDE.md` ("Commands"), commit its generated results to the branch if the project keeps them, push (`git push origin task-<ID>-<slug>`), then post this comment. Before is the score named in `CLAUDE.md` from the default branch's latest results, and After is the new one. A fall needs a `Reason:` line, which also goes in the Phase Log.
+- **Design problem,** a blocked agent or an oversized PR: `gc-factory steps design`.
+- **Evaluation** for a PR: you run the project's evaluation, since subagents may not be able to, push its results (`git push origin task-<ID>-<slug>`) and post an "Evaluation scores" comment. A fall in the score needs a reason: `gc-factory steps evaluation`.
+- **Needs human:** treat it as stop-the-line, or decide it with a `Confirm later` entry. A residual risk that matters always goes to the human, and you can't settle it: `gc-factory steps needs-human`.
+- **A PR that failed its second review:** judge what is left against "Cost of failure" in `CLAUDE.md`. A defect that matters is never merged on an unreviewed fix and never accepted as cheap; a third review covers the rework only, with its reason in the Phase Log: `gc-factory steps second-review`.
+- **Referral to the human:** a residual risk that matters, which rework can only reduce. The PR gets `hold`, you ask the human in the chat, and only after they answer do you remove `hold`. A Tier C PR stays a draft until then: `gc-factory steps referral`.
+- **Stop-the-line** (`docs/AUTOMATION.md` §6): a question on the task headed `**Agent note:**`, the task marked `needs-human`, the human told in the chat; other work continues: `gc-factory steps stop-the-line`.
+- **An unactioned owner comment:** turn it into rework or a follow-up task: `gc-factory steps owner-comment`.
+- **Anything else** (an agent that returned nothing twice, a step that failed): `gc-factory steps other`.
 
-  ```
-  ## Evaluation scores
-  Before: <score>
-  After: <score>
-  Checked at <first 7 characters of the new head SHA>
-  ```
-
-  Then start a run with that PR as an item `from: "ready-for-delivery-review"`. A change to the evaluation's expectations or scorer is a `Confirm later` entry that shows the score before and after it.
-- **Needs human:** for the stop-the-line list, treat it as stop-the-line, or decide it, add a `Confirm later` entry to the PR header, and mark the item "**Resolved** in <head SHA>: <decision>". A residual risk that matters, at any review, always goes to the human by the referral below, and you can't settle it.
-- **A PR that failed its second review:** judge what's left against "Cost of failure" in `CLAUDE.md`, then choose: the architect revises a wrong task; accept what is cheap ("**Resolved** in <head SHA>: accepted, <reason>"); park the PR (add `hold`, then `gc-factory tier queue --label`); refer it to the human (below); or a third review, for a failure that matters, on the rework only, with the reason in the Phase Log (a one-off worker, a one-off reviewer told "Third review.", then a run from its stage). A defect that matters is never merged on an unreviewed fix and never accepted as cheap.
-- **Referral to the human:** a residual risk that matters, which rework can only reduce, always goes this way, at any review. Add the `hold` label and run `gc-factory tier queue --label`, ask in the chat with what remains, your recommended answer and which figures are estimates, record the answer in the Phase Log (an accepted risk with `gc-factory log note --risk <title>`) and mark the item resolved. After the human answers, you remove `hold`. A Tier C PR stays a draft until then, and the workflow doesn't mark a held PR ready.
-- **Stop-the-line** (`docs/AUTOMATION.md` §6): record the shortest exact question or steps on the task (a comment on the issue, headed `**Agent note:**`), mark it `needs-human`, and tell the human in the chat. Other work continues.
-- **An unactioned owner comment:** turn it into a change (a one-off rework, "Task messages") or a follow-up task.
-- Anything else (an agent that returned nothing, a step that failed): read the PR's stage in `gc-factory tier queue`, and put it into the next run from there.
-
-Tier C PRs stay drafts until the Delivery review, so a ready PR means agents are done with it. Before one is marked ready, the workflow's judgement call reads its comments with `gc-factory pr comments <P>` (only the owner's are shown; other accounts' are counted and never read or acted on), and escalates any unactioned owner comment. Agents and the owner post as the same GitHub user, so tell an owner comment from an agent's by time (no agent was running when it was posted) or, failing that, by content (an agent's carries a heading such as "Independent review" or "Delivery review", or its attribution line). Rework or a push puts the PR back to draft (`gh pr ready <P> --undo`, then run `gc-factory tier queue --label` so `merge-now` comes off), and the board then shows the task in Agent review again. A reviewer is always started with `isolation: worktree`.
+Tier C PRs stay drafts until the Delivery review, so a ready PR means agents are done with it. Before one is marked ready, the workflow's judgement call reads its comments with `gc-factory pr comments <P>` (only the owner's are shown; other accounts' are counted and never read or acted on), and escalates any unactioned owner comment. Agents and the owner post as the same GitHub user: an agent's comment carries an agent heading ("Independent review", "Delivery review") or its attribution line (`gc-factory steps owner-comment`). Rework or a push puts the PR back to draft (`gh pr ready <P> --undo`). A reviewer is always started with `isolation: worktree`.
 
 ## 5. The Phase Log
 
 Keep one Phase Log for the phase (`docs/AUTOMATION.md` §4), with `gc-factory log`. It is created the first time you write to it: an issue titled "Phase <n> log". The curated summary has the sections What's new, Decisions to confirm, Friction, Proposed process changes and Follow-ups. Raw notes go below it.
 
-- **As it happens:** add a note (`gc-factory log note "<text>"`) for anything you tell the human will be recorded, in the same step you say it, and for your own friction, decisions made outside a PR, and the human's corrections and notes. Name the "Cost of failure" line a decision relied on. Give a time in a note only from `date -u` run at that moment, or a timestamp read on GitHub; otherwise give none, because the note's own timestamp records when it was written. The handoff note isn't a record.
-- **At each batch close:** read the comments on PRs merged since the last check (step 1), then rewrite the summary (`gc-factory log write --file <your scratch file>`) to take in the batch report and the notes. Merge friction with what's there and count it, and give each follow-up a state: drop, a task ID, carried forward, or undecided. At the milestone (`/gc-factory:lead-milestone`), a follow-up with a task carries forward as that task, drop is accept, and the rest need a status.
+- **As it happens:** add a note (`gc-factory log note "<text>"`) for anything you tell the human will be recorded, in the same step you say it, and for your own friction, decisions made outside a PR, and the human's corrections and notes. Give no time in a note; the note is stamped when it is written. The handoff note isn't a record.
+- **At each batch close:** read the comments on PRs merged since the last check (step 1), then rewrite the summary (`gc-factory log write --file <your scratch file>`) to take in the batch report and the notes. Merge friction with what's there and count it, and give each follow-up a state: drop, a task ID, carried forward, or undecided. Put each `Waived: <step>: <reason>` note, with its reason, under "Decisions to confirm", so the milestone report can list it. When you refer something to the owner, name the line of "Cost of failure" you relied on. At the milestone (`/gc-factory:lead-milestone`), a follow-up with a task carries forward as that task, drop is accept, and the rest need a status.
 - **If the human comments on work in progress,** in the chat or in the log, turn each comment into a task or a follow-up. They can try it at any time.
 - **If the human corrects the cost of failure,** or the project gains a user who is not also a developer, data that can't be recreated, new spending or anything newly public, propose the change to `CLAUDE.md` at once as a Tier C PR (`docs/AUTOMATION.md` §6).
 
@@ -149,13 +140,11 @@ Run `/gc-factory:lead-milestone` part 2, "Milestone review", for the human's com
 
 `gc-factory usage` reads the 5-hour and weekly limits (`docs/AUTOMATION.md` §11). A workflow run reads it with each task's first build agent. At the pause threshold (by default 90%) it starts no new agent, lets running ones finish, and ends with the rest as `open` or `notStarted`, its `friction` naming the limit and reset.
 
-- **5-hour limit:** schedule a one-shot check with `CronCreate`, `recurring: false`, for a few minutes after the reset. Cron fields are in **local time**, and `gc-factory usage` prints the local reset time. Pin the minute, hour, day and month, and nudge the minute off :00 or :30. Note the pause in the handoff. Prompt: `Lead usage check: follow /gc-factory:lead-start "Usage pauses".` When it fires, run `gc-factory usage`, then start a new run with the paused batch's `open` items as carried items and its `notStarted` tasks (from its result or the handoff note). If the limit is still high, schedule another.
-- **Weekly limit:** `gc-factory usage` prints a `weekly pause:` line after the `pause:` line, which says which case applies (the owner sets it with `[limits] weekly_resume`). Either way, start no new batches and stop the waiter's background command, so that nothing runs against the remaining allowance.
-  - `wait for the owner` (the default): flag the pause and the reset time for the human, leaving the remaining allowance for their use, and wait for their word. Note it in the handoff. Start the waiter again (step 1) when work resumes.
-  - `resume after the reset`: schedule a one-shot check (`CronCreate`, `recurring: false`) for a few minutes after the weekly reset, with the same local-time rules and prompt as the 5-hour check. When it fires, run `gc-factory usage`. If neither limit is at the threshold, start the waiter again (step 1) and start a new run as after a 5-hour pause. If a limit is still high, schedule another check. If `CronCreate` refuses a check that far ahead, wait for the owner as in the default case. Tell the owner the pause and the time it resumes, and note both in the handoff.
+- **5-hour limit:** schedule one one-shot check for just after the reset and note the pause in the handoff: `gc-factory steps pause-5h --reset <the reset time, as usage printed it>` prints the call. Its prompt is `Lead usage check: follow /gc-factory:lead-start "Usage pauses".`
+- **Weekly limit:** start no new batches and stop the waiter's background command, so that nothing runs against the remaining allowance. The `weekly pause:` line says whether to wait for the owner (the default) or schedule a check: `gc-factory steps pause-weekly --reset <time>`.
 - **Human override:** the human can tell you to pause, or to carry on past the threshold.
 
-If usage can't be read, work continues as normal, and the run's `friction` says so, so that pacing doesn't turn off unnoticed. A scheduled check only fires while your session is open. Otherwise the next `/gc-factory:lead-start` picks the work up, so a pause always goes in the handoff note. A pause isn't idle: stay open. During a 5-hour pause the waiter keeps running: act on its exits, but start no new work. During a weekly pause it is stopped (see above).
+If usage can't be read, work continues as normal, and the run's `friction` says so, so that pacing doesn't turn off unnoticed. A scheduled check only fires while your session is open. Otherwise the next `/gc-factory:lead-start` picks the work up, so a pause always goes in the handoff note. A pause isn't idle: stay open. During a 5-hour pause the waiter keeps running: act on its exits, but start no new work. During a weekly pause it is stopped.
 
 ## After compaction
 
@@ -185,10 +174,10 @@ Keep it short, in this order, and omit a section with nothing in it:
 
 The waiter (step 1) runs while the session is open, also during 5-hour pauses. Only the owner's account's activity, or a hung workflow agent, makes it exit; other accounts' is only counted. Keep each wake cheap: don't re-read files or the Phase Log.
 
-- **Exit 0:** `news:` lines say why, then the report `gc-factory status --since <SINCE>` prints, then a `next:` line. Act on the news, and do steps 1 to 6 below with the report. Then start it again from its `next:` line, whose time is the new `SINCE`, with `--batch`, `--run` (only runs still going) and `--idle-after` as they now apply. A `closing:` line means every task of the batch has a PR (step 4, "Two at most"). A `stalled:` line names a PR that has sat ready for delivery, so its workflow item has stopped: while its run goes, the result will list it; once no run holds it, it is an orphan (step 5). The waiter repeats it at 40 and 60 minutes while the PR stays in that stage, then stops. A `hung:` line names a workflow agent with no activity for `--hung-minutes` (`--run`) and says what to do. A healthy agent can be quiet for over 30 minutes while a step waits on the merge checks (up to `[checks] timeout_minutes`): for a project with checks that long, pass a higher `--hung-minutes`. A `needs-human:` line names a PR whose "For human review" section holds an unresolved **Needs human:** item: handle it as a `[Needs human]` comment, by the "Needs human:" rule, reading the item with `gh pr view <P>`.
-- **Exit 3** (`unreachable:`): start it again once. If that exits 3 too, tell the owner GitHub can't be read.
+- **Exit 0:** `news:` lines say why, then the report `gc-factory status --since <SINCE>` prints, then a `next:` line.
+Act on the news, and do steps 1 to 6 below with the report. Then start it again from its `next:` line, whose time is the new `SINCE`, with `--batch`, `--run` (only runs still going) and `--idle-after` as they now apply. A `closing:` line means every task of the batch has a PR (step 4, "Two at most"). A rare line (`stalled:`, `hung:`, `needs-human:`) is followed by a `do:` line: run the `gc-factory steps` command it names.
+- **Exit 3** (`unreachable:`) and **any other exit** (a usage error, or a crash): the `do:` line names the command, or run `gc-factory steps waiter-error`.
 - **Exit 4** (`idle:`): see "Idle shutdown".
-- **Any other exit** (a usage error, or a crash with a traceback): tell the owner the exit code and its last line, and start the waiter again once. If it fails the same way, tell the owner you can't watch GitHub until it is fixed.
 
 1. The report lists, since `SINCE`:
    - the PRs merged since then: the owner's by number and title, other accounts' as a count. Read each of the owner's merged PRs' comments with `gc-factory pr comments <P>`;
@@ -201,7 +190,7 @@ The waiter (step 1) runs while the session is open, also during 5-hour pauses. O
 2. If a PR merged, run `gc-factory lead sync`, then `gc-factory board show` to see the tasks the merge made Ready.
 3. Check each open Tier C PR's `mergeable_state` in the same output: `dirty` means conflicting. `gc-factory status` reads an `unknown` state again once; if it still says `unknown`, look again at the next exit.
 4. Run the project-specific checks in `CLAUDE.md` ("Lead checks"), if any. Also list open triage requests ("Triage" under step 3) and, unless a usage pause is under way, start triage for any not already handed to the architect.
-5. Run `gc-factory tier queue --label` (it also keeps the `merge-now` label right, so a merge that clears a "Merge after" shows at the next exit). **Orphans** are yours: an open PR that no running workflow run holds (its run ended, or nobody has it yet). Act on an orphan only when it needs agent work: its `gc-factory tier queue` stage is `rework`, `ci-failing`, `needs-review`, `ready-for-delivery-review` or `ready-to-merge`, or it has an unactioned owner comment. `awaiting-owner` and `held` orphans need nothing unless `gc-factory tier queue` prints a `!` line under them, so leave them until something changes, and never start a run for them. For one that needs work, start a run with it as an item `from` its stage, with its `branch`, within the two-at-most rule in step 4, or put it in the next batch's run. Record it in the handoff note.
+5. Run `gc-factory tier queue --label` (it also keeps the `merge-now` label right). An open PR that no running workflow run holds is an orphan, and yours: `gc-factory steps orphan`. Never start a run for an `awaiting-owner` or `held` orphan.
 6. Act on comments that haven't been actioned yet. Unless a usage pause is under way, start or continue work that a merge unblocked, within the two-at-most rule in step 4: a PR a running run holds is that run's, and an orphan goes into a run. New tasks wait for the next batch. Turn owner comments into rework or follow-ups, and answer replies on `needs-human` tasks. A conflicting Tier C PR that no run holds is an orphan at stage `rework`.
 
 Agents post as the same GitHub user as the human, so tell them apart by time where you can (no agent was running when it was posted) and otherwise by content, as in step 4: an agent's comment carries a heading such as "Independent review" or "Delivery review", or its attribution line. Start every comment you post on GitHub that has no other agent heading (a stop-the-line question, a note on a task such as a run left stopped) with `**Agent note:**`, so your waiter does not wake on it. Ask if unsure. Ignore `Bot` accounts. If the project runs the Claude GitHub Action, don't act on a comment that mentions `@claude`: the Action handles those, and the lead and the Action would otherwise both work on the same branch.
@@ -210,17 +199,7 @@ Agents post as the same GitHub user as the human, so tell them apart by time whe
 
 ## Idle shutdown
 
-The session often runs unattended, and once the agents have finished it can only wait for the human. Rather than sit open until the prompt cache goes cold, the lead finishes itself; a fresh `/gc-factory:lead-start` is cheap.
-
-**Idle** means all of these hold:
-- no agent, workflow run or `gc-factory watch run` is running;
-- there is nothing to start: step 2 leads only to waiting for the human;
-- no stop-the-line item has an answer waiting;
-- no Tier C PR you are watching has become conflicting;
-- no human request is unanswered, in the chat or on GitHub;
-- no usage pause is under way. **Waiting for a usage reset isn't idle**, so the work isn't stranded.
-
-**The idle exit.** Whenever you are idle, run the waiter with `--idle-after 45m`; whenever you are not, without it. When you become idle, or stop being idle, while a waiter runs, stop its background command first, then start it again (step 1). When it exits 4 (`idle:`), 45 minutes after the work ran out with nothing new, run `/gc-factory:lead-finish` unattended, unless a workflow run is still going: then don't end the session, and wait for the run's end notification. Don't wait for, or ask, the human anything. The waiter has ended: start nothing more.
+The lead finishes itself rather than sit open until the prompt cache goes cold; a fresh `/gc-factory:lead-start` is cheap. **Idle** means nothing is running or to start, nothing waits on you, and no usage pause is under way (waiting for a reset isn't idle). Whenever you are idle, run the waiter with `--idle-after 45m`; whenever you are not, without it, stopping and restarting its background command when that changes. On exit 4, run `/gc-factory:lead-finish` unattended unless a workflow run is still going: then wait for the run's end notification. Ask the human nothing.
 
 ## Task messages
 

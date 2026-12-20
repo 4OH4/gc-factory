@@ -1,0 +1,122 @@
+"""Tests for gc_factory.steps: the lead's how-to for one case, printed on demand (no network)."""
+
+from __future__ import annotations
+
+import re
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+from gc_factory import cli, steps
+
+SKILL = Path(__file__).resolve().parents[1] / "skills" / "lead-start" / "SKILL.md"
+TOPICS = (
+    "design",
+    "evaluation",
+    "needs-human",
+    "second-review",
+    "referral",
+    "stop-the-line",
+    "owner-comment",
+    "other",
+    "stalled",
+    "hung",
+    "needs-human-pr",
+    "unreachable",
+    "waiter-error",
+    "orphan",
+    "pause-5h",
+    "pause-weekly",
+)
+PROMPT = 'Lead usage check: follow /gc-factory:lead-start "Usage pauses".'
+
+
+def run(
+    argv: list[str], capsys: pytest.CaptureFixture[str]
+) -> tuple[int | str | None, str]:
+    code: int | str | None = 0
+    try:
+        steps.main(argv)
+    except SystemExit as stop:
+        code = stop.code
+    captured = capsys.readouterr()
+    return code, captured.out + captured.err
+
+
+def test_every_topic_the_task_names_has_text() -> None:
+    assert set(TOPICS) <= set(steps.TOPICS)
+    assert all(steps.TOPICS[t].strip() for t in TOPICS)
+
+
+def test_pause_5h_prints_the_cron_call_for_five_minutes_after_the_reset(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    code, out = run(["pause-5h", "--reset", "2026-12-21T09:12:00+00:00"], capsys)
+    assert code == 0
+    assert "17 9 21 12 *" in out
+    assert "recurring: false" in out
+    assert PROMPT in out
+
+
+def test_a_check_that_would_fall_on_the_hour_or_half_hour_moves_a_minute_later() -> (
+    None
+):
+    reset = datetime.fromisoformat("2026-12-21T14:55:00+00:00")
+    assert steps.cron_after(reset) == "1 15 21 12 *"
+    half = datetime.fromisoformat("2026-12-21T14:25:00+00:00")
+    assert steps.cron_after(half) == "31 14 21 12 *"
+
+
+def test_the_cron_expression_is_in_the_resets_own_local_time() -> None:
+    reset = datetime.fromisoformat("2026-12-21T09:12:00+01:00")
+    assert steps.cron_after(reset) == "17 9 21 12 *"
+    assert steps.cron_after(reset, minutes=10) == "22 9 21 12 *"
+
+
+def test_an_unknown_topic_exits_2_and_lists_the_topics(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    code, out = run(["nonsense"], capsys)
+    assert code == 2
+    assert all(t in out for t in TOPICS)
+    with pytest.raises(ValueError):
+        steps.text("nonsense")
+
+
+def test_no_topic_lists_every_topic_one_line_each(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    code, out = run([], capsys)
+    assert code == 0
+    lines = out.splitlines()
+    for topic in TOPICS:
+        assert len([x for x in lines if x.split()[:1] == [topic]]) == 1
+
+
+def test_the_command_is_registered_in_the_launcher_and_its_help(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    cli.main(["help"])
+    assert "gc-factory steps" in capsys.readouterr().out
+    cli.main(["steps", "stalled"])
+    assert capsys.readouterr().out.strip() == steps.TOPICS["stalled"].strip()
+
+
+def test_every_topic_the_lead_skill_names_is_in_the_topics() -> None:
+    named = set(re.findall(r"gc-factory steps ([a-z0-9-]+)", SKILL.read_text("utf-8")))
+    assert named, "the skill names no topic"
+    assert named <= set(steps.TOPICS)
+
+
+def test_the_lead_curates_each_waived_note_with_its_reason_under_decisions_to_confirm() -> (
+    None
+):
+    skill = SKILL.read_text("utf-8")
+    section = skill.split("## 5. The Phase Log")[1].split("## 6.")[0]
+    [line] = [x for x in section.splitlines() if "Waived:" in x]
+    assert "Decisions to confirm" in line and "reason" in line
+
+
+def test_the_second_review_topic_says_what_follows_a_failed_third_review() -> None:
+    text = steps.TOPICS["second-review"]
+    assert "third" in text and "Phase Log" in text and "human" in text
