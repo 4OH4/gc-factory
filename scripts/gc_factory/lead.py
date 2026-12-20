@@ -11,12 +11,14 @@ the main checkout:
 * run [lead] setup_command, if set, as the default branch's .factory/config.toml names
   it (never the working copy's), and warn if the shared pre-commit hook points into an
   agent worktree (it then breaks every commit once that worktree is removed);
-* remove agent worktrees under .claude/worktrees/ whose work is merged and
-  clean, and delete local branches that are merged or whose PR was merged;
+* remove agent worktrees under .claude/worktrees/ whose committed work is merged,
+  discarding any uncommitted files left in them, and delete local branches that are
+  merged or whose PR was merged;
 * read the board, which works out each task's status from GitHub;
 * print a status summary: open PRs, Ready tasks, and worktrees kept back.
 
-Nothing with uncommitted or unpushed work is ever deleted; it is listed instead.
+Nothing with unmerged committed work, an operation in progress or a lock is ever
+deleted; it is listed instead.
 `finish` also warns about anything left that would surprise the next session.
 
 Requirements: Python 3.11+ (standard library only), git, gh.
@@ -285,6 +287,26 @@ def rebase_branch(path: Path) -> tuple[bool, str]:
     return False, ""
 
 
+def other_operation(path: Path) -> str:
+    """A merge or cherry-pick in progress in the worktree, as a phrase; "" for none.
+
+    Fails closed: a probe git refuses counts as an operation in progress.
+    """
+    for name, phrase in (("MERGE_HEAD", "merge"), ("CHERRY_PICK_HEAD", "cherry-pick")):
+        probe = run(
+            "git",
+            "rev-parse",
+            "--path-format=absolute",
+            "--git-path",
+            name,
+            cwd=path,
+            check=False,
+        )
+        if probe.returncode != 0 or Path(probe.stdout.strip()).exists():
+            return f"a {phrase} in progress"
+    return ""
+
+
 def head_is_on_default(path: Path, root: Path, default: str) -> bool:
     probe = run(
         "git",
@@ -359,11 +381,14 @@ def tidy_worktrees(
     default: str = "main",
     safe: list[Path] | None = None,
 ) -> list[str]:
-    """Remove clean, merged, unlocked worktrees (never with --force); report the rest.
+    """Remove merged, unlocked worktrees with no operation in progress; report the rest.
 
-    A detached worktree is merged when its HEAD is on the remote default branch, or when
-    it holds only a copy of a branch (`pushed_copy`) that is a merged PR's head. Kept
-    worktrees whose committed work is merged are appended to `safe`, for `owner_command`.
+    A worktree holding uncommitted or untracked files is removed with one `--force`, which
+    discards them (an agent commits its work before it reports) but still refuses a
+    locked worktree; a clean one is removed without it. A detached worktree is merged when
+    its HEAD is on the remote default branch, or when it holds only a copy of a branch
+    (`pushed_copy`) that is a merged PR's head. Worktrees whose removal fails are appended
+    to `safe`, for `owner_command`.
     """
     kept: list[str] = []
     blocks = out("git", "worktree", "list", "--porcelain", cwd=root).split("\n\n")
@@ -380,13 +405,17 @@ def tidy_worktrees(
         # A worktree that can't be inspected is never removed.
         problems: list[str] = []
         inspected = status.returncode == 0
+        dirty = inspected and bool(status.stdout.strip())
         if not inspected:
             problems.append(f"git status failed: {status.stderr.strip()}")
-        elif status.stdout.strip():
+        elif dirty:
             problems.append("uncommitted changes")
         rebasing, rebased = rebase_branch(path) if inspected else (False, "")
         if rebasing:
             problems.append("a rebase in progress")
+        operation = other_operation(path) if inspected else ""
+        if operation:
+            problems.append(operation)
         work = branch or rebased
         if work:
             merged = is_merged(work, root, merged_heads, default)
@@ -409,17 +438,23 @@ def tidy_worktrees(
             reason = fields.get("locked", "").strip()
             lock = "locked" + (f" ({reason})" if reason else "")
             kept.append(f"{label}: {', '.join([lock, *problems])}")
-        elif problems:
+            continue
+        if not inspected or not merged or rebasing or operation:
             kept.append(f"{label}: {', '.join(problems)}")
-            if inspected and merged and safe is not None:
-                safe.append(path)
+            continue
+        # One --force at most, never two: git still refuses a worktree locked since
+        # listing, and that refusal is reported (decision record 0068).
+        force = ["--force"] if dirty else []
+        result = run(
+            "git", "worktree", "remove", *force, str(path), cwd=root, check=False
+        )
+        if result.returncode == 0:
+            note = " (merged; its leftover files were discarded)" if dirty else ""
+            print(f"removed worktree {path.name}{note}")
         else:
-            # Never force: a refusal (e.g. a lock taken since listing) is reported.
-            result = run("git", "worktree", "remove", str(path), cwd=root, check=False)
-            if result.returncode == 0:
-                print(f"removed worktree {path.name}")
-            else:
-                kept.append(f"{label}: {result.stderr.strip()}")
+            kept.append(f"{label}: {', '.join([*problems, result.stderr.strip()])}")
+            if safe is not None:
+                safe.append(path)
     run("git", "worktree", "prune", cwd=root)
     return kept
 
