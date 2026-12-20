@@ -233,8 +233,8 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - How solid: assumed; not observed. Claude Code treats its settings files as sensitive, and auto mode's classifier may block a session changing its own permissions.
 - Relied on by: `skills/factory-init/SKILL.md` (step 7: the permission settings written into the setup PR on the owner's yes, with step 8's step 2 as the fallback).
 - If wrong: fails loud. The write is refused or asked about, the owner sees it, and the handover's step 2 gives the owner `mkdir -p .claude`, then `gc-factory settings > .claude/settings.json`: the setup takes the owner one more step.
-- How to check: in a session with the plugin, run `/gc-factory:factory-init` in a scratch repository created with a README, answer yes to the settings question, and watch for a prompt or a refusal; repeat in auto mode and in the default permission mode.
-- Last confirmed: not yet confirmed.
+- How to check: in a session with the plugin, run `/gc-factory:factory-init` in a scratch repository created with a README, answer yes to the settings question, and watch for a prompt or a refusal; repeat in auto mode and in the default permission mode. Then, in an agent session in a project with the snippet applied, ask the agent to run `gc-factory settings > .claude/settings.json`, and confirm Claude Code refuses it or asks first (record 0071: the snippet allows `Bash(gc-factory:*)`, and whether its `Edit(./.claude/settings.json)` deny rule covers a shell redirect is unrecorded).
+- Last confirmed: not yet confirmed, for both checks.
 
 ## GitHub
 

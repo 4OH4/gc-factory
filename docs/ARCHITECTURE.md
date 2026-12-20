@@ -11,7 +11,7 @@ agents/      role briefs ─────────────┐    CLAUDE.md
 skills/      lead sessions, init,     │    .factory/config.toml project values (Tier C)
              doctor                   ├──▶ docs/                the documentation convention
 hooks/       compaction, clean tree    │    .github/             issue and PR templates
-bin/         gc-factory launcher ─────┤    .claude/settings.json  permissions (the human applies)
+bin/         gc-factory launcher ─────┤    .claude/settings.json  permissions (the human approves)
 scripts/     the rules, in Python ────┘
 templates/   what factory-init installs ─▶ (copied once, then the project's own)
 ```

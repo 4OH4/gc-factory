@@ -12,10 +12,11 @@ How to add `gc-factory` to a new or existing repository. It takes one skill run,
 
 The repository is its own plugin marketplace (`.claude-plugin/marketplace.json`, marketplace name `gc-factory`):
 
-- **For every session in this project:** `claude plugin install gc-factory --marketplace 4OH4/gc-factory --scope project`, which records it in the project's `.claude/settings.json`. On Claude Code older than 2.1.275, run `claude plugin marketplace add 4OH4/gc-factory` first, then `claude plugin install gc-factory@gc-factory --scope project`.
+- **For your sessions (recommended):** `claude plugin install gc-factory --marketplace 4OH4/gc-factory --scope user`. On Claude Code older than 2.1.275, run `claude plugin marketplace add 4OH4/gc-factory` first, then `claude plugin install gc-factory@gc-factory --scope user`. This records the plugin in your own settings and leaves the project without a `.claude/settings.json`, so `factory-init` can write the permission settings into the setup PR for you and the handover is two steps (section 3).
+- **For every session in this project:** the same command with `--scope project`, which records the plugin in the project's `.claude/settings.json`. The file then exists before `factory-init` runs, so you merge the settings snippet into it yourself: a third step.
 - **For one session, from a local clone:** `claude --plugin-dir /path/to/gc-factory`.
 
-Each person who works in the repo installs the plugin once per clone. Committing it to the project's settings tells collaborators about it but doesn't install it for them. Cloud sessions, including the Claude GitHub Action, don't load personal installs: if the project uses the Action, install the plugin there too.
+Each person who works in the repo installs the plugin once. Committing it to the project's settings tells collaborators about it but doesn't install it for them; with a user-scope install, the documents `factory-init` writes tell them instead. Cloud sessions, including the Claude GitHub Action, don't load personal installs: if the project uses the Action, install the plugin there too.
 
 **Pin the version.** The merge gate's code lives in the plugin, so a plugin update can change how the gate behaves, even though its rules come from your config. Pin a version, and upgrade on purpose: the milestone report notes any upgrade. After an update, quit Claude Code and start it again so sessions use the new copy, since `/clear` keeps the old one.
 
