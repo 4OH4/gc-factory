@@ -621,6 +621,46 @@ def add_worktree(root: Path, name: str, *extra: str) -> Path:
     return path
 
 
+def start_rebase(path: Path, branch: str) -> None:
+    """Leave the worktree at `path` as a stopped rebase of `branch` leaves it."""
+    state = Path(
+        git(
+            "rev-parse",
+            "--path-format=absolute",
+            "--git-path",
+            "rebase-merge",
+            cwd=path,
+        )
+    )
+    state.mkdir()
+    (state / "head-name").write_text(f"refs/heads/{branch}\n", encoding="utf-8")
+
+
+def fail_removals(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make every `git worktree remove` that `lead.run` makes fail, as git would."""
+    real = lead.run
+
+    def failing(
+        *args: str, cwd: Path | None = None, check: bool = True
+    ) -> subprocess.CompletedProcess[str]:
+        if args[1:3] == ("worktree", "remove"):
+            return subprocess.CompletedProcess(
+                args, 128, "", "fatal: simulated failure"
+            )
+        return real(*args, cwd=cwd, check=check)
+
+    monkeypatch.setattr(lead, "run", failing)
+
+
+def forces_once_at_most(removals: list[tuple[str, ...]]) -> bool:
+    """No removal could take a locked worktree: one `--force` at most, never `-f`/`-ff`."""
+    return all(
+        args.count("--force") <= 1
+        and not any(re.fullmatch(r"-[^-]*f.*", a) for a in args)
+        for args in removals
+    )
+
+
 @pytest.fixture
 def leftovers(tmp_path: Path, git_env: None) -> Path:
     """A main checkout with five kept worktrees: three safe to remove, two not."""
@@ -634,19 +674,7 @@ def leftovers(tmp_path: Path, git_env: None) -> Path:
     git("add", "work.txt", cwd=unmerged)
     git("commit", "--quiet", "-m", "wip", cwd=unmerged)
     rebasing = add_worktree(root, "agent-rebasing", "-b", "worktree-agent-rebasing")
-    state = Path(
-        git(
-            "rev-parse",
-            "--path-format=absolute",
-            "--git-path",
-            "rebase-merge",
-            cwd=rebasing,
-        )
-    )
-    state.mkdir()
-    (state / "head-name").write_text(
-        "refs/heads/worktree-agent-rebasing\n", encoding="utf-8"
-    )
+    start_rebase(rebasing, "worktree-agent-rebasing")
     (rebasing / "conflicted.txt").write_text("<<<<<<<\n", encoding="utf-8")
     locked = add_worktree(root, "agent-locked", "-b", "worktree-agent-locked")
     (locked / "notes.md").write_text("draft\n", encoding="utf-8")
@@ -660,62 +688,113 @@ def owner_line(printed: str) -> str:
     )
 
 
-def test_start_removes_none_of_the_leftovers_and_names_only_the_safe_ones(
-    leftovers: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+TASK = "task-7-x"
+TASK_TREE = "wf_run-7"
+
+
+def task_worktree(root: Path, state: str) -> Path:
+    """A worktree on the pushed branch `TASK`, holding an untracked `notes.md` and an
+    edited tracked file. `TASK` is merged into main unless `state` is "unmerged"; the
+    worktree is also locked, or mid-rebase, when `state` says so."""
+    push_task_branch(root, TASK)
+    if state != "unmerged":
+        git("push", "--quiet", "origin", f"{TASK}:main", cwd=root)  # the PR's merge
+        git("fetch", "--quiet", "origin", cwd=root)
+    path = root / ".claude" / "worktrees" / TASK_TREE
+    git("worktree", "add", "--quiet", str(path), TASK, cwd=root)
+    (path / "notes.md").write_text("draft\n", encoding="utf-8")
+    (path / "README.md").write_text("edited\n", encoding="utf-8")
+    if state == "locked":
+        git("worktree", "lock", "--reason", LOCK_REASON, str(path), cwd=root)
+    elif state == "rebasing":
+        start_rebase(path, TASK)
+    return path
+
+
+@pytest.mark.parametrize(
+    ("state", "kept_as"),
+    [
+        ("merged", None),
+        ("locked", "locked"),
+        ("rebasing", "a rebase in progress"),
+        ("unmerged", "not merged yet"),
+    ],
+)
+def test_start_removes_a_merged_worktree_with_its_leftover_files_and_keeps_the_rest(
+    tmp_path: Path,
+    git_env: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    state: str,
+    kept_as: str | None,
 ) -> None:
-    fake_session(leftovers, monkeypatch)
+    root = make_repo(tmp_path)
+    path = task_worktree(root, state)
+    fake_session(root, monkeypatch)
+    merged = set() if state == "unmerged" else {TASK}
+    monkeypatch.setattr(lead, "merged_pr_heads", lambda repo_slug: merged)
+    removals = spy_removals(monkeypatch)
 
     lead.cmd("start")
 
     printed = capsys.readouterr().out
-    kept_section = printed.split("Kept back", 1)[1]
-    for name in ("dirty", "detached", "unmerged", "rebasing", "locked"):
-        assert (leftovers / ".claude" / "worktrees" / f"agent-{name}").exists()
-        assert f"agent-{name}" in kept_section
-    assert "not merged yet" in kept_section
-    line = owner_line(printed)
-    for name in ("dirty", "detached", "rebasing"):
-        assert f"agent-{name}" in line
-    for name in ("unmerged", "locked"):
-        assert f"agent-{name}" not in line
+    kept = [
+        ln
+        for ln in printed.split("Kept back", 1)[-1].splitlines()
+        if ln.lstrip().startswith("- ") and TASK_TREE in ln
+    ]
+    assert path.exists() == (kept_as is not None)
+    if kept_as is None:
+        assert (
+            f"removed worktree {TASK_TREE} (merged; its leftover files were discarded)"
+            in printed
+        )
+        assert kept == []
+        assert len(removals) == 1
+    else:
+        [entry] = kept
+        assert kept_as in entry and "uncommitted changes" in entry
+        assert removals == []
+    assert forces_once_at_most(removals)
+    assert git("for-each-ref", "refs/gc-factory/leftover/", cwd=root) == ""
+    assert "Owner:" not in printed
 
 
-def test_the_printed_owner_command_removes_exactly_the_safe_worktrees(
+def test_a_merged_worktree_whose_removal_fails_is_kept_and_named_in_the_owner_command(
     leftovers: Path,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     fake_session(leftovers, monkeypatch)
+    fail_removals(monkeypatch)
     lead.cmd("start")
-    line = owner_line(capsys.readouterr().out)
+    printed = capsys.readouterr().out
+    listed = [
+        ln
+        for ln in printed.split("Kept back", 1)[1].splitlines()
+        if ln.lstrip().startswith("- ")
+    ]
+    for name in ("dirty", "detached"):
+        assert any(f"agent-{name}" in ln for ln in listed)
 
-    subprocess.run(["bash", "-c", line], cwd=tmp_path, check=True)
+    subprocess.run(["bash", "-c", owner_line(printed)], cwd=tmp_path, check=True)
 
     left = {p.name for p in (leftovers / ".claude" / "worktrees").iterdir()}
-    assert left == {"agent-unmerged", "agent-locked"}
+    assert left == {"agent-unmerged", "agent-locked", "agent-rebasing"}
 
 
 @pytest.mark.parametrize("kind", ["start", "finish"])
-def test_no_worktree_remove_the_session_makes_uses_force(
+def test_no_worktree_remove_the_session_makes_could_take_a_locked_worktree(
     leftovers: Path, monkeypatch: pytest.MonkeyPatch, kind: str
 ) -> None:
     fake_session(leftovers, monkeypatch)
-    removals: list[tuple[str, ...]] = []
-    real = lead.run
-
-    def spy(
-        *args: str, cwd: Path | None = None, check: bool = True
-    ) -> subprocess.CompletedProcess[str]:
-        if args[1:3] == ("worktree", "remove"):
-            removals.append(args)
-        return real(*args, cwd=cwd, check=check)
-
-    monkeypatch.setattr(lead, "run", spy)
+    removals = spy_removals(monkeypatch)
 
     lead.cmd(kind)
 
-    assert all("--force" not in args and "-f" not in args for args in removals)
+    assert forces_once_at_most(removals)
+    assert (leftovers / ".claude" / "worktrees" / "agent-locked").exists()
 
 
 def test_no_owner_command_when_nothing_kept_is_safe_to_remove(
@@ -1340,15 +1419,15 @@ def spy_removals(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, ...]]:
 
 
 @pytest.mark.parametrize(
-    ("kind", "merged", "kept_as", "in_owner_command"),
+    ("kind", "merged", "kept_as"),
     [
-        ("clean", MERGED, None, False),
-        ("released", MERGED, None, False),
-        ("clean", set(), "not merged yet", False),
-        ("untracked file", MERGED, "uncommitted changes", True),
-        ("own commit", MERGED, "not merged yet", False),
-        ("by id", MERGED, "not merged yet", False),
-        ("locked", MERGED, "locked", False),
+        ("clean", MERGED, None),
+        ("released", MERGED, None),
+        ("clean", set(), "not merged yet"),
+        ("untracked file", MERGED, None),
+        ("own commit", MERGED, "not merged yet"),
+        ("by id", MERGED, "not merged yet"),
+        ("locked", MERGED, "locked"),
     ],
     ids=[
         "clean-merged",
@@ -1360,7 +1439,7 @@ def spy_removals(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, ...]]:
         "locked-merged",
     ],
 )
-def test_start_removes_a_clean_copy_of_a_branch_rebased_before_it_merged(
+def test_start_removes_a_merged_copy_of_a_branch_rebased_before_it_merged(
     tmp_path: Path,
     git_env: None,
     monkeypatch: pytest.MonkeyPatch,
@@ -1368,7 +1447,6 @@ def test_start_removes_a_clean_copy_of_a_branch_rebased_before_it_merged(
     kind: str,
     merged: set[str],
     kept_as: str | None,
-    in_owner_command: bool,
 ) -> None:
     root = make_repo(tmp_path)
     path = make_copy(root, kind)
@@ -1385,9 +1463,6 @@ def test_start_removes_a_clean_copy_of_a_branch_rebased_before_it_merged(
         for ln in printed.split("Kept back", 1)[-1].splitlines()
         if ln.lstrip().startswith("- ") and COPY in ln
     ]
-    owner = next(
-        (ln for ln in printed.splitlines() if ln.lstrip().startswith("for w in")), ""
-    )
     assert path.exists() == (kept_as is not None)
     if kept_as is None:
         assert kept == []
@@ -1395,8 +1470,8 @@ def test_start_removes_a_clean_copy_of_a_branch_rebased_before_it_merged(
         [entry] = kept
         assert kept_as in entry
         assert ("not merged yet" in entry) == (kept_as == "not merged yet")
-    assert (COPY in owner) == in_owner_command
-    assert all("--force" not in args and "-f" not in args for args in removals)
+    assert "Owner:" not in printed
+    assert forces_once_at_most(removals)
 
 
 @pytest.mark.parametrize("folder", ["empty reflog", "not a repository"])
