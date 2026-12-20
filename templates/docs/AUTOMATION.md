@@ -53,7 +53,7 @@ The aim is a phase that runs from start to finish with no human input. Agents ma
 5. The tier comes from the diff, so nobody's judgement decides their own level of scrutiny.
 6. Agents can't loosen their own limits.
 7. Agents do all the preparation. The human never edits files, ticks boxes or tidies PRs.
-8. The steps in this process are defaults, not barriers. The lead uses judgement and can propose skipping or reordering one, the human agrees in the chat, and the lead records it in one line in the Phase Log. Stop-the-line items, the tiers, the architecture rules and merging only through `gc-factory tier merge` are outside this.
+8. The steps in this process are defaults, not barriers. Where a step doesn't fit the case in hand, the lead skips or reorders it without waiting for the human, and records it in the Phase Log with `gc-factory log note "Waived: <step>: <reason>"`. The milestone report lists each waiver under "Decisions to confirm", for the human to reverse. Stop-the-line items, the tiers, the architecture rules, merging only through `gc-factory tier merge`, and any step that waits for the human's word can never be waived.
 
 ## 4. Phases, epics and milestones
 
@@ -76,7 +76,7 @@ The report lives at `docs/milestones/phase-<n>.md`, following the skeleton `docs
 
 - **Try it:** the exact command or URL, and what to do with it.
 - **Goal check:** the exit criterion and the evidence that it is met.
-- **Decisions to confirm:** every `Confirm later` item, with its reason and how to undo it.
+- **Decisions to confirm:** every `Confirm later` item and every `Waived:` note, with its reason and how to undo it.
 - **What was built:** a short summary, with links to the PRs that agents merged.
 - **Deferred work:** each entry in `docs/DEFERRED_WORK.md` that is due for a look gets address, accept or stays deferred, and resolved entries are removed.
 - **Risks and parked work:** anything unresolved, any PR the review process could not clear, anything carried forward to the next phase, and any cloud resources still running. The lead copies the phase's accepted-risk notes from the Phase Log into `docs/RISKS.md`, checks every entry there against the phase's merged PRs, removes one a merged change has closed (with a narrative entry), and lists the entries added and removed.
@@ -115,7 +115,7 @@ It is an issue titled "Phase N log". The body is the curated summary, and the co
 Only the lead rewrites the summary (`gc-factory log write`); notes go in with `gc-factory log note`. The summary has these sections:
 
 - **What's new:** one plain line per merged change, saying what the human would see or try.
-- **Decisions to confirm:** every `Confirm later` item, with its reason and how to undo it, plus "Revisit when" if a later event should reopen it.
+- **Decisions to confirm:** every `Confirm later` item and every `Waived:` note, with its reason and how to undo it, plus "Revisit when" if a later event should reopen it.
 - **Friction:** merged and counted across batches, not listed batch by batch.
 - **Proposed process changes:** each with the friction behind it.
 - **Follow-ups:** anything found and not acted on, marked drop, a task ID, carried forward, or undecided. Nothing stays undecided past the milestone.

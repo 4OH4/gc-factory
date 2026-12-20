@@ -1,6 +1,6 @@
 # 0021: Process steps are defaults, which the human can waive
 
-- **Status:** Accepted
+- **Status:** Superseded by [0070](0070-the-lead-waives-a-process-step-itself.md)
 - **Date:** 2026-11-01
 - **Related:** [0003](0003-risk-tiers-from-the-diff-and-the-merge-gate.md), [0006](0006-milestone-reviews-with-a-working-demo.md), [0007](0007-decide-and-record-reversible-decisions.md), [0015](0015-a-curated-phase-log.md); [PR 167](https://github.com/4OH4/news-bot/pull/167)
 
