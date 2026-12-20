@@ -533,6 +533,115 @@ def test_a_carried_task_keeps_its_usage_step_with_free_before_its_first_build(
     assert build["kind"] == WORKER and f"`{USAGE}`" not in build["prompt"]
 
 
+PAUSE = {
+    "pause": True,
+    "parallel": 0,
+    "unavailable": False,
+    "line": "pause: five-hour window 92% used",
+}
+
+
+def carried(task: int, **item: Any) -> dict[str, Any]:
+    return {**GOOD, "task": task, "branch": f"task-{task}-x", **item}
+
+
+def test_a_carried_usage_step_that_pauses_holds_the_pr_open_and_starts_no_later_task(
+    tmp_path: Path,
+) -> None:
+    scenario = one_task(
+        {"step:7:1": {"usage": PAUSE}}, pr=40, **{"from": "tests-committed"}
+    )
+    scenario["args"]["tasks"] += [carried(8, **{"from": "tests-committed"})]
+    scenario["args"]["tasks"][0]["branch"] = "task-7-x"
+    scenario["args"]["parallel"] = 1
+    out = run(scenario, tmp_path)
+    [entry] = out["result"]["open"]
+    assert (entry["task"], entry["pr"]) == (7, 40)
+    assert "92% used" in entry["stage"]
+    assert calls(out, WORKER, 7) == []
+    # the later task takes no usage step and no agent: the pause is already known
+    assert calls(out, task=8) == []
+    assert tasks_in(out, "notStarted") == [8]
+
+
+def test_a_carried_usage_step_that_lowers_the_limit_requeues_a_start_over_it(
+    tmp_path: Path,
+) -> None:
+    lower = {"usage": {"parallel": 1}}
+    scenario = one_task({"step:7:1": lower, "step:8:1": lower})
+    scenario["args"]["tasks"] = [
+        carried(7, **{"from": "tests-committed"}),
+        carried(8, **{"from": "tests-committed"}),
+    ]
+    scenario["delays"] = {"step:8:1": 3, f"{WORKER}:8:1": 4}
+    out = run(scenario, tmp_path)
+    # both hold a slot when the first reading lowers the limit to 1, so task 7 waits its turn
+    assert one(out, f"{WORKER}:7:1")["started"] > one(out, f"{WORKER}:8:1")["ended"]
+    assert sorted(tasks_in(out, "merged")) == [7, 8]
+
+
+def test_a_fresh_pause_for_an_item_carried_with_a_pr_only_ends_open_with_the_pr(
+    tmp_path: Path,
+) -> None:
+    answers = {
+        f"{JUDGEMENT}:7:1": judged("rework", "Fix the total."),
+        f"{WORKER}:7:1": {"status": "paused", "usage": PAUSE},
+    }
+    out = run(one_task(answers, pr=40, **{"from": "rework"}), tmp_path)
+    [entry] = out["result"]["open"]
+    assert (entry["task"], entry["pr"]) == (7, 40)
+    assert calls(out, REVIEWER) == [] and calls(out, STEP) == []
+
+
+def test_a_known_pause_holds_an_item_carried_with_a_pr_only_open_with_the_pr(
+    tmp_path: Path,
+) -> None:
+    answers = {
+        f"{WORKER}:7:1": {"status": "paused", "usage": PAUSE},
+        f"{JUDGEMENT}:8:1": judged("rework", "Fix the total."),
+    }
+    scenario = one_task(answers)
+    scenario["args"]["tasks"].append({**GOOD, "task": 8, "pr": 40, "from": "rework"})
+    scenario["args"]["parallel"] = 1
+    out = run(scenario, tmp_path)
+    assert tasks_in(out, "notStarted") == [7]
+    [entry] = out["result"]["open"]
+    assert (entry["task"], entry["pr"]) == (8, 40)
+    assert calls(out, WORKER, 8) == []
+
+
+@pytest.mark.parametrize("role", [WORKER, TEST_AUTHOR])
+def test_a_paused_answer_without_a_pause_reading_is_escalated(
+    role: str, tmp_path: Path
+) -> None:
+    scenario = one_task(
+        {f"{role}:7:1": {"status": "paused"}}, testFirst=role == TEST_AUTHOR
+    )
+    out = run(scenario, tmp_path)
+    [entry] = out["result"]["escalated"]
+    assert "paused without a reading" in entry["question"]
+    assert len(calls(out, role)) == 1 and calls(out, REVIEWER) == []
+
+
+def test_the_usage_instruction_is_in_the_first_prompt_only_not_the_restart(
+    tmp_path: Path,
+) -> None:
+    first = f"{WORKTREES}/wf_run-worker-7-1"
+    left = {
+        "worktree": first,
+        "state": "left",
+        "branch": None,
+        "files": ["src/total.py"],
+        "unpushed": [],
+        "leftover": "7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c",
+    }
+    answers = {f"{WORKER}:7:1": {"release": None}, "step:7:1": {"settled": [left]}}
+    out = run(one_task(answers), tmp_path)
+    assert f"`{USAGE}`" in one(out, f"{WORKER}:7:1")["prompt"]
+    again = one(out, f"{WORKER}:7:2")["prompt"]
+    assert USAGE not in again and "7c7c7c7" in again
+
+
 def test_an_item_carried_in_at_rework_counts_as_reviewed_once(tmp_path: Path) -> None:
     answers = {
         f"{JUDGEMENT}:7:1": SECOND,

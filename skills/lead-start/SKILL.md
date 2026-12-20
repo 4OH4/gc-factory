@@ -147,7 +147,7 @@ Run `/gc-factory:lead-milestone` part 2, "Milestone review", for the human's com
 
 ## Usage pauses
 
-`gc-factory usage` reads the 5-hour and weekly limits (`docs/AUTOMATION.md` §11). A workflow run reads it before each task's first agent. At the pause threshold (by default 90%) it starts no new agent, lets running ones finish, and ends with the rest as `open` or `notStarted`, its `friction` naming the limit and reset.
+`gc-factory usage` reads the 5-hour and weekly limits (`docs/AUTOMATION.md` §11). A workflow run reads it with each task's first build agent. At the pause threshold (by default 90%) it starts no new agent, lets running ones finish, and ends with the rest as `open` or `notStarted`, its `friction` naming the limit and reset.
 
 - **5-hour limit:** schedule a one-shot check with `CronCreate`, `recurring: false`, for a few minutes after the reset. Cron fields are in **local time**, and `gc-factory usage` prints the local reset time. Pin the minute, hour, day and month, and nudge the minute off :00 or :30. Note the pause in the handoff. Prompt: `Lead usage check: follow /gc-factory:lead-start "Usage pauses".` When it fires, run `gc-factory usage`, then start a new run with the paused batch's `open` items as carried items and its `notStarted` tasks (from its result or the handoff note). If the limit is still high, schedule another.
 - **Weekly limit:** `gc-factory usage` prints a `weekly pause:` line after the `pause:` line, which says which case applies (the owner sets it with `[limits] weekly_resume`). Either way, start no new batches and stop the waiter's background command, so that nothing runs against the remaining allowance.

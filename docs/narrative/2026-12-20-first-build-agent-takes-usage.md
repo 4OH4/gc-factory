@@ -1,4 +1,4 @@
-# A fresh task's first build agent takes the usage reading
+## 2026-12-20: a fresh task's first build agent takes the usage reading
 
 A task that starts fresh in the batch workflow no longer has a usage step agent of its own. Its first build agent (the test author, or the worker when there are no tests to write) runs `gc-factory workflow step --usage` as its first command, returns the reading in its answer and stops with status `paused` when the reading says to pause. Pacing rules are unchanged. A task carried in with a branch keeps its usage step, which also frees the branch.
 

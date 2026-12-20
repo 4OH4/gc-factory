@@ -15,9 +15,9 @@ export const meta = {
 // `args` (relies on CC-18: no prompt in auto mode; CC-28: a plugin workflow run by name).
 // Each task moves through its stages on its own. The script has no clock, shell or files, so a
 // step agent runs `gc-factory workflow step` between stages (a fresh task's first build agent
-// takes the usage reading itself; a carried task has a usage step of its own), and a model is
-// called only for the work and for one judgement call where a stage doesn't come back clean. Every prompt and
-// option comes from `args` and earlier answers, so a resumed run would replay the same calls.
+// takes its own usage reading), and a model is called only for the work and for one judgement
+// call where a stage doesn't come back clean. Every prompt and option comes from `args` and
+// earlier answers, so a resumed run would replay the same calls.
 
 // A carried item's `from` stage, and where it starts.
 const FROM = { 'tests-committed': 'worker', 'needs-review': 'review', rework: 'judge', 'ci-failing': 'judge' }
@@ -173,8 +173,8 @@ function addWorktree(st, answer) {
 // it as its first command (see `build`). Either way `applyUsage` follows the same rules.
 async function start(st) {
   st.started = true
-  if (paused) stop(st.calls ? 'open' : 'notStarted', paused)
-  const before = st.calls
+  if (paused) stop(st.calls || st.pr ? 'open' : 'notStarted', paused)
+  const before = st.calls || st.pr
   const { usage } = await step(st, 'usage step', ['--usage', '--free', st.carried])
   applyUsage(st, usage, before)
 }
@@ -208,7 +208,7 @@ async function build(st, role, prompt) {
   const fresh = !st.started && !st.carried
   if (fresh) {
     st.started = true
-    if (paused) stop('notStarted', paused)
+    if (paused) stop(st.calls ? 'open' : 'notStarted', paused)
     prompt = `${USAGE_FIRST} ${prompt}`
   } else if (!st.started) {
     await start(st)
