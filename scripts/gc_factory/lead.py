@@ -369,8 +369,8 @@ def owner_command(root: Path, safe: list[Path]) -> str:
     count = len(safe)
     plural = "worktree" if count == 1 else "worktrees"
     return (
-        f"Owner: to remove {count} leftover {plural} whose work is merged "
-        "(uncommitted scratch only), run:\n"
+        f"Owner: to remove {count} merged {plural} that the tidy step could not "
+        "remove (see Kept back), run:\n"
         f'  for w in {names}; do git -C {main} worktree remove --force {folder}"$w"; done'
     )
 
