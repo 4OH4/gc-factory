@@ -110,7 +110,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 
 - A script that reads a credential must never print or save it, and must fail open (work continues) when it can't read it.
 - Network calls must have timeouts, so a session can't hang.
-- A script that tidies must never delete uncommitted or unmerged work; it lists it instead.
+- A script that tidies must never delete unmerged committed work, a locked worktree or one with an operation in progress; uncommitted files in a merged, unlocked worktree are discarded (decision record 0068).
 - A file shared by parallel agents is written atomically.
 - A value read from the working tree before a step that updates it (a pull, a rebase, a checkout) is stale after that step: read it again afterwards, or read it from the default branch (PR #147).
 - A config key refused once it is removed also stops the upgrade command that would fix the config, so the error names the key as removed and says how to fix it (PR #15).

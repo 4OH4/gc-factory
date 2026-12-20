@@ -27,6 +27,7 @@ A clean one is removed with `git worktree remove`; one holding uncommitted or un
 ## Consequences
 
 - The owner no longer pastes a command after most sessions.
-- A fault in the "merged" test would now discard uncommitted files from unmerged work, where before it only put a worktree in the owner's command. The tests pin each kept case: locked, mid-rebase, mid-merge, mid-cherry-pick, and unmerged.
-- A worktree on a placeholder branch (`worktree-agent-*`, `worktree-wf_*`) with no commits of its own counts as merged, as it did for the owner's command; its uncommitted files are discarded once its session has ended and its lock is gone.
+- A fault in the "merged" test would now discard uncommitted files from unmerged work, where before it only put a worktree in the owner's command. The tests pin each kept case: locked, mid-rebase, mid-merge, mid-cherry-pick, a merge or cherry-pick probe git refuses, a worktree `git status` can't inspect, unmerged, and a fresh task branch at the default branch that is no merged PR's head.
+- A worktree on a placeholder branch (`worktree-agent-*`, `worktree-wf_*`) with no commits of its own, or detached at the default branch, counts as merged, as it did for the owner's command; its uncommitted files are discarded once its lock is gone.
+- The residual risk the owner accepts: an agent the lead starts itself, cut off before its first commit while still on its `worktree-agent-*` placeholder branch or detached at the default branch, loses its uncommitted files at the next `lead start` or `lead finish` once its lock is gone. Nothing saves them; the batch workflow's `release` step covers only its own agents. A worker or test author cut off on a fresh task branch is kept, because that branch is not a merged PR's head.
 - To undo: restore the `safe.append` for kept merged worktrees in `lead.tidy_worktrees` and drop the `--force`; the owner's command then covers them again.
