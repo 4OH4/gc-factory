@@ -127,7 +127,7 @@ Every agent in a project reads this file, so each word here is read by all six r
 | Rule (homes) | Failure it prevents | Class | Fired | Cost | Recommendation |
 |---|---|---|---|---|---|
 | Sync: the kept-back list, the lead checks, triage, the owner's comments on merged PRs (`lead-start` step 1) | An owner comment goes unanswered | Matters: an owner's request is the owner's decision | Case study PR #167, merged with an owner comment not acted on (record 0018) | About 370 words | Keep |
-| Find where the phase stands, items 1 to 5 (`lead-start` step 2) | The lead runs the wrong step | Cheap | No record found | About 490 words | Keep for now: #374 rewrites this step |
+| Find where the phase stands, items 1 to 5 (`lead-start` step 2) | The lead runs the wrong step | Cheap | No record found | About 490 words | Loosen: cut each item to the case and its action, saving about 100 words (#387) |
 | Run a batch: pace, long jobs, the workflow by name, two at most (`lead-start` step 4) | Usage overrun; a missed run | Cheap | Record 0012; Phase 5 friction (a run started after the owner asked the lead to finish) | About 600 words | Keep |
 | The escalation types, and what the lead does for each (`lead-start` step 4) | The lead mishandles an escalation | Cheap for most; matters for referrals | Phase 5: at least 7 stop-the-line events, handled | About 600 words, 250 of them on a failed second review (proposal finding 5) | Loosen: `gc-factory workflow` prints each type's steps when it reports one; the skill keeps the purpose and the limits; save about 440 words (groups 2 and 3) |
 | A time in a Phase Log note only from `date -u` at that moment, otherwise none (`lead-start` step 5) | An invented time in the log | Cheap | No record found | About 40 words | Loosen: say only "give no time; the note is stamped when written", saving about 25 words (group 3) |
@@ -277,7 +277,7 @@ These are the open recommendations in `docs/GOALS_AND_JUDGEMENT_PROPOSAL.md`.
 | 4. README status | `README.md` "Status" still says "being extracted ... in three phases"; the plan now runs to Phase 6 | None | Adopt: a one-line fix in any next documents PR |
 | 5. A purpose paragraph for the lead skills, the architect and the reviewer | The lead's escalation text is long because it lists cases, not the aim (proposal finding 5); a purpose lets group 3 cut cases | Adds about 60 words per file | Adopt with group 3 and group 1, where the cases it replaces are cut |
 | 6. A shared stance in the template `CLAUDE.md`, and "Where the line sits" moved there | Every role reads the template, so one stance reaches all | The template is Tier C and the most-read file; every word costs six roles | Adopt only if group 4 cuts more than it adds; otherwise drop |
-| 8. The lead reads the concept and the current phase before checking a design or preparing a milestone | The owner's Phase 5 friction (risk averse and slow) is about the lead losing the aim; the concept is 573 words | The lead already reads the plan's phase in step 2 | Adopt: about 20 lead words, in #374's rewrite of step 2 |
+| 8. The lead reads the concept and the current phase before checking a design or preparing a milestone | The owner's Phase 5 friction (risk averse and slow) is about the lead losing the aim; the concept is 573 words | The lead already reads the plan's phase in step 2 | Adopt: about 20 lead words in step 2, with #387 if answered before it starts (owner's answer in #390) |
 
 Recommendation 9 (review every rule against the cost of failure) is this document. Every row covers it. The rows that change most are the escalation types, the waiter exits, the harness rules, the reviewer's reading and the rework rule.
 
@@ -296,7 +296,7 @@ The saving is measured in the words each role reads, as `tests/word_counts.py` c
 | Lead (`lead-start`) | 5,641 | About 4,220 | About −1,420 |
 | **All** | **16,418** | **About 13,130** | **About −3,290 (20%)** |
 
-Phase 6's exit target is at least a fifth fewer role words, which means 13,134 or fewer. The estimate just meets it, so it has no slack. If a group comes in short, #374's rewrite of the lead's step 2 is the next place to look.
+Phase 6's exit target is at least a fifth fewer role words, which means 13,134 or fewer. The estimate just meets it. The trim of the lead's step 2 in #387, about 100 words, is not in the figures above and gives a little slack.
 
 The cuts also save reading that `word_counts.py` doesn't count:
 
