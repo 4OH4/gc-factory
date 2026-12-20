@@ -695,6 +695,81 @@ def test_doctor_says_rule_not_rules_when_one_deny_rule_is_missing(
     assert "deny lacks 2 rules: " in settings_check(root).detail
 
 
+def snippet_allow(root: Path) -> list[str]:
+    return json.loads(setup.snippet(config_mod.load(root)))["permissions"]["allow"]
+
+
+def extra_allow_warnings(root: Path) -> list[doctor.Check]:
+    return [
+        c
+        for c in doctor.run_checks(root, offline=True)
+        if c.status == doctor.WARN
+        and c.name != "auto mode exception"
+        and ".claude/settings" in c.detail
+    ]
+
+
+def test_doctor_warns_about_an_allow_rule_added_in_the_local_settings_file(
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = settings_repo(tmp_path, git_env, monkeypatch)
+    allow, deny = snippet_allow(root), snippet_deny(root)
+    write_settings(root, deny, allow=allow)
+    write_settings(root, [], allow=["Bash(curl:*)"], name="settings.local.json")
+    assert settings_check(root).status == doctor.OK
+    (warning,) = extra_allow_warnings(root)
+    assert ".claude/settings.local.json" in warning.detail
+    assert "Bash(curl:*)" in warning.detail
+    assert ".claude/settings.json" not in warning.detail.replace(
+        ".claude/settings.local.json", ""
+    )
+
+
+def test_doctor_does_not_warn_when_both_files_hold_only_snippet_rules(
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = settings_repo(tmp_path, git_env, monkeypatch)
+    write_settings(root, snippet_deny(root), allow=snippet_allow(root))
+    write_settings(root, [], allow=snippet_allow(root)[:1], name="settings.local.json")
+    assert extra_allow_warnings(root) == []
+
+
+def test_doctor_shows_five_extra_allow_rules_and_counts_the_rest(
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = settings_repo(tmp_path, git_env, monkeypatch)
+    extra = [f"Bash(tool{n}:*)" for n in range(7)]
+    write_settings(root, snippet_deny(root), allow=[*snippet_allow(root), *extra])
+    (warning,) = extra_allow_warnings(root)
+    assert all(rule in warning.detail for rule in extra[:5])
+    assert not any(rule in warning.detail for rule in extra[5:])
+    assert "and 2 more" in warning.detail
+
+
+def test_doctor_reports_the_missing_deny_failure_before_the_extra_allow_warning(
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = settings_repo(tmp_path, git_env, monkeypatch)
+    deny = snippet_deny(root)
+    write_settings(root, deny[:-1], allow=[*snippet_allow(root), "Bash(curl:*)"])
+    checks = doctor.run_checks(root, offline=True)
+    fail = next(i for i, c in enumerate(checks) if c.name == "settings snippet")
+    assert checks[fail].status == doctor.FAIL
+    assert deny[-1] in checks[fail].detail
+    warning = extra_allow_warnings(root)[0]
+    assert "Bash(curl:*)" in warning.detail
+    assert checks.index(warning) > fail
+
+
+def test_doctor_gives_no_extra_allow_warning_for_a_missing_or_broken_file(
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = settings_repo(tmp_path, git_env, monkeypatch)
+    write_settings(root, snippet_deny(root), allow=snippet_allow(root))
+    (root / ".claude" / "settings.local.json").write_text("{not json", encoding="utf-8")
+    assert extra_allow_warnings(root) == []
+
+
 # The uv lint and test commands, which init writes to [checks] in the config, not CLAUDE.md.
 UV_LINT = ("uv run ruff check .", "uv run ruff format --check .")
 UV_TEST = "uv run pytest -q --timeout=300"
