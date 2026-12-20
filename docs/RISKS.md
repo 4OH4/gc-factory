@@ -113,3 +113,12 @@ A risk that a later change closes is removed from this list, and the narrative r
 - **Accepted because:** "Cost of failure" ranks lost scratch work as cheap: agents must commit their work, and a task that loses it is rerun. Keeping every such worktree let 46 of 65 pile up (about 560 MB).
 - **Decided:** the owner, by merging PR #365 (task #314), 2026-12-20. PR #365 merged after release 0.6.0, so the installed plugin does this from the next release.
 - **Would close it:** none planned. PR #365's second review suggested a test that a fresh branch with no commit of its own is kept, whatever the list of merged PRs holds.
+
+## 13. Agents can rewrite the permission settings file with a shell write
+
+- **Risk:** an agent can replace `.claude/settings.json` with a shell write, including `gc-factory settings > .claude/settings.json`, which the snippet allows through `Bash(gc-factory:*)`. The snippet's only guard on the file is `Edit(./.claude/settings.json)`, and whether Claude Code applies it to a shell redirect is unrecorded (register entry CC-30).
+- **How:** an agent session runs that command, or any shell write to the file, in a live checkout.
+- **Limit:** in an agent's worktree the change is under `.claude/`, which is Tier C, so it reaches the default branch only through the owner's merge. In a live checkout (such as the lead's) it takes effect at once and drops deny rules the owner added beyond the snippet.
+- **Accepted because:** the "Matters" line of "Cost of failure" covers agents loosening their own limits, but the route predates PR #437 (any shell write is one), it needs a deliberate command, and it has not been seen to happen. PR #437 rewords decision record 0071 to state the route plainly instead of claiming there is none.
+- **Decided:** the owner, in the lead's chat, 2026-12-20, on PR #437 (task 377), with this entry now rather than at the milestone.
+- **Would close it:** CC-30's agent-session check after the next release; if Claude Code neither refuses nor asks, a deny rule on Bash writes to `.claude/` in the settings snippet (Tier C).
