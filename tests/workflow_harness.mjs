@@ -116,12 +116,18 @@ function releaseFor(worktree, task) {
   }
 }
 
-function defaultAnswer(kind, task, n, command) {
+// A build agent told to take the usage reading (`gc-factory workflow step --usage`, as a fresh
+// task's first one is) answers with a clean reading, as the step command prints it.
+function cleanReading() {
+  const parallel = typeof scenario.args?.parallel === 'number' ? scenario.args.parallel : 3
+  return { pause: false, parallel, unavailable: false, line: 'five-hour window 20% used' }
+}
+
+function defaultAnswer(kind, task, n, command, prompt) {
   const name = kind.replace(/^gc-factory:/, '')
   const worktree = `${WORKTREES}/wf_run-${name}-${task}-${n}`
   if (kind === 'step') {
     if (!command) return null
-    const parallel = typeof scenario.args?.parallel === 'number' ? scenario.args.parallel : 3
     let deliver = null
     if (command.deliver !== null) {
       const pr = command.deliver
@@ -135,7 +141,7 @@ function defaultAnswer(kind, task, n, command) {
     }
     return {
       usage: command.usage
-        ? { pause: false, parallel, unavailable: false, line: 'five-hour window 20% used' }
+        ? cleanReading()
         : null,
       settled: command.settle.map((path) => ({
         worktree: path,
@@ -148,8 +154,10 @@ function defaultAnswer(kind, task, n, command) {
       deliver,
     }
   }
+  const reading = /`gc-factory workflow step --usage`/.test(String(prompt)) ? { usage: cleanReading() } : {}
   if (kind === 'gc-factory:test-author') {
     return {
+      ...reading,
       status: 'committed',
       branch: `task-${task}-x`,
       sha: '2222222222222222222222222222222222222222',
@@ -160,6 +168,7 @@ function defaultAnswer(kind, task, n, command) {
   }
   if (kind === 'gc-factory:worker') {
     return {
+      ...reading,
       status: 'pr-opened',
       pr: prFor(task),
       branch: `task-${task}-x`,
@@ -270,7 +279,7 @@ async function agent(prompt, opts = {}) {
     problems.push(`${key}: \`gc-factory workflow step\` needs one of --usage, --settle, --free, --deliver`)
   }
   if (!isObject(schema) || schema.type !== 'object') problems.push(`${key}: no object schema`)
-  let answer = defaultAnswer(kind, task, n, command)
+  let answer = defaultAnswer(kind, task, n, command, prompt)
   if (Object.hasOwn(answers, key)) {
     answer = answers[key] === null ? null : merge(answer ?? {}, answers[key])
   } else if (answer === undefined) {

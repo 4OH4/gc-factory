@@ -5,7 +5,7 @@
     "parallel": 2
   },
   "answers": {
-    "step:7:2": {
+    "step:7:1": {
       "settled": [
         {
           "worktree": "/repo/.claude/worktrees/wf_run-test-author-7-1",
