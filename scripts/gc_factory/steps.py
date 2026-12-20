@@ -1,0 +1,213 @@
+"""`gc-factory steps [TOPIC] [--reset TIME]`: the lead's steps for one case, printed when it arises.
+
+The lead's start skill keeps each case's purpose and its limits and names a topic here for the
+how-to, so a session that never meets the case never reads it. For a usage pause, `--reset`
+takes the reset time as `gc-factory usage` printed it (local time with its offset) and the
+output includes the one-shot check's `CronCreate` call. Read-only; nothing here reads GitHub.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from datetime import datetime, timedelta
+
+CHECK_PROMPT = 'Lead usage check: follow /gc-factory:lead-start "Usage pauses".'
+
+_PAUSE_CHECK = """\
+When the check fires, run `gc-factory usage`. If neither limit is at the threshold, start the
+waiter again (step 1) and start a new run, with the paused batch's `open` items as carried items
+and its `notStarted` tasks (from its result or the handoff note). If a limit is still high,
+schedule another check."""
+
+TOPICS: dict[str, str] = {
+    "design": """\
+Design problem, a blocked agent or an oversized PR: decide it, or call in the architect. For a
+split, open one sub-task per part (`docs/AUTOMATION.md` §7.2).""",
+    "evaluation": """\
+Evaluation for PR <P>: subagents may not be able to run the project's evaluation, so you do. In
+a checkout of the PR's branch, run the evaluation command in `CLAUDE.md` ("Commands"), commit its
+generated results to the branch if the project keeps them, push
+(`git push origin task-<ID>-<slug>`), then post this comment. Before is the score named in
+`CLAUDE.md` from the default branch's latest results, and After is the new one. A fall needs a
+`Reason:` line, which also goes in the Phase Log.
+
+  ## Evaluation scores
+  Before: <score>
+  After: <score>
+  Checked at <first 7 characters of the new head SHA>
+
+Then start a run with that PR as an item `from: "ready-for-delivery-review"`. A change to the
+evaluation's expectations or scorer is a `Confirm later` entry that shows the score before and
+after it.""",
+    "needs-human": """\
+Needs human: for the stop-the-line list, treat it as stop-the-line (`gc-factory steps
+stop-the-line`), or decide it, add a `Confirm later` entry to the PR header, and mark the item
+"**Resolved** in <head SHA>: <decision>". A residual risk that matters, at any review, always goes
+to the human by the referral (`gc-factory steps referral`), and you can't settle it.""",
+    "second-review": """\
+A PR that failed its second review: judge what is left against "Cost of failure" in `CLAUDE.md`,
+then choose:
+- the architect revises a wrong task;
+- accept what is cheap ("**Resolved** in <head SHA>: accepted, <reason>");
+- park the PR (add `hold`, then `gc-factory tier queue --label`);
+- refer it to the human (`gc-factory steps referral`);
+- or a third review, for a failure that matters, on the rework only, with the reason in the
+  Phase Log: a one-off worker, a one-off reviewer told "Third review.", then a run from its
+  stage.
+
+A defect that matters is never merged on an unreviewed fix and never accepted as cheap.
+
+After a failed third review: one more narrow review of that fix, with the reason in the Phase
+Log, or refer it to the human. Nothing else.""",
+    "referral": """\
+Referral to the human: a residual risk that matters, which rework can only reduce, always goes
+this way, at any review.
+1. Add the `hold` label and run `gc-factory tier queue --label`.
+2. Ask in the chat with what remains, your recommended answer and which figures are estimates.
+3. Record the answer in the Phase Log (an accepted risk with `gc-factory log note --risk
+   <title>`) and mark the item resolved.
+4. After the human answers, you remove `hold`.
+
+A Tier C PR stays a draft until then, and the workflow doesn't mark a held PR ready.""",
+    "stop-the-line": """\
+Stop-the-line (`docs/AUTOMATION.md` §6): record the shortest exact question or steps on the task
+(a comment on the issue, headed `**Agent note:**`), mark it `needs-human`, and tell the human in
+the chat. Other work continues.""",
+    "owner-comment": """\
+An unactioned owner comment: turn it into a change (a one-off rework, "Task messages" in the
+lead skill) or a follow-up task.
+
+Agents and the owner post as the same GitHub user, so tell an owner comment from an agent's by
+time (no agent was running when it was posted) or, failing that, by content: an agent's carries a
+heading such as "Independent review" or "Delivery review", or its attribution line. Rework or a
+push puts a Tier C PR back to draft (`gh pr ready <P> --undo`, then run
+`gc-factory tier queue --label` so `merge-now` comes off).""",
+    "other": """\
+Anything else (an agent that returned nothing twice, a step that failed): read the PR's stage in
+`gc-factory tier queue`, and put it into the next run from there.""",
+    "stalled": """\
+A `stalled:` line names a PR that has sat ready for delivery, so its workflow item has stopped.
+While its run goes, the run's result will list it. Once no run holds it, it is an orphan
+(`gc-factory steps orphan`). The waiter repeats the line at 40 and 60 minutes while the PR stays
+in that stage, then stops.""",
+    "hung": """\
+A `hung:` line names a workflow agent with no activity for `--hung-minutes` (`--run`), and says
+what to do. A healthy agent can be quiet for over 30 minutes while a step waits on the merge
+checks (up to `[checks] timeout_minutes`): for a project with checks that long, pass a higher
+`--hung-minutes` when you start the waiter again.""",
+    "needs-human-pr": """\
+A `needs-human:` line names a PR whose "For human review" section holds an unresolved
+**Needs human:** item. Read the item with `gh pr view <P>` and handle it as a `[Needs human]`
+comment, by the Needs human rule (`gc-factory steps needs-human`).""",
+    "unreachable": """\
+Exit 3 (`unreachable:`): start the waiter again once. If that exits 3 too, tell the owner GitHub
+can't be read.""",
+    "waiter-error": """\
+Any other exit (a usage error, or a crash with a traceback): tell the owner the exit code and its
+last line, and start the waiter again once. If it fails the same way, tell the owner you can't
+watch GitHub until it is fixed.""",
+    "orphan": """\
+Orphans are yours: an open PR that no running workflow run holds (its run ended, or nobody has it
+yet). Act on an orphan only when it needs agent work: its `gc-factory tier queue` stage is
+`rework`, `ci-failing`, `needs-review`, `ready-for-delivery-review` or `ready-to-merge`, or it has
+an unactioned owner comment. `awaiting-owner` and `held` orphans need nothing unless
+`gc-factory tier queue` prints a `!` line under them, so leave them until something changes, and
+never start a run for them. For one that needs work, start a run with it as an item `from` its
+stage, with its `branch`, within the two-at-most rule, or put it in the next batch's run. Record
+it in the handoff note. A conflicting Tier C PR that no run holds is an orphan at stage
+`rework`.""",
+    "pause-5h": f"""\
+5-hour limit: schedule a one-shot check for a few minutes after the reset. Note the pause in the
+handoff. {_PAUSE_CHECK}""",
+    "pause-weekly": f"""\
+Weekly limit: `gc-factory usage` prints a `weekly pause:` line after the `pause:` line, which
+says which case applies (the owner sets it with `[limits] weekly_resume`). Either way, start no
+new batches and stop the waiter's background command, so that nothing runs against the remaining
+allowance.
+
+- `wait for the owner` (the default): flag the pause and the reset time for the human, leaving the
+  remaining allowance for their use, and wait for their word. Note it in the handoff. Start the
+  waiter again (step 1) when work resumes.
+- `resume after the reset`: schedule a one-shot check for a few minutes after the weekly reset.
+  {_PAUSE_CHECK} If `CronCreate` refuses a check that far ahead, wait for the owner as in the
+  default case. Tell the owner the pause and the time it resumes, and note both in the handoff.""",
+}
+
+SUMMARIES = {
+    "design": "a design problem, a blocked agent or an oversized PR",
+    "evaluation": "an escalation asking for the project's evaluation",
+    "needs-human": "an escalation with a Needs human item",
+    "second-review": "a PR that failed its second review",
+    "referral": "refer a residual risk that matters to the human",
+    "stop-the-line": "a stop-the-line item",
+    "owner-comment": "an unactioned owner comment",
+    "other": "any other escalation",
+    "stalled": "the waiter printed `stalled:`",
+    "hung": "the waiter printed `hung:`",
+    "needs-human-pr": "the waiter printed `needs-human:`",
+    "unreachable": "the waiter exited 3 (`unreachable:`)",
+    "waiter-error": "the waiter exited any other way",
+    "orphan": "an open PR that no running workflow run holds",
+    "pause-5h": "a 5-hour usage pause (--reset TIME gives the check's schedule)",
+    "pause-weekly": "a weekly usage pause (--reset TIME gives the check's schedule)",
+}
+SCHEDULED = ("pause-5h", "pause-weekly")
+
+
+def cron_after(reset: datetime, minutes: int = 5) -> str:
+    """The five-field cron expression, in the reset's own local time, for a check `minutes` later.
+
+    A minute of :00 or :30 moves one minute later, because those are the minutes everything else
+    schedules on.
+    """
+    at = reset + timedelta(minutes=minutes)
+    if at.minute in (0, 30):
+        at += timedelta(minutes=1)
+    return f"{at.minute} {at.hour} {at.day} {at.month} *"
+
+
+def text(topic: str, reset: str | None = None) -> str:
+    """The topic's steps; for a usage pause with `reset`, also the `CronCreate` call."""
+    if topic not in TOPICS:
+        raise ValueError(topic)
+    body = TOPICS[topic].strip()
+    if reset is not None and topic in SCHEDULED:
+        cron = cron_after(datetime.fromisoformat(reset))
+        body += (
+            "\n\nCronCreate call (cron fields are local time; pinned minute, hour, day and "
+            f"month):\n  cron: {cron}\n  recurring: false\n  prompt: {CHECK_PROMPT}"
+        )
+    return body
+
+
+def listing() -> str:
+    return "\n".join(f"{name:<15}{SUMMARIES[name]}" for name in TOPICS)
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(
+        prog="gc-factory steps", description=__doc__.split("\n\n")[0]
+    )
+    parser.add_argument("topic", nargs="?", help="the case; omit to list them")
+    parser.add_argument(
+        "--reset",
+        help="a usage pause's reset time as `gc-factory usage` printed it, with its offset",
+    )
+    args = parser.parse_args(argv)
+    if args.topic is None:
+        print(listing())
+        return
+    if args.topic not in TOPICS:
+        print(f"unknown topic {args.topic!r}; the topics are:\n{listing()}")
+        sys.exit(2)
+    if args.reset is not None:
+        if args.topic not in SCHEDULED:
+            parser.error("--reset applies only to pause-5h and pause-weekly")
+        try:
+            datetime.fromisoformat(args.reset)
+        except ValueError:
+            parser.error(
+                f"--reset takes a time such as 2026-12-21T09:12:00+00:00, not {args.reset!r}"
+            )
+    print(text(args.topic, args.reset))

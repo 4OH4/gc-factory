@@ -136,18 +136,31 @@ const quote = (word) => (/^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replace
 const worktreeOf = (answer) => answer.worktree || answer.release?.worktree || ''
 const listed = (items) => (items?.length ? items.join(', ') : 'none')
 
-async function call(st, role, prompt, opts) {
+// Roles whose empty answer is retried once with a fresh agent: they leave no partial work. A
+// build or delivery agent that returns nothing escalates at once (its work needs the lead's look).
+const RETRIED = ['usage step', 'settle step', 'reviewer', 'judgement']
+
+async function ask(st, role, prompt, opts) {
   log(`task ${st.task}: ${role}`)
   st.calls++
-  let answer = null
   let why = 'returned nothing (skipped, or the agent died)'
   try {
-    answer = await agent(prompt, { label: `${role} · task ${st.task}${st.reviewMd ? ' (REVIEW.md)' : ''}`, ...opts })
+    const answer = await agent(prompt, { label: `${role} · task ${st.task}${st.reviewMd ? ' (REVIEW.md)' : ''}`, ...opts })
+    if (answer !== null && answer !== undefined) return { answer }
   } catch (err) {
     why = `failed: ${err?.message ?? err}`
   }
-  if (answer === null || answer === undefined) stop('escalated', `the ${role} ${why}; nothing was retried`)
-  return answer
+  return { why }
+}
+
+async function call(st, role, prompt, opts) {
+  const first = await ask(st, role, prompt, opts)
+  if ('answer' in first) return first.answer
+  if (!RETRIED.includes(role)) stop('escalated', `the ${role} ${first.why}; nothing was retried`)
+  const second = await ask(st, role, prompt, opts)
+  if (!('answer' in second)) stop('escalated', `the ${role} returned nothing twice (${first.why}; then ${second.why})`)
+  out.friction.push(`task ${st.task}: retried the ${role} once: ${first.why}`)
+  return second.answer
 }
 
 async function step(st, role, words, settling = []) {

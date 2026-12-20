@@ -189,6 +189,11 @@ def records(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
     return found
 
 
+def next_line(out: str) -> str:
+    """The `next:` line: the `do:` lines, when there are any, come after it."""
+    return next(x for x in out.splitlines() if x.startswith("next:"))
+
+
 def wait(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -448,7 +453,7 @@ def test_a_stalled_or_conflicting_pr_wakes_the_lead_once_across_restarts(
 
     first = wait(monkeypatch, capsys, github, *args, changes={1: change})
     assert first.code == 0 and first.news() == [expected]
-    assert " ".join(args) in first.out.splitlines()[-1]
+    assert " ".join(args) in next_line(first.out)
 
     end_process()
     again = wait(
@@ -1040,7 +1045,7 @@ def test_a_quiet_workflow_agent_is_reported_at_the_limit_and_at_twice_it_and_no_
     assert first.news() == [
         f"news: hung: run {RUN_ID} agent worker-30 quiet for 31 min; {FIRST_ACTION}"
     ]
-    assert "--run" in first.out.splitlines()[-1]
+    assert "--run" in next_line(first.out)
 
     end_process()
     second = wait(
@@ -1092,7 +1097,7 @@ def test_two_quiet_agents_in_a_run_are_each_reported_and_next_keeps_the_limit(
         f"news: hung: run {RUN_ID} agent worker-a quiet for 31 min; {FIRST_ACTION}",
         f"news: hung: run {RUN_ID} agent worker-b quiet for 31 min; {FIRST_ACTION}",
     ]
-    assert "--hung-minutes 20" in run.out.splitlines()[-1]
+    assert "--hung-minutes 20" in next_line(run.out)
 
 
 def test_a_failed_workflow_agent_is_never_reported_as_hung(
