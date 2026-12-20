@@ -124,6 +124,8 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - The method template has two paragraphs with the same bold name (§5.3 and §11 both have "Sessions"): a rework that answers a note about a named section checks the section number of the line it changes against the task's scope (PR #295).
 - Moving an instruction out of a skill or brief into a command's output moves its register reliance too: update the entry's "Relied on by" and add the entry to the script's `# relies on` comment (PR #302: CC-27).
 - A skill step that has the model retype a command's output into a file that sets the limits (the settings snippet) leaves nothing to check the copy, and a check that looks only for missing rules passes an added one. Write the file with the command's own output (a shell redirect), so it is exact (PR #437).
+- When a task says a brief must tell an agent to do something in a given place, the change says that to that agent in that place: saying instead that a reviewer checks it moves the duty to another role. A deliberate substitution, such as to keep the word count flat, is named in the PR's `Confirm later` entry (PR #465).
+- When a lesson is restored or reworded, check that each example it cites still exists. If it doesn't, say so in a few words ("a since-removed guard") or pick a live example (PR #465).
 
 ## Scripts
 
