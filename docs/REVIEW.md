@@ -16,6 +16,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A read meant to come from the default branch must take the branch's name from somewhere a branch can't change (GitHub's `default_branch`), not from the working tree's config, which the branch controls (PR #72).
 - Letting agents merge a CI workflow lets them use every repository secret and the token's write permissions, not only the checks it runs, so a workflow change can merge or push around the merge gate. Keep workflows Tier C in any rule that releases files to agents (PR #87).
 - A released file name doesn't release a folder that stays Tier C: a check-file name inside a kept folder, such as `.github/workflows/eslint.config.yml`, stays Tier C, and a test pins it (PR #87).
+- Removing a human filter from a rule (for example "the human agrees in the chat") makes its list of exceptions the only boundary. Check that list against every step in the skills that exists to wait for the human (a weekly usage pause, a sign-off, a referral), not only the items it names: PR #381's never-waived list left the referral open, and the lead writes the `**Resolved**` line the gate reads (PR #381).
 
 ## Designs and reports
 
@@ -144,6 +145,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 
 - A test or check for unfilled template placeholders uses the installer's own pattern (`setup.PLACEHOLDER_RE`), because a shipped workflow legitimately contains `${{ ... }}` expressions (PR #180).
 - A test must fail when the behaviour it covers is broken. Break the code and watch it fail.
+- A fixture that reads the time once at import (`NOW = datetime.now(UTC)` at module level) and is compared with a clock the code reads at run time drifts by the length of the suite, so a tight tolerance fails at random in a full run. Take the time inside the test, or inject the clock (`tests/test_tier_queue.py`, line 44).
 - A test for a guard must reach the guard's line.
 - A test of a rule must use the real input that showed the defect, not a tidied-up copy.
 - A case-insensitive comparison needs a test where the configured value, not only the input, differs in case (PR #45).
