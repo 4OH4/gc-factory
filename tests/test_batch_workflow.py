@@ -911,3 +911,74 @@ def test_the_batch_workflow_is_named_batch_so_the_lead_runs_gc_factory_batch() -
     script = (TESTS.parent / "scripts/workflows/batch.js").read_text(encoding="utf-8")
     meta = script.split("export const meta", 1)[1].split("};", 1)[0]
     assert re.search(r"\bname:\s*'batch'", meta)
+
+
+REVIEW_MD_LINES = [
+    "Line 49 (range-diff after a rebase): run, and the rebase is clean.",
+    "No new pattern to add.",
+]
+REVIEW_MD_KEY = "gc-factory:delivery-manager:review-md:1"
+
+
+def with_review_md(
+    lines: list[str],
+    judgement: Any = ...,
+) -> dict[str, Any]:
+    answers: dict[str, Any] = {"gc-factory:reviewer:7:1": {"reviewMdLines": lines}}
+    if judgement is not ...:
+        answers[REVIEW_MD_KEY] = judgement
+    return one_task(answers)
+
+
+def test_review_md_lines_that_are_no_new_pattern_become_a_note_not_an_escalation(
+    tmp_path: Path,
+) -> None:
+    reason = "every line repeats an existing pattern"
+    judgement = {"action": "accept", "instructions": "", "reason": reason}
+    out = run(with_review_md(REVIEW_MD_LINES, judgement), tmp_path)
+    assert out["result"]["escalated"] == []
+    notes = [
+        n
+        for n in out["result"]["notes"]
+        if n.startswith("REVIEW.md lines: no task opened:")
+    ]
+    assert len(notes) == 1
+    assert reason in notes[0]
+    assert all(line in notes[0] for line in REVIEW_MD_LINES)
+    asked = one(out, "gc-factory:delivery-manager:review-md:1")
+    assert not [c for c in out["calls"] if c["started"] > asked["ended"]]
+
+
+@pytest.mark.parametrize("judgement", [judged("escalate"), None])
+def test_review_md_lines_judged_escalate_or_unanswered_escalate_with_the_lines(
+    tmp_path: Path, judgement: dict[str, str] | None
+) -> None:
+    out = run(with_review_md(REVIEW_MD_LINES, judgement), tmp_path)
+    (entry,) = out["result"]["escalated"]
+    assert entry["task"] is None
+    assert all(line in entry["question"] for line in REVIEW_MD_LINES)
+    if judgement:
+        assert judgement["reason"] in entry["question"]
+
+
+@pytest.mark.parametrize("lines", [[], [""], ["  ", "\n\t"]])
+def test_empty_or_blank_review_md_lines_start_no_judgement_call(
+    tmp_path: Path, lines: list[str]
+) -> None:
+    out = run(with_review_md(lines), tmp_path)
+    assert not [c for c in out["calls"] if "review-md" in c["key"]]
+    assert out["result"]["escalated"] == []
+
+
+def test_the_reviewer_is_told_to_leave_review_md_lines_empty_unless_a_new_pattern(
+    tmp_path: Path,
+) -> None:
+    out = run(one_task({}), tmp_path)
+    (review,) = calls(out, REVIEWER, 7)
+    assert "leave `reviewMdLines` empty" in review["prompt"]
+
+
+def test_the_review_md_file_names_the_method_upgrade_line() -> None:
+    text = (TESTS.parent / "docs" / "REVIEW.md").read_text(encoding="utf-8")
+    assert "installed plugin's template" in text
+    assert "PR #367" in text
