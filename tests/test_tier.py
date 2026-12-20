@@ -1534,7 +1534,7 @@ def test_review_covers_with_no_commits_takes_only_a_review_naming_the_head() -> 
     assert tier.review_covers(at_head, HEAD, []) is True
 
 
-FULL_HEAD = HEAD + "f" * 26  # a 40-character head, which a `Checked at` line can name
+FULL_HEAD = HEAD  # a 40-character head, which a `Checked at` line can name
 
 
 @pytest.mark.parametrize(

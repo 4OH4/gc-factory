@@ -18,7 +18,7 @@ from gc_factory.config import Config
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "project.toml"
 REPO = "example/app"
 OWNER = "owner-login"
-HEAD = "abc1234def5678"
+HEAD = "abc1234def5678" + "f" * 26  # a full head SHA, which a `Checked at` line names
 
 CLEAN_BODY = """Closes #70 · Tier A
 
