@@ -263,6 +263,11 @@ CHECKED_AT_RE = re.compile(
     r"^(?![^\S\n]*>)[^\w\n]*checked[^\S\n]+at[^\w\n]*([0-9a-f]{40})(?!\w)",
     re.IGNORECASE | re.MULTILINE,
 )
+# Any unquoted line that starts `Checked at`, read or not by CHECKED_AT_RE: a review with
+# one tried to say which commit it checked, so it never falls back to a mention of the head.
+CHECKED_AT_LINE_RE = re.compile(
+    r"^(?![^\S\n]*>)[^\w\n]*checked[^\S\n]+at(?!\w)", re.IGNORECASE | re.MULTILINE
+)
 # One `git range-diff` line pairing two commits whose patches are the same:
 # `1:  abc1234 = 1:  def5678 subject`.
 RANGE_DIFF_SAME_RE = re.compile(
@@ -2018,8 +2023,10 @@ def review_covers(
     `SHA_LEN` characters), or an earlier head that `unchanged` (`rebase_unchanged`) says
     the head is, rebased with each of the PR's commits unchanged. The head's SHA elsewhere
     in such a review, such as "a push to <head> landed while I reviewed", doesn't count.
-    A review with no `Checked at` line covers the head when its body holds the head's
-    first `SHA_LEN` characters. When it was posted counts for nothing, because a commit's
+    A review whose `Checked at` lines hold no full SHA (`Checked at abc1234`, `Checked at
+    commit <sha>`) covers nothing. Only a review with no unquoted `Checked at` line
+    (`CHECKED_AT_LINE_RE`) covers the head when its body holds the head's first
+    `SHA_LEN` characters. When it was posted counts for nothing, because a commit's
     date is whatever its maker set (decision record 0072). Any other commit after the
     review, a `test:` one included, needs a review that covers the head. `commits` is kept
     for the callers' signature and not read.
@@ -2027,7 +2034,7 @@ def review_covers(
     text = review["body"]
     found = CHECKED_AT_RE.search(text)
     if found is None:
-        return head[:SHA_LEN] in text
+        return CHECKED_AT_LINE_RE.search(text) is None and head[:SHA_LEN] in text
     named = found.group(1)
     shared = min(len(named), len(head))
     if shared >= SHA_LEN and named[:shared].lower() == head[:shared].lower():
