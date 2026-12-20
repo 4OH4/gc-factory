@@ -82,7 +82,9 @@ def comment(
     }
 
 
-REVIEW = comment(f"## Independent review\nNo defects.\n{CHECKS_LINE}")
+REVIEW = comment(
+    f"## Independent review\nChecked at {HEAD}\nNo defects.\n{CHECKS_LINE}"
+)
 
 
 def pr_commit(sha: str, message: str, when: str, parent: str) -> dict[str, Any]:

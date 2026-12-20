@@ -26,7 +26,7 @@ Read the PR with `gh pr view <P>`, `gh pr checks <P>`, `gc-factory tier queue --
 
 Judge each item against "Cost of failure" in `CLAUDE.md`. A **Defect:**, and a note that matters, go back to a worker in `instructions`: never `accept` or `deliver` them, or leave them to a follow-up task. Cheap plain notes don't send a PR back. A **Needs human:** item: `escalate`.
 
-**Reviews.** Any change to a reviewed PR needs a review that covers it, so the script sends every rework after a review to a second review, one that only adds tests included. There are at most two reviews: once two have run, `escalate` instead of asking for a third, which the script escalates anyway. If the second review isn't clean, `escalate` with "Second review not clean:" and the open defects, saying which matter; what happens next is the lead's. Never answer `deliver` for a PR whose head no review covers.
+**Reviews.** Once two reviews have run, `escalate` rather than ask for a third. If the second review isn't clean, `escalate` with "Second review not clean:" and the open defects, saying which matter. Never answer `deliver` for a PR whose head no review covers.
 
 A review whose items are all plain notes you drop: mark each **Accepted** (below), then `accept`.
 

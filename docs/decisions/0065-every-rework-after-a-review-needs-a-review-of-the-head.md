@@ -1,6 +1,6 @@
 # 0065: Every rework after a review needs a review of the head
 
-- **Status:** Accepted. Supersedes [0061](0061-a-rework-skips-a-second-review-only-when-it-is-test-commits.md), and the rework route of [0058](0058-the-gate-requires-a-review-of-the-head.md)
+- **Status:** Accepted. Supersedes [0061](0061-a-rework-skips-a-second-review-only-when-it-is-test-commits.md), and the rework route of [0058](0058-the-gate-requires-a-review-of-the-head.md). Its posted-after route superseded by [0072](0072-a-review-covers-the-head-only-by-naming-it.md)
 - **Date:** 2026-12-19
 - **Related:** task #332; task #333 (deletes the line checker this record leaves unused); tasks #272, #300, #304, #311 and #318 (the hardening of the route); the owner's decision in the Phase Log (issue 215) of 2026-12-19; [`scripts/gc_factory/tier.py`](../../scripts/gc_factory/tier.py) (`review_covers`, `review_failure`, `gate_failures`, `queue_stage`)
 

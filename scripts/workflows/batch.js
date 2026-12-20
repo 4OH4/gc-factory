@@ -300,7 +300,7 @@ async function runItem(item, reviewMdItem = false) {
         if (w.branch) st.branch = w.branch
         instructions = ''
         notReady = null
-        stage = 'review' // always: no rework reaches delivery unreviewed
+        stage = 'review' // always: no rework reaches delivery unreviewed (the method, §8 step 6)
       } else if (stage === 'review') {
         const second = st.reviews >= 1
         const prompt = `${second ? 'Second review. ' : ''}Review PR #${st.pr} for task ${st.task}. ${CONSUMING}`

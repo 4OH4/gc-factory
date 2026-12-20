@@ -1414,18 +1414,11 @@ def test_a_review_of_an_earlier_commit_does_not_cover_the_head_whatever_the_rewo
 
 
 @pytest.mark.parametrize(
-    ("line", "posted"),
-    [(f"Checked at {HEAD}", "10:00"), ("", "12:00")],
-    ids=["names-the-head", "posted-after-the-head"],
-)
-@pytest.mark.parametrize(
     "message",
     ["fix: x", "docs: reword", "feat: more", "Merge branch 'main'", "test: cover it"],
 )
-def test_a_review_of_the_head_covers_it_whatever_the_commit_types(
-    line: str, posted: str, message: str
-) -> None:
-    comments = reviewed_at(line, posted)
+def test_a_review_of_the_head_covers_it_whatever_the_commit_types(message: str) -> None:
+    comments = reviewed_at(f"Checked at {HEAD}")
     commits = reworked(message)
     assert tier.gate_failures(pr(), TIER_A, GREEN, comments, commits=commits) == []
 
@@ -1474,17 +1467,57 @@ def test_a_review_of_the_head_before_a_rebase_covers_it_only_if_the_commits_are_
     assert failures == expected
 
 
-@pytest.mark.parametrize(
-    ("posted", "expected"), [("12:00", []), ("10:00", [UNCOVERED])]
-)
-def test_a_review_naming_no_commit_covers_the_head_only_if_posted_after_it(
-    posted: str, expected: list[str]
+@pytest.mark.parametrize("posted", ["10:00", "12:00"], ids=["before", "after"])
+def test_a_review_naming_no_commit_does_not_cover_the_head_whenever_it_was_posted(
+    posted: str,
 ) -> None:
+    """A review posted after the head's committer date no longer covers it by that alone
+    (decision record 0072)."""
     comments = reviewed_at("", posted)
     commits = reworked("fix: address review")
-    assert (
-        tier.gate_failures(pr(), TIER_A, GREEN, comments, commits=commits) == expected
-    )
+    assert tier.review_failure(comments, HEAD, commits) == UNCOVERED
+
+
+def test_a_review_naming_the_head_by_its_short_sha_covers_it() -> None:
+    """Posted before the head's committer date, so only the name can cover it."""
+    comments = reviewed_at(f"No defects at {HEAD[: tier.SHA_LEN]}.", "10:00")
+    assert tier.review_failure(comments, HEAD, reworked("fix: x")) is None
+
+
+@pytest.mark.parametrize(
+    ("line", "posted", "commits", "result", "expected"),
+    [
+        (
+            f"Checked at {OLD_HEAD}",
+            "10:00",
+            [timed(HEAD, "feat: x", "11:00")],
+            True,
+            True,
+        ),
+        (
+            f"Checked at {EARLIER}",
+            "12:00",
+            [
+                timed(EARLIER, "feat: x", "09:00"),
+                timed(HEAD, "fix: x", "09:30", EARLIER),
+            ],
+            False,
+            False,
+        ),
+    ],
+    ids=["an-unchanged-rebase-of-the-named-head", "older-commit-date-set-back"],
+)
+def test_review_covers_the_head_only_by_naming_it_or_an_unchanged_earlier_head(
+    line: str,
+    posted: str,
+    commits: list[dict[str, Any]],
+    result: bool,
+    expected: bool,
+) -> None:
+    """The second case: HEAD's committer date is set back before the review, which names
+    the older commit it checked."""
+    review = reviewed_at(line, posted)[0]
+    assert tier.review_covers(review, HEAD, commits, Unchanged(result)) is expected
 
 
 def test_the_gate_given_no_commits_takes_only_a_review_naming_the_head() -> None:
