@@ -15,6 +15,8 @@ It checks:
   * CLAUDE.md has the factory's sections, a filled-in cost of failure, and a whole-file size within 1.5 times the template's;
   * the settings snippet is applied: .claude/settings.json allows gc-factory and denies what
     agents must never do;
+  * allow rules beyond the snippet in .claude/settings.json or .claude/settings.local.json
+    warn, naming the file (the owner confirms they added them);
   * the owner's ~/.claude/settings.json has the auto-mode exception for task-branch pushes
     (read only; it never fails a project, and only the owner changes that file);
   * the labels the factory uses exist on GitHub, the task labels too;
@@ -220,17 +222,31 @@ def check_claude(root: Path, config: Config) -> list[Check]:
     return checks
 
 
-def load_settings(root: Path) -> dict[str, list[str]]:
-    rules: dict[str, list[str]] = {"allow": [], "deny": []}
-    for name in ("settings.json", "settings.local.json"):
+SETTINGS_FILES = ("settings.json", "settings.local.json")
+
+
+def load_settings_by_file(root: Path) -> dict[str, dict[str, list[str]]]:
+    """The allow and deny rules of each project settings file that exists and parses."""
+    by_file: dict[str, dict[str, list[str]]] = {}
+    for name in SETTINGS_FILES:
         path = root / ".claude" / name
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
         permissions = data.get("permissions") or {}
+        by_file[name] = {
+            key: [str(r) for r in permissions.get(key) or []]
+            for key in ("allow", "deny")
+        }
+    return by_file
+
+
+def load_settings(root: Path) -> dict[str, list[str]]:
+    rules: dict[str, list[str]] = {"allow": [], "deny": []}
+    for file_rules in load_settings_by_file(root).values():
         for key in rules:
-            rules[key] += [str(r) for r in permissions.get(key) or []]
+            rules[key] += file_rules[key]
     return rules
 
 
@@ -256,14 +272,38 @@ def check_settings(root: Path, config: Config) -> list[Check]:
             noun = "rule" if len(missing_deny) == 1 else "rules"
             parts.append(f"deny lacks {len(missing_deny)} {noun}: {shown}{more}")
         detail = "; ".join(parts)
-        return [
+        checks = [
             Check(
                 "settings snippet",
                 FAIL,
                 f"{detail}: apply `gc-factory settings` to .claude/settings.json",
             )
         ]
-    return [Check("settings snippet", OK, "applied")]
+    else:
+        checks = [Check("settings snippet", OK, "applied")]
+    return checks + check_extra_allow(root, config)
+
+
+def check_extra_allow(root: Path, config: Config) -> list[Check]:
+    """Warn about allow rules beyond the snippet, naming the file that holds each."""
+    snippet_allow = set(json.loads(setup.snippet(config))["permissions"]["allow"])
+    parts = []
+    for name, rules in load_settings_by_file(root).items():
+        extra = [r for r in dict.fromkeys(rules["allow"]) if r not in snippet_allow]
+        if extra:
+            more = f", and {len(extra) - 5} more" if len(extra) > 5 else ""
+            parts.append(f".claude/{name}: {', '.join(extra[:5])}{more}")
+    if not parts:
+        return []
+    return [
+        Check(
+            "extra allow rules",
+            WARN,
+            "allow rules beyond the settings snippet in "
+            + "; ".join(parts)
+            + ": confirm you added them",
+        )
+    ]
 
 
 AUTOMODE_DETAIL = {
