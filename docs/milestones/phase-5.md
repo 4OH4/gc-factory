@@ -184,7 +184,7 @@ Statuses: 1 for your decision; 6 address (2 process tasks, 1 product task, 2 don
 
 ## Next phase
 
-**Next is Phase 6, not yet designed.** Proposed goal: a simpler factory. Its items are #88 (part 1, a review of every rule agents follow against the cost of failure, after the owner found the factory risk averse and slow; part 2, the owner's first-time setup), #89 (how goals and agent judgement reach agents), and tagged releases installed from the tag (#358 for this repo, #359 for projects), which end the pause on merges between a release and the owner's update. The design starts from the driver question in the status table.
+**Next is Phase 6, being designed now.** On 20 December you chose to design Phase 6 and let agents build it before signing off this report (Phase 6 log, #370). Tasks that depend on the driver question in the status table wait for your answer; the rest are built. Proposed goal: a simpler factory. Its items are #88 (part 1, a review of every rule agents follow against the cost of failure, after the owner found the factory risk averse and slow; part 2, the owner's first-time setup), #89 (how goals and agent judgement reach agents), and tagged releases installed from the tag (#358 for this repo, #359 for projects), which end the pause on merges between a release and the owner's update. #358 and #359 stay on hold until you say build (20 December).
 
 **Proposed for Phase 6's start:** #88 part 1 first, because its cuts may change what the rest of the phase builds; then the two process tasks and the product task above.
 
