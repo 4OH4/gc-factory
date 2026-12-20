@@ -85,7 +85,6 @@ def test_the_backlog_reader_module_is_removed() -> None:
     assert importlib.util.find_spec("gc_factory.backlog") is None
 
 
-# Every form the old choice took: the mode's name, the option, the branch and task-ID styles.
 def test_a_config_that_still_sets_docs_backlog_is_told_to_delete_the_line() -> None:
     with pytest.raises(
         ConfigError, match=r"removed key docs\.backlog: delete the line"

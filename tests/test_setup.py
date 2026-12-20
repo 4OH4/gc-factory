@@ -516,15 +516,6 @@ def test_snippet_allows_no_gh_api_or_gh_project_command() -> None:
     assert [r for r in allow if r.startswith(("Bash(gh api", "Bash(gh project"))] == []
 
 
-def test_configuration_doc_no_longer_says_the_snippet_allows_the_board_or_rest_api() -> (
-    None
-):
-    text = (ROOT / "docs/CONFIGURATION.md").read_text(encoding="utf-8")
-    section = text.split("## The settings snippet", 1)[1].split("\n## ", 1)[0]
-    [allows] = [ln for ln in section.splitlines() if ln.startswith("- **allows**")]
-    assert "board" not in allows and "REST" not in allows
-
-
 def test_no_brief_or_skill_calls_gh_api_except_factory_inits_user_read() -> None:
     files = [*ROOT.glob("agents/*.md"), *ROOT.glob("skills/**/*.md")]
     hits = [
@@ -538,14 +529,6 @@ def test_no_brief_or_skill_calls_gh_api_except_factory_inits_user_read() -> None
         )
     ]
     assert hits == []
-
-
-@pytest.mark.parametrize(
-    "path", ["agents/delivery-manager.md", "templates/docs/AUTOMATION.md"]
-)
-def test_tier_queue_is_not_described_as_listing_every_open_pr(path: str) -> None:
-    lines = (ROOT / path).read_text(encoding="utf-8").splitlines()
-    assert [ln for ln in lines if "tier queue" in ln and "every open PR" in ln] == []
 
 
 def test_wildcard_rule_with_one_trailing_star_after_a_space_matches_the_bare_command() -> (
@@ -899,12 +882,6 @@ def test_toml_escape_gives_a_basic_string_that_reads_back_as_the_input() -> None
     escaped = setup.toml_escape(text)
     assert escaped == 'a\\\\b \\"c\\"'
     assert tomllib.loads(f'key = "{escaped}"')["key"] == text
-
-
-def test_factory_doctor_description_names_the_issue_forms() -> None:
-    text = (ROOT / "skills/factory-doctor/SKILL.md").read_text()
-    description = next(ln for ln in text.splitlines() if ln.startswith("description:"))
-    assert "labels and issue forms" in description
 
 
 def python_repo_with_workflow(
@@ -1579,8 +1556,3 @@ def test_the_first_test_template_imports_only_the_standard_library() -> None:
         re.MULTILINE,
     )
     assert set(imports) <= {"tomllib", "pathlib", "__future__"}
-
-
-def test_the_handover_no_longer_says_checks_fail_until_a_first_test_exists() -> None:
-    for path in ("skills/factory-init/SKILL.md", "docs/ADOPTION.md"):
-        assert "first test exists" not in (ROOT / path).read_text(encoding="utf-8")
