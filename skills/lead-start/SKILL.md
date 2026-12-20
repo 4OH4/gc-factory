@@ -22,7 +22,8 @@ Run `gc-factory lead start` from the repo root. It:
 - runs the project's setup command and checks the shared pre-commit hook;
 - removes merged worktrees and branches;
 - reads the board;
-- prints the last nightly run's result: do what its line says.
+- prints the last nightly run's result: do what its line says;
+- runs the setup check, the doctor's offline checks. For each `setup:` line, show the owner the fix `/gc-factory:factory-doctor` gives for that check, and start no agent until none is printed.
 
 Read its "Kept back" list. A worktree that is unmerged or has uncommitted changes means an earlier agent's work was left behind, which is normal after a usage cut-off. Check its PR (`gh pr list --head <branch>`). A workflow run doesn't look on the board for leftovers, so put each left-behind PR and branch in the next run as a carried item with its `branch` (step 4). Kept `wf_` worktrees are a workflow's agents', handled the same way. `lead start` removes merged worktrees itself, leftover files and all; when it prints an `Owner:` command for one whose removal failed, pass it to the owner unchanged under "Only you can do"; never build or run a removal yourself.
 

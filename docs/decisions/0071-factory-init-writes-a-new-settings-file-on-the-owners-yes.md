@@ -1,0 +1,28 @@
+# 0071: `factory-init` writes a new settings file into the setup PR, on the owner's yes
+
+- **Status:** Accepted. Amends [0027](0027-hook-in-the-plugin-permissions-as-a-snippet.md) for this one case
+- **Date:** 2026-12-20
+- **Related:** [0027](0027-hook-in-the-plugin-permissions-as-a-snippet.md); task #376 (the owner's answer), task #377; #88 (part 2); `skills/factory-init/SKILL.md` step 7 and its rules
+
+## Context
+
+Record 0027 made the permission rules a snippet the human applies: a plugin can't ship permission rules, and agents never edit `.claude/settings.json`, so that they can't loosen their own limits. In practice that left the owner one more step after `factory-init`: create the file and paste in what `gc-factory settings` printed. On the first alpha-test project the owner created the file, left it empty by mistake, and needed a second round to fill it (#88).
+
+`factory-init` runs in the owner's own session, at the owner's request, and everything it writes goes into a setup PR the owner merges. #376 asked the owner whether it may write the settings file into that PR itself. The owner answered A, yes, on 2026-12-20.
+
+## Decision
+
+- **When `.claude/settings.json` doesn't exist,** `factory-init` shows the snippet with its other offers, asks the owner yes or no, and on yes writes exactly what `gc-factory settings` printed, nothing added or changed, into the setup commit, and names the file in the PR.
+- **When the file exists,** nothing changes from 0027: the owner merges the snippet into it.
+- **On no,** the handover gives the owner `gc-factory settings > .claude/settings.json`.
+- **Nothing else changes.** Agents never edit the file after setup: the template `CLAUDE.md`'s "must not" rule and the snippet's own deny rules stand, `.claude/` stays on the fixed Tier C list, and `/gc-factory:factory-doctor` and the setup check in `gc-factory lead start` still check every deny rule. No `gc-factory` command writes the file, so no later agent gets a route to it.
+
+The exception lives in the rules list of `skills/factory-init/SKILL.md`, which names it as the one exception to "Never edit `.claude/settings.json`".
+
+## Why
+
+The rules are still the owner's: the owner approves them in the chat and again by merging the setup PR, whose diff shows the file in full. Writing them from the command's output removes the step where they went wrong, an empty or half-pasted file.
+
+## The cost
+
+The skill is a model, and could write something other than the snippet. The setup PR's diff shows the file, and the setup check fails on any missing deny rule before the lead starts an agent, so a wrong file is visible before it takes effect for agents. A project that installed the plugin with `--scope project` already has the file, so its owner still merges the snippet by hand. Undo by removing the exception from the skill's rules and step 7, and restoring the handover's settings step.
