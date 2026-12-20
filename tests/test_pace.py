@@ -89,3 +89,40 @@ def test_the_lead_and_the_architect_take_their_sizes_from_the_command(
     assert "gc-factory pace" in text
     assert "5 to 8 tasks" not in text
     assert "more than about ten tasks" not in text
+
+
+def test_pace_reads_the_default_branchs_config_not_the_working_copys(
+    project: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    configure(project, '\n[pace]\npriority = "check-ins"\n')  # the working copy
+    merged = FIXTURE.read_text(encoding="utf-8") + '\n[pace]\npriority = "parallel"\n'
+    monkeypatch.setattr(tier, "_CONFIG", None)
+    monkeypatch.setattr(
+        config_mod, "load_for_gate", lambda: config_mod.parse(merged, "main.toml")
+    )
+
+    cli.main(["pace"])
+
+    assert capsys.readouterr().out.splitlines()[0].startswith("priority: parallel")
+
+
+def test_pace_exits_2_on_a_bad_value_on_the_default_branch(
+    project: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bad = FIXTURE.read_text(encoding="utf-8") + '\n[pace]\npriority = "fast"\n'
+
+    def load() -> config_mod.Config:
+        return config_mod.parse(bad, "main.toml")
+
+    monkeypatch.setattr(tier, "_CONFIG", None)
+    monkeypatch.setattr(config_mod, "load_for_gate", load)
+
+    with pytest.raises(SystemExit) as exit_info:
+        cli.main(["pace"])
+
+    assert exit_info.value.code == 2
+    assert "pace.priority" in capsys.readouterr().err
