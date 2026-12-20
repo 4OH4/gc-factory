@@ -1,3 +1,0 @@
-## 2026-12-19: Review register names two more trust-the-settled-thing patterns
-
-Reviews in the latest batch found two defects the register did not name. In PR #348, a design copied a `[pace] priority` decision from task #340's body, but a later owner note on task #107, where the decision belongs, had overtaken it. In PR #349, a consumer of a pattern was removed, which left an alternative in the pattern that only a test of the matched text had kept distinct, so the claim that every alternative was still tested was wrong. `docs/REVIEW.md` now lists both: the first under "Designs and reports", the second under "Tests that can fail". The lines can be reworded or removed at the milestone.

@@ -1,7 +1,0 @@
-## 2026-12-17: gc-factory refuses to merge or post a status from a checkout
-
-The plugin's code in this repo is protected by where it runs: agents run the copy installed in the owner's user scope, so code merged to `main` reaches them only once the owner merges a release and updates that copy. In Phase 5 that stopped holding for a while. The installed 0.3.0 had no `gc-factory deliver`, so a delivery manager ran `bin/gc-factory` from the checkout, and merges went through gate code that agents alone had reviewed hours earlier.
-
-`gc-factory tier merge`, `gc-factory deliver` and the merge check's status post now refuse, with exit 2, when the running code sits in a git checkout of the repository they act on: a checkout that shares its git folder with the current directory's (the main checkout or any worktree of it), or one whose remote names the project's repository (a separate clone). The installed plugin is not in a git work tree, so it never matches, and in other projects the check never fires. Dry runs, read-only commands and the tests still run a checkout's code, so a change can be tried by hand. There is no setting or variable that turns the check off, because agents could set it. It stops the routine route, not a determined one: an agent can still run code it wrote through the tests.
-
-This is the first of the three things [decision record 0059](decisions/0059-control-code-reviewed-at-each-release.md) needs before the owner reviews control code at each release instead of in each PR.
