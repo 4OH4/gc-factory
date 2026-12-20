@@ -1534,6 +1534,37 @@ def test_review_covers_with_no_commits_takes_only_a_review_naming_the_head() -> 
     assert tier.review_covers(at_head, HEAD, []) is True
 
 
+FULL_HEAD = HEAD + "f" * 26  # a 40-character head, which a `Checked at` line can name
+
+
+@pytest.mark.parametrize(
+    ("line", "result", "expected"),
+    [
+        (
+            f"Checked at {EARLIER}\nA push to {FULL_HEAD[:7]} landed while I reviewed.",
+            False,
+            False,
+        ),
+        (f"Checked at {FULL_HEAD}", False, True),
+        (f"Checked at {OLD_HEAD}", True, True),
+        (f"No defects at {FULL_HEAD[:7]}.", False, True),
+    ],
+    ids=[
+        "older-checked-at-mentioning-the-head",
+        "checked-at-the-head",
+        "checked-at-an-unchanged-rebase",
+        "no-checked-at-naming-the-head",
+    ],
+)
+def test_a_reviews_checked_at_line_alone_decides_which_commit_it_covers(
+    line: str, result: bool, expected: bool
+) -> None:
+    """A mention of the head elsewhere in a review of another commit doesn't cover it;
+    with no `Checked at` line, naming the head still does (task #405)."""
+    review = reviewed_at(line)[0]
+    assert tier.review_covers(review, FULL_HEAD, [], Unchanged(result)) is expected
+
+
 def test_review_failure_reads_only_the_owners_latest_review() -> None:
     """It takes no "For human review" section: the head's review alone decides."""
     commits = reworked("test: cover the empty case")
