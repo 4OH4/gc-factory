@@ -30,7 +30,7 @@ Run any project-specific start checks listed in `CLAUDE.md` ("Lead checks"), suc
 
 Unless a usage pause is under way, check for owner requests waiting for triage (see "Triage" under step 3).
 
-Read the comments on PRs merged since the last check (`gc-factory status --since <SINCE>` lists them and `gc-factory pr comments <P>` reads them; the handoff note records the last PR checked), because the owner may have commented before or while merging, and turn any unactioned one into a follow-up task.
+Read the comments on PRs merged since the last check (`gc-factory status --since <SINCE>` lists them and `gc-factory pr comments <P>` reads them), because the owner may have commented before or while merging, and turn any unactioned one into a follow-up task.
 
 Then read the handoff note, the Phase Log (step 5) and "Cost of failure" in `CLAUDE.md`, and run `gc-factory usage`.
 

@@ -1,4 +1,4 @@
-# The rule 7 name check stays a hand-run check
+## 2026-12-15: The rule 7 name check stays a hand-run check
 
 Rule 7 in `CLAUDE.md` keeps the source project's names out of this public repo except in a
 few listed places, and `CLAUDE.md` "Checks" has a `grep` to run before each PR. The Phase 4B

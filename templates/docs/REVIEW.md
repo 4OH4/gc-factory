@@ -53,6 +53,7 @@ This file starts with patterns that apply in any project, found while building t
 - A trailer that a gate reads must sit in the last paragraph of the commit message.
 - An access check on a public repo must check the author's identity (`login`), not the account type. The type is `User` for every person, so it can't tell the owner from a stranger.
 - A document changed by a PR must describe the project as it now is. "We used to" text, or a correction note, misleads the next agent; history goes in `docs/PROJECT_NARRATIVE.md`.
+- A narrative entry is written exactly as it will read in `docs/PROJECT_NARRATIVE.md`, one folder up: a `## <date>: <title>` heading first, which the milestone fold refuses to run without, and links that resolve from `docs/` (`decisions/…`, not `../decisions/…`). Run `gc-factory narrative fold --dry-run` on a PR that adds one, and look for the new file in what it prints.
 
 ## Tests that can fail
 

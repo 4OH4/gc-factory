@@ -67,7 +67,11 @@ def test_the_fixture_is_a_valid_config() -> None:
         ("[project]\nareas = ['core']\n", "removed key project.areas: delete the line"),
         (
             "[limits]\ncheckpoint_tokens = 90000\n",
-            "removed key limits.checkpoint_tokens: delete the line, as the lead rewrites",
+            (
+                "removed key limits.checkpoint_tokens: delete the line, as the lead "
+                "rewrites its handoff note at every batch start and close "
+                "\\(decision record 0066\\)"
+            ),
         ),
         ("[github]\nboard = 3\n", "github\\]: delete it and its lines, as task status"),
         ("[project]\nrepo = 'app'\n", "project.repo must look like owner/name"),

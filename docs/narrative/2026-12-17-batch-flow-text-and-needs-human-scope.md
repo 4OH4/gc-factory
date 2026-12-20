@@ -1,4 +1,4 @@
-# The briefs and method describe batches run as the batch workflow
+## 2026-12-17: The briefs and method describe batches run as the batch workflow
 
 Task 230 (PR #281) made every batch a run of the batch workflow: the lead starts the run, the script starts the test authors, workers and reviewers, and the delivery manager only makes judgement calls. PR #281 changed the lead's skill, the delivery manager's brief and the method's description of the loop. Task 289 brings the text elsewhere into line:
 

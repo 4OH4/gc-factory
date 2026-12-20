@@ -1,4 +1,4 @@
-# The batch workflow script
+## 2026-12-17: The batch workflow script
 
 The delivery manager runs every step of every task in its batch as a model session, in rounds, so the slowest agent in a round holds the rest back. Phase 5 makes that loop a script. `scripts/workflows/batch.js` is a Workflow tool script that takes each task through a usage step, the test author for test-first work, the worker, the reviewer and a delivery step, with each task moving on its own. A model is called only for the work and, where a stage doesn't come back clean, for one judgement call by the delivery-manager agent. The routing between stages is code: at most two reviews, a restart for a build agent that leaves work in its worktree, delivery only when the queue says the PR is ready for it, and an escalation for anything the script can't settle.
 

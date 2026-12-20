@@ -1,4 +1,4 @@
-# Workflow worktree follow-ups
+## 2026-12-16: Workflow worktree follow-ups
 
 Reviews of the workflow worktree commands (task 271) changed four behaviours. `step --free` now also finds a worktree stopped mid-rebase on the branch, saves its files as a leftover and ends the rebase with `git rebase --quit`, so the branch can be checked out again; it skips registered worktrees whose folder is gone. A removed worktree whose placeholder branch can't be deleted, or whose check timed out, reports `removed` with a `branch_error`.
 

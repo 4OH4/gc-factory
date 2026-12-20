@@ -3,6 +3,7 @@ network, no git beyond a temporary `git init`)."""
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -128,3 +129,55 @@ def test_fold_reads_and_writes_the_configured_paths(
     text = (tmp_path / "history" / "NARRATIVE.md").read_text(encoding="utf-8")
     assert text.endswith("## 2026-12-07: A\n\nText of a.\n")
     assert not (tmp_path / "history" / "entries" / "2026-12-07-a.md").exists()
+
+
+# --- this repo's own entries -------------------------------------------------------------
+
+REPO_NARRATIVE = Path(__file__).resolve().parents[1] / "docs" / "narrative"
+UP_LINK_RE = re.compile(r"\]\(\.\./")
+
+
+def _entry_faults(name: str, text: str) -> list[str]:
+    """Why this repo's entry can't be folded as written: the fold's own check, the
+    `## <date>: ` heading its name implies, and links that break one folder up."""
+    faults = []
+    if problem := narrative.entry_problem(name, text):
+        faults.append(problem)
+    first = next((line for line in text.splitlines() if line.strip()), "")
+    if not first.startswith(f"## {name[:10]}: "):
+        faults.append(f"the first line is not a '## {name[:10]}: <title>' heading")
+    if UP_LINK_RE.search(text):
+        faults.append("a link starts '../', which breaks once the fold moves the text")
+    return faults
+
+
+@pytest.mark.parametrize(
+    ("text", "reason"),
+    [
+        ("# A title\n\nText.\n", "'## ' heading"),
+        ("## 2026-12-16: A title\n\nText.\n", "2026-12-15"),
+        ("## 2026-12-15: A\n\nSee [r](../decisions/0066-x.md).\n", "'../'"),
+    ],
+    ids=["single-hash", "date-mismatch", "up-link"],
+)
+def test_an_entry_fault_is_named(text: str, reason: str) -> None:
+    faults = _entry_faults("2026-12-15-x.md", text)
+    assert faults
+    assert any(reason in fault for fault in faults)
+
+
+def test_an_entry_with_a_matching_heading_and_a_docs_relative_link_has_no_fault() -> (
+    None
+):
+    text = "## 2026-12-15: A\n\nSee [r](decisions/0066-x.md).\n"
+    assert _entry_faults("2026-12-15-x.md", text) == []
+
+
+def test_every_narrative_entry_in_this_repo_can_be_folded() -> None:
+    files = sorted(REPO_NARRATIVE.glob("*.md")) if REPO_NARRATIVE.is_dir() else []
+    bad = {
+        path.name: faults
+        for path in files
+        if (faults := _entry_faults(path.name, path.read_text(encoding="utf-8")))
+    }
+    assert not bad, "\n".join(f"{name}: {'; '.join(f)}" for name, f in bad.items())

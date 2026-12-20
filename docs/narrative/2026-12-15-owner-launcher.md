@@ -1,4 +1,4 @@
-# The owner's own terminal can run gc-factory
+## 2026-12-15: The owner's own terminal can run gc-factory
 
 Claude Code puts the plugin's `bin/` on the PATH only in its own shell, so in the owner's
 terminal every instruction to run `gc-factory doctor`, `protect` or `automode` failed with
