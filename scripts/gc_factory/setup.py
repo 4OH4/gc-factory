@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import os
 import re
 import sys
 from dataclasses import dataclass
@@ -132,11 +133,26 @@ def added_doc_paths(config: Config) -> tuple[str, ...]:
     return (config.doc("risks"), config_mod.OPERATING_NOTES_PATH)
 
 
+TOOLING_FOLDERS = {".git", ".venv", ".claude"}
+
+
+def has_tests(root: Path) -> bool:
+    """Whether the repository has a tests folder or a test file, outside tooling folders."""
+    if (root / "tests").is_dir() or (root / "test").is_dir():
+        return True
+    for _, folders, names in os.walk(root):
+        folders[:] = [f for f in folders if f not in TOOLING_FOLDERS]
+        if any(re.fullmatch(r"test_.*\.py|.*_test\.py", n) for n in names):
+            return True
+    return False
+
+
 def file_map(
     config: Config,
     with_action: bool,
     python: bool = False,
     checks_where: str = "actions",
+    first_test: bool = False,
 ) -> list[tuple[Path, str]]:
     """(template, target path) for every file init installs."""
     docs = TEMPLATES / "docs"
@@ -181,6 +197,8 @@ def file_map(
     if python:
         template = "ci-local.yml" if checks_where == "local" else "ci.yml"
         pairs.append((TEMPLATES / "github" / "workflows" / template, CI_TARGET))
+    if first_test:
+        pairs.append((TEMPLATES / "tests" / "test_project.py", "tests/test_project.py"))
     return pairs
 
 
@@ -364,7 +382,9 @@ def cmd_init(args: argparse.Namespace) -> None:
         and (args.with_ci or not pr_workflows)
     )
     written, kept, todo = [], [], {}
-    for template, target in file_map(config, args.with_action, writes_ci, mode):
+    for template, target in file_map(
+        config, args.with_action, writes_ci, mode, python and not has_tests(root)
+    ):
         path = root / target
         if path.exists():
             kept.append(target)
