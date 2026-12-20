@@ -124,7 +124,7 @@ Then commit:
 
 Run `gc-factory settings` and show its output. Tell the owner, in a few lines:
 - merge this into `.claude/settings.json` (create the file if it doesn't exist), adding the project's own build, lint and test commands to `allow` (the snippet already allows the uv defaults); agents can't make this change, by design;
-- until the first test exists, and while the code is unformatted if the owner declined the formatting in step 7, the uv defaults fail: in Actions mode the `checks` job of every PR stays red, and in local mode `gc-factory checks` (the merge check) fails instead, so agents can merge nothing either way;
+- while the code is unformatted, if the owner declined the formatting in step 7, the uv defaults fail: in Actions mode the `checks` job of every PR stays red, and in local mode `gc-factory checks` (the merge check) fails instead, so agents can merge nothing either way;
 - then run `/gc-factory:factory-doctor` to check the setup;
 - then write or confirm the first phase in `docs/PROJECT_PLAN.md` and run `/gc-factory:lead-start`.
 

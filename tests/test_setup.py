@@ -1402,3 +1402,185 @@ def test_a_project_without_the_operating_notes_gets_a_warning_naming_them(
     check = new_documents(root)
     assert check.status == doctor.WARN
     assert NOTES in check.detail and "gc-factory upgrade" in check.detail
+
+
+FIRST_TEST = "tests/test_project.py"
+FIRST_TEST_TEMPLATE = ROOT / "templates" / FIRST_TEST
+
+
+def init_output(
+    root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    *extra: str,
+) -> str:
+    run_init(root, monkeypatch, *extra)
+    return capsys.readouterr().out
+
+
+def test_init_writes_a_first_test_into_an_empty_repository(
+    tmp_path: Path,
+    git_env: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = fresh_repo(tmp_path, git_env)
+    (root / "README.md").write_text("x\n", encoding="utf-8")
+    out = init_output(root, monkeypatch, capsys)
+    assert (root / FIRST_TEST).is_file()
+    assert FIRST_TEST in out
+
+
+@pytest.mark.parametrize(
+    ("existing", "build_file"),
+    [
+        ("tests/test_parser.py", "pyproject.toml"),
+        ("test_cli.py", "pyproject.toml"),
+        ("pkg/parser_test.py", "pyproject.toml"),
+        ("tests/.keep", "pyproject.toml"),
+        ("test/.keep", "pyproject.toml"),
+    ],
+)
+def test_init_writes_no_first_test_when_the_project_has_tests(
+    tmp_path: Path,
+    git_env: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    existing: str,
+    build_file: str,
+) -> None:
+    root = fresh_repo(tmp_path, git_env)
+    (root / build_file).write_text("[project]\nname = 'p'\n", encoding="utf-8")
+    (root / existing).parent.mkdir(parents=True, exist_ok=True)
+    (root / existing).write_text("", encoding="utf-8")
+    out = init_output(root, monkeypatch, capsys)
+    assert not (root / FIRST_TEST).exists()
+    assert FIRST_TEST not in out
+
+
+def test_init_writes_no_first_test_when_the_project_is_not_python(
+    tmp_path: Path,
+    git_env: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = fresh_repo(tmp_path, git_env)
+    (root / "package.json").write_text("{}\n", encoding="utf-8")
+    init_output(root, monkeypatch, capsys)
+    assert not (root / FIRST_TEST).exists()
+
+
+def test_init_writes_the_first_test_without_the_ci_workflow(
+    tmp_path: Path,
+    git_env: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Local mode's `gc-factory checks` runs the same test command.
+    root = fresh_repo(tmp_path, git_env)
+    run_init(root, monkeypatch, "--checks", "local")
+    assert (root / FIRST_TEST).is_file()
+
+
+def test_init_never_overwrites_an_existing_first_test(
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # No other test file exists to make has_tests true, so only the no-overwrite rule protects it.
+    root = fresh_repo(tmp_path, git_env)
+    (root / "pyproject.toml").write_text("[project]\nname = 'p'\n", encoding="utf-8")
+    (root / "tests").mkdir()
+    (root / FIRST_TEST).write_text("# mine\n", encoding="utf-8")
+    run_init(root, monkeypatch)
+    assert (root / FIRST_TEST).read_text(encoding="utf-8") == "# mine\n"
+
+
+def test_dry_run_lists_the_first_test_and_writes_nothing(
+    tmp_path: Path,
+    git_env: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = fresh_repo(tmp_path, git_env)
+    out = init_output(root, monkeypatch, capsys, "--dry-run")
+    assert "would write" in out and FIRST_TEST in out
+    assert not (root / "tests").exists()
+
+
+@pytest.mark.parametrize(
+    ("files", "expected"),
+    [
+        ([], False),
+        (["README.md", "src/app.py"], False),
+        (["tests/test_a.py"], True),
+        (["test/x.txt"], True),
+        (["test_cli.py"], True),
+        (["pkg/parser_test.py"], True),
+        ([".venv/lib/test_x.py"], False),
+        ([".claude/worktrees/w/test_x.py"], False),
+        ([".git/hooks/test_x.py"], False),
+    ],
+)
+def test_has_tests_finds_test_folders_and_files_outside_tooling_folders(
+    tmp_path: Path, files: list[str], expected: bool
+) -> None:
+    for name in files:
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("", encoding="utf-8")
+    assert setup.has_tests(tmp_path) is expected
+
+
+def test_file_map_adds_the_first_test_only_when_asked() -> None:
+    config = fixture_config()
+    targets = [t for _, t in setup.file_map(config, False, python=True)]
+    assert FIRST_TEST not in targets
+    pairs = setup.file_map(config, False, python=True, first_test=True)
+    assert (FIRST_TEST_TEMPLATE, FIRST_TEST) in pairs
+
+
+def run_template(tmp_path: Path, pyproject: str | None) -> None:
+    """Copy the template into a project's tests/ folder and call its one test."""
+    import importlib.util
+
+    assert FIRST_TEST_TEMPLATE.is_file()
+    (tmp_path / "tests").mkdir()
+    if pyproject is not None:
+        (tmp_path / "pyproject.toml").write_text(pyproject, encoding="utf-8")
+    target = tmp_path / FIRST_TEST
+    target.write_text(FIRST_TEST_TEMPLATE.read_text(encoding="utf-8"), encoding="utf-8")
+    spec = importlib.util.spec_from_file_location("first_test_copy", target)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.test_pyproject_names_the_project()
+
+
+def test_the_first_test_passes_when_pyproject_names_the_project(
+    tmp_path: Path,
+) -> None:
+    run_template(tmp_path, "[project]\nname = 'demo'\nversion = '0'\n")
+
+
+@pytest.mark.parametrize(
+    "pyproject",
+    [None, "[tool.x]\na = 1\n", "[project]\nversion = '0'\n", "[project]\nname = ''\n"],
+)
+def test_the_first_test_fails_without_a_project_name(
+    tmp_path: Path, pyproject: str | None
+) -> None:
+    assert FIRST_TEST_TEMPLATE.is_file()
+    with pytest.raises((AssertionError, FileNotFoundError, KeyError)):
+        run_template(tmp_path, pyproject)
+
+
+def test_the_first_test_template_imports_only_the_standard_library() -> None:
+    imports = re.findall(
+        r"^(?:import|from)\s+(\w+)",
+        FIRST_TEST_TEMPLATE.read_text(encoding="utf-8"),
+        re.MULTILINE,
+    )
+    assert set(imports) <= {"tomllib", "pathlib", "__future__"}
+
+
+def test_the_handover_no_longer_says_checks_fail_until_a_first_test_exists() -> None:
+    for path in ("skills/factory-init/SKILL.md", "docs/ADOPTION.md"):
+        assert "first test exists" not in (ROOT / path).read_text(encoding="utf-8")

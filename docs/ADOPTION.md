@@ -33,7 +33,7 @@ In the repository, run `/gc-factory:factory-init`. It:
 
 It commits its changes to a branch and opens a PR for you to merge: the files it writes are Tier C.
 
-When it installs `ci.yml`, the CI cannot pass until the project has a `pyproject.toml` with Ruff, pytest and pytest-timeout as development dependencies. Agents can't add them later, because `pyproject.toml` is Tier C, so `factory-init` adds them to the init PR: `uv init --bare` (if there is no `pyproject.toml`), then `uv add --dev ruff pytest pytest-timeout`. Until the first test exists (pytest exits with an error when it finds none), the `checks` job stays red in Actions mode, and `gc-factory checks` fails in local mode.
+When it installs `ci.yml`, the CI cannot pass until the project has a `pyproject.toml` with Ruff, pytest and pytest-timeout as development dependencies. Agents can't add them later, because `pyproject.toml` is Tier C, so `factory-init` adds them to the init PR: `uv init --bare` (if there is no `pyproject.toml`), then `uv add --dev ruff pytest pytest-timeout`. Pytest exits with an error when it finds no tests, so `init` writes `tests/test_project.py`, a test that checks `pyproject.toml` names the project, when the repository has no tests yet. The project may delete it once it has its own.
 
 To change mode later, ask an agent for a config PR (Tier C: you merge it). Moving to local mode sets `[checks] where = "local"` and `required = []` and replaces the workflow's triggers with `ci-local.yml`'s; moving to Actions mode does the reverse. Nothing switches mode by itself.
 
