@@ -1740,3 +1740,56 @@ def test_the_setup_check_makes_no_github_call(
 
     assert lead.setup_failures(project)
     assert asked == []
+
+
+def test_a_setup_check_that_raises_is_a_setup_line_and_the_kept_back_list_prints(
+    project: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A `CLAUDE.md` that isn't UTF-8 makes a doctor check raise; `lead start` must
+    still reach its "Kept back" list, with the error as a `setup:` line."""
+    (project / "CLAUDE.md").write_bytes(b"\xff\xfe")
+    monkeypatch.setattr(lead, "tidy_branches", lambda *_: ["kept: probe-branch"])
+
+    (line,) = lead.setup_failures(project)
+    assert line.startswith("setup: ") and "UnicodeDecodeError" in line
+    monkeypatch.setattr(
+        gh,
+        "run",
+        lambda *args, **_: subprocess.CompletedProcess(args, 1, "", "HTTP 404"),
+    )
+    fake_session(project, monkeypatch)
+    capsys.readouterr()
+
+    lead.cmd("start")
+
+    status, kept = capsys.readouterr().out.split("Kept back", 1)
+    assert line in status
+    assert "probe-branch" in kept
+
+
+def test_finish_runs_no_setup_check(
+    project: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (project / ".claude/settings.json").unlink()  # one FAIL, which `start` would print
+    assert lead.setup_failures(project)
+    ran: list[Path] = []
+    real = doctor.run_checks
+    monkeypatch.setattr(
+        doctor,
+        "run_checks",
+        lambda root, **kw: ran.append(root) or real(root, **kw),
+    )
+    monkeypatch.setattr(
+        gh,
+        "run",
+        lambda *args, **_: subprocess.CompletedProcess(args, 1, "", "HTTP 404"),
+    )
+    fake_session(project, monkeypatch)
+    capsys.readouterr()
+
+    lead.cmd("finish")
+
+    out = capsys.readouterr().out
+    assert "Session tidy-up complete" in out
+    assert "setup:" not in out
+    assert ran == []
