@@ -9,7 +9,7 @@ disable-model-invocation: true
 You are installing the gc-factory method in the repository in the current folder. The method is in `${CLAUDE_PLUGIN_ROOT}/templates/docs/AUTOMATION.md`; you don't need to read it all. The templates you install are in `${CLAUDE_PLUGIN_ROOT}/templates/`. The `gc-factory init` command copies them and fills in what it can know; you fill in the rest from the repo and the owner's answers.
 
 Rules for the whole skill:
-- Never edit `.claude/settings.json` or `.claude/settings.local.json`; permission rules are the owner's. The one exception: when `.claude/settings.json` doesn't exist, step 7 may create it, with exactly what `gc-factory settings` printed and nothing else, only after the owner's yes, and only in the setup commit. Never change an existing one.
+- Never edit `.claude/settings.json` or `.claude/settings.local.json`; permission rules are the owner's. The one exception: when `.claude/settings.json` doesn't exist, step 7 may create it with `gc-factory settings > .claude/settings.json` and no other way, only after the owner's yes, and only in the setup commit. Never change an existing one.
 - The one file outside the repository you may edit is the owner's `~/.claude/settings.json`, and only its `autoMode.allow` list, only after the owner says yes in step 7.
 - Never overwrite an existing document. Map it onto the convention, or merge the factory's sections into it (step 5).
 - Ask before anything that changes the repository on GitHub (labels, milestones, branch protection, a push to the default branch).
@@ -114,7 +114,7 @@ If `init` wrote `.github/workflows/ci.yml`, add the development dependencies to 
 - **The formatting commits,** for an existing project when `init` wrote `ci.yml`: the merge check fails until the code is formatted with Ruff (the `checks` job on every PR in Actions mode, `gc-factory checks` in local mode), and agents can merge nothing while it does. Say what `uv run ruff format --check .` reports, and that the offer is two commits in the setup PR, each apart from the setup commit: a formatting-only commit, and Ruff's automatic lint fixes, which can change behaviour.
 
 **Ask once.** Then ask in one `AskUserQuestion` call (relies on CC-29), with only the questions that have an offer:
-- **Which of these should I apply?** With `multiSelect`, one option per offer shown of the first four above, each saying in one line what it changes and where (for example "Bootstrap: creates the labels and phase milestones on GitHub").
+- **Which of these should I apply?** With `multiSelect`, one option per offer shown of the first four above, each saying in one line what it changes and where (for example "Bootstrap: creates the labels and phase milestones on GitHub"). When only one of them has an offer, ask it as yes (recommended) or no instead, because a question needs two options.
 - **Write the permission settings into the setup PR?** Yes (recommended) or no.
 - **Add the formatting commits?** Yes (recommended) or no.
 
@@ -131,7 +131,7 @@ Take no offer before its dry run or fragment has been shown, and none the owner 
 
   Run `gc-factory automode` again: its last line should say the file has the entry.
 - **The launcher:** run `gc-factory launcher --install`.
-- **The permission settings,** on yes: write `.claude/settings.json` with exactly what `gc-factory settings` printed, adding, removing and reformatting nothing, and add it to the setup commit. On no, the handover gives the owner the command that writes it.
+- **The permission settings,** on yes: run `mkdir -p .claude`, then `gc-factory settings > .claude/settings.json`, so the file is the snippet exactly; never type or edit it yourself. Add it to the setup commit. If Claude Code or auto mode refuses the write (relies on CC-30), don't try another way: the handover's step 2 gives it to the owner. On no, the handover gives the owner the same commands.
 - **The formatting commits,** on yes:
   - a formatting-only commit, `uv run ruff format .`, named in a new `.git-blame-ignore-revs` so blame skips it;
   - Ruff's automatic lint fixes, `uv run ruff check --fix .`, as a separate commit that is *not* named in `.git-blame-ignore-revs`, because those fixes can change behaviour. Run the test command before and after it, and drop the commit if a test fails after it that passed before.
@@ -148,7 +148,7 @@ Give a short summary: the files written, the documents mapped, the PR link, whet
 
 Then list only the steps left to the owner, numbered, each with why only the owner can take it:
 1. **Merge the setup PR:** its files are Tier C, which only the owner merges. For a repository with no commits yet, this step is instead the owner's push of the default branch (`git push -u origin <branch>`), because pushing to the default branch is theirs, followed by `gc-factory protect` if they chose protection.
-2. **When `.claude/settings.json` isn't in the setup PR:** if the file didn't exist and the owner said no, create it with `gc-factory settings > .claude/settings.json`; if it existed, merge into it the snippet `gc-factory settings` prints, which you show here. Agents can't change that file, by design.
+2. **When `.claude/settings.json` isn't in the setup PR:** if the file didn't exist (the owner said no, or the write was refused), create it with `mkdir -p .claude`, then `gc-factory settings > .claude/settings.json`; if it existed, merge into it the snippet `gc-factory settings` prints, which you show here. Agents can't change that file, by design.
 3. **Run `/gc-factory:lead-start`:** only the owner starts the lead's session. It first runs the setup check (the doctor's offline checks) and shows the fix for anything that fails, then starts the architect for the first phase.
 
 Number the steps that apply, so the default case has two. Then, in a line each, only when they apply:

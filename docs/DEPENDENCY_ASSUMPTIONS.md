@@ -13,7 +13,7 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
   - `silent`: wrong behaviour that nothing reports. These are the dangerous ones and are checked first.
   - `harmless`: if the behaviour changed, nothing would break. The entry records the reliance so it can be retired, and is not part of the milestone check.
 - **When to review.** Not on a calendar: Claude Code releases too often to check every version. Review at each factory analysis (`docs/FACTORY_ANALYSIS.md`), at each milestone of this repo (`docs/AUTOMATION.md`, "Project-specific"), and before a plugin release or an update of the installed plugin that runs this repo. At each, confirm a sample: the `silent` entries whose area the release notes of the current Claude Code or `gh` version touch, plus the three `silent` entries confirmed longest ago or never, so that every entry is reached in turn. Record each result and its versions in "Last confirmed" (decision record 0074).
-- **Where the code depends on an entry,** a script comment names it (`# relies on CC-06`), so searching for `relies on` shows what a change would hit. Briefs and skills carry no markers, because agents read them on every dispatch; the "Relied on by" field lists them instead. The one exception is `factory-init`, which runs once per project and names its entry where it asks its forms.
+- **Where the code depends on an entry,** a script comment names it (`# relies on CC-06`), so searching for `relies on` shows what a change would hit. Briefs and skills carry no markers, because agents read them on every dispatch; the "Relied on by" field lists them instead. The one exception is `factory-init`, which runs once per project and names its entries at the steps that rely on them.
 - **A change that adds reliance on a dependency's behaviour adds or updates an entry** in the same PR (`docs/REVIEW.md`).
 - **The register describes the current state.** When an entry breaks or is retired, update the entry and put the story in a new entry file in `docs/narrative/` (decision record 0047).
 - **Where you can, design so that either behaviour works.** Then the entry can be retired instead of watched.
@@ -224,9 +224,16 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 
 **CC-29. `AskUserQuestion` takes up to four questions in one call, each with two to four options, and a question with `multiSelect: true` lets the owner choose any number of its options.**
 - How solid: undocumented outside the tool's own description and parameters, which is where these limits are stated; not observed for this entry.
-- Relied on by: `skills/factory-init/SKILL.md` (step 3: the four setting questions in one form, the autonomy settings as a `multiSelect` question; step 7: the offers as one `multiSelect` question of up to four options, beside the settings and formatting questions).
+- Relied on by: `skills/factory-init/SKILL.md` (step 3: the four setting questions in one form, the autonomy settings as a `multiSelect` question; step 7: the offers as one `multiSelect` question of up to four options, or a yes-or-no question when only one applies, beside the settings and formatting questions).
 - If wrong: fails loud. A call over the limit is refused, and the skill asks the questions in more than one call; a form without `multiSelect` shows the owner single choices, which the owner sees.
 - How to check: in a session with the plugin, run `/gc-factory:factory-init` in a scratch repository created with a README, and count the forms and the questions in each; or ask the model to call `AskUserQuestion` with four questions, one of them `multiSelect` with four options, and see the form.
+- Last confirmed: not yet confirmed.
+
+**CC-30. In the owner's own session, with no `.claude/settings.json` yet, Claude Code runs `gc-factory settings > .claude/settings.json`, asking the owner first or not, and doesn't refuse it outright; auto mode may refuse a change to Claude Code's own settings.**
+- How solid: assumed; not observed. Claude Code treats its settings files as sensitive, and auto mode's classifier may block a session changing its own permissions.
+- Relied on by: `skills/factory-init/SKILL.md` (step 7: the permission settings written into the setup PR on the owner's yes, with step 8's step 2 as the fallback).
+- If wrong: fails loud. The write is refused or asked about, the owner sees it, and the handover's step 2 gives the owner `mkdir -p .claude`, then `gc-factory settings > .claude/settings.json`: the setup takes the owner one more step.
+- How to check: in a session with the plugin, run `/gc-factory:factory-init` in a scratch repository created with a README, answer yes to the settings question, and watch for a prompt or a refusal; repeat in auto mode and in the default permission mode.
 - Last confirmed: not yet confirmed.
 
 ## GitHub

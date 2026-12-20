@@ -12,9 +12,9 @@ Record 0027 made the permission rules a snippet the human applies: a plugin can'
 
 ## Decision
 
-- **When `.claude/settings.json` doesn't exist,** `factory-init` shows the snippet with its other offers, asks the owner yes or no, and on yes writes exactly what `gc-factory settings` printed, nothing added or changed, into the setup commit, and names the file in the PR.
+- **When `.claude/settings.json` doesn't exist,** `factory-init` shows the snippet with its other offers, asks the owner yes or no, and on yes runs `mkdir -p .claude`, then `gc-factory settings > .claude/settings.json`, so the file is the snippet exactly: the model never types it. It adds the file to the setup commit and names it in the PR. If Claude Code or auto mode refuses the write (register entry CC-30), the handover gives the owner the same commands.
 - **When the file exists,** nothing changes from 0027: the owner merges the snippet into it.
-- **On no,** the handover gives the owner `gc-factory settings > .claude/settings.json`.
+- **On no,** the handover gives the owner `mkdir -p .claude`, then `gc-factory settings > .claude/settings.json`: a new repository has no `.claude/` folder, and the redirect alone would fail.
 - **Nothing else changes.** Agents never edit the file after setup: the template `CLAUDE.md`'s "must not" rule and the snippet's own deny rules stand, `.claude/` stays on the fixed Tier C list, and `/gc-factory:factory-doctor` and the setup check in `gc-factory lead start` still check every deny rule. No `gc-factory` command writes the file, so no later agent gets a route to it.
 
 The exception lives in the rules list of `skills/factory-init/SKILL.md`, which names it as the one exception to "Never edit `.claude/settings.json`".
@@ -25,4 +25,4 @@ The rules are still the owner's: the owner approves them in the chat and again b
 
 ## The cost
 
-The skill is a model, and could write something other than the snippet. The setup PR's diff shows the file, and the setup check fails on any missing deny rule before the lead starts an agent, so a wrong file is visible before it takes effect for agents. A project that installed the plugin with `--scope project` already has the file, so its owner still merges the snippet by hand. Undo by removing the exception from the skill's rules and step 7, and restoring the handover's settings step.
+The skill is a model, so it writes the file with a shell redirect from the command rather than copying the 86-line snippet out itself; a copy could add an `allow` rule that the setup check, which looks only for missing deny rules and required allows, would pass. The file takes effect in the owner's checkout as soon as step 7 writes it, for the rest of the setup session. No agent starts before the owner merges the setup PR, whose diff shows the file, and runs `/gc-factory:lead-start`, whose setup check fails on any missing deny rule. A project that installed the plugin with `--scope project` already has the file, so its owner still merges the snippet by hand. Undo by removing the exception from the skill's rules and step 7, and restoring the handover's settings step.

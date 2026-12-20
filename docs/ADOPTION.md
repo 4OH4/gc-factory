@@ -1,6 +1,6 @@
 # Adopting the factory
 
-How to add `gc-factory` to a new or existing repository. It takes one skill run, then two steps only you, the owner, can take: merging the setup PR and starting the lead.
+How to add `gc-factory` to a new or existing repository. It takes one skill run, then two steps only you, the owner, can take: merging the setup PR and starting the lead. If you installed the plugin with `--scope project`, which creates `.claude/settings.json`, there is a third: merging the settings snippet into that file yourself (section 3).
 
 ## What you need
 
@@ -39,7 +39,7 @@ To change mode later, ask an agent for a config PR (Tier C: you merge it). Movin
 
 ## 3. The permission settings
 
-The permission rules are yours: agents can't edit `.claude/settings.json`, by design, so they can't loosen their own limits. When the file doesn't exist, `factory-init` shows the snippet `gc-factory settings` prints and, on your yes, writes exactly that into the setup PR, where you approve it again by merging (decision record [0071](decisions/0071-factory-init-writes-a-new-settings-file-on-the-owners-yes.md)). If you say no, create it yourself with `gc-factory settings > .claude/settings.json`. When the file already exists (installing the plugin with `--scope project` creates it), merge the snippet into it yourself. The snippet already allows `uv sync`, `uv run pytest` and `uv run ruff` by name, and no other `uv run`, which would allow any command. Add the project's own build, lint and test commands to its `allow` list if they differ. `docs/CONFIGURATION.md` explains each rule.
+The permission rules are yours: agents can't edit `.claude/settings.json`, by design, so they can't loosen their own limits. When the file doesn't exist, `factory-init` shows the snippet `gc-factory settings` prints and, on your yes, writes it into the setup PR with `mkdir -p .claude`, then `gc-factory settings > .claude/settings.json`, so the file is the snippet exactly; you approve it again by merging (decision record [0071](decisions/0071-factory-init-writes-a-new-settings-file-on-the-owners-yes.md)). If you say no, or Claude Code refuses the write, run those two commands yourself. When the file already exists (installing the plugin with `--scope project` creates it), merge the snippet into it yourself. The snippet already allows `uv sync`, `uv run pytest` and `uv run ruff` by name, and no other `uv run`, which would allow any command. Add the project's own build, lint and test commands to its `allow` list if they differ. `docs/CONFIGURATION.md` explains each rule.
 
 Claude Code ignores a project's `allow` rules until the folder is trusted: open Claude Code interactively in the repo once and accept the trust prompt. `deny` rules apply at once. Each collaborator does this once per clone.
 
