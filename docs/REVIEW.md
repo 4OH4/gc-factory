@@ -85,6 +85,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A look-ahead keyed on indentation is fooled by lines inside brackets, which Python lets sit at any indent: a decorator's arguments at column 0, or a bracket opened mid-line (`x = (lambda:`) (PR #315).
 - A release's list of changed tests is checked against every **Changed:** line the release review prints, not only the areas the PR text discusses (PR #308).
 - A PR body that describes the Needs-human or Defect marker in its "For human review" section writes it without the bold, because the gate matches it inside backticks too, and the waiter then reports an open item (PR #343).
+- A coverage rule that accepts the head's SHA anywhere in a review's text lets through a review of another commit that mentions the head: a "push to <head> landed while I reviewed" sentence under a "Checked at <older sha>" line covered the head. Read the field the brief writes (the `Checked at` line), not a search of the whole text (PR #402).
 
 ## Agent briefs and skills
 
