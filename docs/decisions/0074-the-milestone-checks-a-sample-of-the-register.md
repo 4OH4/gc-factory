@@ -10,9 +10,9 @@ Record 0049 asked the lead to check every `silent` entry of the register at each
 
 ## Decision
 
-At each milestone the lead confirms a sample of `silent` entries: those that the release notes of the current Claude Code or `gh` touch, plus the three confirmed longest ago or never. Each result goes in the entry's "Last confirmed". Every entry is then reached in turn, and the ones most likely to have moved are checked first. The other cadence points in 0049 (each factory analysis, each plugin release) are unchanged.
+At each review point (each factory analysis, each milestone, and before every plugin release or update) the lead confirms a sample of `silent` entries: those that the release notes of the current Claude Code or `gh` touch, plus the three confirmed longest ago or never. Each result goes in the entry's "Last confirmed". Every entry is then reached in turn, and the ones most likely to have moved are checked first. The sample replaces the full sweep at every one of 0049's review points, not only at the milestone, so a release is no longer preceded by a check of every `silent` entry.
 
-`claude plugin validate .` moves from the checks before every PR to the release review, because the manifest changes only at a release and no catch is on record.
+`claude plugin validate .` moves from the checks before every PR to the release review, because the plugin's layout reaches projects only through a release and no catch is on record. It also runs again with the release review, so a change merged after it is covered.
 
 ## Why
 
