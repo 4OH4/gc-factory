@@ -644,12 +644,14 @@ def setup_failures(root: Path) -> list[str]:
     """`setup: <check>: <detail>` for each FAIL of the doctor's offline checks.
 
     Offline, so it makes no GitHub call; warnings are left to `/gc-factory:factory-doctor`.
+    A check that raises (a `CLAUDE.md` that isn't UTF-8) is one line too, so the session
+    still prints the rest of its summary.
     """
-    return [
-        f"setup: {c.name}: {c.detail}"
-        for c in doctor.run_checks(root, offline=True)
-        if c.status == doctor.FAIL
-    ]
+    try:
+        checks = doctor.run_checks(root, offline=True)
+    except Exception as exc:  # noqa: BLE001 - any error is reported, never fatal
+        return [f"setup: doctor: {type(exc).__name__}: {exc}"]
+    return [f"setup: {c.name}: {c.detail}" for c in checks if c.status == doctor.FAIL]
 
 
 def cmd(kind: str) -> None:
