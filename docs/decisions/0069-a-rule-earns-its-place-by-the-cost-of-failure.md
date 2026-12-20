@@ -20,11 +20,11 @@ The owner agreed this principle on 2026-12-05, in this wording:
 
 - The cost-of-failure statement (record 0016) already says which failures matter in a project. Tying rules to it puts effort where it matters and nowhere else.
 - A rule enforced by a script or setting holds whatever an agent reads; a rule in a brief costs context on every dispatch and is applied literally when its purpose is missing.
-- It narrows record 0020's rules-only stance for briefs: where a rule doesn't earn its place, the brief gives the purpose instead.
+- It narrows record 0020's rules-only stance for briefs: where a script or setting can't enforce a rule, the brief gives its purpose and leaves the call to the agent, instead of a rule to apply literally.
 
 ## Consequences
 
 - The Phase 6 rules review (task #373) applies it to the existing briefs, skills and checks, as its yardstick for what to keep, enforce or cut.
-- A PR that adds a rule says which failure the rule prevents and how the cost-of-failure statement classes it (matters, can't be undone, or cheap). A reviewer can refuse a rule that guards only a cheap, unlikely failure.
+- A PR that adds a rule says which failure the rule prevents and how the cost-of-failure statement classes it (matters, can't be undone, or cheap). This gives a reviewer the test for whether a proposed rule earns its place.
 - Record 0070 is its first application: the lead waives a process step itself, because a skipped step is reversible and visible at the milestone.
 - To undo: supersede this record; rules already cut under it are restored by their own PRs.
