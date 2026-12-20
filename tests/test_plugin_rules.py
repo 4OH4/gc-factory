@@ -11,7 +11,21 @@ from gc_factory import config
 
 ROOT = Path(__file__).resolve().parents[1]
 BRIEF_FOLDERS = ("agents", "skills", "hooks", "scripts", "templates")
-HOME_PATHS = ("/home/", "/Users/")
+HOME_PATHS = ("/home/", "/Users/", "C:\\Users\\")
+
+
+def is_import_module_call(node: ast.AST) -> bool:
+    """True for `importlib.import_module("<name>")` and `import_module("<name>")` with a literal name."""
+    if not (isinstance(node, ast.Call) and node.args):
+        return False
+    func = node.func
+    name = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")
+    first = node.args[0]
+    return (
+        name == "import_module"
+        and isinstance(first, ast.Constant)
+        and isinstance(first.value, str)
+    )
 
 
 def third_party_imports(root: Path) -> list[str]:
@@ -27,6 +41,8 @@ def third_party_imports(root: Path) -> list[str]:
                 names = [alias.name for alias in node.names]
             elif isinstance(node, ast.ImportFrom) and node.level == 0:
                 names = [node.module or ""]
+            elif is_import_module_call(node):
+                names = [node.args[0].value]
             else:
                 continue
             for name in names:
@@ -42,16 +58,13 @@ def project_values(root: Path, values: list[str]) -> list[str]:
     found = []
     for folder in BRIEF_FOLDERS:
         for path in sorted((root / folder).rglob("*")):
-            if not path.is_file():
+            if not path.is_file() or "__pycache__" in path.parts:
                 continue
-            try:
-                text = path.read_text(encoding="utf-8")
-            except UnicodeDecodeError:
-                continue
+            text = path.read_bytes().decode("utf-8", errors="replace").casefold()
             found += [
                 f"{path.relative_to(root)}: {value}"
                 for value in [*values, *HOME_PATHS]
-                if value and value in text
+                if value and value.casefold() in text
             ]
     return found
 
@@ -103,6 +116,34 @@ def test_repository_in_a_template_is_named(tmp_path: Path) -> None:
 def test_home_path_in_a_brief_is_named(tmp_path: Path) -> None:
     root = make_tree(tmp_path, {"agents/b.md": "Run /home/someone/bin/x\n"})
     assert project_values(root, []) == ["agents/b.md: /home/"]
+
+
+def test_owner_in_another_case_is_named(tmp_path: Path) -> None:
+    root = make_tree(tmp_path, {"skills/x/SKILL.md": "Ask OctoCat first.\n"})
+    assert project_values(root, ["octocat"]) == ["skills/x/SKILL.md: octocat"]
+
+
+def test_file_that_is_not_utf8_is_checked(tmp_path: Path) -> None:
+    root = make_tree(tmp_path, {})
+    (root / "agents").joinpath("b.md").write_bytes(b"\xff\xfe octocat \xff")
+    assert project_values(root, ["octocat"]) == ["agents/b.md: octocat"]
+
+
+def test_import_module_of_third_party_is_named(tmp_path: Path) -> None:
+    source = 'import importlib\nimportlib.import_module("requests")\n'
+    root = make_tree(tmp_path, {"scripts/gc_factory/a.py": source})
+    assert third_party_imports(root) == ["scripts/gc_factory/a.py: requests"]
+
+
+def test_import_module_of_standard_library_passes(tmp_path: Path) -> None:
+    source = 'import importlib\nimportlib.import_module("json")\n'
+    root = make_tree(tmp_path, {"scripts/gc_factory/a.py": source})
+    assert third_party_imports(root) == []
+
+
+def test_windows_home_path_is_named(tmp_path: Path) -> None:
+    root = make_tree(tmp_path, {"agents/b.md": "Run C:\\Users\\x\\bin\n"})
+    assert project_values(root, []) == ["agents/b.md: C:\\Users\\"]
 
 
 def test_clean_tree_passes(tmp_path: Path) -> None:
