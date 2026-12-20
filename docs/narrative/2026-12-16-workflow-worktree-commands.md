@@ -1,4 +1,4 @@
-# Workflow worktree commands
+## 2026-12-16: Workflow worktree commands
 
 The live run of the Workflow tool (task 217) showed that a workflow agent's worktree outlives it when the agent commits or leaves files, and that the clean-tree hook cannot send back an agent that has already returned its answer. A kept worktree holds its branch, so the next agent cannot check that branch out.
 

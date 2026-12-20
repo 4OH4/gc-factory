@@ -30,7 +30,8 @@ nothing has changed that the lead acts on, and exits:
   news: a merge of its PR, its comment or review without an agent heading (or with a
   **Needs human:** item) and without the marker `gc-factory log note` adds, its PR turning `dirty` or waiting in `ready-for-delivery-review` or
   `ready-to-merge` for over --stall-minutes, its open `triage` issue, a nightly change, and
-  every --batch task closed or closed by its open PR, an open PR of the owner's whose "For
+  every --batch task closed or closed by its open PR (only when `[pace] priority` allows
+  a second run, `gc-factory pace`), an open PR of the owner's whose "For
   human review" section holds an unresolved **Needs human:** item (once per head commit,
   `needs-human:`, matched as the merge gate matches it), and, for each --run (at most two),
   a workflow agent running with no activity for --hung-minutes (`hung:`, read from the run's

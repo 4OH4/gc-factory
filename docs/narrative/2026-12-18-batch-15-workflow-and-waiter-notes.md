@@ -1,4 +1,4 @@
-# Batch 15's notes on the batch workflow and the waiter
+## 2026-12-18: Batch 15's notes on the batch workflow and the waiter
 
 The reviews of the batch workflow and the waiter's `hung:` report (PRs #296 and #298) left small notes. This change closes them before the release whose first real use is the exit batch.
 

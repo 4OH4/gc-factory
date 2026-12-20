@@ -10,7 +10,7 @@ The factory made one trade-off the same way for every project: how much work run
 
 ## Decision
 
-`[pace] priority` is `"parallel"` (the default: today's behaviour) or `"check-ins"`, asked once by `factory-init`. A new offline command, `gc-factory pace`, prints four lines: the priority, how many runs may go at once, the batch size and the phase size.
+`[pace] priority` is `"parallel"` (the default: today's behaviour) or `"check-ins"`, asked once by `factory-init`. A new command, `gc-factory pace`, which asks GitHub for the default branch and fetches it to read the key (no model turn, no write), prints four lines: the priority, how many runs may go at once, the batch size and the phase size.
 
 | | `parallel` | `check-ins` |
 |---|---|---|

@@ -28,7 +28,7 @@ Anything with uncommitted or unmerged work is **kept and listed**. Never force-d
 
 ## 3. Reconcile the Phase Log
 
-First read the comments on PRs merged since the last check (`/gc-factory:lead-start` step 1), because the owner may have merged one during this session. Turn any unactioned comment into a follow-up task, and record the last PR checked in the handoff note.
+First read the comments on PRs merged since the last check (`/gc-factory:lead-start` step 1), because the owner may have merged one during this session. Turn any unactioned comment into a follow-up task.
 
 Before you replace the handoff note, go through this session's reports to the human. Anything you said would be recorded, any decision or friction you raised, and any correction from the human must be in the Phase Log (`/gc-factory:lead-start` step 5, `gc-factory log note`). Add what's missing now, because the handoff note isn't a record and the next finish overwrites it.
 
@@ -43,7 +43,7 @@ Update the `lead-handoff` memory file, replacing its contents. It is a statement
 - the questions open with the owner, and the constraints on the next batch (tasks that share files, an order to keep);
 - the next step.
 
-No history: what merged, what happened and why belong in the Phase Log, which step 3 has brought up to date. Don't copy what the board, git history or the Phase Log already holds.
+No history: what merged, what happened and why belong in the Phase Log, which is kept as things happen (`/gc-factory:lead-start` step 5). Don't copy what the board, git history or the Phase Log already holds.
 
 ## 5. Report
 
