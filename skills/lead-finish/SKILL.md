@@ -24,7 +24,7 @@ Run `gc-factory lead finish` from the repo root. It:
 - reads the board;
 - prints the status.
 
-Anything with uncommitted or unmerged work is **kept and listed**. Never force-delete those. Report them instead. When `lead finish` prints an `Owner:` command, pass it to the owner unchanged in your report.
+Anything with unmerged work, a lock or an operation in progress is **kept and listed**. Never force-delete those. Report them instead. `lead finish` removes merged worktrees itself, leftover files and all; when it prints an `Owner:` command for one whose removal failed, pass it to the owner unchanged in your report.
 
 ## 3. Reconcile the Phase Log
 
