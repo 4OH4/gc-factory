@@ -46,7 +46,7 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 
 **CC-04. `CronCreate` schedules use the session's local time, and last only as long as the session; a recurring job expires after seven days.**
 - How solid: documented in the tool's own description; not checked against a documentation page.
-- Relied on by: `skills/lead-start/SKILL.md` (the one-shot usage-reset checks), `skills/lead-finish/SKILL.md` (deleting them), `gc-factory watch plan` (the two looks it prints). No recurring job is used.
+- Relied on by: `skills/lead-start/SKILL.md` (the one-shot usage-reset checks), `skills/lead-finish/SKILL.md` (deleting them), `gc-factory watch plan` (the two looks it prints), `scripts/gc_factory/steps.py` (the one-shot check's cron time). No recurring job is used.
 - If wrong: silent. A usage-reset check fires at the wrong hour or not at all, so a paused batch is not resumed.
 - How to check: create a one-shot job a few minutes ahead from `date` output in local time and see when it fires; read the tool description for the expiry.
 - Last confirmed: not yet confirmed.
@@ -193,7 +193,7 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 
 **CC-25. A workflow run's records are in `<config>/projects/<folder>/<session id>/subagents/workflows/wf_<run id>/`, with `journal.jsonl` recording each agent's `started` and its ending, `result` or `failed`, by `agentId`, and `agent-<id>.jsonl` written as the agent works.**
 - How solid: undocumented; observed on 2.1.347 (task 217's run and its folder on this machine).
-- Relied on by: `scripts/gc_factory/runs.py`, and `gc-factory status --wait --run` through it; `scripts/gc_factory/status.py` (`hung_lines`: what each `hung:` line tells the lead to do); `skills/lead-start/SKILL.md` ("When the waiter exits": what a `hung:` line means, and when to raise `--hung-minutes`).
+- Relied on by: `scripts/gc_factory/runs.py`, and `gc-factory status --wait --run` through it; `scripts/gc_factory/status.py` (`hung_lines`: what each `hung:` line tells the lead to do); `skills/lead-start/SKILL.md` ("When the waiter exits": what a `hung:` line means, and when to raise `--hung-minutes`), `scripts/gc_factory/steps.py` (the `hung:` topic's reading of the run's records).
 - If wrong: loud if the folder moves, through the `has no records` line. Silent if the transcript stops being written as an agent works: every agent then looks hung, and the lead restarts runs for nothing. Silent too if an ending record other than `result` and `failed` exists: that agent is reported as hung.
 - Retries: one `agent()` call can write several `started` records with the same `key` and a new `agentId` each (a retry after a stall); only the last is ended. `runs.py` drops an earlier agent whose `key` and `label` match a later one. If retries stop carrying the same `key`, a finished call is reported as hung.
 - Every record type (read in the installed code of 2.1.334; the journals on this machine hold `launched`, `started` and `result`): `launched` (no agent; ignored), `started` (opens an agent), `result` and `failed` (each closes its `agentId`; one with an empty `agentId` is for a call that never started an agent and closes nothing). The cases covered: a result saved (`result`), a null or unsavable result (`failed`), a retry (a new `started` under the same `key`, dropped by the rule above, which is what keeps an earlier attempt from looking hung; a call's `failed` record names only its last attempt, and the `failed` records written late, once a later agent returns, belong to calls that ended on a usage limit), and a replay on resume (served from cache, no new `started`). Not known: a run that is killed or aborted writes no ending record for its open agents, so they look hung until the lead stops reading the run; a call with no `key` is not journalled at all, so it is never reported; two identical calls in one script share a `key` and `label`, so the earlier is dropped while the later is open; an agent held on a usage limit until it resets writes no ending record and its transcript doesn't grow, so the waiter prints `hung:` lines for it, and the likely cost is a restarted run (read in 2.1.334's code, not seen in a journal).
@@ -361,7 +361,7 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 
 **AN-01. Usage is limited by a five-hour window and a weekly window, which reset at the times the usage endpoint reports.**
 - How solid: documented (Claude's usage limits help pages) for the two windows; the reset times come from the undocumented endpoint (AN-02).
-- Relied on by: `scripts/gc_factory/usage.py`, `skills/lead-start/SKILL.md` (usage pauses), `templates/docs/AUTOMATION.md` (§11).
+- Relied on by: `scripts/gc_factory/usage.py`, `skills/lead-start/SKILL.md` (usage pauses), `templates/docs/AUTOMATION.md` (§11), `scripts/gc_factory/steps.py` (the usage-pause topics).
 - If wrong: silent. The lead resumes too early or too late, or paces against a window that no longer exists.
 - How to check: run `gc-factory usage` and compare its reset times with what `/usage` shows in Claude Code.
 - Last confirmed: not yet confirmed.
@@ -375,7 +375,7 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 
 **AN-03. A session that reaches a limit stops until the reset, and resumes only when started again.**
 - How solid: undocumented. `docs/DEFERRED_WORK.md` records an unattended retry mode that was not verified.
-- Relied on by: `skills/lead-start/SKILL.md` (usage pauses and the one-shot check), `templates/docs/AUTOMATION.md` (§11).
+- Relied on by: `skills/lead-start/SKILL.md` (usage pauses and the one-shot check), `templates/docs/AUTOMATION.md` (§11), `scripts/gc_factory/steps.py` (the usage-pause topics).
 - If wrong: hard stop if sessions stopped for good, or wasteful but safe if they resumed on their own and the lead's scheduled check then duplicated the restart.
 - How to check: read the usage-limit behaviour in the Claude Code documentation for the installed version; at the next real pause, note whether the session resumed unprompted.
 - Last confirmed: not yet confirmed.
