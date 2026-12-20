@@ -14,7 +14,7 @@ uv run pytest -q                  # test: the script tests, offline; the batch w
 uv run ruff check scripts tests   # lint
 uv run ruff format --check scripts tests   # formatting (drop --check to apply it)
 bin/gc-factory help               # the launcher, from a checkout
-claude plugin validate .          # the manifest and layout (once .claude-plugin/ exists)
+claude plugin validate .          # the manifest and layout (run at the release review, not before each PR)
 ```
 
 The scripts use the Python standard library (3.11+), so the plugin needs no install step. `pyproject.toml` and `uv.lock` pin the development tools only: pytest and Ruff. CI runs the lint and test commands on every PR, on Python 3.11.
@@ -54,7 +54,6 @@ Every document except `docs/PROJECT_NARRATIVE.md`, `docs/narrative/` and `docs/d
 Before opening a PR:
 
 - `uv run pytest -q`, `uv run ruff check scripts tests` and `uv run ruff format --check scripts tests` pass (CI runs all three);
-- `claude plugin validate .` passes, once the manifest exists;
 - `grep -rnE 'news-bot|4OH4|newsfeed' --exclude-dir=.git .` finds only the places rule 7 allows (and `factory-extraction-brief.md`, which is not committed);
 
 ## Workflow (this repo)
