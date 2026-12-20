@@ -1,6 +1,6 @@
 ## 2026-12-20: Phase 5 signed off; Phase 6 in the plan
 
-On 20 December the owner chose to design and build Phase 6 before signing off Phase 5, rather than leave the agents idle while the milestone report waited. Only the work that depended on the open driver question, whether batches stay a workflow script or move to a Python driver, waited for the sign-off. The rules review and most of its cuts merged in that time.
+On 20 December the owner chose to design and build Phase 6 before signing off Phase 5, rather than leave the agents idle while the milestone report waited. Only the work that depended on the open driver question, whether batches stay a workflow script or move to a Python driver, waited for the sign-off. The rules review and two of its cuts (#385, #386) merged in that time.
 
 The owner then merged the Phase 5 report (PR #371) with no comment, which takes both of its recommendations. Batches stay the batch workflow, and orchestration tokens per merged PR are measured again over Phase 6's batches, because a driver would remove only the step agents' share and whether a headless run can use the plugin's agents is untested. The rate of agent merges needing a later fix, over its target again, is accepted again rather than sending PRs that add a command to the owner, because every such fix merged before a project ran the code. The one task that waited on the driver question, one step agent fewer per task (#378), went into a run the same day.
 

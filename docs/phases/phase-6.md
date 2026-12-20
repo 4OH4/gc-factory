@@ -111,7 +111,7 @@ No phase after 6 is planned. Three things this phase should not close off:
 ## What the human and agents need first
 
 - **The owner:** answer #390 and #376 (one sitting, any time); merge #374, #388, #413 and #414 and, when built, #391, #392 and #377 (on answer A); call a release once #374, #385 and #388 have merged, and another after #386 and #387, then update the installed plugin and restart Claude Code; for the demo, create one empty scratch repository on GitHub with a README (agents don't create repositories).
-- **Agents:** nothing new. No credentials, cloud set-up, CI job or allow-list entry. The tests of #378 and #387 need `node`, as the batch workflow's tests do.
+- **Agents:** nothing new. No credentials, cloud set-up, CI job or allow-list entry. The tests of #378, #387 and #412 need `node`, as the batch workflow's tests do.
 
 ## First point the human can use something
 

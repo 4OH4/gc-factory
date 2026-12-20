@@ -147,7 +147,7 @@ Every agent in a project reads this file, so each word here is read by all six r
 | Every rework after a review needs a review of the head (method §8 step 6, the delivery-manager brief, `batch.js` "no rework reaches delivery unreviewed", `tier.review_failure`) | A rework merges unreviewed | Matters: "merge what the human should" (a defect that matters merges) | PR #251 (record 0058). Phase 4: PRs #13 and #17, documents-only reworks that skipped a second review. Phase 4B: 10 narrow reviews after a rebase alone led to the unchanged-rebase rule (PR #234) | One review start per rework; about 100 delivery-manager words | Keep the rule; cut the brief's copy and close the gate's posted-after route (group 2, every home) |
 | At most two reviews; a third is the lead's (method §8, the delivery-manager brief, `batch.js`, `lead-start`) | Rework loops without end | Cheap (usage) | Case study: the limit was passed twice with nothing to enforce it; a rules PR had four reviews (record 0017) | One lead escalation per failed second review; about 250 lead words | Keep the limit. Cut the lead's paragraph to its purpose (group 2). Letting the workflow run a third review is owner question 3 |
 | `MAX_JUDGEMENTS = 6`, and a delivery at the same stage twice escalates (`batch.js`) | A loop of delivery-manager calls burns usage | Cheap (usage) | No record found | No words, no steps until it fires | Keep: it costs nothing until it fires, so a cut saves nothing |
-| The usage step before the first build agent, and a pause that stops new starts (`batch.js`, method §11) | The run overruns the owner's usage limit | Cheap (usage), but it is the owner's account | No record found | One agent start per task | Merge: the first build agent takes the reading (#378, blocked on the driver question); saves one start per task |
+| The usage step before the first build agent, and a pause that stops new starts (`batch.js`, method §11) | The run overruns the owner's usage limit | Cheap (usage), but it is the owner's account | No record found | One agent start per task | Merge: the first build agent takes the reading (#378, which went ahead because the owner kept the workflow); saves one start per task |
 | A build agent that leaves work is restarted once, then escalated; the clean-tree hook | Uncommitted work is lost or blocks a worktree | Cheap | Phase 4: untracked files kept worktrees from being removed | One restart at most | Keep |
 | An agent that returns nothing escalates, with no retry (`batch.js`) | A failing agent loops | Cheap | No record found | One lead escalation per empty answer | Loosen: retry once, as for work left behind; saves a lead escalation (group 3) |
 | The reviewer always runs on Opus; high-risk tasks get Opus build agents (`batch.js`) | A weak review passes a defect | Cheap: "a bug ... merged to `main`" | Records 0002 and 0008 (review is the gate) | Model cost | Keep |
@@ -251,7 +251,7 @@ The order is:
 4. Group 3.
 5. Groups 5 and 6, after the owner's answers. Group 6 can join group 4 if the answers come before group 4 opens.
 
-#378's usage-step change is its own task and stays blocked on the driver question.
+#378's usage-step change is its own task; the owner kept the workflow, so it went ahead.
 
 ## Questions for the owner
 
@@ -303,4 +303,4 @@ The cuts also save reading that `word_counts.py` doesn't count:
 - **Reviewer:** about 30,000 words per review, from reading only the decision records that apply.
 - **Worker, test author, reviewer and architect:** about 1,000 words per start, from the trimmed "Scripts" section of `docs/REVIEW.md`.
 
-**Agent starts per task.** Merging the usage step into the first build agent removes one start per task (#378, if the driver question allows). An empty answer retried once adds a start only when an agent fails, and each retry replaces a lead escalation. No other cut changes the number of starts. Test-first and the review of every rework both fired, so both stay.
+**Agent starts per task.** Merging the usage step into the first build agent removes one start per task (#378, which went ahead because the owner kept the workflow). An empty answer retried once adds a start only when an agent fails, and each retry replaces a lead escalation. No other cut changes the number of starts. Test-first and the review of every rework both fired, so both stay.
