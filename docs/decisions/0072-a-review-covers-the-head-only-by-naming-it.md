@@ -17,7 +17,7 @@ A review covers the head only when:
 - its body holds the head's first 7 characters (`SHA_LEN`); or
 - its `Checked at` line names an earlier head, and the head is that head rebased with every commit unchanged (`rebase_unchanged`, record 0058).
 
-When the review was posted counts for nothing. The gate, `gc-factory tier queue` and `gc-factory deliver` share the check through `review_covers`, and the refusal is unchanged. `review_covers` keeps its `commits` parameter so its callers don't change; it no longer reads it. `queue_stage` still uses the last commit's committer date as the time a stage started, which decides nothing at the gate.
+A review with an unquoted line that starts `Checked at` covers only through that line's full 40-character SHA, naming the head or an unchanged earlier head; if no such line holds one (`Checked at abc1234`, `Checked at commit <sha>`), it covers nothing, and only a review with no such line covers the head by holding its first 7 characters (tasks #405 and #409). When the review was posted counts for nothing. The gate, `gc-factory tier queue` and `gc-factory deliver` share the check through `review_covers`, and the refusal is unchanged. `review_covers` keeps its `commits` parameter so its callers don't change; it no longer reads it. `queue_stage` still uses the last commit's committer date as the time a stage started, which decides nothing at the gate.
 
 The rule that any change after a review needs a review of the head is stated once, in the method's §8 step 6. The delivery-manager brief keeps only the actions it takes, and the lead's skill only its choices after a failed second review and the limits that guard a failure that matters.
 

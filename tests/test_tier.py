@@ -1534,7 +1534,7 @@ def test_review_covers_with_no_commits_takes_only_a_review_naming_the_head() -> 
     assert tier.review_covers(at_head, HEAD, []) is True
 
 
-FULL_HEAD = HEAD + "f" * 26  # a 40-character head, which a `Checked at` line can name
+FULL_HEAD = HEAD  # a 40-character head, which a `Checked at` line can name
 
 
 @pytest.mark.parametrize(
@@ -1563,6 +1563,35 @@ def test_a_reviews_checked_at_line_alone_decides_which_commit_it_covers(
     with no `Checked at` line, naming the head still does (task #405)."""
     review = reviewed_at(line)[0]
     assert tier.review_covers(review, FULL_HEAD, [], Unchanged(result)) is expected
+
+
+@pytest.mark.parametrize(
+    ("line", "expected"),
+    [
+        (
+            f"Checked at {EARLIER[:7]}\nA push to {FULL_HEAD[:7]} landed while I reviewed.",
+            False,
+        ),
+        (f"Checked at commit {FULL_HEAD}", False),
+        (f"Checked at {FULL_HEAD[:7]}", False),
+        (f"Checked at {FULL_HEAD}", True),
+        (f"No defects at {FULL_HEAD[:7]}.", True),
+        (f"> Checked at {FULL_HEAD}", True),
+    ],
+    ids=[
+        "short-sha-of-another-commit-then-the-head-mentioned",
+        "word-before-the-full-sha",
+        "short-sha-of-the-head",
+        "full-sha-of-the-head",
+        "no-checked-at-naming-the-head",
+        "quoted-checked-at-only",
+    ],
+)
+def test_a_malformed_checked_at_line_covers_nothing(line: str, expected: bool) -> None:
+    """A `Checked at` line that names no full SHA doesn't fall back to a mention of the
+    head elsewhere in the review; a quoted line is still no line at all (task #409)."""
+    review = reviewed_at(line)[0]
+    assert tier.review_covers(review, FULL_HEAD, [], Unchanged(True)) is expected
 
 
 def test_review_failure_reads_only_the_owners_latest_review() -> None:

@@ -30,7 +30,7 @@ from support import (
 )
 
 OLD = "1111111aaaa"  # an earlier head commit
-HEAD_SHA = "abc1234def5678"
+HEAD_SHA = "abc1234def5678" + "f" * 26  # a full SHA, as `Checked at` names it
 RESOLVED_BODY = CLEAN_BODY.replace(
     "- Judgement call",
     f"- **Defect:** missing guard. **Resolved** in {HEAD_SHA[:7]}.\n- Judgement call",
