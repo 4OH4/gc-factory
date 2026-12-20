@@ -1,0 +1,5 @@
+## 2026-12-20: A review covers the head only by naming it
+
+The merge gate accepted a review as covering a PR's head commit if it was posted after that commit's committer date. That let through a review of an older commit: a commit's date is whatever its maker set, and a review of an older commit can post after a later push. Every review the reviewer brief writes names its head on a `Checked at` line, so the route covered no honest review the other two missed. A review now covers the head only by naming it, or by naming an earlier head of which the head is a rebase with every commit unchanged. Closing the route tightens the gate, so the owner reviews it at the release rather than as a question.
+
+The rule that any change after a review needs a review of the head is now stated once, in the method's §8. The delivery-manager brief keeps only the actions it takes, and the lead's skill only its choices after a failed second review and the limits that guard a failure that matters. This is group 2 of the rules review's cuts. See [0072](decisions/0072-a-review-covers-the-head-only-by-naming-it.md) (task #386).
