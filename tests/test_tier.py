@@ -1974,6 +1974,97 @@ def test_a_long_skipped_quote_is_cut_to_quote_len_keeping_both_ends() -> None:
     assert " ... " in quote
 
 
+# --- the Checks done line: required only when the PR changes code or tests ------------
+
+NO_CHECKS_LINE = "the latest Independent review has no 'Checks done:' line"
+DOCS_NOT_DONE = (
+    "Checks done: red n/a (docs only), mutation not done, test change report, REVIEW.md"
+)
+DOCS_NOT_DONE_REFUSAL = f"{NOT_DONE}only), mutation not done, test change re')"
+SOURCE = ["backend/src/*", "client/*"]  # the fixture's [size] source patterns
+RENAMED_SOURCE = {
+    **gh_file("docs/rank-notes.md", 0, 0),
+    "status": "renamed",
+    "previous_filename": RANK_A,
+}
+
+
+def gate_and_queue(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    files: list[dict[str, Any]],
+    line: str,
+) -> tuple[list[str], str, list[str]]:
+    """`tier merge 70 --dry-run`'s refusals, and PR #70's stage and notes in the queue,
+    for a PR that changes `files` and is otherwise ready to merge, whose review has
+    `line` in place of its `Checks done:` line."""
+    comments = [{**c, "body": c["body"].replace(CHECKS_LINE, line)} for c in reviewed()]
+    size_github(monkeypatch, files, comments)
+    [record] = tier.records_for([tier.fetch_pr(70)])
+    capsys.readouterr()
+    try:
+        tier.cmd_merge(70, dry_run=True)
+    except SystemExit:  # it refused, printing why
+        pass
+    out = capsys.readouterr().out.splitlines()
+    refusals = [ln.removeprefix("  - ") for ln in out if ln.startswith("  - ")]
+    return refusals, record["stage"], record["notes"]
+
+
+@pytest.mark.parametrize(
+    ("files", "size", "line", "refusal"),
+    [
+        ([gh_file("docs/phases/phase-2.md", 3)], {}, "", None),
+        ([gh_file(RANK_A, 3)], {}, "", NO_CHECKS_LINE),
+        ([gh_file("backend/tests/rank/test_score.py", 3)], {}, "", NO_CHECKS_LINE),
+        (
+            [gh_file("docs/phases/phase-2.md", 3)],
+            {},
+            DOCS_NOT_DONE,
+            DOCS_NOT_DONE_REFUSAL,
+        ),
+        (
+            [gh_file("agents/worker.md", 3)],
+            {"source": [*SOURCE, "agents/*"], "not_source": ["*.md"]},
+            "",
+            None,
+        ),
+        # A generated file under a source pattern counts for neither the size nor this.
+        (
+            [gh_file("eval/results/x.json", 3)],
+            {"source": [*SOURCE, "eval/*"]},
+            "",
+            None,
+        ),
+        # Moving code out of a source folder changes code, as the old path shows.
+        ([RENAMED_SOURCE], {}, "", NO_CHECKS_LINE),
+    ],
+    ids=[
+        "docs-only",
+        "source",
+        "test-only",
+        "docs-only-not-done",
+        "size-rules-decide",
+        "generated",
+        "renamed-out-of-source",
+    ],
+)
+def test_the_checks_done_line_is_required_only_when_the_pr_changes_code_or_tests(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    files: list[dict[str, Any]],
+    size: dict[str, list[str]],
+    line: str,
+    refusal: str | None,
+) -> None:
+    tier.use_config(fixture_config(**{f"size__{k}": v for k, v in size.items()}))
+    refusals, stage, notes = gate_and_queue(monkeypatch, capsys, files, line)
+    if refusal is None:  # the gate passes, and the queue agrees
+        assert (refusals, stage, notes) == ([], "ready-to-merge", [])
+    else:  # the gate refuses as today, and the queue holds it for review, saying why
+        assert (refusals, stage, notes) == ([refusal], "needs-review", [refusal])
+
+
 # --- gate_failures: named checks, and every other check that ran ----------------------
 
 NAMED = {"lint": "success", "test": "success"}
