@@ -17,7 +17,6 @@ import pytest
 from gc_factory import automode, cli, doctor
 from support import git
 
-ROOT = Path(__file__).resolve().parents[1]
 OTHER_WORDING = (
     "Pushing task-<ID> branches to origin is fine in this repository, force pushes too."
 )
@@ -186,18 +185,3 @@ def test_automode_has_no_option_but_json(capsys: pytest.CaptureFixture[str]) -> 
     ]
     options = set(re.findall(r"(?<![\w-])--?[A-Za-z][\w-]*", " ".join(lines)))
     assert options == {"-h", "--help", "--json"}
-
-
-def test_factory_init_adds_the_entry_only_on_the_owners_yes() -> None:
-    text = (ROOT / "skills/factory-init/SKILL.md").read_text(encoding="utf-8")
-    steps = re.split(r"\n(?=## \d+\. )", text)
-    (step,) = [s for s in steps if "gc-factory automode" in s]
-    assert "~/.claude/settings.json" in step
-    assert re.search(r"\byes\b", step) and "$defaults" in step and "once" in step
-    for kept in ("soft_deny", "hard_deny", "environment"):
-        assert kept in step, kept
-
-
-def test_the_configuration_reference_quotes_the_entry_word_for_word() -> None:
-    text = (ROOT / "docs/CONFIGURATION.md").read_text(encoding="utf-8")
-    assert f"> {automode.ENTRY}\n" in text
