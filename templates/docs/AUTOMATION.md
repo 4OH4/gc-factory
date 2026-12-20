@@ -302,7 +302,7 @@ In addition to reading the change against its task, the reviewer:
 - **reads the test change report:** `gc-factory tier tests` lists deleted or changed assertions, added lines that switch a test off (skips, `xfail`, `live` markers, exits), and any edits to the test author's tests. Each needs a good reason;
 - **checks against `docs/REVIEW.md`:** a list of failure patterns taken from real defects in this repo.
 
-It records them in its "Independent review" comment on a `Checks done:` line, which the merge gate reads.
+It records them in its "Independent review" comment on a `Checks done:` line, which the merge gate reads. The line is required when the PR changes code or tests: a file that `[size]` in config counts as source or as a test, by its new or old path, leaving out generated files. For a PR that changes neither, such as one of documents or briefs alone, the red and mutation checks can't apply, so the line is optional; a line that is present is still read, and a check it says was not done still stops the merge.
 
 **What counts as a defect.** The reviewer does every check, and lists everything it finds, but marks an item **Defect:** only if it states the concrete failure and its cost, and at least one of these holds: it breaks an acceptance example or a hard rule in `CLAUDE.md`, it matches a failure that matters in the cost-of-failure statement (§6), or it would be seen routinely. Any estimated cost above the budget, even under unusual load, is a defect, with its figures. A rare case with a cheap outcome is a plain note. Without this rule, reviewers treat every gap as a defect, and rare, cheap cases take four or five review rounds. Plain notes don't send a PR back, except a note that matters (§8 step 6). The batch workflow lists them in its result, and the lead adds them to the Phase Log as follow-ups.
 
@@ -372,7 +372,7 @@ Everything else stays Tier C: `.factory/`, `.claude/`, everything under `.github
 - it is Tier A or B and within the size limit (§7.2), counting removed lines towards the total only, and counting from after the PR's first commit when the latest Independent review confirms that commit is formatting only;
 - the body has a `Closes` line for its task, and one "For human review" section, filled in, with no **Needs human:** item and no unresolved **Defect:** item;
 - it has no `hold` label;
-- it has an "Independent review" comment from the owner's account, and the latest one covers the head: it names the head, or checked a head of which the current head is a rebase with every commit unchanged (§8 steps 5 and 6), and a review with a `Checked at` line that holds no full SHA covers nothing; its `Checks done:` line states that the §7.3 checks were done;
+- it has an "Independent review" comment from the owner's account, and the latest one covers the head: it names the head, or checked a head of which the current head is a rebase with every commit unchanged (§8 steps 5 and 6), and a review with a `Checked at` line that holds no full SHA covers nothing; for a PR that changes code or tests, it has a `Checks done:` line, and any `Checks done:` line it has states that the §7.3 checks were done;
 - the "Delivery review" says "Verdict: merge" and names the head SHA;
 - a Tier B PR has a `Confirm later` entry;
 - a PR that touches the evaluation's trigger paths has an "Evaluation scores" comment naming the head SHA, with no fall in the score unless it gives a `Reason:`, and it doesn't also change the evaluation's expectations.
