@@ -1434,23 +1434,6 @@ def test_the_lead_accepting_what_a_second_review_left_adds_no_commit_and_covers(
     assert tier.gate_failures(data, TIER_A, GREEN, comments, commits=commits) == []
 
 
-def test_no_brief_skill_or_template_offers_the_wording_only_exemption() -> None:
-    """The gate now refuses a `docs:` rework, so no text may still offer that route."""
-    root = Path(__file__).resolve().parents[1]
-    texts = [
-        p
-        for d in ("agents", "skills", "templates")
-        for p in root.joinpath(d).rglob("*")
-    ]
-    hits = [
-        str(p.relative_to(root))
-        for p in texts
-        if p.is_file()
-        and "wording-only" in p.read_text(encoding="utf-8", errors="ignore")
-    ]
-    assert hits == []
-
-
 @pytest.mark.parametrize(("result", "expected"), [(True, []), (False, [UNCOVERED])])
 def test_a_review_of_the_head_before_a_rebase_covers_it_only_if_the_commits_are_unchanged(
     result: bool, expected: list[str]

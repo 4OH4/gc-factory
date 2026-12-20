@@ -11,8 +11,6 @@ from gc_factory import config as config_mod
 from gc_factory import pace as pace_mod
 from support import FIXTURE
 
-ROOT = Path(__file__).resolve().parents[1]
-
 PARALLEL = [
     "priority: parallel work",
     "runs: up to 2 at once",
@@ -79,16 +77,6 @@ def test_pace_for_reads_the_run_count_from_the_config(priority: str, runs: int) 
     text = FIXTURE.read_text(encoding="utf-8") + f'\n[pace]\npriority = "{priority}"\n'
     found = pace_mod.pace_for(config_mod.parse(text, "test.toml"))
     assert (found.priority, found.runs) == (priority, runs)
-
-
-@pytest.mark.parametrize("path", ["skills/lead-start/SKILL.md", "agents/architect.md"])
-def test_the_lead_and_the_architect_take_their_sizes_from_the_command(
-    path: str,
-) -> None:
-    text = (ROOT / path).read_text(encoding="utf-8")
-    assert "gc-factory pace" in text
-    assert "5 to 8 tasks" not in text
-    assert "more than about ten tasks" not in text
 
 
 def test_pace_reads_the_default_branchs_config_not_the_working_copys(

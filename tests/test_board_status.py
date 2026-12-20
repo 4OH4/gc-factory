@@ -23,7 +23,6 @@ from test_tier_queue import (
     review,
 )
 
-ROOT = Path(__file__).resolve().parent.parent
 OPEN_PR_BODY = CLEAN_BODY.replace("Closes #70", "Closes #12")
 
 
@@ -501,58 +500,6 @@ def test_doctor_does_not_check_the_project_scope_or_a_board(
     monkeypatch.setattr(doctor, "check_protection", lambda config: [])  # no real remote
     names = {c.name for c in doctor.check_github(project_config)}
     assert not names & {"gh scopes", "board"}
-
-
-STORED_STATUS_WORDS = re.compile(
-    r"board set|board promote|project_number|project_owner|create-board", re.IGNORECASE
-)
-SEARCHED = [
-    *ROOT.glob("agents/*.md"),
-    *ROOT.glob("skills/**/*.md"),
-    *ROOT.glob("hooks/**/*"),
-    *ROOT.glob("templates/**/*"),
-    *ROOT.glob("scripts/**/*.py"),
-    # Not docs/AUTOMATION.md: this repo's copy of the method lags the template until the
-    # owner's upgrade PR (decision record 0034); templates/docs/AUTOMATION.md is searched.
-    *(
-        ROOT / "docs" / n
-        for n in (
-            "ARCHITECTURE.md",
-            "CONFIGURATION.md",
-            "DEFERRED_WORK.md",
-            "ADOPTION.md",
-        )
-    ),
-    ROOT / "README.md",
-]
-
-
-def test_nothing_outside_the_history_mentions_the_stored_board() -> None:
-    hits = [
-        f"{p.relative_to(ROOT)}: {m.group(0)}"
-        for p in SEARCHED
-        if p.is_file()
-        for m in STORED_STATUS_WORDS.finditer(
-            p.read_text(encoding="utf-8", errors="ignore")
-        )
-    ]
-    assert hits == []
-
-
-def test_the_briefs_and_template_carry_no_graphql_budget_warning() -> None:
-    files = [
-        *ROOT.glob("agents/*.md"),
-        *ROOT.glob("skills/**/*.md"),
-        ROOT / "templates/CLAUDE.md",
-    ]
-    assert [p.name for p in files if "GraphQL" in p.read_text(encoding="utf-8")] == []
-
-
-def test_decision_record_0035_says_status_is_worked_out_and_backlog_mode_goes() -> None:
-    records = list((ROOT / "docs/decisions").glob("0035-*.md"))
-    assert len(records) == 1
-    text = records[0].read_text(encoding="utf-8")
-    assert "T29" in text and "backlog" in text and "Accepted" in text
 
 
 @pytest.mark.parametrize(

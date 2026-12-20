@@ -4,7 +4,6 @@ summary and never blocks, and the SessionStart hook is unchanged (no network).""
 from __future__ import annotations
 
 import json
-import re
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -81,11 +80,3 @@ def test_session_start_compact_hook_is_unchanged() -> None:
     result = _run(SESSION_START_COMMAND)
     assert result.returncode == 0
     assert result.stdout.startswith("Context was just compacted.")
-
-
-def test_lead_context_json_block_equals_hooks_json() -> None:
-    text = (ROOT / "docs" / "LEAD_CONTEXT.md").read_text(encoding="utf-8")
-    section = text.split("## The compaction hook", 1)[1]
-    block = re.search(r"```json\n(.*?)\n```", section, re.DOTALL)
-    assert block
-    assert json.loads(block.group(1)) == _hooks()

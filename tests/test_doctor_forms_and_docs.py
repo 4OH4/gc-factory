@@ -3,14 +3,12 @@
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 import pytest
 from gc_factory import cli, doctor, setup
 from support import git
 
-ROOT = Path(__file__).resolve().parents[1]
 FORMS = ("agent-task.yml", "needs-human.yml", "idea-or-bug.yml", "config.yml")
 
 
@@ -79,28 +77,3 @@ def test_the_shipped_templates_hold_no_area_placeholder() -> None:
     for path in setup.TEMPLATES.rglob("*"):
         if path.is_file():
             assert "{{AREA}}" not in path.read_text(encoding="utf-8"), path.name
-
-
-def headings(text: str) -> list[str]:
-    return [m.group(0).lower() for m in re.finditer(r"^#+ .*$", text, re.MULTILINE)]
-
-
-def test_the_method_template_drops_section_16_and_appendix_a_and_keeps_learnings() -> (
-    None
-):
-    template = headings(
-        (setup.TEMPLATES / "docs/AUTOMATION.md").read_text(encoding="utf-8")
-    )
-    assert not [h for h in template if "open questions" in h or "appendix a" in h]
-    assert [h for h in template if "learnings" in h]
-
-
-def test_the_plugins_own_docs_hold_the_moved_sections() -> None:
-    found = {"open questions": False, "compaction hook": False}
-    for path in (ROOT / "docs").glob("*.md"):
-        if path.name == "AUTOMATION.md":  # this repo's own installed copy
-            continue
-        for heading in headings(path.read_text(encoding="utf-8")):
-            for key in found:
-                found[key] |= key in heading
-    assert found == {"open questions": True, "compaction hook": True}

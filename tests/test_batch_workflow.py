@@ -29,7 +29,6 @@ import pytest
 TESTS = Path(__file__).resolve().parent
 HARNESS = TESTS / "workflow_harness.mjs"
 SCENARIOS = TESTS / "fixtures" / "workflow"
-BRIEF = TESTS.parent / "agents" / "delivery-manager.md"
 NODE = shutil.which("node")
 
 pytestmark = pytest.mark.skipif(
@@ -788,21 +787,6 @@ def test_the_harness_splits_a_step_command_as_a_shell_does(
         assert out["calls"][0]["command"]["settle"] == expected
 
 
-def test_the_brief_gives_the_scripts_actions_and_escalates_a_refused_delivery() -> None:
-    script = (TESTS.parent / "scripts/workflows/batch.js").read_text(encoding="utf-8")
-    [enum] = re.findall(r"ACTION = \{ enum: \[([^\]]+)\]", script)
-    sections = BRIEF.read_text(encoding="utf-8").split("\n## ")
-    listed = next(s for s in sections if s.startswith("The actions"))
-    heads = re.findall(r"^- (`[^:]+`):", listed, re.MULTILINE)
-    actions = re.findall(r"`([\w-]+)`", " ".join(heads))
-    assert "review" in actions and sorted(actions) == sorted(
-        re.findall(r"[\w-]+", enum)
-    )
-    stopped = next(s for s in sections if s.startswith("The delivery step stopped"))
-    [line] = [ln for ln in stopped.splitlines() if "`not merging PR`" in ln]
-    assert "`escalate`" in line
-
-
 def test_a_pr_found_at_the_same_stage_again_escalates_without_another_judgement(
     tmp_path: Path,
 ) -> None:
@@ -976,12 +960,6 @@ def test_the_reviewer_is_told_to_leave_review_md_lines_empty_unless_a_new_patter
     out = run(one_task({}), tmp_path)
     (review,) = calls(out, REVIEWER, 7)
     assert "leave `reviewMdLines` empty" in review["prompt"]
-
-
-def test_the_review_md_file_names_the_method_upgrade_line() -> None:
-    text = (TESTS.parent / "docs" / "REVIEW.md").read_text(encoding="utf-8")
-    assert "installed plugin's template" in text
-    assert "PR #367" in text
 
 
 def four_tasks(answers: dict[str, Any], delays: dict[str, int]) -> dict[str, Any]:

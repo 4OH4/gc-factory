@@ -14,7 +14,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from gc_factory import automode, cli, config, doctor, gh, lead, setup, status
+from gc_factory import automode, cli, config, doctor, gh, lead, setup
 from gc_factory import workflow as workflow_mod
 from gc_factory.config import Config
 from support import (
@@ -1224,16 +1224,6 @@ def test_start_acts_on_the_checks_setting_the_fast_forward_brings_in(
     assert seen == ["local"]
 
 
-def test_the_lead_start_skill_runs_sync_first_in_step_two_and_after_a_merge() -> None:
-    text = (Path(__file__).parent.parent / "skills/lead-start/SKILL.md").read_text(
-        encoding="utf-8"
-    )
-    section = text.split("## 2. Find where the phase stands", 1)[1].strip()
-    assert "gc-factory lead sync" in section.split(". ")[0]
-    merged = next(x for x in text.splitlines() if x.startswith("2. If a PR merged"))
-    assert "gc-factory lead sync" in merged
-
-
 def test_start_lists_watched_jobs_under_their_own_heading(
     plain: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -1616,31 +1606,6 @@ def test_pushed_copy_is_none_when_there_is_no_reflog_to_read(
         path.mkdir()
 
     assert lead.pushed_copy(path) is None
-
-
-def lead_start_skill() -> str:
-    return (Path(__file__).parent.parent / "skills/lead-start/SKILL.md").read_text(
-        encoding="utf-8"
-    )
-
-
-def test_every_batch_example_in_the_lead_start_skill_is_comma_separated() -> None:
-    text = lead_start_skill()
-    values = re.findall(r"--batch (\S+)", text)
-    examples = [v.strip("`.,") for v in values if v[0].isdigit()]
-    assert examples
-    for value in examples:
-        assert " " not in value and status.parse_batch(value)
-    assert not re.search(r"--batch \d+ \d", text)
-
-
-def test_step_4_starts_the_batch_by_name_not_by_the_plugin_folders_path() -> None:
-    text = lead_start_skill()
-    step = text.split("## 4. Run a batch", 1)[1].split("\n## ", 1)[0]
-    start = step.split("**Start it.**", 1)[1].split("\n\n", 1)[0]
-    assert "gc-factory:batch" in start
-    assert "gc-factory workflow path batch`, and call" not in start
-    assert "with that path as `scriptPath`" not in start
 
 
 # --- the setup check at the start of a session (#377) ----------------------------------

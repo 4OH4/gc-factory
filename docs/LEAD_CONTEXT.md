@@ -30,55 +30,7 @@ If compaction proves costly, the next step is a spike on restarting from outside
 
 **1. The hooks.** The `PreCompact` hook's output goes to the model that writes the summary, as instructions. The `SessionStart` hook's output is added to the context after compaction. The file also holds the clean-tree hooks.
 
-```json
-{
-  "hooks": {
-    "PreCompact": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "echo 'Compaction instructions. If this conversation ran /gc-factory:lead-start, the summary must keep: the phase and the batch in progress; each running workflow run (its run ID and items); questions from agents not yet answered; scheduled checks (the waiter and its --since time, and any usage check), and any usage pause with its reset time; PRs waiting on the lead; and decisions made since the handoff note was last written. If it did not, summarise as usual.'"
-          }
-        ]
-      }
-    ],
-    "SessionStart": [
-      {
-        "matcher": "compact",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "echo 'Context was just compacted. If this session ran /gc-factory:lead-start, follow its After compaction section before anything else. Subagents and any other session: ignore this.'"
-          }
-        ]
-      }
-    ],
-    "PreToolUse": [
-      {
-        "matcher": "SubagentHandback",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/gc-factory\" hook clean-tree"
-          }
-        ]
-      }
-    ],
-    "SubagentStop": [
-      {
-        "matcher": "^gc-factory:",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/gc-factory\" hook clean-tree"
-          }
-        ]
-      }
-    ]
-  }
-}
-```
+Read the hooks in `hooks/hooks.json`; the `PreCompact` and `SessionStart` entries are the ones that matter here.
 
 **2. The recovery steps.** The "After compaction" section of `/gc-factory:lead-start` has them: read the handoff note and the Phase Log; check the runs in the handoff note, and start no second one for a batch; start the waiter again, which refuses a second one, and re-create any usage-pause check that is gone (`CronList`); and check the open PRs for anything waiting on the lead. If the handoff is out of date, the board and GitHub win. Another orchestrating session that keeps its state outside the conversation can reuse the pattern with its own start skill and steps.
 
