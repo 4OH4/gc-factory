@@ -4,7 +4,16 @@
 
 The goal is to deliver high-quality software at high velocity, with minimal unplanned human oversight. Human code review becomes the bottleneck once agents can write code faster than a person can read it. This method lets AI agents keep working where they safely can, using a risk-managed approach to decide when to make a decision themselves and when to ask for human input. The bar is the cost of failure, which varies by project and by stage: it is different during development than in production.
 
-`gc-factory` packages that method as a Claude Code plugin, so any project can install it, configure it and measure whether it is worth its cost.
+The plugin's purpose is to package this method, so that any project can install it as a Claude Code plugin, configure it and measure whether it is worth its cost.
+
+## Principles
+
+- Simple and opinionated: one way to do each thing (the plan's NFR-5 is the testable form).
+- Controls in proportion to the cost of failure ([decision record 0016](decisions/0016-cost-of-failure.md)).
+- Agents are trusted with judgement; a rule earns its place by the failure it prevents ([record 0069](decisions/0069-a-rule-earns-its-place-by-the-cost-of-failure.md)).
+- Human attention goes to working software, decisions that can't be undone, and the limits agents work under.
+- The human owns the limits, and agents can't loosen them.
+- No install step.
 
 ## Motivations
 

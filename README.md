@@ -33,7 +33,7 @@ Merge the setup PR it opens, which carries the permission settings on your yes, 
 
 ## Status
 
-Being extracted from the project it was built on, in three phases: extract, package, evaluate ([`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md)). Tasks are [GitHub issues](https://github.com/4OH4/gc-factory/issues).
+In development. The owner uses it on this repo and one other project. The current phase is in [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md). Tasks are [GitHub issues](https://github.com/4OH4/gc-factory/issues).
 
 ## Developing
 
