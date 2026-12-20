@@ -2012,24 +2012,27 @@ def review_covers(
 ) -> bool:
     """Whether this review comment covers the head commit.
 
-    It covers the head only by naming it: its body holds the head's first `SHA_LEN`
-    characters, or its `Checked at` line names an earlier head and `unchanged`
-    (`rebase_unchanged`) says the head is that head rebased with each of the PR's commits
-    unchanged. When it was posted counts for nothing, because a commit's date is whatever
-    its maker set (decision record 0072). Any other commit after the review, a `test:` one
-    included, needs a review that covers the head. `commits` is kept for the callers'
-    signature and not read.
+    It covers the head only by naming it. A review with a `Checked at` line (the one
+    `reviewed_head` reads) covers what that line names and nothing else: the head, as
+    GitHub writes it (in lower case, matching on the shorter of the two SHAs, at least
+    `SHA_LEN` characters), or an earlier head that `unchanged` (`rebase_unchanged`) says
+    the head is, rebased with each of the PR's commits unchanged. The head's SHA elsewhere
+    in such a review, such as "a push to <head> landed while I reviewed", doesn't count.
+    A review with no `Checked at` line covers the head when its body holds the head's
+    first `SHA_LEN` characters. When it was posted counts for nothing, because a commit's
+    date is whatever its maker set (decision record 0072). Any other commit after the
+    review, a `test:` one included, needs a review that covers the head. `commits` is kept
+    for the callers' signature and not read.
     """
     text = review["body"]
-    if head[:SHA_LEN] in text:
-        return True
-    reviewed = reviewed_head(text)
-    return (
-        unchanged is not None
-        and reviewed is not None
-        and reviewed != head.lower()
-        and unchanged(reviewed, head)
-    )
+    found = CHECKED_AT_RE.search(text)
+    if found is None:
+        return head[:SHA_LEN] in text
+    named = found.group(1)
+    shared = min(len(named), len(head))
+    if shared >= SHA_LEN and named[:shared].lower() == head[:shared].lower():
+        return named[:shared] == head[:shared]
+    return unchanged is not None and unchanged(named.lower(), head)
 
 
 def queue_stage(
