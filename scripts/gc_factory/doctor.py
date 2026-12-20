@@ -254,14 +254,15 @@ def load_settings_by_file(
     unreadable: list[str] = []
     for name in SETTINGS_FILES:
         path = root / ".claude" / name
-        if not path.exists():
-            continue
         try:
+            if not path.exists():
+                continue
             by_file[name] = read_settings_file(path)
         except (
+            OSError,
             ValueError,
             TypeError,
-        ):  # includes a UnicodeDecodeError and invalid JSON
+        ):  # includes a failed existence check, a UnicodeDecodeError and invalid JSON
             unreadable.append(name)
     return by_file, unreadable
 
@@ -320,7 +321,7 @@ def check_extra_allow(root: Path, config: Config) -> list[Check]:
                 "settings files",
                 WARN,
                 f"{names} can't be read as settings (unreadable, not JSON, or has "
-                "allow or deny of the wrong type): fix or remove it",
+                "allow or deny of the wrong type): the owner fixes or removes it",
             )
         )
     parts = []
