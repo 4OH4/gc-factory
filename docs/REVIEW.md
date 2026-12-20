@@ -47,6 +47,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A pattern drawn from a PR that closed unmerged names its files and checks as proposed, not present, or the next agent looks for them (PR #247).
 - When an epic joins a design, its "Cost of failure" section (the high-risk list and any claim that the statement holds) is checked against each new task's `**Risk:**` line and against what the epic changes (PR #275, first review).
 - A rebase conflict settled by taking the default branch's side drops the PR's own change to that line, while the PR text still claims it. After a rebase that had a conflict, run `git range-diff` on the old and new commits and check each ticked criterion against the new diff (PR #295).
+- A rework the lead directs past the task's "Out of scope" line goes into the PR's decisions list for the owner, not only into a **Resolved** line, because the owner merges on the header and Summary. Check that both still describe the diff afterwards: PR #381's rework added to the never-waived list while its Summary still said the list was unchanged (PR #381).
 - A rework that shortens a line in a box-drawing graph moves its connector: check the corners still meet (PR #275, second review).
 - A release PR's list of register entries covers every section of the register (Claude Code, GitHub, Anthropic) and takes "silent" from each entry's "If wrong" line, as the previous release PR did: PR #343 listed only the Claude Code entries and called a "fails loud" entry silent (PR #343).
 
