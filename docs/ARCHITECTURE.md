@@ -85,6 +85,8 @@ An agent that a subagent starts runs in the foreground, so a subagent running a 
 
 ## Design principles
 
+The plugin's guiding principles are in [`docs/PROJECT_CONCEPT.md`](PROJECT_CONCEPT.md); these are the technical ones.
+
 - The method's rules are written once, in `templates/docs/AUTOMATION.md`; briefs, skills and scripts implement them, and a change to a rule changes all of them in the same PR.
 - Strict defaults: a missing config key never loosens a rule.
 - Standard library only, so the plugin needs no install step; the batch workflow is JavaScript that imports nothing, run by Claude Code's Workflow tool.

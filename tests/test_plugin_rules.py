@@ -158,3 +158,24 @@ def test_this_repository_follows_rules_1_and_2() -> None:
     )
     assert cfg.owner and cfg.repo
     assert project_values(ROOT, [cfg.owner, cfg.repo]) == []
+
+
+def goal_paragraph(text: str) -> str:
+    """The paragraph that opens "The goal is", without bold markers or wrapping."""
+    for paragraph in text.split("\n\n"):
+        plain = paragraph.replace("**", "").strip()
+        if plain.startswith("The goal is"):
+            return " ".join(plain.split())
+    return ""
+
+
+def test_goal_paragraph_is_found_with_bold_and_wrapping() -> None:
+    text = "Intro\n\n**The goal is to\ndo well.**\n\nMore"
+    assert goal_paragraph(text) == "The goal is to do well."
+
+
+def test_goal_in_the_concept_matches_the_method() -> None:
+    concept = goal_paragraph((ROOT / "docs/PROJECT_CONCEPT.md").read_text("utf-8"))
+    method = goal_paragraph((ROOT / "templates/docs/AUTOMATION.md").read_text("utf-8"))
+    assert concept
+    assert concept == method
