@@ -737,9 +737,10 @@ def review_failure(
 ) -> str | None:
     """Why the owner account's latest "Independent review" doesn't let the gate merge at
     `head`, or None: there is none, or it doesn't cover the head as the queue reads it
-    (`review_covers`, with the PR's `commits`, oldest first, and `unchanged`). Any change
-    after a review, a test-only one included, needs a review that covers the head. With no
-    commits and no `unchanged`, only a review that names the head covers it."""
+    (`review_covers`, with `unchanged`): it names neither the head nor an earlier head the
+    head is an unchanged rebase of. Any change after a review, a test-only one included,
+    needs a review that covers the head. With no `unchanged`, only a review that names the
+    head covers it."""
     review = latest_review_comment(comments)
     if review is None:
         return "no 'Independent review' comment from the owner account"
@@ -2011,17 +2012,15 @@ def review_covers(
 ) -> bool:
     """Whether this review comment covers the head commit.
 
-    It covers the head if it was posted at or after the last commit's committer date (real
-    reviews rarely name a SHA, and a rebase sets a new committer date), or it names the head
-    SHA, or its `Checked at` line names an earlier head and `unchanged` (`rebase_unchanged`)
-    says the head is that head rebased with each of the PR's commits unchanged. Any other
-    commit after the review, a `test:` one included, needs a review that covers the head.
+    It covers the head only by naming it: its body holds the head's first `SHA_LEN`
+    characters, or its `Checked at` line names an earlier head and `unchanged`
+    (`rebase_unchanged`) says the head is that head rebased with each of the PR's commits
+    unchanged. When it was posted counts for nothing, because a commit's date is whatever
+    its maker set (decision record 0072). Any other commit after the review, a `test:` one
+    included, needs a review that covers the head. `commits` is kept for the callers'
+    signature and not read.
     """
     text = review["body"]
-    if commits and parse_time(review["created_at"]) >= parse_time(
-        commits[-1]["commit"]["committer"]["date"]
-    ):
-        return True
     if head[:SHA_LEN] in text:
         return True
     reviewed = reviewed_head(text)
@@ -2049,7 +2048,11 @@ def queue_stage(
 
     The list endpoint omits `mergeable_state`, so `merge_view` fetches the full PR (once
     per PR, for the conflict check and the gate). `statuses` and `tip` are as for
-    `gate_failures`; `unchanged` is as for `review_covers`. Into `notes` go the gate's
+    `gate_failures`; `unchanged` is as for `review_covers`, which alone decides whether the
+    latest review covers the head: a review that doesn't name it leaves the PR at
+    `needs-review` however late it was posted. The last commit's date serves only
+    as a start time for the stage, with a covering review's and a Delivery review's times.
+    Into `notes` go the gate's
     reasons when they hold the PR: the CI reasons at `ci-failing` and `ci-running`, a covering
     review's `Checks done:` problem at `needs-review`, every gate failure of a Tier A or B PR
     whose Delivery review names the head, the local run's state for a ready Tier C PR in
