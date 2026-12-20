@@ -41,11 +41,14 @@ TIER_B_BODY = CLEAN_BODY.replace(
     "Closes #70 · Tier A\n",
     "Closes #70 · Tier B\n**Confirm later:** Weight 0.25. Reason: x. To undo: change y.\n",
 )
-NOW = datetime.now(UTC)
 
 
 def ago(minutes: float) -> str:
-    return (NOW - timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    """A timestamp `minutes` before the moment this is called, which is inside the test,
+    so it and the code under test read the clock together."""
+    return (datetime.now(UTC) - timedelta(minutes=minutes)).strftime(
+        "%Y-%m-%dT%H:%M:%SZ"
+    )
 
 
 def review(sha: str, minutes: float = 30) -> dict[str, Any]:
@@ -1110,7 +1113,10 @@ def no_local_status(number: int) -> str:
 
 
 FAILED_RECORD = run_record(TIP, "lint=pass test=fail")
-DONE = [review(HEAD_SHA), delivery(HEAD_SHA)]
+
+
+def done() -> list[dict[str, Any]]:
+    return [review(HEAD_SHA), delivery(HEAD_SHA)]
 
 
 def use_local_checks() -> None:
@@ -1118,22 +1124,22 @@ def use_local_checks() -> None:
 
 
 @pytest.mark.parametrize(
-    ("local", "comments", "stage", "notes"),
+    ("local", "delivered", "stage", "notes"),
     [
         # the local run is the last step before merging, so no status doesn't hold CI
-        (None, [review(HEAD_SHA)], "ready-for-delivery-review", []),
-        (None, DONE, "ready-for-delivery-review", [no_local_status(301)]),
+        (None, False, "ready-for-delivery-review", []),
+        (None, True, "ready-for-delivery-review", [no_local_status(301)]),
         (
             ("failure", FAILED_RECORD),
-            DONE,
+            True,
             "ci-failing",
             [f"gc-factory/checks is failure: {FAILED_RECORD}"],
         ),
-        (("pending", ""), DONE, "ci-running", ["gc-factory/checks is still running"]),
-        (("success", run_record(TIP)), DONE, "ready-to-merge", []),
+        (("pending", ""), True, "ci-running", ["gc-factory/checks is still running"]),
+        (("success", run_record(TIP)), True, "ready-to-merge", []),
         (
             ("success", run_record(OLDER)),
-            DONE,
+            True,
             "ready-for-delivery-review",
             [
                 (
@@ -1156,11 +1162,12 @@ def test_a_tier_a_pr_in_local_mode_waits_for_the_local_status_at_the_end(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     local: tuple[str, str] | None,
-    comments: list[dict[str, Any]],
+    delivered: bool,
     stage: str,
     notes: list[str],
 ) -> None:
     use_local_checks()
+    comments = done() if delivered else [review(HEAD_SHA)]
     serve(monkeypatch, Recorded(301, local=local, comments=comments))
     [record] = json.loads(run_queue(capsys, "--json"))
     assert (record["stage"], record["notes"]) == (stage, notes)
@@ -1228,7 +1235,10 @@ def test_queue_reads_each_prs_statuses_once_and_the_tip_once_in_local_mode(
     asked = serve(
         monkeypatch,
         Recorded(
-            301, local=local, checks={"build": ("success", "completed")}, comments=DONE
+            301,
+            local=local,
+            checks={"build": ("success", "completed")},
+            comments=done(),
         ),
         owner_ready(302, local=local, checks={"build": ("success", "completed")}),
     )
