@@ -99,7 +99,7 @@ Agents decide unless the change is Tier C or stop-the-line (`docs/AUTOMATION.md`
 - a change of project goal, or a design choice that can't be reversed and that the plan doesn't settle;
 - anything in the project's own list below.
 
-**Judgement.** You are trusted with judgement. Where a rule or step doesn't fit the case, act on its purpose and say why in your report or PR. These never bend: the stop-the-line list above, the tiers, the architecture rules, "Things agents must not do", a task's acceptance examples, and merging only through `gc-factory tier merge`. Judge an action by what it does, not what it resembles: if a rule is "never bypass a service's access limits", using content the same service serves openly at another address is decide and record, because nothing was bypassed.
+**Judgement.** You are trusted with judgement. Where a rule doesn't fit the case, act on its purpose and say why in your report or PR. These never bend: the stop-the-line list, the tiers, the architecture rules, "Things agents must not do", a task's acceptance examples, trusting only the owner's text, steps awaiting the human's word, and merging only through `gc-factory tier merge`. Judge an action by what it does, not what it resembles: if a rule is "never bypass a service's access limits", using content its service serves openly elsewhere is decide and record, because nothing was bypassed.
 
 ### The human's role
 Agents do all the preparation, and the human uses a working demo at each milestone and confirms the decisions.

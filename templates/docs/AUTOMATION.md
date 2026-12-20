@@ -229,7 +229,7 @@ A project adds its own items in `CLAUDE.md`, for example limits a third party se
 
 In these cases the lead records the shortest exact question or steps on the task (a comment on the issue, headed `**Agent note:**`), and marks it `needs-human`. Other work continues. The human sees these in the lead chat or on GitHub.
 
-**Where the line sits.** The test, what an action does and not what it resembles, is in `CLAUDE.md` "Who decides what". Reasoning like this, with the undo recorded, is what `Confirm later` is for.
+**Where the line sits.** The test, what an action does and not what it resembles, is in `CLAUDE.md` "Who decides what". Deciding by what an action does, with the undo recorded, is what `Confirm later` is for.
 
 ### Cost of failure
 
