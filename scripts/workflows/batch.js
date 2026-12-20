@@ -14,9 +14,10 @@ export const meta = {
 // this folder, so the lead runs the workflow by name, `gc-factory:batch`, with the batch as
 // `args` (relies on CC-18: no prompt in auto mode; CC-28: a plugin workflow run by name).
 // Each task moves through its stages on its own. The script has no clock, shell or files, so a
-// step agent runs `gc-factory workflow step` between stages, and a model is called only for the
-// work and for one judgement call where a stage doesn't come back clean. Every prompt and
-// option comes from `args` and earlier answers, so a resumed run would replay the same calls.
+// step agent runs `gc-factory workflow step` between stages (a fresh task's first build agent
+// takes its own usage reading), and a model is called only for the work and for one judgement
+// call where a stage doesn't come back clean. Every prompt and option comes from `args` and
+// earlier answers, so a resumed run would replay the same calls.
 
 // A carried item's `from` stage, and where it starts.
 const FROM = { 'tests-committed': 'worker', 'needs-review': 'review', rework: 'judge', 'ci-failing': 'judge' }
@@ -80,13 +81,13 @@ const STEP = object({
   ),
 })
 const TEST_AUTHOR = object(
-  { status: { enum: ['committed', 'not-needed', 'blocked'] }, branch: MAYBE, sha: MAYBE, worktree: STR, release: RELEASE, note: STR },
-  { optional: ['release'] },
+  { status: { enum: ['committed', 'not-needed', 'blocked', 'paused'] }, usage: STEP.properties.usage, branch: MAYBE, sha: MAYBE, worktree: STR, release: RELEASE, note: STR },
+  { optional: ['release', 'usage'] },
 )
 const PR = { type: ['integer', 'null'] }
 const WORKER = object(
-  { status: { enum: ['pr-opened', 'oversized', 'blocked'] }, pr: PR, branch: MAYBE, worktree: STR, release: RELEASE, note: STR, friction: STRS },
-  { optional: ['release'] },
+  { status: { enum: ['pr-opened', 'oversized', 'blocked', 'paused'] }, usage: STEP.properties.usage, pr: PR, branch: MAYBE, worktree: STR, release: RELEASE, note: STR, friction: STRS },
+  { optional: ['release', 'usage'] },
 )
 const VERDICT = { enum: ['clean', 'defects', 'needs-human'] }
 const REVIEWER = object({
@@ -167,16 +168,20 @@ function addWorktree(st, answer) {
   if (path && !/[`\n]/.test(path) && !st.worktrees.includes(path)) st.worktrees.push(path)
 }
 
-// The item's one usage reading: before its first build agent, or first of all when it came in
-// with a branch, which this step frees from any worktree that still holds it.
+// The item's one usage reading. A carried item takes it first of all, in a step agent that also
+// frees its branch from any worktree still holding it; a fresh item's first build agent takes
+// it as its first command (see `build`). Either way `applyUsage` follows the same rules.
 async function start(st) {
   st.started = true
-  if (paused) stop(st.calls ? 'open' : 'notStarted', paused)
-  const words = st.carried ? ['--usage', '--free', st.carried] : ['--usage']
-  const before = st.calls
-  const { usage } = await step(st, 'usage step', words)
+  if (paused) stop(st.calls || st.pr ? 'open' : 'notStarted', paused)
+  const before = st.calls || st.pr
+  const { usage } = await step(st, 'usage step', ['--usage', '--free', st.carried])
+  applyUsage(st, usage, before)
+}
+
+function applyUsage(st, usage, before) {
   if (!usage) {
-    out.friction.push(`task ${st.task}: the usage step gave no reading; the limit stayed ${limit}`)
+    out.friction.push(`task ${st.task}: ${st.carried ? 'the usage step' : 'the first build agent'} gave no reading; the limit stayed ${limit}`)
     return
   }
   if (usage.unavailable && !unavailableNoted) {
@@ -192,12 +197,20 @@ async function start(st) {
   wake()
 }
 
+const USAGE_FIRST =
+  'Run `gc-factory workflow step --usage` first and put its `usage` object in your answer\'s `usage`. If `pause` is true or `parallel` is under 1, answer `status: "paused"` with that reading and do nothing else.'
+
 async function build(st, role, prompt) {
   if (!st.slot) {
     await takeSlot(false)
     st.slot = true
   }
-  if (!st.started) {
+  const fresh = !st.started && !st.carried
+  if (fresh) {
+    st.started = true
+    if (paused) stop(st.calls ? 'open' : 'notStarted', paused)
+    prompt = `${USAGE_FIRST} ${prompt}`
+  } else if (!st.started) {
     await start(st)
     if (building > limit) {
       // a lower limit holds new starts, this one included, until fewer are building
@@ -208,8 +221,14 @@ async function build(st, role, prompt) {
   }
   const opts = { phase: 'Build', agentType: `gc-factory:${role}`, isolation: 'worktree', schema: role === 'worker' ? WORKER : TEST_AUTHOR }
   if (st.risk === 'high') opts.model = 'opus'
+  const before = st.calls
   const first = await call(st, role, `${prompt} ${RELEASE_STEP}`, opts)
   addWorktree(st, first)
+  if (fresh) {
+    // a lower limit doesn't stop this agent: it holds the later starts
+    applyUsage(st, first.usage, before)
+    if (first.status === 'paused') stop('escalated', `the ${role} answered paused without a reading that says to pause`)
+  }
   if (first.release?.clean === true) return first
   let left = first.release
   if (!left) {
@@ -226,7 +245,7 @@ async function build(st, role, prompt) {
     `The previous agent left this work in its worktree, saved as commit \`${left.leftover}\`.`,
     `Check out the branch as your brief says, bring over what belongs to the task from that commit (\`git diff ${left.head || `${left.leftover}^`} ${left.leftover}\`, \`git checkout ${left.leftover} -- <path>\`, \`git cherry-pick\` for an unpushed commit), commit and push it, and leave scratch out.`,
   ].join(' ')
-  const again = await call(st, role, `${prompt} ${restart} ${RELEASE_STEP}`, opts)
+  const again = await call(st, role, `${prompt.replace(`${USAGE_FIRST} `, '')} ${restart} ${RELEASE_STEP}`, opts)
   addWorktree(st, again)
   if (again.release?.clean !== true) {
     stop('escalated', `the ${role} left work in its worktree twice: ${worktreeOf(first)} and ${worktreeOf(again)}`)

@@ -5,7 +5,7 @@
     "parallel": 2
   },
   "answers": {
-    "step:7:2": {
+    "step:7:1": {
       "deliver": {
         "outcome": "stopped",
         "lastLine": "stopped at the merge check: 1 test failed"

@@ -2,18 +2,21 @@
   "args": {
     "tasks": [
       {"task": 7, "testFirst": true, "risk": "normal"},
-      {"task": 8, "testFirst": true, "risk": "normal"}
+      {"task": 8, "testFirst": true, "risk": "normal"},
+      {"task": 9, "testFirst": true, "risk": "normal"}
     ],
     "consuming": [],
-    "parallel": 2
+    "parallel": 1
   },
   "answers": {
-    "step:8:1": {
+    "gc-factory:test-author:8:1": {
+      "status": "paused",
+      "branch": null,
+      "sha": null,
       "usage": {
         "pause": true,
         "line": "pause: five-hour window 92% used, resets in 40 minutes"
       }
     }
-  },
-  "delays": {"step:8:1": 3}
+  }
 }

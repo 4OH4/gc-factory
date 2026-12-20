@@ -41,6 +41,7 @@ TEST_AUTHOR = "gc-factory:test-author"
 WORKER = "gc-factory:worker"
 REVIEWER = "gc-factory:reviewer"
 JUDGEMENT = "gc-factory:delivery-manager"
+USAGE = "gc-factory workflow step --usage"
 WORKTREES = "/repo/.claude/worktrees"  # the harness's worktree for <agent> <task> <n>:
 # {WORKTREES}/wf_run-<agent>-<task>-<n>
 RESULT_LISTS = ("merged", "ready", "open", "escalated", "notStarted")
@@ -101,24 +102,26 @@ def tasks_in(out: dict[str, Any], name: str) -> list[int]:
     return [e["task"] for e in out["result"][name]]
 
 
-def test_each_task_runs_its_stages_in_order_with_two_step_agents(
+def test_each_fresh_task_runs_its_stages_in_order_with_one_step_agent(
     tmp_path: Path,
 ) -> None:
     out = run("two_tasks", tmp_path)
     assert [c["kind"] for c in calls(out, task=7)] == [
-        STEP,
         TEST_AUTHOR,
         WORKER,
         REVIEWER,
         STEP,
     ]
-    assert [c["kind"] for c in calls(out, task=8)] == [STEP, WORKER, REVIEWER, STEP]
+    assert [c["kind"] for c in calls(out, task=8)] == [WORKER, REVIEWER, STEP]
     for task in (7, 8):
         stages = calls(out, task=task)
         assert all(a["ended"] < b["started"] for a, b in pairwise(stages))
-        first, last = stages[0]["command"], stages[-1]["command"]
-        assert first["usage"] and first["free"] == [] and first["deliver"] is None
-        assert last["deliver"] == 100 + task and not last["usage"]
+        [step] = calls(out, STEP, task)
+        assert step["command"]["deliver"] == 100 + task
+        assert not step["command"]["usage"] and step["command"]["free"] == []
+        first = stages[0]["prompt"]
+        assert first.startswith(f"Run `{USAGE}`")
+        assert [c["prompt"] for c in stages if f"`{USAGE}`" in c["prompt"]] == [first]
     for build in calls(out, TEST_AUTHOR) + calls(out, WORKER):
         assert "`gc-factory workflow release`" in build["prompt"]
         assert build["prompt"].rstrip().endswith("Put its final output in `release`.")
@@ -167,11 +170,11 @@ def test_a_pr_not_ready_for_delivery_goes_to_the_judgement_call_with_its_stage(
     out = run("delivery_not_ready", tmp_path)
     judged = one(out, f"{JUDGEMENT}:7:1")
     assert "needs-review" in judged["prompt"]
-    assert judged["started"] > one(out, "step:7:2")["ended"]
+    assert judged["started"] > one(out, "step:7:1")["ended"]
     steps = calls(out, STEP)
-    assert len(steps) == 3
-    assert steps[2]["started"] > judged["ended"]
-    assert steps[2]["command"]["deliver"] == 107
+    assert len(steps) == 2
+    assert steps[1]["started"] > judged["ended"]
+    assert steps[1]["command"]["deliver"] == 107
     assert tasks_in(out, "merged") == [7]
 
 
@@ -179,7 +182,7 @@ def test_a_worktree_left_at_settling_is_noted_and_delivery_goes_on(
     tmp_path: Path,
 ) -> None:
     out = run("settle_leaves_one", tmp_path)
-    settle = one(out, "step:7:2")["command"]["settle"]
+    settle = one(out, "step:7:1")["command"]["settle"]
     agents = ("test-author", "worker", "reviewer")
     assert sorted(settle) == sorted(f"{WORKTREES}/wf_run-{a}-7-1" for a in agents)
     left = f"{WORKTREES}/wf_run-worker-7-1"
@@ -197,13 +200,16 @@ def test_parallel_one_holds_the_next_build_until_the_worker_answers(
     assert second_author["started"] < one(out, f"{REVIEWER}:7:1")["ended"]
 
 
-def test_a_usage_pause_leaves_the_task_not_started(tmp_path: Path) -> None:
+def test_a_pause_in_the_first_build_agents_reading_starts_no_later_task(
+    tmp_path: Path,
+) -> None:
     out = run("usage_pause", tmp_path)
-    [entry] = out["result"]["notStarted"]
-    assert entry["task"] == 8
-    assert "92% used" in entry["reason"]
-    assert [c["kind"] for c in calls(out, task=8)] == [STEP]
-    assert one(out, "step:7:2")["command"]["deliver"] == 107
+    entries = {e["task"]: e for e in out["result"]["notStarted"]}
+    assert sorted(entries) == [8, 9]
+    assert "92% used" in entries[8]["reason"] and "92% used" in entries[9]["reason"]
+    assert [c["kind"] for c in calls(out, task=8)] == [TEST_AUTHOR]
+    assert calls(out, task=9) == [] and calls(out, WORKER, 8) == []
+    assert one(out, "step:7:1")["command"]["deliver"] == 107
 
 
 def test_a_carried_rework_frees_its_branch_then_goes_to_the_judgement_call(
@@ -236,7 +242,7 @@ def test_a_stopped_delivery_judged_rework_gets_a_second_review_then_delivers_aga
     out = run("stopped_then_rework", tmp_path)
     judged = one(out, f"{JUDGEMENT}:7:1")
     rework = one(out, f"{WORKER}:7:2")
-    again = one(out, "step:7:3")
+    again = one(out, "step:7:2")
     assert judged["ended"] < rework["started"] < rework["ended"] < again["started"]
     assert re.search(r"\b107\b", rework["prompt"])
     assert "Make tests/test_dates.py::test_blank_date pass." in rework["prompt"]
@@ -253,7 +259,7 @@ def test_a_tier_c_pr_judged_mark_ready_is_delivered_again_and_ends_ready(
     tmp_path: Path,
 ) -> None:
     out = run("tier_c_mark_ready", tmp_path)
-    again = one(out, "step:7:3")
+    again = one(out, "step:7:2")
     assert again["started"] > one(out, f"{JUDGEMENT}:7:1")["ended"]
     assert again["command"]["markReady"] and again["command"]["deliver"] == 107
     assert tasks_in(out, "ready") == [7]
@@ -288,7 +294,7 @@ def test_agents_get_the_models_and_options_their_role_needs(tmp_path: Path) -> N
 
 def test_review_md_lines_run_one_more_item_after_the_others(tmp_path: Path) -> None:
     out = run("review_md_lines", tmp_path)
-    delivered = one(out, "step:7:2")
+    delivered = one(out, "step:7:1")
     later = [c for c in out["calls"] if c["started"] > delivered["ended"]]
     assert later and later[0]["kind"] == JUDGEMENT
     assert "A stub of a stage runner must give null" in later[0]["prompt"]
@@ -395,9 +401,9 @@ def test_a_third_review_is_escalated_after_two_clean_ones(
     out = run(
         one_task(
             {
-                "step:7:2": not_ready("needs-review"),
+                "step:7:1": not_ready("needs-review"),
                 f"{JUDGEMENT}:7:1": SECOND,
-                "step:7:3": not_ready("rework"),
+                "step:7:2": not_ready("rework"),
                 f"{JUDGEMENT}:7:2": judged(action, "Resolve the conflict."),
             }
         ),
@@ -421,7 +427,7 @@ def test_rework_after_a_review_gets_a_second_review_before_delivery(
         tmp_path,
     )
     again = [JUDGEMENT, WORKER, REVIEWER, STEP]
-    assert kinds(out) == [STEP, WORKER, REVIEWER, *again]
+    assert kinds(out) == [WORKER, REVIEWER, *again]
     assert "Leave skipped rows out." in one(out, f"{WORKER}:7:2")["prompt"]
     assert one(out, f"{REVIEWER}:7:2")["prompt"].startswith("Second review.")
     assert tasks_in(out, "merged") == [7]
@@ -437,7 +443,7 @@ def test_rework_before_any_review_runs_the_worker_then_the_first_review(
         f"{JUDGEMENT}:7:1": judged("rework", instructions),
     }
     out = run(one_task(answers, testFirst=True), tmp_path)
-    assert kinds(out) == [STEP, TEST_AUTHOR, JUDGEMENT, WORKER, REVIEWER, STEP]
+    assert kinds(out) == [TEST_AUTHOR, JUDGEMENT, WORKER, REVIEWER, STEP]
     assert instructions in one(out, f"{WORKER}:7:1")["prompt"]
     assert "Second review." not in one(out, f"{REVIEWER}:7:1")["prompt"]
 
@@ -446,13 +452,13 @@ def test_a_review_action_starts_a_reviewer_with_no_worker(tmp_path: Path) -> Non
     out = run(
         one_task(
             {
-                "step:7:2": not_ready("needs-review"),
+                "step:7:1": not_ready("needs-review"),
                 f"{JUDGEMENT}:7:1": judged("review"),
             }
         ),
         tmp_path,
     )
-    assert kinds(out) == [STEP, WORKER, REVIEWER, STEP, JUDGEMENT, REVIEWER, STEP]
+    assert kinds(out) == [WORKER, REVIEWER, STEP, JUDGEMENT, REVIEWER, STEP]
     assert one(out, f"{REVIEWER}:7:2")["prompt"].startswith("Second review.")
     assert tasks_in(out, "merged") == [7]
 
@@ -464,9 +470,9 @@ def test_a_delivery_refused_before_it_ran_is_judged_as_a_stop(tmp_path: Path) ->
     out = run(
         one_task(
             {
-                "step:7:2": {"deliver": refused},
+                "step:7:1": {"deliver": refused},
                 f"{JUDGEMENT}:7:1": judged("deliver"),
-                "step:7:3": {"deliver": refused},
+                "step:7:2": {"deliver": refused},
             }
         ),
         tmp_path,
@@ -486,16 +492,154 @@ def test_the_worker_is_told_the_branch_the_test_author_answered_with(
     assert "task-7-blank-dates" in one(out, f"{WORKER}:7:1")["prompt"]
 
 
-def test_a_usage_reading_below_args_parallel_holds_further_builds(
+def test_a_first_reading_below_args_parallel_holds_the_next_start(
+    tmp_path: Path,
+) -> None:
+    # task 7's agent answers at once with parallel 1; task 8's is still building then
+    answers = {f"{WORKER}:7:1": {"usage": {"parallel": 1}}}
+    scenario = one_task(answers)
+    scenario["args"]["tasks"] += [{**GOOD, "task": 8}, {**GOOD, "task": 9}]
+    scenario["delays"] = {f"{WORKER}:7:1": 1, f"{WORKER}:8:1": 6}
+    out = run(scenario, tmp_path)
+    third = one(out, f"{WORKER}:9:1")
+    assert one(out, f"{WORKER}:8:1")["started"] < one(out, f"{WORKER}:7:1")["ended"]
+    assert third["started"] > one(out, f"{WORKER}:8:1")["ended"]  # neither is building
+    assert third["started"] > one(out, f"{WORKER}:7:1")["ended"]
+
+
+def test_a_first_build_agent_with_no_reading_notes_it_and_keeps_the_limit(
+    tmp_path: Path,
+) -> None:
+    scenario = one_task({f"{WORKER}:7:1": {"usage": None}})
+    scenario["args"]["tasks"].append({**GOOD, "task": 8})
+    scenario["args"]["parallel"] = 2
+    scenario["delays"] = {f"{WORKER}:7:1": 6}
+    out = run(scenario, tmp_path)
+    assert any(
+        "task 7" in f and "gave no reading" in f for f in out["result"]["friction"]
+    )
+    # the limit stayed 2, so task 8 starts while task 7's agent is still building
+    assert one(out, f"{WORKER}:8:1")["started"] < one(out, f"{WORKER}:7:1")["ended"]
+    assert calls(out, STEP, 7)[0]["command"]["deliver"] == 107
+
+
+def test_a_carried_task_keeps_its_usage_step_with_free_before_its_first_build(
+    tmp_path: Path,
+) -> None:
+    out = run(one_task({}, branch="task-7-x", **{"from": "tests-committed"}), tmp_path)
+    first, build = calls(out, task=7)[:2]
+    assert first["kind"] == STEP and first["command"]["usage"]
+    assert first["command"]["free"] == ["task-7-x"]
+    assert build["kind"] == WORKER and f"`{USAGE}`" not in build["prompt"]
+
+
+PAUSE = {
+    "pause": True,
+    "parallel": 0,
+    "unavailable": False,
+    "line": "pause: five-hour window 92% used",
+}
+
+
+def carried(task: int, **item: Any) -> dict[str, Any]:
+    return {**GOOD, "task": task, "branch": f"task-{task}-x", **item}
+
+
+def test_a_carried_usage_step_that_pauses_holds_the_pr_open_and_starts_no_later_task(
+    tmp_path: Path,
+) -> None:
+    scenario = one_task(
+        {"step:7:1": {"usage": PAUSE}}, pr=40, **{"from": "tests-committed"}
+    )
+    scenario["args"]["tasks"] += [carried(8, **{"from": "tests-committed"})]
+    scenario["args"]["tasks"][0]["branch"] = "task-7-x"
+    scenario["args"]["parallel"] = 1
+    out = run(scenario, tmp_path)
+    [entry] = out["result"]["open"]
+    assert (entry["task"], entry["pr"]) == (7, 40)
+    assert "92% used" in entry["stage"]
+    assert calls(out, WORKER, 7) == []
+    # the later task takes no usage step and no agent: the pause is already known
+    assert calls(out, task=8) == []
+    assert tasks_in(out, "notStarted") == [8]
+
+
+def test_a_carried_usage_step_that_lowers_the_limit_requeues_a_start_over_it(
     tmp_path: Path,
 ) -> None:
     lower = {"usage": {"parallel": 1}}
     scenario = one_task({"step:7:1": lower, "step:8:1": lower})
-    scenario["args"]["tasks"].append({**GOOD, "task": 8})
-    scenario["delays"] = {f"{WORKER}:7:1": 4, f"{WORKER}:8:1": 4}
+    scenario["args"]["tasks"] = [
+        carried(7, **{"from": "tests-committed"}),
+        carried(8, **{"from": "tests-committed"}),
+    ]
+    scenario["delays"] = {"step:8:1": 3, f"{WORKER}:8:1": 4}
     out = run(scenario, tmp_path)
-    first, second = calls(out, WORKER)
-    assert first["ended"] < second["started"]
+    # both hold a slot when the first reading lowers the limit to 1, so task 7 waits its turn
+    assert one(out, f"{WORKER}:7:1")["started"] > one(out, f"{WORKER}:8:1")["ended"]
+    assert sorted(tasks_in(out, "merged")) == [7, 8]
+
+
+def test_a_fresh_pause_for_an_item_carried_with_a_pr_only_ends_open_with_the_pr(
+    tmp_path: Path,
+) -> None:
+    answers = {
+        f"{JUDGEMENT}:7:1": judged("rework", "Fix the total."),
+        f"{WORKER}:7:1": {"status": "paused", "usage": PAUSE},
+    }
+    out = run(one_task(answers, pr=40, **{"from": "rework"}), tmp_path)
+    [entry] = out["result"]["open"]
+    assert (entry["task"], entry["pr"]) == (7, 40)
+    assert calls(out, REVIEWER) == [] and calls(out, STEP) == []
+
+
+def test_a_known_pause_holds_an_item_carried_with_a_pr_only_open_with_the_pr(
+    tmp_path: Path,
+) -> None:
+    answers = {
+        f"{WORKER}:7:1": {"status": "paused", "usage": PAUSE},
+        f"{JUDGEMENT}:8:1": judged("rework", "Fix the total."),
+    }
+    scenario = one_task(answers)
+    scenario["args"]["tasks"].append({**GOOD, "task": 8, "pr": 40, "from": "rework"})
+    scenario["args"]["parallel"] = 1
+    out = run(scenario, tmp_path)
+    assert tasks_in(out, "notStarted") == [7]
+    [entry] = out["result"]["open"]
+    assert (entry["task"], entry["pr"]) == (8, 40)
+    assert calls(out, WORKER, 8) == []
+
+
+@pytest.mark.parametrize("role", [WORKER, TEST_AUTHOR])
+def test_a_paused_answer_without_a_pause_reading_is_escalated(
+    role: str, tmp_path: Path
+) -> None:
+    scenario = one_task(
+        {f"{role}:7:1": {"status": "paused"}}, testFirst=role == TEST_AUTHOR
+    )
+    out = run(scenario, tmp_path)
+    [entry] = out["result"]["escalated"]
+    assert "paused without a reading" in entry["question"]
+    assert len(calls(out, role)) == 1 and calls(out, REVIEWER) == []
+
+
+def test_the_usage_instruction_is_in_the_first_prompt_only_not_the_restart(
+    tmp_path: Path,
+) -> None:
+    first = f"{WORKTREES}/wf_run-worker-7-1"
+    left = {
+        "worktree": first,
+        "state": "left",
+        "branch": None,
+        "files": ["src/total.py"],
+        "unpushed": [],
+        "leftover": "7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c",
+    }
+    answers = {f"{WORKER}:7:1": {"release": None}, "step:7:1": {"settled": [left]}}
+    out = run(one_task(answers), tmp_path)
+    assert f"`{USAGE}`" in one(out, f"{WORKER}:7:1")["prompt"]
+    again = one(out, f"{WORKER}:7:2")["prompt"]
+    assert USAGE not in again and "7c7c7c7" in again
 
 
 def test_an_item_carried_in_at_rework_counts_as_reviewed_once(tmp_path: Path) -> None:
@@ -523,14 +667,14 @@ def test_a_clean_verdict_that_lists_an_open_item_is_judged_not_delivered(
         f"{JUDGEMENT}:7:1": judged("escalate"),
     }
     out = run(one_task(answers), tmp_path)
-    assert kinds(out) == [STEP, WORKER, REVIEWER, JUDGEMENT]
+    assert kinds(out) == [WORKER, REVIEWER, JUDGEMENT]
 
 
 def test_an_item_never_settled_is_escalated_after_six_judgement_calls(
     tmp_path: Path,
 ) -> None:
     stopped = {"deliver": {"outcome": "stopped", "lastLine": "head moved"}}
-    answers = {f"step:7:{n}": stopped for n in range(2, 10)}
+    answers = {f"step:7:{n}": stopped for n in range(1, 9)}
     answers |= {f"{JUDGEMENT}:7:{n}": judged("deliver") for n in range(1, 9)}
     out = run(one_task(answers), tmp_path)
     assert len(calls(out, JUDGEMENT)) == 6
@@ -541,7 +685,7 @@ def test_a_review_judged_before_there_is_a_pr_is_escalated(tmp_path: Path) -> No
     blocked = {"status": "blocked", "branch": None, "sha": None, "note": "Unclear."}
     answers = {f"{TEST_AUTHOR}:7:1": blocked, f"{JUDGEMENT}:7:1": judged("review")}
     out = run(one_task(answers, testFirst=True), tmp_path)
-    assert kinds(out) == [STEP, TEST_AUTHOR, JUDGEMENT]
+    assert kinds(out) == [TEST_AUTHOR, JUDGEMENT]
     [entry] = out["result"]["escalated"]
     assert "there is no PR to review" in entry["question"]
 
@@ -554,7 +698,7 @@ def test_mark_ready_after_a_failed_second_review_is_escalated(tmp_path: Path) ->
         f"{JUDGEMENT}:7:2": judged("mark-ready"),
     }
     out = run(one_task(answers), tmp_path)
-    assert len(calls(out, STEP)) == 1  # usage only: nothing was delivered
+    assert calls(out, STEP) == []  # no usage step, and nothing was delivered
     assert tasks_in(out, "escalated") == [7]
 
 
@@ -562,7 +706,7 @@ def test_a_delivery_that_found_the_pr_unready_is_judged_by_its_stage(
     tmp_path: Path,
 ) -> None:
     answers = {
-        "step:7:2": not_ready("ci-failing"),
+        "step:7:1": not_ready("ci-failing"),
         f"{JUDGEMENT}:7:1": judged("escalate"),
     }
     out = run(one_task(answers), tmp_path)
@@ -572,7 +716,7 @@ def test_a_delivery_that_found_the_pr_unready_is_judged_by_its_stage(
 def test_work_left_but_not_saved_is_escalated_without_a_restart(tmp_path: Path) -> None:
     release = {"clean": False, "files": ["notes.md"], "leftover": None}
     out = run(one_task({f"{WORKER}:7:1": {"release": release}}), tmp_path)
-    assert kinds(out) == [STEP, WORKER]
+    assert kinds(out) == [WORKER]
     [entry] = out["result"]["escalated"]
     assert "none of it was saved as a commit" in entry["question"]
 
@@ -581,7 +725,7 @@ def test_a_worker_that_opens_a_pr_without_its_number_is_escalated(
     tmp_path: Path,
 ) -> None:
     out = run(one_task({f"{WORKER}:7:1": {"pr": None}}), tmp_path)
-    assert kinds(out) == [STEP, WORKER]
+    assert kinds(out) == [WORKER]
     assert tasks_in(out, "escalated") == [7]
 
 
@@ -590,7 +734,7 @@ def test_a_worktree_that_was_not_removed_is_noted(state: str, tmp_path: Path) ->
     path = f"{WORKTREES}/wf_run-worker-7-1"
     kept = {"worktree": path, "state": state, "branch": None, "leftover": None}
     settled = [{**kept, "files": [], "unpushed": []}]
-    out = run(one_task({"step:7:2": {"settled": settled}}), tmp_path)
+    out = run(one_task({"step:7:1": {"settled": settled}}), tmp_path)
     assert any(path in n and state in n for n in out["result"]["notes"])
 
 
@@ -602,8 +746,8 @@ def test_a_worktree_path_with_a_space_is_one_settle_path(tmp_path: Path) -> None
         f"{REVIEWER}:7:1": {"worktree": reviewer},
     }
     out = run(one_task(answers), tmp_path)
-    assert one(out, "step:7:2")["command"]["settle"] == [worker]
-    assert one(out, "step:7:3")["command"]["settle"] == [reviewer]
+    assert one(out, "step:7:1")["command"]["settle"] == [worker]
+    assert one(out, "step:7:2")["command"]["settle"] == [reviewer]
 
 
 @pytest.mark.parametrize(
@@ -665,14 +809,14 @@ def test_a_pr_found_at_the_same_stage_again_escalates_without_another_judgement(
     out = run(
         one_task(
             {
-                "step:7:2": not_ready("needs-review"),
+                "step:7:1": not_ready("needs-review"),
                 f"{JUDGEMENT}:7:1": judged("deliver"),
-                "step:7:3": not_ready("needs-review"),
+                "step:7:2": not_ready("needs-review"),
             }
         ),
         tmp_path,
     )
-    assert len(calls(out, JUDGEMENT)) == 1 and len(calls(out, STEP)) == 3
+    assert len(calls(out, JUDGEMENT)) == 1 and len(calls(out, STEP)) == 2
     [entry] = out["result"]["escalated"]
     assert "needs-review" in entry["question"]
 
@@ -690,13 +834,13 @@ def test_a_build_agent_with_no_release_is_settled_then_started_again(
         "leftover": "7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c",
     }
     out = run(
-        one_task({f"{WORKER}:7:1": {"release": None}, "step:7:2": {"settled": [left]}}),
+        one_task({f"{WORKER}:7:1": {"release": None}, "step:7:1": {"settled": [left]}}),
         tmp_path,
     )
-    assert one(out, "step:7:2")["command"]["settle"] == [first]
+    assert one(out, "step:7:1")["command"]["settle"] == [first]
     again = one(out, f"{WORKER}:7:2")
     assert "7c7c7c7" in again["prompt"] and "src/total.py" in again["prompt"]
-    assert first not in one(out, "step:7:3")["command"]["settle"]
+    assert first not in one(out, "step:7:2")["command"]["settle"]
     assert tasks_in(out, "merged") == [7]
 
 
@@ -744,9 +888,9 @@ def test_a_pr_at_the_same_unready_stage_after_a_worker_ran_is_judged_again(
     tmp_path: Path,
 ) -> None:
     answers = {
-        "step:7:2": not_ready("rework"),
+        "step:7:1": not_ready("rework"),
         f"{JUDGEMENT}:7:1": SECOND,
-        "step:7:3": not_ready("rework"),
+        "step:7:2": not_ready("rework"),
         f"{JUDGEMENT}:7:2": judged("escalate"),
     }
     out = run(one_task(answers), tmp_path)
