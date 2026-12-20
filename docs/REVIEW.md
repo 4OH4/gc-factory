@@ -74,6 +74,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - Moving a section of a template changes where a parser finds its end: test with the real template's shape, not a shortened body.
 - An access check must compare the author's login with the configured owner, never the account type, which is `User` for every person.
 - A rule with no enforcement will be passed. If a limit matters, a script or a gate checks it.
+- A claim that agents have no route to a protected file is checked against every command the documents name for writing it, under the allow list the project ships. An allowed command plus a shell redirect is a route unless a register entry says Claude Code refuses it (PR #437, second review).
 - A permission rule must be checked against how the installed Claude Code reads it: a rule ending `:*` matches only at a word boundary, so `Bash(git push origin task-:*)` never matches `git push origin task-31-x` (PR #49).
 - A deny rule matches a command's text, so it can't stop an allowed command that runs another command (`git rebase -x`, `git fetch --upload-pack=`, a test or script the agent writes): before relying on a deny rule, list the allowed commands that take a command to run, and record what gets past (PR #49).
 - A review point placed at a release must cover everything the update installs: with the version raised, the update installs the marketplace's head (CC-13), so a commit merged between the release and the update reaches projects unreviewed (PR #280).
@@ -114,6 +115,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A rule that a brief states but the script's routing contradicts has no enforcement: when a brief narrows what a script accepts, change the script or record why not (PR #281).
 - The method template has two paragraphs with the same bold name (§5.3 and §11 both have "Sessions"): a rework that answers a note about a named section checks the section number of the line it changes against the task's scope (PR #295).
 - Moving an instruction out of a skill or brief into a command's output moves its register reliance too: update the entry's "Relied on by" and add the entry to the script's `# relies on` comment (PR #302: CC-27).
+- A skill step that has the model retype a command's output into a file that sets the limits (the settings snippet) leaves nothing to check the copy, and a check that looks only for missing rules passes an added one. Write the file with the command's own output (a shell redirect), so it is exact (PR #437).
 
 ## Scripts
 
@@ -125,6 +127,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - Before an upgrade PR for this repo's own config, check the open PRs that remove or refuse a config key: if one merges first, the updated plugin refuses the config the upgrade PR leaves (PRs #59 and #61).
 - Review a method upgrade PR against the installed plugin's template, the copy `gc-factory upgrade` used, not `main`'s `templates/docs/AUTOMATION.md`, which moves on after a release (PR #367).
 - A key added to this repo's own config breaks the installed plugin, which refuses keys it doesn't know, in every worktree on that branch (the reviewer's included) and on `main` until the owner updates it. The key goes in its own PR, after the update (PR #72).
+- A new call added inside a long-running command (doctor's checks inside `lead start`) can raise, and then stops the command before the parts of its output that matter, such as the "Kept back" list. Catch the error and report it as a line (PR #437).
 - A fail-open read that catches `Exception` misses `sys.exit`, which `gh.run` raises on a timeout or a missing `gh`: catch `SystemExit` as well, or the fallback never runs (PR #86).
 - A fallback for "the default branch has no such file" must not also catch "the default branch couldn't be read" (a failed fetch, a single-branch clone with no remote ref), or the working tree's copy decides. Establish "no file" positively, and stop otherwise (PR #72).
 - A private helper added to a module that another PR also changed can share a name with one the other PR added, and Python keeps the later definition. GitHub shows the merge as clean, but `tier classify` on a local ref raised `TypeError` because the two `_git_out` helpers took different arguments. After rebasing onto a branch that changed the same module, look for duplicate top-level names and run the tests on the merged result. `ruff check` does not catch it: with this repo's settings it flags a redefined function (F811) only when the name has no leading underscore, and both helpers were private (PRs #234 and #239).
