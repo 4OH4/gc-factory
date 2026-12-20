@@ -110,6 +110,8 @@ let building = 0 // tasks in their build stages, a queued build agent included
 let limit = args.parallel
 let paused = null // the usage line that paused the batch
 let unavailableNoted = false
+let readings = 0 // readings started, so far
+let appliedReading = 0 // the newest reading whose limit is in force
 
 // Pacing: a task holds a slot from its first build agent until its worker answers.
 function wake() {
@@ -175,11 +177,13 @@ async function start(st) {
   st.started = true
   if (paused) stop(st.calls || st.pr ? 'open' : 'notStarted', paused)
   const before = st.calls || st.pr
+  const seq = ++readings
   const { usage } = await step(st, 'usage step', ['--usage', '--free', st.carried])
-  applyUsage(st, usage, before)
+  applyUsage(st, usage, before, seq)
 }
 
-function applyUsage(st, usage, before) {
+// Agents answer out of order: a reading's limit applies only if it started after the last applied.
+function applyUsage(st, usage, before, seq) {
   if (!usage) {
     out.friction.push(`task ${st.task}: ${st.carried ? 'the usage step' : 'the first build agent'} gave no reading; the limit stayed ${limit}`)
     return
@@ -193,7 +197,10 @@ function applyUsage(st, usage, before) {
     paused = paused ?? usage.line
     stop(before ? 'open' : 'notStarted', paused)
   }
-  limit = Math.min(args.parallel, usage.parallel)
+  if (seq > appliedReading) {
+    appliedReading = seq
+    limit = Math.min(args.parallel, usage.parallel)
+  }
   wake()
 }
 
@@ -206,10 +213,12 @@ async function build(st, role, prompt) {
     st.slot = true
   }
   const fresh = !st.started && !st.carried
+  let seq = 0
   if (fresh) {
     st.started = true
     if (paused) stop(st.calls ? 'open' : 'notStarted', paused)
     prompt = `${USAGE_FIRST} ${prompt}`
+    seq = ++readings
   } else if (!st.started) {
     await start(st)
     if (building > limit) {
@@ -226,7 +235,7 @@ async function build(st, role, prompt) {
   addWorktree(st, first)
   if (fresh) {
     // a lower limit doesn't stop this agent: it holds the later starts
-    applyUsage(st, first.usage, before)
+    applyUsage(st, first.usage, before, seq)
     if (first.status === 'paused') stop('escalated', `the ${role} answered paused without a reading that says to pause`)
   }
   if (first.release?.clean === true) return first

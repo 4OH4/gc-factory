@@ -982,3 +982,53 @@ def test_the_review_md_file_names_the_method_upgrade_line() -> None:
     text = (TESTS.parent / "docs" / "REVIEW.md").read_text(encoding="utf-8")
     assert "installed plugin's template" in text
     assert "PR #367" in text
+
+
+def four_tasks(answers: dict[str, Any], delays: dict[str, int]) -> dict[str, Any]:
+    scenario = one_task(answers)
+    scenario["args"]["tasks"] += [{**GOOD, "task": n} for n in (8, 9, 10)]
+    scenario["delays"] = delays
+    return scenario
+
+
+def test_a_late_older_reading_does_not_raise_the_limit_a_newer_one_set(
+    tmp_path: Path,
+) -> None:
+    # tasks 7 and 8 start in that order; 8's reading (parallel 1) arrives first, 7's (2) later
+    answers = {
+        f"{WORKER}:7:1": {"usage": {"parallel": 2}},
+        f"{WORKER}:8:1": {"usage": {"parallel": 1}},
+        f"{WORKER}:9:1": {"usage": {"parallel": 1}},
+    }
+    delays = {f"{WORKER}:7:1": 3, f"{WORKER}:8:1": 1, f"{WORKER}:9:1": 4}
+    out = run(four_tasks(answers, delays), tmp_path)
+    assert one(out, f"{WORKER}:9:1")["started"] > one(out, f"{WORKER}:8:1")["ended"]
+    # the limit stays 1, so task 10 waits until task 9's worker has answered
+    assert one(out, f"{WORKER}:10:1")["started"] > one(out, f"{WORKER}:9:1")["ended"]
+
+
+def test_a_pause_in_a_late_older_reading_still_pauses_the_batch(
+    tmp_path: Path,
+) -> None:
+    answers = {
+        f"{WORKER}:7:1": {"status": "paused", "usage": PAUSE},
+        f"{WORKER}:8:1": {"usage": {"parallel": 1}},
+    }
+    delays = {f"{WORKER}:7:1": 3, f"{WORKER}:8:1": 1}
+    out = run(four_tasks(answers, delays), tmp_path)
+    assert sorted(tasks_in(out, "notStarted")) == [7, 9, 10]
+    assert calls(out, task=9) == [] and calls(out, task=10) == []
+
+
+def test_a_known_pause_holds_an_item_carried_with_a_branch_and_a_pr_open_with_the_pr(
+    tmp_path: Path,
+) -> None:
+    scenario = one_task({"step:7:1": {"usage": PAUSE}}, **{"from": "tests-committed"})
+    scenario["args"]["tasks"][0]["branch"] = "task-7-x"
+    scenario["args"]["tasks"].append(carried(8, pr=40, **{"from": "tests-committed"}))
+    scenario["args"]["parallel"] = 1
+    out = run(scenario, tmp_path)
+    [entry] = out["result"]["open"]
+    assert (entry["task"], entry["pr"]) == (8, 40)
+    assert "92% used" in entry["stage"]
+    assert calls(out, task=8) == []  # the pause was already known: no usage step
