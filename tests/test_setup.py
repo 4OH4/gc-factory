@@ -819,6 +819,51 @@ def test_doctor_warns_about_a_settings_file_that_cannot_be_read(
     assert ".claude/settings.local.json" in warning.detail
 
 
+@pytest.mark.parametrize(
+    "content", ['{"permissions": {"allow": ["Bash(ls:*)"]}}', "{}"]
+)
+def test_doctor_gives_no_settings_files_warning_for_an_ordinary_local_file(
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch, content: str
+) -> None:
+    root = settings_repo(tmp_path, git_env, monkeypatch)
+    write_settings(root, snippet_deny(root), allow=snippet_allow(root))
+    (root / ".claude" / "settings.local.json").write_text(content, encoding="utf-8")
+    checks = doctor.run_checks(root, offline=True)
+    assert [c for c in checks if c.name == "settings files"] == []
+
+
+def test_doctor_reports_a_settings_file_whose_existence_cannot_be_checked(
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = settings_repo(tmp_path, git_env, monkeypatch)
+    write_settings(root, snippet_deny(root), allow=snippet_allow(root))
+    real_exists = Path.exists
+
+    def exists(self: Path, *args: object, **kwargs: object) -> bool:
+        if self.name == "settings.json" and self.parent.name == ".claude":
+            raise PermissionError("cannot list .claude")
+        return real_exists(self, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(Path, "exists", exists)
+    warnings = [
+        c
+        for c in doctor.run_checks(root, offline=True)
+        if c.name == "settings files" and c.status == doctor.WARN
+    ]
+    (warning,) = warnings
+    assert ".claude/settings.json" in warning.detail
+
+
+def test_doctor_says_the_owner_fixes_or_removes_an_unreadable_settings_file(
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = settings_repo(tmp_path, git_env, monkeypatch)
+    write_settings(root, snippet_deny(root), allow=snippet_allow(root))
+    (root / ".claude" / "settings.local.json").write_text("{not json", encoding="utf-8")
+    (warning,) = extra_allow_warnings(root)
+    assert "owner" in warning.detail
+
+
 # The uv lint and test commands, which init writes to [checks] in the config, not CLAUDE.md.
 UV_LINT = ("uv run ruff check .", "uv run ruff format --check .")
 UV_TEST = "uv run pytest -q --timeout=300"
