@@ -154,6 +154,7 @@ The lead is accountable for delivering the phase. It:
 - waits on `gc-factory status --wait` while its session is open, so that merges and comments are noticed (§11);
 - starts the agents of a task marked `**Long-running:**` itself, outside any batch, in the background, so a long step never holds up a run; the PR then goes into a run as an orphan (§5.3);
 - runs the evaluation when a run escalates a PR for one, because subagents may not be able to run it (§6);
+- opens a PR itself only for a task it filed first (or an open one it names), closes that task in the header and puts the PR into a run from `needs-review`, because the batch workflow takes only items tied to a task (§5.3); `/gc-factory:lead-milestone` reviews the milestone report PR instead;
 - keeps the Phase Log (§4) and the cost-of-failure statement (§6), and writes the milestone report.
 
 To protect its context, the lead reads batch reports, not diffs or per-agent results. It sends agents task IDs instead of restating tasks. It restarts between sessions with `/gc-factory:lead-start`, `/gc-factory:lead-finish` and a handoff note.
