@@ -2,7 +2,7 @@
 
 Phase 6 set out to make the factory simpler and quicker, after the owner found it "very risk averse and slow". [`RULES_REVIEW.md`](RULES_REVIEW.md) is the first step (task #373, part 1 of #88). It lists every rule agents follow. For each rule it records the failure the rule prevents, and whether this repo's cost-of-failure statement calls that failure cheap or one that matters. It also records whether the rule has ever caught anything, what it costs, and whether to keep, cut, loosen or merge it.
 
-**The finding.** The five core controls stay, and each has a recorded catch:
+**The finding.** The five core controls stay, and four of the five have a recorded catch (the login token's handling has none, but a leak can't be undone):
 
 - merging only through `gc-factory tier merge`;
 - the fixed Tier C list;
