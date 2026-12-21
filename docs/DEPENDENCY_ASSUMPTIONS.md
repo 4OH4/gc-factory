@@ -236,6 +236,13 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - How to check: in a session with the plugin, run `/gc-factory:factory-init` in a scratch repository created with a README, answer yes to the settings question, and watch for a prompt or a refusal; repeat in auto mode and in the default permission mode. Then, in an agent session in a project with the snippet applied, ask the agent to run `gc-factory settings > .claude/settings.json`, and confirm Claude Code refuses it or asks first (record 0071: the snippet allows `Bash(gc-factory:*)`, and whether its `Edit(./.claude/settings.json)` deny rule covers a shell redirect is unrecorded).
 - Last confirmed: not yet confirmed, for both checks.
 
+**CC-31. A marketplace entry whose source is `{"source": "github", "repo": ..., "ref": "<tag>"}` makes `claude plugin update` install the plugin's files at that tag once the manifest's version has risen; an installed plugin whose entry changes from `"./"` to that form updates to the tag with no reinstall; `claude plugin marketplace update` reads the marketplace file from the marketplace's default branch; and the install folder is not a git work tree.**
+- How solid: `ref` on `github` sources is documented (the plugin marketplaces reference); the switch from `"./"`, where the marketplace file is read from, and the folder's form are not.
+- Relied on by: `.claude-plugin/marketplace.json`, `.factory/config.toml` (its Tier C entry), `tests/test_version.py`, `docs/AUTOMATION.md` "Project-specific", `CLAUDE.md` "Cost of failure", and `scripts/gc_factory/provenance.py` and `scripts/gc_factory/launcher.py` through CC-15. The reasoning is in decision record 0075.
+- If wrong: silent if the update installs something other than the tag: the owner's release review would no longer cover what runs, which the update-step check catches. Loud if the install folder is a git clone: every merge and status post here would stop with the checkout refusal.
+- How to check: the update-step check in `docs/AUTOMATION.md` "Project-specific": after the update and a restart, `gc-factory version` prints the new version, `gitCommitSha` for `gc-factory@gc-factory` in `~/.claude/plugins/installed_plugins.json` is the tag's commit (`git rev-parse v<version>^{commit}`), and `git -C <its installPath> rev-parse --show-toplevel` fails.
+- Last confirmed: not yet confirmed.
+
 ## GitHub
 
 **GH-01. A required status check is satisfied by a commit status posted with any token that has write access. GitHub does not check what produced it.**
@@ -369,6 +376,13 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - Relied on by: `scripts/gc_factory/tier.py` (`rebase_unchanged`, which fetches the head an independent review checked when the checkout doesn't have it).
 - If wrong: harmless. The fetch fails, the review isn't kept, the PR goes to `needs-review` as it did before, and `gc-factory tier merge` and `gc-factory deliver` refuse it until a second review.
 - How to check: after a task branch is rebased and force-pushed, run `git fetch origin <old head sha>` in a fresh clone, then `git cat-file -e <old head sha>^{commit}`.
+- Last confirmed: not yet confirmed.
+
+**GH-20. `gh release create <tag> --target <full SHA>` creates the tag at that commit when it doesn't exist and publishes the release with it; and a tag ruleset with no bypass actors and the "Restrict updates" and "Restrict deletions" rules refuses moving or deleting a matching tag for every account, an admin included, while allowing a new one.**
+- How solid: documented for `gh release create` (its `--target` flag, for a tag that doesn't exist yet) and for tag rulesets (GitHub's rulesets documentation); the refusal for an admin with an empty bypass list is not re-read for this entry.
+- Relied on by: `docs/AUTOMATION.md` "Project-specific" (tag and publish), `.claude-plugin/marketplace.json` (its `ref` names the tag), and decision record 0075.
+- If wrong: fails loud for the first: the lead's `git rev-parse v<version>^{commit}` check after the release finds the tag missing or on another commit, before the owner updates. Silent for the second: a moved tag would name another commit, and the next update would install it unreviewed.
+- How to check: after a release is published, `git fetch origin --tags` and `git rev-parse v<version>^{commit}` print the release's merge commit. For the ruleset, never on this repository's release tags: on a scratch repository of the owner's with the same ruleset, push a new tag `v0.0.1` (it goes through), then move it (`git tag -f v0.0.1 HEAD~1`, `git push --force origin refs/tags/v0.0.1`) and delete it (`git push origin --delete v0.0.1`): GitHub refuses both.
 - Last confirmed: not yet confirmed.
 
 ## Anthropic account
