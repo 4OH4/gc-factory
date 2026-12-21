@@ -15,7 +15,6 @@ The cuts proposed here remove about 3,300 of the roles' 16,418 words, which is t
 - "Fired" rests only on catches recorded in `docs/REVIEW.md`, the milestone reports (including the Phase 5 draft, PR #371), the narrative, the [case study](case-studies/news-bot.md) and the decision records. A rule with "no record found" may still have prevented failures that nobody wrote down.
 - Word counts come from `tests/word_counts.py`. They cover `templates/CLAUDE.md`, the six briefs and `skills/lead-start` only, so each rule's share is an estimate.
 - Line estimates for the cut PRs are rough.
-- Where a recommendation depends on the driver question (#378, whether a script or the lead runs each delivery step), the row says so.
 
 **How to read the tables.**
 
@@ -131,7 +130,7 @@ Every agent in a project reads this file, so each word here is read by all six r
 | Run a batch: pace, long jobs, the workflow by name, two at most (`lead-start` step 4) | Usage overrun; a missed run | Cheap | Record 0012; Phase 5 friction (a run started after the owner asked the lead to finish) | About 600 words | Keep |
 | The escalation types, and what the lead does for each (`lead-start` step 4) | The lead mishandles an escalation | Cheap for most; matters for referrals | Phase 5: at least 7 stop-the-line events, handled | About 600 words, 250 of them on a failed second review (proposal finding 5) | Loosen: `gc-factory workflow` prints each type's steps when it reports one; the skill keeps the purpose and the limits; save about 440 words (groups 2 and 3) |
 | A time in a Phase Log note only from `date -u` at that moment, otherwise none (`lead-start` step 5) | An invented time in the log | Cheap | No record found | About 40 words | Loosen: say only "give no time; the note is stamped when written", saving about 25 words (group 3) |
-| Usage pauses with `CronCreate` (`lead-start` "Usage pauses") | A pause that never resumes, or one that runs past the owner's limit | Cheap: the owner's usage is not named in the statement | CC-04: cron jobs expire after seven days and use local time | 441 words | Loosen: the pause command prints the schedule to set; save about 250 words (group 3) |
+| Usage pauses with `CronCreate` (`lead-start` "Usage pauses") | A pause that never resumes, or one that runs past the owner's limit | Cheap: the owner's usage is not named in the statement | CC-04: recurring cron jobs expire after 30 days and use local time | 441 words | Loosen: the pause command prints the schedule to set; save about 250 words (group 3) |
 | What to do on each waiter exit, 0, 3, 4 and other (`lead-start` "When the waiter exits") | The lead misses a merge or an owner comment | Cheap | Record 0022: missed merges and idle PRs | 1,060 words, the largest section | Loosen: the waiter prints its exit's steps; the skill keeps one paragraph; save about 600 words (group 3) |
 | Idle shutdown (`lead-start`) | The lead sits idle and holds a session | Cheap | No record found | 213 words | Loosen: cut to the trigger and the one command; save about 110 words (group 3) |
 | Stop the waiter and cron, account for runs, write the handoff (`lead-finish`) | A run continues after the owner said stop | Matters for the owner's control of runs | Phase 5 friction: a run started after the owner asked the lead to finish | 705 words (not in the count) | Keep |
@@ -253,31 +252,45 @@ The order is:
 
 #378's usage-step change is its own task; the owner kept the workflow, so it went ahead.
 
+## Outcomes
+
+Every group was built. The owner answered the questions below on 2026-12-20 (#390), all as recommended, and the two groups that waited on those answers merged after them. The five core controls are unchanged.
+
+| Group | Task | Merged in | Result |
+|---|---|---|---|
+| 1. Step-agent briefs | #385 | PR #397 | Built. The review restored some limit-carrying words, so three briefs fell about 45 words short of their targets |
+| 2. Review of the head | #386 | PR #402, then PRs #406 and #410 | Built. Two follow-up fixes on the same path settled the rule: a review covers the head only through a `Checked at` line holding the head's full SHA (decision record 0072) |
+| 3. The lead's how-to into command output | #387 | PR #426, then PR #428 | Built, as `gc-factory steps <topic>` |
+| 4. The `CLAUDE.md` files and `docs/REVIEW.md` | #388 | PR #399 | Built. Rule 2's wording was restored to "a path that varies by project", which the first cut had narrowed |
+| 5. The `Checks done:` line for PRs with no code | #391 | PR #436 | Built, on the owner's yes to question 1 (decision record 0073) |
+| 6. This repo's checks | #392 | PR #435 | Built, on the owner's yes to questions 4 and 5 (decision record 0074) |
+| The usage reading in the first build agent | #378 | PR #411 | Built, after the owner kept the workflow |
+
 ## Questions for the owner
 
-Each question has a recommended answer and says what changes on a no. Apart from question 7, each asks whether to loosen a limit agents work under or to let agents decide what they can't today. Any later proposal to drop one of the reviewer's three tier checks that group 1 keeps, or to turn the name grep into a test against the owner's 2026-12-15 decision, belongs here too; this review proposes neither.
+Each question has a recommended answer and says what changes on a no, followed by the owner's answer. Apart from question 7, each asks whether to loosen a limit agents work under or to let agents decide what they can't today. Any later proposal to drop one of the reviewer's three tier checks that group 1 keeps, or to turn the name grep into a test against the owner's 2026-12-15 decision, belongs here too; this review proposes neither.
 
-1. **Should the gate require the `Checks done:` line only when a PR touches code or tests?** Recommended: yes. Red and mutation checks mean nothing for a documents-only PR, and the reviewer writes about 80 words to say so. On a no, group 5 is dropped and every review keeps the line.
-2. **Should the gate stop requiring a Delivery review comment, since `deliver` posts it just before it merges?** Recommended: no. It is the only record of who delivered, and `tier queue` reads it for Tier C stages. On a yes, one comment per PR goes, and `tier merge` run by hand no longer shows a delivery.
-3. **Should the workflow run a third review itself when the second fails?** Recommended: no. Record 0017's loops came from exactly that. On a yes, the lead's escalations fall by about one per failed second review, and loops return as a risk.
-4. **Should the milestone check cover the `silent` entries the release notes touch, plus the three oldest never confirmed, rather than all twenty?** Recommended: yes. On a no, the full sweep stays, and the next milestone needs about 20 live runs.
-5. **Should `claude plugin validate .` run at the release review rather than before every PR?** Recommended: yes. No catch is recorded, and the manifest changes only at a release. On a no, it stays a hand step per PR.
-6. **Should a later phase try Claude Code's sandbox for one batch, to see whether it can replace the file deny rules?** Recommended: yes, as a deferred item with the three tests above. On a no, the deny rules stay as they are, and `docs/RISKS.md` entries 2 and 5 stay open.
-7. **The release review stays as it is.** Recommended: keep. It is listed here because Phase 6's design says it is never dropped without the owner's answer. No change is proposed either way.
-8. **Should projects get a setup choice to turn off test-first or "no network in tests"?** Recommended: not in this phase. Add the questions to #377's setup only once a second project needs them. On a yes, `factory-init` gains a question, and the defaults stay on.
+1. **Should the gate require the `Checks done:` line only when a PR touches code or tests?** Recommended: yes. Red and mutation checks mean nothing for a documents-only PR, and the reviewer writes about 80 words to say so. On a no, group 5 is dropped and every review keeps the line. **Answer: yes** (group 5).
+2. **Should the gate stop requiring a Delivery review comment, since `deliver` posts it just before it merges?** Recommended: no. It is the only record of who delivered, and `tier queue` reads it for Tier C stages. On a yes, one comment per PR goes, and `tier merge` run by hand no longer shows a delivery. **Answer: no.**
+3. **Should the workflow run a third review itself when the second fails?** Recommended: no. Record 0017's loops came from exactly that. On a yes, the lead's escalations fall by about one per failed second review, and loops return as a risk. **Answer: no.**
+4. **Should the milestone check cover the `silent` entries the release notes touch, plus the three oldest never confirmed, rather than all twenty?** Recommended: yes. On a no, the full sweep stays, and the next milestone needs about 20 live runs. **Answer: yes** (group 6).
+5. **Should `claude plugin validate .` run at the release review rather than before every PR?** Recommended: yes. No catch is recorded, and the manifest changes only at a release. On a no, it stays a hand step per PR. **Answer: yes** (group 6).
+6. **Should a later phase try Claude Code's sandbox for one batch, to see whether it can replace the file deny rules?** Recommended: yes, as a deferred item with the three tests above. On a no, the deny rules stay as they are, and `docs/RISKS.md` entries 2 and 5 stay open. **Answer: yes, as a deferred item** (`docs/DEFERRED_WORK.md`).
+7. **The release review stays as it is.** Recommended: keep. It is listed here because Phase 6's design says it is never dropped without the owner's answer. No change is proposed either way. **Answer: keep.**
+8. **Should projects get a setup choice to turn off test-first or "no network in tests"?** Recommended: not in this phase. Add the questions to #377's setup only once a second project needs them. On a yes, `factory-init` gains a question, and the defaults stay on. **Answer: not in this phase.**
 
 ## #89's open recommendations
 
 These are the open recommendations in `docs/GOALS_AND_JUDGEMENT_PROPOSAL.md`.
 
-| Recommendation | Evidence for | Evidence against | Recommendation |
-|---|---|---|---|
-| 1. A Principles section in `docs/PROJECT_CONCEPT.md` | Rules here keep restating why (record 0069's test, cost before control); one home would let briefs point rather than repeat | Agents don't read the concept routinely; a new section adds words unless rows are cut to match | Adopt, at about 150 words, only alongside group 4's cuts |
-| 3. One copy of each goal | The rework rule has four homes and the harness rules four; rule 3 exists because copies drift (Phase 4, PR #17) | Rule 4 needs each brief to stand alone, so some copies are deliberate | Adopt for prose (groups 1 and 2), keeping one line per brief where the agent acts on it |
-| 4. README status | `README.md` "Status" still says "being extracted ... in three phases"; the plan now runs to Phase 6 | None | Adopt: a one-line fix in any next documents PR |
-| 5. A purpose paragraph for the lead skills, the architect and the reviewer | The lead's escalation text is long because it lists cases, not the aim (proposal finding 5); a purpose lets group 3 cut cases | Adds about 60 words per file | Adopt with group 3 and group 1, where the cases it replaces are cut |
-| 6. A shared stance in the template `CLAUDE.md`, and "Where the line sits" moved there | Every role reads the template, so one stance reaches all | The template is Tier C and the most-read file; every word costs six roles | Adopt only if group 4 cuts more than it adds; otherwise drop |
-| 8. The lead reads the concept and the current phase before checking a design or preparing a milestone | The owner's Phase 5 friction (risk averse and slow) is about the lead losing the aim; the concept is 573 words | The lead already reads the plan's phase in step 2 | Adopt: about 20 lead words in step 2, with #387 if answered before it starts (owner's answer in #390) |
+| Recommendation | Evidence for | Evidence against | Recommendation | Outcome |
+|---|---|---|---|---|
+| 1. A Principles section in `docs/PROJECT_CONCEPT.md` | Rules here keep restating why (record 0069's test, cost before control); one home would let briefs point rather than repeat | Agents don't read the concept routinely; a new section adds words unless rows are cut to match | Adopt, at about 150 words, only alongside group 4's cuts | Adopted (#429, PR #434) |
+| 3. One copy of each goal | The rework rule has four homes and the harness rules four; rule 3 exists because copies drift (Phase 4, PR #17) | Rule 4 needs each brief to stand alone, so some copies are deliberate | Adopt for prose (groups 1 and 2), keeping one line per brief where the agent acts on it | Adopted: the rule text cut in #385 and #386; the goal kept in the concept, with a matching copy in the method (#429, PR #434) |
+| 4. README status | `README.md` "Status" still says "being extracted ... in three phases"; the plan now runs to Phase 6 | None | Adopt: a one-line fix in any next documents PR | Adopted (#429, PR #434) |
+| 5. A purpose paragraph for the lead skills, the architect and the reviewer | The lead's escalation text is long because it lists cases, not the aim (proposal finding 5); a purpose lets group 3 cut cases | Adds about 60 words per file | Adopt with group 3 and group 1, where the cases it replaces are cut | Adopted (#430, PR #445) |
+| 6. A shared stance in the template `CLAUDE.md`, and "Where the line sits" moved there | Every role reads the template, so one stance reaches all | The template is Tier C and the most-read file; every word costs six roles | Adopt only if group 4 cuts more than it adds; otherwise drop | Adopted: it fitted in what group 4 cut (#431, PR #440) |
+| 8. The lead reads the concept and the current phase before checking a design or preparing a milestone | The owner's Phase 5 friction (risk averse and slow) is about the lead losing the aim; the concept is 573 words | The lead already reads the plan's phase in step 2 | Adopt: about 20 lead words in step 2, with #387 if answered before it starts (owner's answer in #390) | Adopted (#430, PR #445) |
 
 Recommendation 9 (review every rule against the cost of failure) is this document. Every row covers it. The rows that change most are the escalation types, the waiter exits, the harness rules, the reviewer's reading and the rework rule.
 
@@ -285,18 +298,18 @@ Recommendation 9 (review every rule against the cost of failure) is this documen
 
 The saving is measured in the words each role reads, as `tests/word_counts.py` counts them. The figures after the cuts are estimates for groups 1 to 4. They leave out #374, #377 and the answers to the questions, which may move them either way.
 
-| Role | Words today | After the cuts | Change |
-|---|---|---|---|
-| Template `CLAUDE.md` | 2,253 | About 1,670 | About −585 |
-| Architect | 1,686 | About 1,710 | About +25 (it gains the task-writing rules, and trims triage) |
-| Delivery manager | 1,220 | About 885 | About −335 |
-| Reviewer | 2,399 | About 2,000 | About −400 |
-| Test author | 937 | About 815 | About −120 |
-| Worker | 2,282 | About 1,830 | About −450 |
-| Lead (`lead-start`) | 5,641 | About 4,220 | About −1,420 |
-| **All** | **16,418** | **About 13,130** | **About −3,290 (20%)** |
+| Role | Words at the review | Estimate after the cuts | Measured at the milestone | Change measured |
+|---|---|---|---|---|
+| Template `CLAUDE.md` | 2,253 | About 1,670 | 1,923 | −330 |
+| Architect | 1,686 | About 1,710 (it gains the task-writing rules, and trims triage) | 1,820 | +134 |
+| Delivery manager | 1,220 | About 885 | 1,042 | −178 |
+| Reviewer | 2,399 | About 2,000 | 2,187 | −212 |
+| Test author | 937 | About 815 | 878 | −59 |
+| Worker | 2,282 | About 1,830 | 1,925 | −357 |
+| Lead (`lead-start`) | 5,641 | About 4,220 | 4,693 | −948 |
+| **All** | **16,418** | **About 13,130** | **14,468** | **−1,950 (12%)** |
 
-Phase 6's exit target is at least a fifth fewer role words, which means 13,134 or fewer. The estimate just meets it. The trim of the lead's step 2 in #387, about 100 words, is not in the figures above and gives a little slack.
+Phase 6's exit target was at least a fifth fewer role words, which means 13,134 or fewer, reported rather than required. The measured total, from `uv run python tests/word_counts.py --base 84e3069` at the milestone, is 14,468: 1,334 over the target. The cuts saved less than estimated, and work the owner chose added words back: the purpose paragraphs (#430: architect +51, reviewer +34, lead +79), the shared stance in the template (#431, at most 100 words) and the testing rule in two briefs (#449, +29 and +27).
 
 The cuts also save reading that `word_counts.py` doesn't count:
 

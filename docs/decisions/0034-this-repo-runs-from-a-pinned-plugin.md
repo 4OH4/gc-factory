@@ -1,6 +1,6 @@
 # 0034: This repo runs the factory from a pinned copy, and its plugin code is not Tier C
 
-- **Status:** Accepted; superseded in part (the pinned copy) by [0045](0045-this-repo-runs-from-the-installed-plugin.md)
+- **Status:** Accepted; superseded in part (the pinned copy) by [0045](0045-this-repo-runs-from-the-installed-plugin.md); amended by [0075](0075-releases-are-tagged-and-installed-from-the-tag.md), which makes `.claude-plugin/marketplace.json` this repo's one `[tiers] tier_c` entry
 - **Date:** 2026-11-30
 - **Related:** [0025](0025-plugin-code-protected-outside-the-repo.md), [0016](0016-cost-of-failure.md), [0003](0003-risk-tiers-from-the-diff-and-the-merge-gate.md); `CLAUDE.md` ("Cost of failure", "Workflow (this repo)"); `docs/AUTOMATION.md` ("Project-specific")
 

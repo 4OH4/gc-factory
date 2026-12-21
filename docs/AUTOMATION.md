@@ -621,3 +621,9 @@ How this repo, the plugin itself, applies the method. Everything above is the me
   - **Hardening a pattern list by rounds is a sign to remove it.** The test-only rework route needed five rounds and still had gaps; retiring it (record 0065) cost one review per rework.
   - **Brief the architect with the outcome, not a task per step.** The release work came back as six tasks for what the owner saw as two.
   - **A PR with no task gets no review.** The batch workflow takes only items tied to a task, so the lead files one before opening any PR.
+- **What Phase 6 taught** ([milestone report](milestones/phase-6.md)):
+  - **Cutting rules saves less than the estimate.** The rules review estimated a fifth fewer role words; the cuts gave 12%, because reviews restore words that carry limits and the owner's chosen additions add some back. Estimate a cut with slack, and report the figure rather than require it.
+  - **A gate rule hardened by rounds settles when the task states the rule.** Review coverage took three fixes (PRs #402, #406, #410). The third settled it by stating the rule meant to hold (a review that tries to name its commit and fails covers nothing) and asking the worker to check every comment format that reaches the code.
+  - **A hold the scripts don't know about isn't held.** The batch workflow merged a `docs/REVIEW.md` PR during the release hold, because the hold lived only in documents. A wait that matters belongs in the tool that would break it, or in a change that removes the need for it, as tagged releases did.
+  - **The lead's own task text needs the same checks as a PR.** Two false claims came from task text (#454, #358) and reached review. Check a task's claims about what the gate or the settings allow against the code before filing.
+  - **Measure where the tokens go, not only orchestration.** The reviewer spent about 724,000 tokens per merged PR, five times the step agents' share, and no target covered it.

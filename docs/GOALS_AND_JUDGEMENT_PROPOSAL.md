@@ -111,18 +111,18 @@ For each point where an agent has to judge something (what matters, what to skip
 
 ## Decisions so far
 
-The owner decided recommendations 2, 7 and 9 on 2026-12-05, and the rest on 2026-12-20 in task #390, each as the rules review recommended. Recommendations 2 and 7 are implemented (task #374).
+The owner decided recommendations 2, 7 and 9 on 2026-12-05, and the rest on 2026-12-20 in task #390, each as the rules review recommended. Every agreed recommendation is implemented.
 
 | # | Recommendation | Decision | Note |
 |---|---|---|---|
-| 1 | Principles section in the concept document | Agreed | Task #429, with 3 and 4 |
+| 1 | Principles section in the concept document | Agreed, implemented | Task #429, with 3 and 4 (PR #434) |
 | 2 | Judgement principle as a decision record | Agreed, implemented | Wording as proposed; record [0069](decisions/0069-a-rule-earns-its-place-by-the-cost-of-failure.md) (task #374) |
-| 3 | One copy of each goal | Agreed | Task #429; the repeated rule text was cut in tasks #385 and #386 |
-| 4 | README status | Agreed | Task #429 |
-| 5 | Purpose paragraph for the judgement roles | Agreed | Task #430, with 8: the lead's start skill, the architect and the reviewer, at most 60 words each |
-| 6 | Shared stance in the `CLAUDE.md` template | Agreed, as it fits in what task #388 cut | Task #431, at most 100 words; #388 cut the template by 456 |
+| 3 | One copy of each goal | Agreed, implemented with a change | The repeated rule text was cut in tasks #385 and #386. For the goal, the owner chose to keep it word for word in the concept's Purpose, with the method's copy reading the same (task #429, PR #434); no test compares the two |
+| 4 | README status | Agreed, implemented | Task #429 (PR #434) |
+| 5 | Purpose paragraph for the judgement roles | Agreed, implemented | Task #430 (PR #445), with 8: the lead's start skill, the architect and the reviewer, at most 60 words each |
+| 6 | Shared stance in the `CLAUDE.md` template | Agreed, as it fits in what task #388 cut; implemented | Task #431 (PR #440), at most 100 words; #388 cut the template by 456 |
 | 7 | Lead waives steps itself, unattended | Agreed, implemented | Record [0070](decisions/0070-the-lead-waives-a-process-step-itself.md), superseding 0021; method principle 8 and the lead's start and milestone skills (task #374) |
-| 8 | Lead reads the project's goals | Agreed | Task #430: before it checks a design and before it prepares a milestone |
+| 8 | Lead reads the project's goals | Agreed, implemented | Task #430 (PR #445): before it checks a design and before it prepares a milestone |
 | 9 | Simplify the incident-driven rules | Not pursued now | |
 
 ## What the review of the plugin in use looked for
