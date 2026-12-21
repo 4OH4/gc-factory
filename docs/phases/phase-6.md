@@ -127,8 +127,8 @@ No phase after 6 is planned. Three things this phase should not close off:
 
 ## What the human and agents need first
 
-- **The owner:** merge #374, #388, #413 and #414 and, when built, #391, #392, #377, #429, #431 and #359; before merging #358, create the `release tags` tag ruleset and add two permission rules (`gh release create` allowed, `gh release delete` denied), the steps its PR lists, then merge it once the lead has tagged the past releases; call a release once #374, #385 and #388 have merged, and another after #386 and #387, then update the installed plugin and restart Claude Code; for the demo, create one empty scratch repository on GitHub with a README (agents don't create repositories).
-- **Agents:** nothing new beyond #358's two permission rules, which the owner adds. No credentials, cloud set-up or CI job. The tests of #378, #387 and #412 need `node`, as the batch workflow's tests do.
+- **The owner:** merge #374, #388, #413 and #414 and, when built, #391, #392, #377, #429, #431 and #359; before merging #358, create the `release tags` tag ruleset and allow `gh release create`, the steps its PR lists, then merge it once the lead has tagged release 0.6.0; call a release once #374, #385 and #388 have merged, and another after #386 and #387, then update the installed plugin and restart Claude Code; for the demo, create one empty scratch repository on GitHub with a README (agents don't create repositories).
+- **Agents:** nothing new beyond #358's one permission rule, which the owner adds. No credentials, cloud set-up or CI job. The tests of #378, #387 and #412 need `node`, as the batch workflow's tests do.
 
 ## First point the human can use something
 
