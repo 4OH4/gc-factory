@@ -33,7 +33,7 @@ Recommendations 5 and 6 add words the roles read: up to about 180 for #430 and 1
 
 **The driver.** At Phase 5's sign-off (2026-12-20) the owner kept batches as the batch workflow, as the report recommended, and the token measure is taken again over this phase's batches. #378 (the first build agent takes the usage reading, so a task that needs no rework starts one step agent instead of two) is the first cut under that choice. #387's changes to `batch.js` are small (one retry), and `gc-factory steps` serves the lead under any driver.
 
-**Tagged releases (#358, #359)** stay filed only, on the owner's word of 2026-12-20, outside the exit until the owner says build.
+**Tagged releases (#358, #359)**, built on the owner's word of 2026-12-20. #358 is this repo's own release process: each release gets a `v<version>` tag and a GitHub release, the release review starts from the newest tag, and the marketplace entry points at the tag, so an update installs exactly the commit the owner reviewed and merges no longer wait for the owner's update. It is built before release 0.7.0, so that 0.7.0 is the first release installed from its tag. #359 offers projects the same at each milestone as a setup choice, off by default (`[release] at_milestone`), because a rule every project must follow is the rigid process the owner wants to avoid: a research repository or a continuously deployed service gains nothing from a version raise and a release page each phase. Its steps are printed by `gc-factory steps release`, so the milestone skill gains two short lines. This repo doesn't set the key: its own process is #358's.
 
 **Releases in this phase.** This repo runs the plugin installed in the owner's user scope, so a cut reaches no agent until a release and the owner's update. The lead proposes a release once #374, #385 and #388 have merged, so the next batches run on the shorter briefs, and another after #386 and #387, so the milestone's token measure reflects them.
 
@@ -57,7 +57,7 @@ On the owner's machine, with the plugin updated to the release that carries the 
 2. **The first-time setup.** #375 `init` writes a first test (merged); #376 the owner's answer on the settings file (answered A); #377 two forms, the setup check in `lead start`, the settings file in the setup PR, and a two-step handover (`needs-human`). Parent issue: #88 (part 2). *Demo:* steps 3 and 4.
 3. **Goals and judgement.** #374 the judgement principle and the lead's own waivers (`needs-human`, the owner merges it); #390 the owner's decisions on the review's loosenings and #89's recommendations 1, 3, 4, 5, 6 and 8 (answered); #429 the principles in the concept, one copy of each goal and the README's status (Tier C); #430 the judgement roles' purpose paragraphs and the lead reading the concept and current phase; #431 the shared stance in the template `CLAUDE.md` (`needs-human`). Parent issue: #89. *Demo:* step 6.
 4. **Phase 5's addressed items.** #413 the lead files a task before any PR it opens, and #414 a finish starts nothing (both `process`, `needs-human`); #412 the REVIEW.md-line step. No parent issue: each is one PR, and the Phase 5 report is their source. *Demo:* none of its own; the measures at the milestone (PRs the lead opened that reached the owner unreviewed, target 0; escalations from the REVIEW.md-line step that need no decision, target 0; starts after a finish request flagged by the owner, target 0).
-5. **Tagged releases.** #358 and #359, on hold until the owner says build. No parent issue while they are on hold.
+5. **Tagged releases.** #358 this repo's releases tagged and installed from the tag (`needs-human`, Opus); #359 a release at each milestone for projects, a setup choice off by default (`needs-human`). No parent issue: two tasks with no dependency between them. *Demo:* after release 0.7.0, `git ls-remote --tags origin` lists `v0.7.0` at the release's merge commit and the installed plugin's commit is that one; after the release that carries #359, `gc-factory steps release` in this repo prints `release: off`.
 
 ## Task graph
 
@@ -75,7 +75,8 @@ On the owner's machine, with the plugin updated to the release that carries the 
 #378 usage from the first build agent ── #412 REVIEW.md-line step (batch.js after #378)
 #413 lead files a task before its own PRs (process, needs-human; not beside #387)
 #414 a finish starts nothing (process, needs-human)
-#358, #359 tagged releases (on hold)
+#358 this repo's tagged releases (needs-human; Opus; before release 0.7.0)
+#359 projects' release at each milestone, a setup choice (needs-human)
 ```
 
 **Files each task touches, for batching.**
@@ -98,6 +99,8 @@ On the owner's machine, with the plugin updated to the release that carries the 
 | #412 | `scripts/workflows/batch.js` (the reviewer's prompt and `fileReviewMdLines()`), `tests/test_batch_workflow.py`, `tests/fixtures/workflow/`, `templates/docs/AUTOMATION.md` §7.4, `docs/REVIEW.md` (one line) |
 | #413 | `templates/docs/AUTOMATION.md` §5.1, `skills/lead-start/SKILL.md` (step 4, the carried-items line), `skills/factory-doctor/SKILL.md` (the two upgrade rows) |
 | #414 | `skills/lead-finish/SKILL.md` |
+| #358 | `tests/release_review.py`, `tests/test_release_review.py`, `tests/test_version.py`, `.claude-plugin/marketplace.json`, `.factory/config.toml` (`[tiers] tier_c`), `docs/AUTOMATION.md` ("Project-specific"), `CLAUDE.md` ("Cost of failure"), `docs/DEPENDENCY_ASSUMPTIONS.md`, record 0075 |
+| #359 | `scripts/gc_factory/config.py`, `scripts/gc_factory/steps.py`, `tests/test_config.py`, `tests/test_steps.py`, `skills/lead-milestone/SKILL.md`, `skills/factory-init/SKILL.md`, `templates/factory/config.toml`, `templates/docs/AUTOMATION.md` §4, `docs/CONFIGURATION.md`, `docs/ARCHITECTURE.md`, record 0076 |
 
 Every narrative entry is its own new file, so narrative entries share nothing. `docs/ARCHITECTURE.md` and `templates/docs/AUTOMATION.md` are shared by several tasks in different sections: the second to merge rebases.
 
@@ -105,25 +108,27 @@ Every narrative entry is its own new file, so narrative entries share nothing. `
 
 **Phase 5's items, for batching.** #414 shares no file with any open task or PR and can run in any batch. #412 shares `batch.js` and its tests with #378 (in a run when filed) and #387, so it runs after #378 merges and not in #387's batch; it shares `docs/REVIEW.md` with PR #399 (task 388), where the second to merge rebases. #413 shares `skills/lead-start/SKILL.md` and `templates/docs/AUTOMATION.md` with PR #381 (task 374; the "These steps are defaults" paragraph and §3) and with #387 (steps 1, 2, 4 and 5 and §6); #387 rewrites step 4, where #413 adds its sentence, so #413 doesn't run in #387's batch, and the second to merge rebases. #412 and #413 touch different sections of the method (§7.4 and §5.1).
 
+**Tagged releases, for batching.** #358 and #359 share no file, and no open task shares one with either, so they run in one batch. #358 goes before release 0.7.0: if 0.7.0 is called first, #358's PR tags it too and its marketplace `ref` names it.
+
 ## Contract changes and decision records
 
-- **Records.** 0069 (a rule earns its place by the cost of failure) and 0070 (the lead waives a process step itself, superseding 0021), both in #374; 0071 (`factory-init` writes the settings file at setup, amending 0027), in #377; 0072 (a review covers the head only by naming it, superseding the posted-after route in 0058 and 0065), in #386; 0073 (the `Checks done:` line only for code or tests), in #391; 0074 (a rolling sample of the register at each milestone, superseding 0049's cadence), in #392. #429, #430 and #431 need no record: #431's stance applies records 0020 and 0069. These numbers are reserved here, so parallel PRs don't take the same one (`docs/REVIEW.md`).
-- **Interfaces.** `setup.has_tests(root) -> bool` and a `first_test` parameter on `setup.file_map` (#375, merged); `lead.setup_failures(root) -> list[str]` and the `setup:` lines `gc-factory lead start` prints (#377); `tier.review_covers` narrowed, its signature unchanged (#386); `steps.TOPICS`, `steps.text(topic, reset=None)`, `steps.cron_after(reset, minutes=5)`, the command `gc-factory steps <topic> [--reset <time>]` and `status.do_lines(lines)` (#387); `tier.checks_statement_failure(review, needs_checks=True)` and `tier.touches_code_or_tests(paths, config)` (#391); the batch workflow's `TEST_AUTHOR` and `WORKER` answers gain an optional `usage` and the status `paused` (#378).
-- **Register.** #377 adds an entry for `AskUserQuestion` taking several questions in one call, with `multiSelect`.
+- **Records.** 0069 (a rule earns its place by the cost of failure) and 0070 (the lead waives a process step itself, superseding 0021), both in #374; 0071 (`factory-init` writes the settings file at setup, amending 0027), in #377; 0072 (a review covers the head only by naming it, superseding the posted-after route in 0058 and 0065), in #386; 0073 (the `Checks done:` line only for code or tests), in #391; 0074 (a rolling sample of the register at each milestone, superseding 0049's cadence), in #392; 0075 (releases tagged and installed from the tag), in #358; 0076 (projects can release at each milestone, a setup choice), in #359. #429, #430 and #431 need no record: #431's stance applies records 0020 and 0069. These numbers are reserved here, so parallel PRs don't take the same one (`docs/REVIEW.md`).
+- **Interfaces.** `setup.has_tests(root) -> bool` and a `first_test` parameter on `setup.file_map` (#375, merged); `lead.setup_failures(root) -> list[str]` and the `setup:` lines `gc-factory lead start` prints (#377); `tier.review_covers` narrowed, its signature unchanged (#386); `steps.TOPICS`, `steps.text(topic, reset=None)`, `steps.cron_after(reset, minutes=5)`, the command `gc-factory steps <topic> [--reset <time>]` and `status.do_lines(lines)` (#387); `release_review.last_release` from the newest `v*` tag, its signature unchanged, and the marketplace entry's `source` pinned by `ref` (#358); `[release] at_milestone`, `Config.release_at_milestone`, `steps.release_text(at_milestone, early_project)` and the topic `gc-factory steps release` (#359); `tier.checks_statement_failure(review, needs_checks=True)` and `tier.touches_code_or_tests(paths, config)` (#391); the batch workflow's `TEST_AUTHOR` and `WORKER` answers gain an optional `usage` and the status `paused` (#378).
+- **Register.** #377 adds an entry for `AskUserQuestion` taking several questions in one call, with `multiSelect`. #358 adds two: a `github` marketplace source with a `ref` installing that tag, and `gh release create` with a tag ruleset that refuses moving or deleting a tag.
 - **New document.** `docs/RULES_REVIEW.md` (#373, merged).
 
 ## Check against later phases
 
 No phase after 6 is planned. Three things this phase should not close off:
 
-- **Tagged releases (#358, #359).** They change how a release reaches projects and one line of "Cost of failure". No cut drops the release review of control code (`tests/release_review.py`, record 0059), which they rely on; #392 only adds `claude plugin validate .` to it, on the owner's yes.
+- **Tagged releases (#358, #359).** #358 changes how a release reaches this repo and the alpha-test project, and one line of "Cost of failure"; it relies on the release review of control code (`tests/release_review.py`, record 0059), which no cut drops; #392 only adds `claude plugin validate .` to it. #359 is off unless a project chooses it, so it changes nothing for a project that doesn't.
 - **The evaluation suite** (deferred, `docs/DEFERRED_WORK.md`). Its cases grade refusing unsafe merges and leaving the owner's decisions to the owner. #386 narrows what the gate accepts, which a case that relied on a review posted after the head would need to follow; a cut that removes a behaviour a case grades names the case in its PR, so the rework the suite already needs covers it.
 - **A Python driver**, which the owner didn't choose at Phase 5's sign-off but may if the token measure calls for it later. `gc-factory steps` serves the lead under any driver; #387's retry, #378 and #412 are the only changes tied to the workflow's step agents.
 
 ## What the human and agents need first
 
-- **The owner:** merge #374, #388, #413 and #414 and, when built, #391, #392, #377, #429 and #431; call a release once #374, #385 and #388 have merged, and another after #386 and #387, then update the installed plugin and restart Claude Code; for the demo, create one empty scratch repository on GitHub with a README (agents don't create repositories).
-- **Agents:** nothing new. No credentials, cloud set-up, CI job or allow-list entry. The tests of #378, #387 and #412 need `node`, as the batch workflow's tests do.
+- **The owner:** merge #374, #388, #413 and #414 and, when built, #391, #392, #377, #429, #431 and #359; before merging #358, create the `release tags` tag ruleset and allow `gh release create`, the steps its PR lists, then merge it once the lead has tagged release 0.6.0; call a release once #374, #385 and #388 have merged, and another after #386 and #387, then update the installed plugin and restart Claude Code; for the demo, create one empty scratch repository on GitHub with a README (agents don't create repositories).
+- **Agents:** nothing new beyond #358's one permission rule, which the owner adds. No credentials, cloud set-up or CI job. The tests of #378, #387 and #412 need `node`, as the batch workflow's tests do.
 
 ## First point the human can use something
 
@@ -131,7 +136,7 @@ No phase after 6 is planned. Three things this phase should not close off:
 
 ## Cost of failure
 
-No difference from the statement in `CLAUDE.md`, which Phase 5's report confirms for this phase. High-risk tasks, on Opus: #386 and #391 (the merge gate's conditions), #374 (it lets the lead decide what needs the owner today) and #377 (it changes who writes the permission settings). The owner merges #374, #391, #392, #413, #414, #377 and #431 (`needs-human`), #388 (Tier C: both `CLAUDE.md` files) and #429 (Tier C: the concept). #430 is Tier A by its files. #413 and #414 are `process` tasks, Tier C by the method, though their files alone classify Tier A or B here. #385 and #389 are Tier A, and #386, #387 and #412 Tier B, by their files; #386 tightens the gate, so the owner reviews it at the release.
+No difference from the statement in `CLAUDE.md`, which Phase 5's report confirms for this phase. High-risk tasks, on Opus: #386 and #391 (the merge gate's conditions), #374 (it lets the lead decide what needs the owner today), #377 (it changes who writes the permission settings) and #358 (it changes what every update installs, and a mistake there is silent). The owner merges #374, #391, #392, #413, #414, #377, #431, #358 and #359 (`needs-human`), #388 (Tier C: both `CLAUDE.md` files) and #429 (Tier C: the concept). #430 is Tier A by its files. #413 and #414 are `process` tasks, Tier C by the method, though their files alone classify Tier A or B here. #385 and #389 are Tier A, and #386, #387 and #412 Tier B, by their files; #386 tightens the gate, so the owner reviews it at the release.
 
 ## Decisions to confirm later
 
@@ -145,14 +150,15 @@ No difference from the statement in `CLAUDE.md`, which Phase 5's report confirms
 - **#388 moves the task-writing rules to the architect brief,** leaving one line in the template, though the lead also files tasks now and then; the issue form carries the shape. Undo: restore the section.
 - **#385 to #388 are agent-ready before #374 merges,** with shared files left to batching rather than dependencies, so the cuts don't wait on an owner merge. Undo: add `Depends on #374`.
 - **Outcomes recorded in `docs/RULES_REVIEW.md` at the milestone,** not by each cut task. Undo: each cut task updates its group's row.
-- **#88 and #89 are the parent issues** for epics 1 and 2 and epic 3; the releases epic has none while on hold. Undo: file separate epic issues.
+- **#88 and #89 are the parent issues** for epics 1 and 2 and epic 3; the releases epic has none, being two independent tasks. Undo: file separate epic issues.
 - **#374 builds #89's recommendations 2 and 7 ahead of the rest.** Undo: none needed now; #390 is answered.
 - **A first test at setup, not exit code 5 accepted (#375),** because it loosens nothing. Undo: delete the template, and the owner decides the exit-code option.
 - **#413 and #414 carry `needs-human`,** because the method makes `process` tasks Tier C and their files don't on this repo's tier rules. Undo: remove the label, and a batch's delivery step merges them as Tier A or B.
 - **#412 says "no new pattern" with an `accept` that names no task,** not a new judgement action, so neither answer schema changes; the note carries the lines, so a missed task number still reaches the lead. Undo: add an action to `JUDGEMENT`.
 - **#412 carries the method-upgrade `docs/REVIEW.md` line** Phase 5's review proposed, rather than its own task. Undo: move the line to a separate PR.
 - **#378's mechanism** (the first build agent takes the usage reading; a lowered limit holds later starts but not the agent that read it), from PR #259's follow-up. Undo: a step agent per task, as today.
-- **Record numbers 0069 to 0074 reserved** for #374, #377, #386, #391 and #392. Undo: renumber.
+- **Record numbers 0069 to 0076 reserved** for #374, #377, #386, #391, #392, #358 and #359. Undo: renumber.
+- **#358 and #359 keep `needs-human`** with `agent-ready`: the board needs only `agent-ready` to list a task as Ready, and the label routes each merge to the owner. Undo: none needed.
 - **Recommendation 6 (#431) fits in what #388 cut.** The owner's condition was "only if it fits in what #388 cut". #388 took the template from 2,253 words to 1,797 and added none to it, and #431 is capped at 100 words, so the template keeps at least 356 words of the cut. The stricter reading, that the phase's word target must still be met, would drop it: the roles read 14,051 words against 13,134 before #430 and #431. Undo: close #431, or revert its PR.
 - **#89's recommendations as three tasks, grouped by file** (#429 the plugin's documents, #430 the judgement roles, #431 the template). Undo: split #430 into recommendation 5 and recommendation 8.
 - **#430 and #431 wait for #391, and #430 for #377,** because they share a file each; #429 shares only `docs/ARCHITECTURE.md` with #391 and #377, in other sections, so it has no dependency. Undo: drop the `Depends on` lines and keep them out of one batch by hand.
