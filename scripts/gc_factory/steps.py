@@ -138,21 +138,22 @@ allowance.
     "release": """\
 In the report PR: raise the version wherever the project keeps it (such as `pyproject.toml`'s
 `[project] version`, `package.json`'s `version`, a `__version__`) to the next minor version after
-the newest `v*` tag (`git tag --list 'v*' --sort=-v:refname`), or `0.1.0` with no tag. A project
-with no version file only tags. Start "What was built" with `Release: v<version>`. With
-`[milestones] sign_off = "none"`, a version file that makes the report PR Tier C goes in the
-second PR, and the release waits for that PR's merge: note the pending release in the Phase Log, so
-it publishes when that PR merges.
+the higher of the newest `v*` tag (`git tag --list 'v*' --sort=-v:refname`) and the version the
+project already declares, or `0.1.0` with neither. A project with no version file only tags. Start
+"What was built" with `Release: v<version>`. With `[milestones] sign_off = "none"`, a version file
+that makes the report PR Tier C goes in the second PR, and the release waits for that PR's merge:
+note the pending release where you will read it when that PR merges (the owner-notes task, or the
+next phase's log), not in this phase's log, which the report PR closes.
 
-Once it merges: run `gh release create v<version> --target <the full SHA of the merge commit
-that raised the version> --title v<version> --notes-file <file>`, the notes being the report's
-"What was built" and its link. Then `git fetch origin --tags`, check
-`git rev-parse v<version>^{commit}` is that commit, and record the release in the Phase Log. If a
-workflow in `.github/workflows/` runs on an event that creating a tag and release fires (`release`
-or `create` under `on:`, `tags:` under `push:`, or a `push` with no `branches:` or `tags:` filter,
-as in `on: push` or `on: [push, ...]`), or the command is refused, give the owner the command
-instead. Never move or
-delete a tag: a wrong release is followed by a patch release.
+Once it merges, first check `.github/workflows/`: if a workflow runs on an event that creating a
+tag and release fires (`release` or `create` under `on:`, `tags:` under `push:`, or a `push` with
+no `branches:` or `tags:` filter, as in `on: push` or `on: [push, ...]`), give the owner the
+command below instead of running it. Otherwise run `gh release create v<version> --target <the
+full SHA of the merge commit that raised the version> --title v<version> --notes-file <file>`, the
+notes being the report's "What was built" and its link. If the command is refused, give the owner
+the command. Then `git fetch origin --tags`, check `git rev-parse v<version>^{commit}` is that
+commit, and record the release in the Phase Log. Never move or delete a tag: a wrong release is
+followed by a patch release.
 
 A release the owner asks for mid-phase takes the same steps, as a patch raise in a PR of its
 own.""",
@@ -266,6 +267,8 @@ def main(argv: list[str] | None = None) -> None:
             gate = config.load_for_gate()
         except config.ConfigError as err:
             print(release_text(None, False, config.gate_error(err)))
+        except SystemExit as err:  # gh failed while reading the default branch
+            print(release_text(None, False, str(err.code or "gh failed")))
         else:
             print(release_text(gate.release_at_milestone, gate.early_project))
         return

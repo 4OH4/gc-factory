@@ -224,7 +224,7 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 
 **CC-29. `AskUserQuestion` takes up to four questions in one call, each with two to four options, and a question with `multiSelect: true` lets the owner choose any number of its options.**
 - How solid: undocumented outside the tool's own description and parameters, which is where these limits are stated; not observed for this entry.
-- Relied on by: `skills/factory-init/SKILL.md` (step 3: the four setting questions in one form, the autonomy settings as a `multiSelect` question; step 7: the offers as one `multiSelect` question of up to four options, or a yes-or-no question when only one applies, beside the settings and formatting questions).
+- Relied on by: `skills/factory-init/SKILL.md` (step 3: the four setting questions in one form, the optional settings as a `multiSelect` question; step 7: the offers as one `multiSelect` question of up to four options, or a yes-or-no question when only one applies, beside the settings and formatting questions).
 - If wrong: fails loud. A call over the limit is refused, and the skill asks the questions in more than one call; a form without `multiSelect` shows the owner single choices, which the owner sees.
 - How to check: in a session with the plugin, run `/gc-factory:factory-init` in a scratch repository created with a README, and count the forms and the questions in each; or ask the model to call `AskUserQuestion` with four questions, one of them `multiSelect` with four options, and see the form.
 - Last confirmed: not yet confirmed.
