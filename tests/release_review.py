@@ -5,11 +5,12 @@ Reads git history only, with no network call. The owner reviews the control code
 with the rule tests that were added, removed or changed named: a removed or rewritten test is the
 quiet way a rule gets loosened. Usage:
 
+    git fetch origin --tags
     uv run python tests/release_review.py [--since <ref>] [--until origin/main] [--diff <file>]
 
-The last release is the newest commit on the main line (first parents) of `--until` whose change
-to `.claude-plugin/plugin.json` alters its `"version"`; for a merge, the commit inside it that
-made the change.
+Fetch the tags first: the last release is found from the newest release tag (`v<version>`)
+reachable from `--until`, unless a release merged after that tag and is not tagged yet (see
+`last_release`).
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from __future__ import annotations
 import argparse
 import ast
 import json
+import re
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -24,6 +26,8 @@ from fnmatch import fnmatch
 from pathlib import Path
 
 MANIFEST = ".claude-plugin/plugin.json"
+# A release tag: `v` and three numbers, optionally a pre-release suffix such as `-rc.1`.
+RELEASE_TAG = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?")
 PLUGIN_DIRS = (
     ".claude-plugin/",
     "scripts/",
@@ -92,6 +96,7 @@ AREAS: tuple[Area, ...] = (
             "scripts/gc_factory/doctor.py",
             "templates/settings/*",
             "hooks/*",
+            ".claude-plugin/marketplace.json",
         ),
         (
             "tests/test_setup.py",
@@ -100,6 +105,7 @@ AREAS: tuple[Area, ...] = (
             "tests/test_hook.py",
             "tests/test_hooks.py",
             "tests/test_doctor_*.py",
+            "tests/test_version.py",
         ),
     ),
     Area(
@@ -162,6 +168,59 @@ def _version_at(rev: str, cwd: Path) -> str | None:
 
 
 def last_release(until: str, cwd: Path) -> str | None:
+    """The commit the last release starts from, as seen from `until`.
+
+    1. The release tag: the commit of the newest tag reachable from `until` whose name is
+       `v<digits>.<digits>.<digits>`, optionally with a pre-release suffix such as `-rc.1`.
+       Other tags (`gc-factory--v0.3.0`, `nightly`) and tags not reachable from `until` are
+       ignored.
+    2. The version bump: what `_last_bump` finds.
+    3. With no release tag, the bump; with no bump, the tag. Otherwise the bump only when it is
+       not an ancestor of the tag's commit, that is, a release merged after the newest tag and
+       not tagged yet; else the tag's commit.
+    """
+    tag_commit = _release_tag_commit(until, cwd)
+    bump = _last_bump(until, cwd)
+    if tag_commit is None or bump is None:
+        return tag_commit or bump
+    if _is_ancestor(bump, tag_commit, cwd):
+        return tag_commit
+    return bump
+
+
+def _release_tag_commit(until: str, cwd: Path) -> str | None:
+    """The commit of the newest release tag reachable from `until`, or None."""
+    excluded: list[str] = []
+    while True:
+        done = subprocess.run(
+            ["git", "describe", "--tags", "--abbrev=0", "--match", "v[0-9]*"]
+            + [f"--exclude={name}" for name in excluded]
+            + [until],
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        name = done.stdout.strip()
+        if done.returncode != 0 or not name:
+            return None  # no tag matches
+        if RELEASE_TAG.fullmatch(name):
+            sha = git(cwd, "rev-list", "-n", "1", f"refs/tags/{name}", check=False)
+            return sha.strip() or None
+        excluded.append(name)  # `v2-beta`, say: look past it to an older release tag
+
+
+def _is_ancestor(older: str, newer: str, cwd: Path) -> bool:
+    done = subprocess.run(
+        ["git", "merge-base", "--is-ancestor", older, newer],
+        cwd=cwd,
+        capture_output=True,
+        check=False,
+    )
+    return done.returncode == 0
+
+
+def _last_bump(until: str, cwd: Path) -> str | None:
     """The commit that bumped the version, found on the main line of `until`.
 
     Commits inside a merged PR branch are not releases, even if one of them changes the version
