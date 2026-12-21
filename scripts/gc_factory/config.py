@@ -245,6 +245,12 @@ DEFAULTS: dict[str, Any] = {
         "first_look_minutes": 60,
         "late_look_minutes": 30,
     },
+    "release": {
+        # Owner-set. true makes each milestone a release: the report PR raises the version and,
+        # once it merges, the lead tags the merge commit and publishes a GitHub release
+        # (`gc-factory steps release`). Not while [tiers] early_project is on.
+        "at_milestone": False,
+    },
     "branch_protection": {
         # Owner-set: true, false or unset (None). Either value records that the owner chose
         # protection; true lets repository admins bypass it. Unset means no bypass, and
@@ -345,6 +351,10 @@ class Config:
     @property
     def early_project(self) -> bool:
         return self.data["tiers"]["early_project"] is True
+
+    @property
+    def release_at_milestone(self) -> bool:
+        return self.data["release"]["at_milestone"] is True
 
     def tier_c_docs(self) -> tuple[str, ...]:
         """The [docs] keys of the documents the human owns. The milestone reports leave them
