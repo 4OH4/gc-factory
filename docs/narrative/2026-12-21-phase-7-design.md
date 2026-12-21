@@ -1,0 +1,9 @@
+## 2026-12-21: Phase 7 designed: refinement and efficiency
+
+The owner set Phase 7's goal on 2026-12-21: refinement and incorporation of operational feedback to improve performance and efficiency, with the plugin largely stable. The plan gains a Phase 7 entry and the design is in [phases/phase-7.md](phases/phase-7.md).
+
+The design started from where Phase 6's tokens went. The reviewer spent about 527,000 weighted tokens a review, mostly rereading a context that grew to about 115,000 tokens over some 33 turns. Step agents spent about 47,000 each, almost all of it starting context for a single command. The lead averaged about 167,000 tokens of context a turn. So the phase trims the reviewer's reading and turns (a `process` task the owner merges), gives step agents a shell-only agent type, cuts the lead's start skill to 3,700 words, and records the larger lever, a fresh lead context per batch, as deferred work, because the lead can't clear its own context. Each change has its own measure and is kept or reverted on it at the milestone. A release mid-phase lets the later batches measure them.
+
+The phase also takes the Phase 6 report's other two items, the doctor's warning on allow rules the owner has already confirmed and the stale documents, and starts a watch-only trial of Codex as a second reviewer. Codex reviews each PR through its own automatic review, which the owner turns on, so nothing in the factory posts to it. A new command records each review's outcome from structured fields only, and no agent acts on the bot's text (decision record 0077, reserved). The owner decided `CLAUDE.md` stays as it is, with no `AGENTS.md`.
+
+"Merging several PRs more efficiently", due at this milestone, isn't taken in: Phase 6's two clashes cost about one review each, less than any option would cost to build.
