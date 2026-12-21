@@ -149,6 +149,18 @@ def test_the_release_topic_reads_the_default_branchs_config(
     assert out.splitlines()[0] == ("release: on" if enabled else "release: off")
 
 
+def test_the_release_topic_passes_early_project_from_the_default_branchs_config(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config = config_mod.parse(
+        "[release]\nat_milestone = true\n[tiers]\nearly_project = true\n"
+    )
+    monkeypatch.setattr(config_mod, "load_for_gate", lambda cwd=None: config)
+    code, out = run(["release"], capsys)
+    assert code == 0
+    assert out.splitlines()[0] == "release: none"
+
+
 def test_an_unreadable_default_branch_config_means_no_release_with_the_reason(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

@@ -3,8 +3,8 @@
 The lead's start skill keeps each case's purpose and its limits and names a topic here for the
 how-to, so a session that never meets the case never reads it. For a usage pause, `--reset`
 takes the reset time as `gc-factory usage` printed it (local time with its offset) and the
-output includes the one-shot check's `CronCreate` call. Read-only; nothing here reads GitHub except the topic `release`, which reads the default
-branch's config as the merge gate does.
+output includes the one-shot check's `CronCreate` call. Read-only; nothing here reads GitHub except
+the topic `release`, which reads the default branch's config as the merge gate does.
 """
 
 from __future__ import annotations
@@ -141,14 +141,17 @@ In the report PR: raise the version wherever the project keeps it (such as `pypr
 the newest `v*` tag (`git tag --list 'v*' --sort=-v:refname`), or `0.1.0` with no tag. A project
 with no version file only tags. Start "What was built" with `Release: v<version>`. With
 `[milestones] sign_off = "none"`, a version file that makes the report PR Tier C goes in the
-second PR, and the release waits for that PR's merge.
+second PR, and the release waits for that PR's merge: note the pending release in the Phase Log, so
+it publishes when that PR merges.
 
 Once it merges: run `gh release create v<version> --target <the full SHA of the merge commit
 that raised the version> --title v<version> --notes-file <file>`, the notes being the report's
 "What was built" and its link. Then `git fetch origin --tags`, check
 `git rev-parse v<version>^{commit}` is that commit, and record the release in the Phase Log. If a
-workflow in `.github/workflows/` runs on a release or a tag (`release` under `on:`, or `tags:`
-under `push:`), or the command is refused, give the owner the command instead. Never move or
+workflow in `.github/workflows/` runs on an event that creating a tag and release fires (`release`
+or `create` under `on:`, `tags:` under `push:`, or a `push` with no `branches:` or `tags:` filter,
+as in `on: push` or `on: [push, ...]`), or the command is refused, give the owner the command
+instead. Never move or
 delete a tag: a wrong release is followed by a patch release.
 
 A release the owner asks for mid-phase takes the same steps, as a patch raise in a PR of its
