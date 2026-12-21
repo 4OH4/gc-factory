@@ -214,6 +214,20 @@ def test_a_release_merged_after_the_newest_tag_and_not_yet_tagged_wins(
     assert release_review.last_release("HEAD", repo.path) == bump
 
 
+def test_a_release_tag_with_no_version_change_in_history_is_the_release(
+    tmp_path: Path,
+) -> None:
+    bare = Repo(tmp_path)
+    bare.write("docs/a.md", "x\n")
+    bare.commit("initial")
+    bare.tag("v0.1.0")
+    bare.write("docs/b.md", "y\n")
+    bare.commit("later")
+    assert release_review.last_release("HEAD", bare.path) == bare.git(
+        "rev-parse", "v0.1.0^{commit}"
+    )
+
+
 @pytest.mark.parametrize("name", ["gc-factory--v0.3.0", "nightly"])
 def test_a_tag_not_named_for_a_release_is_ignored(repo: Repo, name: str) -> None:
     release = release_sha(repo)
