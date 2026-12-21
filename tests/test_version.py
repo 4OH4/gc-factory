@@ -58,7 +58,7 @@ def pin_problem(entry: dict) -> str | None:
         return f"the source is not a github object: {source!r}"
     repo = urlparse(entry.get("homepage", "")).path.strip("/")
     if source.get("repo") != repo:
-        return f"the source's repo {source.get('repo')!r} is not the homepage's {repo!r}"
+        return f"the source's repo {source.get('repo')!r} is not the homepage's"
     if "sha" in source:
         return "the source has a sha: an update would install that commit, not the tag"
     return None
