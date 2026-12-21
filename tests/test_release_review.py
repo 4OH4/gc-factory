@@ -73,6 +73,9 @@ class Repo:
     def sha(self) -> str:
         return self.git("rev-parse", "HEAD")
 
+    def tag(self, name: str, rev: str = "HEAD") -> None:
+        self.git("tag", name, rev)
+
 
 def manifest(version: str, extra: str = "") -> str:
     return f'{{"name": "x", "version": "{version}"{extra}}}\n'
@@ -168,6 +171,66 @@ def test_last_release_through_a_release_merge_is_the_bump_inside_it(
         "release-0-5-0",
     )
     assert release_review.last_release("HEAD", repo.path) == bump
+
+
+def release_merge(repo: Repo, number: int, version: str) -> tuple[str, str]:
+    """Merge a release PR that raises the version: (the bump inside it, the merge)."""
+    repo.pr(
+        number, f"release {version}", {".claude-plugin/plugin.json": manifest(version)}
+    )
+    return repo.git("rev-parse", "HEAD^2"), repo.sha()
+
+
+def later_pr(repo: Repo, number: int) -> None:
+    repo.pr(
+        number, "fix(tier): later", {"scripts/gc_factory/tier.py": f"A = {number}\n"}
+    )
+
+
+@pytest.mark.parametrize("name", ["v0.5.0", "v0.5.0-rc.1"])
+def test_last_release_is_the_merge_the_newest_release_tag_names(
+    repo: Repo, name: str
+) -> None:
+    _, merge = release_merge(repo, 60, "0.5.0")
+    repo.tag(name)
+    later_pr(repo, 61)
+    assert release_review.last_release("HEAD", repo.path) == merge
+
+
+def test_last_release_is_the_newer_of_two_release_tags(repo: Repo) -> None:
+    release_merge(repo, 62, "0.5.0")
+    repo.tag("v0.5.0")
+    _, newer = release_merge(repo, 63, "0.6.0")
+    repo.tag("v0.6.0")
+    assert release_review.last_release("HEAD", repo.path) == newer
+
+
+def test_a_release_merged_after_the_newest_tag_and_not_yet_tagged_wins(
+    repo: Repo,
+) -> None:
+    release_merge(repo, 64, "0.5.0")
+    repo.tag("v0.5.0")
+    bump, _ = release_merge(repo, 65, "0.6.0")
+    assert release_review.last_release("HEAD", repo.path) == bump
+
+
+@pytest.mark.parametrize("name", ["gc-factory--v0.3.0", "nightly"])
+def test_a_tag_not_named_for_a_release_is_ignored(repo: Repo, name: str) -> None:
+    release = release_sha(repo)
+    later_pr(repo, 66)
+    repo.tag(name)
+    assert release_review.last_release("HEAD", repo.path) == release
+
+
+def test_a_release_tag_on_a_branch_not_merged_is_ignored(repo: Repo) -> None:
+    release = release_sha(repo)
+    repo.git("checkout", "-q", "-b", "side")
+    repo.write("docs/side.md", "x\n")
+    repo.commit("side work")
+    repo.tag("v0.5.0")
+    repo.git("checkout", "-q", "main")
+    later_pr(repo, 67)
+    assert release_review.last_release("HEAD", repo.path) == release
 
 
 def test_removed_and_changed_tests_are_named_before_added(repo: Repo) -> None:
@@ -373,6 +436,8 @@ def test_only_a_shared_helper_changing_is_still_reported(repo: Repo) -> None:
         ("tests/test_board_status.py", "Whose text agents act on"),
         ("scripts/gc_factory/doctor.py", "Permissions, hooks and upgrades"),
         ("tests/test_doctor_claude_size.py", "Permissions, hooks and upgrades"),
+        (".claude-plugin/marketplace.json", "Permissions, hooks and upgrades"),
+        ("tests/test_version.py", "Permissions, hooks and upgrades"),
         ("scripts/gc_factory/workflow.py", "The merge gate and tiers"),
         ("tests/test_workflow_commands.py", "The merge gate and tiers"),
         ("scripts/workflows/batch.js", "The merge gate and tiers"),
