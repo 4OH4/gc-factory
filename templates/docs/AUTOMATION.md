@@ -85,6 +85,8 @@ The report lives at `docs/milestones/phase-<n>.md`, following the skeleton `docs
 - **Next phase:** proposed goal, and anything found this phase that changes the plan.
 - **Cost of failure:** the lead's statement for the next phase, and what changed (§6). Merging the report confirms it.
 
+**Releases.** Off by default: a project with no users of a version gains nothing from one, and a continuously deployed service ships every merge. With `[release] at_milestone = true` (owner-set, read from the default branch), each milestone is a release: the report PR raises the version where the project keeps it (a project with none only tags), and after it merges the lead tags the merge commit `v<version>` and publishes a GitHub release. There is none while early-project tiers are on. When a project workflow runs on releases or tags, the owner publishes. Tags are never moved. `gc-factory steps release` prints the steps.
+
 By default (`[milestones] sign_off = "owner"`), sign-off is always a positive confirmation from the human. Nothing moves on automatically, and no time limit or waiting period applies to a milestone review. Where an exit criterion mentions elapsed time, such as "runs hourly for a week", the report gives the evidence so far, and the human judges when it's enough. Fixes during the review go through Gear 2 as normal.
 
 **Sign-off turned off.** For a low-risk project the owner runs with no oversight, the owner can set `[milestones] sign_off = "none"` in `.factory/config.toml`. That file is Tier C and the gate reads it from the default branch, so agents can't turn it on. The lead still runs the demo and writes the report, but:

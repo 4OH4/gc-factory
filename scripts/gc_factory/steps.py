@@ -3,7 +3,8 @@
 The lead's start skill keeps each case's purpose and its limits and names a topic here for the
 how-to, so a session that never meets the case never reads it. For a usage pause, `--reset`
 takes the reset time as `gc-factory usage` printed it (local time with its offset) and the
-output includes the one-shot check's `CronCreate` call. Read-only; nothing here reads GitHub.
+output includes the one-shot check's `CronCreate` call. Read-only; nothing here reads GitHub except
+the topic `release`, which reads the default branch's config as the merge gate does.
 """
 
 from __future__ import annotations
@@ -134,6 +135,27 @@ allowance.
 - `resume after the reset`: schedule a one-shot check for a few minutes after the weekly reset.
   {_PAUSE_CHECK} If `CronCreate` refuses a check that far ahead, wait for the owner as in the
   default case. Tell the owner the pause and the time it resumes, and note both in the handoff.""",
+    "release": """\
+In the report PR: raise the version wherever the project keeps it (such as `pyproject.toml`'s
+`[project] version`, `package.json`'s `version`, a `__version__`) to the next minor version after
+the newest `v*` tag (`git tag --list 'v*' --sort=-v:refname`), or `0.1.0` with no tag. A project
+with no version file only tags. Start "What was built" with `Release: v<version>`. With
+`[milestones] sign_off = "none"`, a version file that makes the report PR Tier C goes in the
+second PR, and the release waits for that PR's merge: note the pending release in the Phase Log, so
+it publishes when that PR merges.
+
+Once it merges: run `gh release create v<version> --target <the full SHA of the merge commit
+that raised the version> --title v<version> --notes-file <file>`, the notes being the report's
+"What was built" and its link. Then `git fetch origin --tags`, check
+`git rev-parse v<version>^{commit}` is that commit, and record the release in the Phase Log. If a
+workflow in `.github/workflows/` runs on an event that creating a tag and release fires (`release`
+or `create` under `on:`, `tags:` under `push:`, or a `push` with no `branches:` or `tags:` filter,
+as in `on: push` or `on: [push, ...]`), or the command is refused, give the owner the command
+instead. Never move or
+delete a tag: a wrong release is followed by a patch release.
+
+A release the owner asks for mid-phase takes the same steps, as a patch raise in a PR of its
+own.""",
 }
 
 SUMMARIES = {
@@ -153,6 +175,7 @@ SUMMARIES = {
     "orphan": "an open PR that no running workflow run holds",
     "pause-5h": "a 5-hour usage pause (--reset TIME gives the check's schedule)",
     "pause-weekly": "a weekly usage pause (--reset TIME gives the check's schedule)",
+    "release": "the milestone's release, if `[release] at_milestone` is on",
 }
 SCHEDULED = ("pause-5h", "pause-weekly")
 
@@ -181,6 +204,26 @@ def text(topic: str, reset: str | None = None) -> str:
             f"month):\n  cron: {cron}\n  recurring: false\n  prompt: {CHECK_PROMPT}"
         )
     return body
+
+
+def release_text(
+    at_milestone: bool | None, early_project: bool, reason: str = ""
+) -> str:
+    """The release topic. `at_milestone` None means the setting couldn't be read."""
+    if at_milestone is not True:
+        off = (
+            "release: off\nNo version raise, tag or release at milestones "
+            "(`[release] at_milestone` is off)."
+        )
+        if at_milestone is None:
+            off += f"\nThe setting couldn't be read from the default branch: {reason}."
+        return off
+    if early_project:
+        return (
+            "release: none\nEarly-project tiers are on, so this milestone has no release. "
+            "Say so in the report's 'What was built'."
+        )
+    return "release: on\n" + TOPICS["release"].strip()
 
 
 def listing() -> str:
@@ -218,4 +261,12 @@ def main(argv: list[str] | None = None) -> None:
         and config.load().data["limits"]["weekly_resume"] is not True
     ):
         reset = None  # only `resume after the reset` schedules a check
+    if args.topic == "release":
+        try:
+            gate = config.load_for_gate()
+        except config.ConfigError as err:
+            print(release_text(None, False, config.gate_error(err)))
+        else:
+            print(release_text(gate.release_at_milestone, gate.early_project))
+        return
     print(text(args.topic, reset))

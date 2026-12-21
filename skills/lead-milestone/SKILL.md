@@ -23,6 +23,7 @@ Every document except the narrative (`docs/PROJECT_NARRATIVE.md` and the entry f
    - **Goal check:** the exit criterion and the evidence that it is met. Where a criterion mentions elapsed time, give the evidence so far. The human judges when it's enough. **With `none`:** you judge whether the evidence is enough, and say why in the report.
    - **Decisions to confirm:** every `Confirm later` item from the Phase Log, with its reason and how to undo it, and every `Waived:` note there, with its reason, as a waived step the human can reverse. Give any follow-up still undecided a state; carried forward is fine.
    - **What was built:** a short summary, with links to the PRs agents merged (`label:agent-merged`).
+   - **Release:** run `gc-factory steps release` and follow what it prints for the report PR.
    - **Deferred work:** review `docs/DEFERRED_WORK.md` at every milestone. Each entry due for a look gets a status: address, accept (with the reason), or stays deferred (with a new date to look again). Remove resolved entries from the file.
    - **Risks and parked work:** anything unresolved, any PR the review process could not clear, anything carried forward to the next phase, and any cloud resources still running.
      Copy each of the phase's `**Accepted risk:**` notes from the Phase Log into the known-risks document (`gc-factory config get docs.risks` prints its path) as a numbered entry. Check every entry already there against the phase's merged PRs and its "Would close it" line, and remove one that a merged change has closed, with a narrative entry. List the entries added and removed here. The document goes in the report PR; with `none` too, which keeps that PR Tier B.
@@ -56,5 +57,6 @@ Sign-off is the human merging the report PR. Nothing moves on automatically, and
 Once it is merged:
 1. Close the phase: close its GitHub milestone and move carried tasks to the next phase's milestone.
 2. Open a `process` task for each process change the report marked **address** that the human didn't reject, at most three per phase (an addressed item past the limit is already in `docs/DEFERRED_WORK.md`; an addressed product change is a normal task), stating what should improve and which measure shows it. `process` tasks follow the normal tier rules, so changes to the automation are Tier C. **With `none`**, those wait for the owner and don't block building.
-3. Check that each **defer**red item has its entry in `docs/DEFERRED_WORK.md`.
-4. Go back to `/gc-factory:lead-start` step 2 for the next phase.
+3. If the report starts 'What was built' with a release version, publish it: the after-merge steps of `gc-factory steps release`.
+4. Check that each **defer**red item has its entry in `docs/DEFERRED_WORK.md`.
+5. Go back to `/gc-factory:lead-start` step 2 for the next phase.

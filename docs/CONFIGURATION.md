@@ -169,6 +169,14 @@ For projects that score output quality with a command (an extraction benchmark, 
 |---|---|---|
 | `setup_command` | `""` | Run in the main checkout by `gc-factory lead start` and `finish`, for example `uv sync`. Read from the default branch as the merge gate reads it, never from the working copy, so an uncommitted edit, an unpushed commit or another branch checked out doesn't change what runs; both commands warn when the working copy names a different command. If the default branch can't be read, or has no config file yet, nothing runs and both say why. Owner-set: the file is Tier C |
 
+## `[release]`
+
+Whether each milestone is a release (decision record [0076](decisions/0076-projects-can-release-at-each-milestone.md)). The section is commented out in the template.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `at_milestone` | `false` | `true` makes each milestone a release: the report PR raises the version, and once it merges the lead tags the merge commit `v<version>` and publishes a GitHub release (`gc-factory steps release` prints the steps). Read from the default branch, as the merge gate reads its rules; an unreadable read means no release. No release while `[tiers] early_project` is on. Owner-set: `.factory/config.toml` is Tier C |
+
 ## `[watch]`
 
 For jobs that run for hours outside any agent, such as a long training run a worker launched detached. `gc-factory watch` (decision record [0055](decisions/0055-watch-long-jobs-with-a-script.md)) polls the project's status command from a background command, so a healthy job costs no model turns and a finish or a crash wakes the lead. The section is commented out in the template; set it when a project needs it.
