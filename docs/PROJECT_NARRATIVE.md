@@ -810,3 +810,198 @@ The release task for 0.6.0 (PR #364) said in its notes that the owner merges it,
 ## 2026-12-20: The tidy step removes merged worktrees with their leftover files
 
 `lead start` and `lead finish` could not remove a merged worktree that still held uncommitted files, because the tidy step never forced a removal and the settings deny `--force` to agents. They printed a command for the owner to paste, and worktrees piled up between pastes. The owner decided that an agent must commit its work at the end of a task, so files left in a merged worktree are not needed, and that saving them first would only build up a different kind of junk. The tidy step now removes each unlocked, merged worktree with no rebase, merge or cherry-pick in progress, using one `--force` when it holds leftover files, which still refuses a locked worktree. Unmerged, locked and mid-operation worktrees are kept and listed as before, and the owner's command appears only when a removal fails. This replaces the owner's rule of 2026-12-05 that the tidy step never forces. See [0068](decisions/0068-the-tidy-step-removes-merged-worktrees-with-their-leftover-files.md).
+
+## 2026-12-20: A review's Checked at line decides which commit it covers
+
+The merge gate counted a review as covering a PR's head if the head's short SHA appeared anywhere in the review's text. A review of an older commit, with a `Checked at <older sha>` line, still counted for the head when it mentioned the head in passing, such as "a push to <head> landed while I reviewed". PR #402's reviewer showed this. Now a review with a `Checked at` line covers only what that line names: the head, or an earlier head of which the head is an unchanged rebase. A review without the line still covers the head by naming it in its text. This tightens the gate, so the owner reviews it at the release, with the rest of decision record [0072](decisions/0072-a-review-covers-the-head-only-by-naming-it.md)'s rule.
+
+## 2026-12-20: The Checks done line only for code or tests
+
+The merge gate refused any PR whose latest independent review had no `Checks done:` line naming the red check, the mutation check, the test change report and `docs/REVIEW.md`. For a PR of documents or briefs alone, the red and mutation checks have nothing to test, so reviewers wrote "n/a" against each, about 80 words a review, and a missing or malformed line refused such PRs for no gain. The gate and the queue now require the line only when the PR changes a file the project's size rules count as source or as a test, by its new or old path, leaving out generated files. A line that is present is still read, so a check it says was not done still stops the merge. The reviewer brief and the method's §7.3 and §9 say the same. This loosens a gate condition, so it waited for the owner's yes to question 1 of the rules review (#390), and the owner merges it. It is group 5 of the rules review's cuts. See [0073](decisions/0073-the-checks-done-line-only-for-code-or-tests.md) (task #391).
+
+## 2026-12-20: A finish starts nothing new
+
+On 2026-12-20 the owner asked the lead to finish its session, and the lead started a batch run anyway. The finish skill told the lead to wait for a running run and then handle its result as the start skill does, and that includes starting the next batch, a one-off worker or the architect. A run started during a finish stops when the session ends, which cuts off its agents' work.
+
+The finish skill now says a finish starts nothing: no run, one-off agent or architect, even for Ready tasks, an orphan PR that needs work, or a result that arrives during the finish. A run's result is recorded in the Phase Log and the handoff note, and the handoff note's next step names what would have started. The same holds when the idle shutdown starts the finish. A later, explicit request from the owner in the same chat still wins.
+
+The measure is runs or agents started after the owner asked the lead to finish: one in Phase 5, with a target of none flagged by the owner in Phase 6.
+
+## 2026-12-20: a fresh task's first build agent takes the usage reading
+
+A task that starts fresh in the batch workflow no longer has a usage step agent of its own. Its first build agent (the test author, or the worker when there are no tests to write) runs `gc-factory workflow step --usage` as its first command, returns the reading in its answer and stops with status `paused` when the reading says to pause. Pacing rules are unchanged. A task carried in with a branch keeps its usage step, which also frees the branch.
+
+Why: each step agent start costs about 35,000 to 40,000 tokens of context, and Phase 5's step agents took a larger share of the orchestration tokens per merged PR than its target allowed. A build agent runs commands anyway, so the reading costs it almost nothing. The owner kept the batch workflow (option A of the driver question) at Phase 5's sign-off.
+
+One consequence: a reading that lowers the limit arrives while its own agent is already running. That agent carries on, and the lower limit holds later starts.
+
+## 2026-12-20: the lead files a task before it opens any PR
+
+In Phase 5 three PRs the lead opened itself (method upgrades #274 and #310, and #367) reached the owner with no independent review. The batch workflow, which runs every review, takes only items tied to a task, so a PR opened with no task never meets a reviewer or the delivery step.
+
+The rule is now stated in each of its homes: the lead's list in `templates/docs/AUTOMATION.md` §5.1, step 4 of `skills/lead-start/SKILL.md`, and the `new documents` and `method version` rows of `skills/factory-doctor/SKILL.md`. Before the lead opens a PR itself, it files a task (or names an open one), the PR's header closes it, and the lead puts the PR into a run as an item `from: "needs-review"`. A method upgrade runs on a branch `task-<ID>-factory-upgrade` in place of the fixed `task-factory-upgrade`. The milestone report PR is the one exception: `/gc-factory:lead-milestone` starts its reviewer.
+
+The text can't be a command's output, because no `gc-factory` command opens these PRs; the lead does it by hand. The target is 0 such unreviewed PRs in Phase 6, counted at the milestone.
+
+## 2026-12-20: the lead's how-to for rare cases moves into `gc-factory steps`
+
+The rules review (`docs/RULES_REVIEW.md`, group 3) found that about 1,400 of the lead start skill's words describe one particular case: an escalation of a given type, a rare waiter exit, or a usage pause. Most sessions meet none of them, yet each session reads them all.
+
+- A new command, `gc-factory steps <topic>`, prints the steps for one case. For a usage pause, `--reset` takes the reset time and the output includes the one-shot check's `CronCreate` call, with the minute worked out and kept off :00 and :30.
+- The waiter ends its output with a `do:` line for each rare kind of line it printed (`stalled:`, `hung:`, `needs-human:`, `unreachable:`), so the lead is told which topic to read.
+- The skill keeps each case's purpose and every limit that guards a failure that matters, and names the topic. The lead's count falls from 5,532 to 4,527 words.
+- Four smaller cuts: the Phase Log note carries no time; the lead names its cost-of-failure line only when it refers something to the owner; idle shutdown is one paragraph; and step 2 is shorter. Each `Waived:` note goes under "Decisions to confirm".
+- The batch workflow retries once, with a fresh agent, when a usage, settle or reviewer step or a judgement call returns nothing, and escalates on a second empty answer. A test author, worker or delivery step that returns nothing still escalates at once, because its partial work or half-finished merge needs the lead's look. A retried usage reading keeps its first sequence number, so a first build agent started in between can outrank it; the next reading corrects that.
+
+## 2026-12-20: A rule earns its place by the cost of failure, and the lead waives a step itself
+
+Until now a factory step could be skipped only when the owner agreed in the chat (record 0021). The factory runs unattended for hours, so in practice the lead either followed a step that added nothing, such as starting the architect for a one-task follow-up, or stopped and waited, which was part of the slowness the owner reported. The owner agreed two recommendations from the goals and judgement proposal on 2026-12-05, and both are now in place. Record [0069](decisions/0069-a-rule-earns-its-place-by-the-cost-of-failure.md) states the judgement principle: a rule earns its place only when the failure it prevents matters by the cost-of-failure statement or can't be undone, and the Phase 6 rules review (task #373) uses it as its yardstick. Record [0070](decisions/0070-the-lead-waives-a-process-step-itself.md) supersedes 0021: the lead skips or reorders a step that doesn't fit, records it with a `Waived: <step>: <reason>` note in the Phase Log, and the milestone report lists every waiver under "Decisions to confirm" for the owner to reverse. The stop-the-line items, the tiers, the architecture rules, merging only through `gc-factory tier merge` and any step that waits for the human's word still can never be waived. The method's principle 8 and the lead's start and milestone skills changed together; this repo's own copy of the method follows at the next method upgrade.
+
+## 2026-12-20: A malformed Checked at line covers nothing
+
+The merge gate read a review's `Checked at` line only when a full 40-character SHA followed "Checked at" directly. A line it couldn't read, such as `Checked at e1a2136` or `Checked at commit <sha>`, counted as no line, so the gate fell back to the older rule, under which a mention of the head anywhere in the text counts. PR #406's reviewer showed a review of another commit covering the head that way. Now a review with an unquoted line starting "Checked at" covers the head only through a full SHA on such a line; without one it covers nothing. Only a review with no such line covers the head by naming it in its text. This tightens the gate, so the owner reviews it at the release, with the rest of decision record [0072](decisions/0072-a-review-covers-the-head-only-by-naming-it.md)'s rule. The test fixtures' head SHAs are now full 40-character SHAs, as the reviewer brief writes them.
+
+## 2026-12-20: No tests of a document's wording
+
+On PR #434 the owner rejected tests that check the wording of documents, briefs or skills as "well meaning but dumb tests that cause bloat". Agents wrote them because nothing said not to, and because some acceptance examples were phrased as "Given the skill text, when ..., then it says ...", which a test author turns into a string check.
+
+The rule is now in all its homes: the "Testing" sections of this repo's and the template's `CLAUDE.md`, the method's §7, the architect brief (a change to documents, briefs or skills gets examples marked "No automated tests", checked by the reviewer) and the test-author brief (an example about wording gets no test, and the report says so). Each carries the same exception: checks that enforce a rule in `CLAUDE.md` stay.
+
+Task 448 removes the existing tests of this kind. It keeps the rule 1 and 2 scans in `tests/test_plugin_rules.py`, the scan that no brief or skill calls `gh api`, and tests of code that reads documents.
+
+## 2026-12-20: The owner's answers on the rules review and #89
+
+The owner answered #390 in one line, "go with the recommendations on all items", and answered A on #376 the same day. So the gate will ask for a review's `Checks done:` line only when a PR changes code or tests (#391), the dependency register is checked by a rolling sample at each milestone, `claude plugin validate .` moves to the release review, and a trial of Claude Code's Bash sandbox is recorded as deferred work (#392). The Delivery review comment stays, the lead still decides a third review, and test-first and "no network in tests" get no setup choice until a second project needs one.
+
+#89's six open recommendations were all agreed, and became three tasks grouped by file: the plugin's principles in the concept, one copy of each goal and the README's status (#429); a purpose paragraph for the lead, the architect and the reviewer, and the lead reading the concept and the current phase (#430); and a short stance on judgement in the template `CLAUDE.md` (#431). The stance was conditional on fitting in what #388 cut from the template. It does: #388 cut 456 words, and #431 is capped at 100. Recommendations 5 and 6 add words the roles read, so Phase 6 will report about 1,200 words over its word target; the target is reported, not required.
+
+The Phase 6 design (`docs/phases/phase-6.md`) and `docs/GOALS_AND_JUDGEMENT_PROPOSAL.md` record the answers and the order.
+
+## 2026-12-20: Phase 6 design: a simpler factory
+
+Phase 6 was designed before Phase 5's milestone report was signed off, by the owner's decision of 2026-12-20 (Phase Log #370), after the owner found the factory had become very risk averse and slow. Its proposed goal is a simpler factory: fewer rules, weighed against the cost of failure, and fewer steps for the owner when setting up a new project (`docs/phases/phase-6.md`).
+
+The phase starts with a review of every rule agents follow (#373), because its cuts decide most of the rest; the cut PRs and the owner's questions are filed from it once it merges. Beside it run the judgement principle and the lead's own waivers of process steps (#374, two recommendations of #89 the owner agreed on 2026-12-05) and a first test written at setup, so a new project's merge check passes from the start (#375). The owner is asked whether `factory-init` may write the permission settings into the setup PR (#376), and the setup handover follows the review (#377). One task, one step agent fewer per task in the batch workflow (#378), waits on the owner's answer to whether batches stay a workflow or move to a Python driver. Tagged releases (#358, #359) stay on hold. The plan's Phase 6 entry is left to Phase 5's report PR, which rewrites it; the design file holds the entry it proposes.
+
+## 2026-12-20: Phase 5 signed off; Phase 6 in the plan
+
+On 20 December the owner chose to design and build Phase 6 before signing off Phase 5, rather than leave the agents idle while the milestone report waited. Only the work that depended on the open driver question, whether batches stay a workflow script or move to a Python driver, waited for the sign-off. The rules review and two of its cuts (#385, #386) merged in that time.
+
+The owner then merged the Phase 5 report (PR #371) with no comment, which takes both of its recommendations. Batches stay the batch workflow, and orchestration tokens per merged PR are measured again over Phase 6's batches, because a driver would remove only the step agents' share and whether a headless run can use the plugin's agents is untested. The rate of agent merges needing a later fix, over its target again, is accepted again rather than sending PRs that add a command to the owner, because every such fix merged before a project ran the code. The one task that waited on the driver question, one step agent fewer per task (#378), went into a run the same day.
+
+The plan's Phase 6 entry now carries the design's goal, epics, exit criterion and demo, which the design had proposed while the report was open. The report's three addressed items were filed: the lead files a task before it opens any PR, so a batch run reviews it (#413); a finish starts no run or agent (#414); and the batch workflow tells its reviewer what a `docs/REVIEW.md` line is, with "no new pattern" a note rather than an escalation (#412). The first two are `process` tasks the owner merges. The deferred entry on the review-coverage check's "posted after the head" route is gone, because PRs #402, #406 and #410 closed that route ([0072](decisions/0072-a-review-covers-the-head-only-by-naming-it.md)).
+
+## 2026-12-20: The principles have one home, in the concept
+
+The plugin's guiding principles were spread over four documents, and two of them ("controls in proportion to the cost of failure" and "agents are trusted with judgement") were in none of the lists. The concept's Purpose also restated the method's goal in slightly different words from the method itself, so the two copies had drifted. This follows recommendations 1, 3 and 4 of #89, which the owner accepted in #390.
+
+`docs/PROJECT_CONCEPT.md` now has a short Principles section, one line each, linking decision records 0016 and 0069. Its Purpose keeps the goal as its opening paragraph and adds a sentence on the plugin's own purpose. The method's opening bold paragraph now carries the same words, kept in step by hand: the owner wants the goal stated in the concept, and the method ships to other projects, so it can't link back to the concept. A test that compared the two texts was dropped as bloat. `docs/ARCHITECTURE.md` keeps its technical design principles and points to the concept for the guiding ones. `README.md`'s Status no longer says the plugin is being extracted in three phases. It says the plugin is in development and links the plan for the current phase, so it doesn't go stale at each milestone.
+
+## 2026-12-20: Purpose paragraphs for the judgement roles
+
+The lead, the architect and the reviewer make the calls rules can't anticipate, but none of their briefs said what the role is for. A rule was then applied literally, which fed the Phase 5 finding that the factory had become risk averse and slow. Each of the three now opens with a short paragraph saying what the role is for, with the cost of failure in `CLAUDE.md` as the measure of how much a problem matters. This is recommendations 5 and 8 of #89, chosen by the owner in #390.
+
+The lead also had no step that read the project's goals. It now reads `docs/PROJECT_CONCEPT.md` and the plan's current phase before it checks a design (step 3) and before it prepares a milestone (step 6). `templates/docs/AUTOMATION.md` §5.1 already said the lead keeps the work aligned with the goals, so the method is unchanged. The worker, test author and delivery manager briefs are untouched.
+
+## 2026-12-20: A rolling sample of the register, and the manifest check at the release
+
+Two of this repo's own checks cost more than they returned. The milestone check of every `silent` entry in the dependency register was not being done, and `claude plugin validate .` before every PR had caught nothing on record. On the owner's answers to questions 4, 5 and 6 in #390 (rules review, group 6), each review point (each factory analysis, each milestone, and before every plugin release or update) now confirms a sample: the entries the Claude Code or `gh` release notes touch, plus the three confirmed longest ago or never ([0074](decisions/0074-the-milestone-checks-a-sample-of-the-register.md), superseding the cadence of 0049, including the full sweep before a release). `claude plugin validate .` runs at the release review instead of before each PR. The Bash sandbox trial is recorded in `docs/DEFERRED_WORK.md` with the three results it must show; every deny rule stays until then.
+
+## 2026-12-20: A review covers the head only by naming it
+
+The merge gate accepted a review as covering a PR's head commit if it was posted after that commit's committer date. That let through a review of an older commit: a commit's date is whatever its maker set, and a review of an older commit can post after a later push. Every review the reviewer brief writes names its head on a `Checked at` line, so the route covered no honest review the other two missed. A review now covers the head only by naming it, or by naming an earlier head of which the head is a rebase with every commit unchanged. Closing the route tightens the gate, so the owner reviews it at the release rather than as a question.
+
+The rule that any change after a review needs a review of the head is now stated once, in the method's §8. The delivery-manager brief keeps only the actions it takes, and the lead's skill only its choices after a failed second review and the limits that guard a failure that matters. This is group 2 of the rules review's cuts. See [0072](decisions/0072-a-review-covers-the-head-only-by-naming-it.md) (task #386).
+
+## 2026-12-20: The rules review's cuts filed as tasks
+
+With the rules review merged (`docs/RULES_REVIEW.md`, PR #382), its cuts became tasks, one per group of rules so that each rule changes in one PR across all its homes: the step-agent briefs (#385), the review of the head, including closing the gate's "posted after the head" route (#386), the lead's case-by-case steps moved into a new `gc-factory steps` command (#387), and the `CLAUDE.md` files, with this repo's rules 1 and 2 turned into tests (#388). The cuts that loosen a limit the owner holds (#391, #392) are filed without `agent-ready`, and their questions, with #89's six open recommendations, are in one issue for the owner (#390), which points to the settings-file question (#376). The setup handover (#377) was revised from the review, which cut no setup question or doctor check: its offers are asked in one form only after every dry run has been shown. A flaky queue test that failed three full runs that day was filed as #389. The trim of the lead's step 2, which the review had expected of #374, went to #387 with the Phase Log's handling of #374's `Waived:` notes, and the review's three lines that named #374 for it were corrected.
+
+The design's exit now reports the word count against its target of a fifth fewer, rather than requiring it, as it already did the token figure: the review's estimate meets the target with no slack, and a required count would reward cutting words over cutting rules. Record numbers 0072 to 0074 are reserved for #386, #391 and #392 (`docs/phases/phase-6.md`).
+
+## 2026-12-20: Every rule reviewed against the cost of failure
+
+Phase 6 set out to make the factory simpler and quicker, after the owner found it "very risk averse and slow". [`RULES_REVIEW.md`](RULES_REVIEW.md) is the first step (task #373, part 1 of #88). It lists every rule agents follow. For each rule it records the failure the rule prevents, and whether this repo's cost-of-failure statement calls that failure cheap or one that matters. It also records whether the rule has ever caught anything, what it costs, and whether to keep, cut, loosen or merge it.
+
+**The finding.** The five core controls stay, and four of the five have a recorded catch (the login token's handling has none, but a leak can't be undone):
+
+- merging only through `gc-factory tier merge`;
+- the fixed Tier C list;
+- trusting only the owner's login;
+- the login token's handling;
+- no third-party content.
+
+The cost lies elsewhere:
+
+- the lead skill's step-by-step handling of each waiter exit and escalation;
+- harness rules repeated in four briefs;
+- the reviewer reading every decision record for each review.
+
+Six PRs would cut about a fifth of the roles' words, which is Phase 6's target. Two of the six wait for the owner's answers to eight questions. Each answer would loosen a limit or a check the owner set. The review also recommends closing the review-coverage check's "posted after the head" route. Every honest review already names the commit it checked, so closing the route tightens the gate and loses nothing.
+
+**Why it was done this way.** "Fired" counts only catches written down in the repo's records, because issue and PR comments are not a record anyone curates. So a rule with no record may still have earned its place. Cheap rules with no record are recommended for a cut or a loosening. The exceptions are rules that cost nothing until they fire, such as the workflow's limit of six judgement calls per task: cutting them saves nothing.
+
+## 2026-12-20: Two routes to the permission settings accepted as risk 13
+
+The reviews of PRs #437 and #457 found that an agent can change the permission settings without an edit the snippet denies. A shell write can replace `.claude/settings.json`, including `gc-factory settings > .claude/settings.json`, which the snippet allows; and a test run through the allowed `uv run pytest` can add allow rules to the git-ignored `.claude/settings.local.json`, where no merge applies. The owner accepted both as residual risks in the lead's chat, relying on the "Matters" line about agents loosening their own limits: each needs a deliberate act, predates the PRs, and has not been seen. `docs/RISKS.md` entry 13 names both files (PRs #444 and #457), and record [0071](decisions/0071-factory-init-writes-a-new-settings-file-on-the-owners-yes.md) states the route plainly instead of claiming there is none. The doctor now warns about allow rules beyond the snippet in either file (PRs #459, #463 and #467), which shows an added rule at its next run, after the fact.
+
+## 2026-12-20: First-time setup in two forms, the setup check at the first session, and a two-step handover
+
+Setting up the factory asked the owner about ten questions one at a time, then four separate yes-or-no offers, and left several steps after it: apply the permission settings, merge the setup PR, run `/gc-factory:factory-doctor`, then `/gc-factory:lead-start`. On the first alpha-test project the owner found it felt like a checklist done by hand (#88), and the first batch then surprised the owner with Claude Code's warning that the workflow is expensive. The rules review (`docs/RULES_REVIEW.md`) found no setup question or doctor check to cut, so this change keeps them all and changes how they are asked (#377).
+
+`factory-init` now asks its free-text questions in the chat and its four setting questions in one form, and asks about another infrastructure tool only when it found one. It then shows everything its offers would change in one message (the bootstrap's and protection's dry runs, the auto-mode fragment, what the launcher reports, and the settings snippet) and asks which to take in one more form; nothing is applied before it has been shown. On the owner's answer A to #376, when `.claude/settings.json` doesn't exist, it writes the snippet into the setup PR on the owner's yes, with `gc-factory settings > .claude/settings.json` so that the model never retypes it ([0071](decisions/0071-factory-init-writes-a-new-settings-file-on-the-owners-yes.md), amending 0027); agents still never edit the file afterwards. `gc-factory lead start` runs the doctor's offline checks and prints a `setup:` line for each failure, and the lead starts no agent until none is left, so the owner runs one command after the merge rather than two. The handover lists only the owner's steps, merge the setup PR and run `/gc-factory:lead-start`, and says the workflow warning is expected. The forms rely on `AskUserQuestion` taking four questions and `multiSelect`, now register entry CC-29, and the write on Claude Code allowing it, CC-30; if it is refused, the handover gives the owner the commands. A project-scope install creates `.claude/settings.json` before `factory-init` runs, which would leave the owner merging the snippet by hand, so `docs/ADOPTION.md` now recommends the user-scope install first and keeps the project-scope one as the alternative with its third step (the lead's choice, for the owner to confirm). Record 0071 also says plainly that a later agent still has a route to the file, since the snippet allows any `gc-factory` command and a shell redirect, and CC-30 now asks for a check that Claude Code refuses or asks about that write. The test-first and "no network in tests" questions were not added: the owner answered no to #390 question 8.
+
+## 2026-12-20: A shared stance on judgement in the template CLAUDE.md
+
+Every agent in a project reads the template `CLAUDE.md`, but it did not say that agents are trusted with judgement, or which limits never bend. Only the lead's start skill and the method (which no agent reads) said so. The owner chose recommendation 6 of #89 in #390, on condition that it fit within what #388 cut from the template.
+
+"Who decides what" now ends with a short "Judgement" paragraph: act on a rule's purpose where it doesn't fit and say why; a fixed list of limits never bends; and the "Where the line sits" test, judging an action by what it does, not what it resembles. The method's section 6 keeps a one-sentence pointer instead of the example, so the example appears once.
+
+Word count (`tests/word_counts.py`): the template goes from 1,797 to 1,891 words (+94, under the 100-word cap). No role brief changes. Decision records 0020, 0069 and 0007 are the basis.
+
+## 2026-12-20: Shorter CLAUDE.md files, and rules 1 and 2 as tests
+
+The rules review (`docs/RULES_REVIEW.md`, group 4) found that the template `CLAUDE.md`, which every role reads at every start, carried text that explains rather than rules. The template is now 456 words shorter (2,253 to 1,797). It drops how the board works out each status, the git-hooks and stash lines, the "checks must pass" line (the worker's brief says it) and most of the operating-notes prose, and its decisions rule joins the documents rule. The task-writing rules moved to the architect brief, who writes nearly all tasks, so the template keeps one line; the architect grew by 54 words after its triage section was tightened.
+
+This repo's rules 1 (standard library only) and 2 (no project values) are now one line each and are checked by `tests/test_plugin_rules.py`, with no list of exempt files, so a PR cannot exempt its own file (`docs/REVIEW.md`, "Rules that classify changes"). Nine lines of `docs/REVIEW.md` "Scripts" were removed because a regression test in `tests/` now fails on the defect. No limit was loosened: each rule removed from the template either moved or is enforced elsewhere.
+
+## 2026-12-20: the step-agent briefs lose their copies of other rules
+
+The rules review (`docs/RULES_REVIEW.md`, group 1) found that the worker, test author, reviewer and delivery manager briefs repeated what is stated or enforced elsewhere, and that every agent start pays for those words. This change cuts the copies and keeps every rule an agent acts on.
+
+- Each brief has one short block on working under the harness (the command rules Claude Code enforces) in place of its own long account. The push forms are unchanged, because the settings snippet's allow rules and the auto-mode exception match them.
+- The worker's PR step points at `.github/pull_request_template.md`, whose comments give each section's rules, and keeps one line for each thing the gate reads. Step 6 now says the lint and test commands must pass before the PR is opened, which takes over a line of the project `CLAUDE.md` template that task 388 removes.
+- The reviewer reads only the decision records the task cites or the diff touches, instead of all of them. Its write-up and tier steps are shorter; the five tier checks that `gc-factory tier classify` can't make (formatting only, early-project weakening, operating-notes override, a Needs-human item, the Tier B `Confirm later` entry) are kept.
+- The delivery manager keeps one line for each stop it acts on, and one line for new `docs/REVIEW.md` lines.
+
+Words read per dispatch: worker 2282 to 1911, test author 937 to 832, reviewer 2399 to 2076, delivery manager 1220 to 1068.
+
+## 2026-12-21: Phase 6 milestone
+
+Phase 6, "A simpler factory", is done ([milestone report](milestones/phase-6.md)). Every rule agents follow was reviewed against the cost of failure (`docs/RULES_REVIEW.md`), and all six groups of cuts were built; the owner answered the review's questions as recommended. The roles' words fell 12%, short of the 20% target, and orchestration tokens per merged PR fell 8% to 415,637, about 5% above the target; both were reported rather than required. Release 0.7.0 is the first installed from its tag. The setup demo in an empty repository waits for the owner's own run. The plan has no further phase, so the owner sets Phase 7's goal; the report proposes evidence beyond this repo, starting with the evaluation suite.
+
+## 2026-12-21: Projects can release at each milestone
+
+A project can now choose to make each milestone a release. The owner sets `[release] at_milestone = true` (off by default); the milestone report PR then raises the version, and once it merges the lead tags the merge commit and publishes a GitHub release. The steps are printed by `gc-factory steps release`, which reads the setting from the default branch and treats an unreadable read as no release. The choice is offered as a fourth option in `factory-init`'s optional-settings question. The reasoning is in decision record [0076](decisions/0076-projects-can-release-at-each-milestone.md).
+
+## 2026-12-21: Release 0.7.0, the first release installed from a tag
+
+Release 0.6.0 carried Phase 5 to 2026-12-20. Since then `main` has gained most of Phase 6: the merge gate's review-coverage rule, the batch workflow's usage and reviewer changes, `gc-factory steps`, two-form setup, leftover-worktree removal, releases at each milestone as a setup choice, tagged releases, the doctor's settings-file warnings and the testing rule. On 2026-12-20 the owner called the release once the last two tasks it waited for were built.
+
+The version is 0.7.0, not 0.6.1, because the release adds a config key (`[release] at_milestone`), a command (`gc-factory steps`) and a changed install source (the tag). It is the first release installed from a tag, so the one-off hold in `docs/AUTOMATION.md` applies: nothing merges to `main` between the release review and the owner's update until the update-step check passes.
+
+## 2026-12-21: Releases are tagged, and an update installs the tag
+
+Until now a release of the plugin left no mark in git or on GitHub, the release review found the last release by searching history for a version change, and an update installed `main` as it stood when the owner ran it, so nothing could merge between the release review and the owner's update. On the owner's decision of 2026-12-20, each release now gets a `v<version>` tag on its merge commit and a GitHub release whose notes are the release PR's change list, which the lead creates once the owner merges. The release review starts from the newest such tag. The marketplace entry names the tag, so an update installs exactly the reviewed commit, and the "nothing merges before the update" rule is kept for the first update from a tag only, then dropped once the update's check passes; `tests/test_version.py` checks the tag as a fifth place the version lives. Because Claude Code reads the marketplace file from `main` rather than from the installed copy, that one file is Tier C in this repo, the exception to record 0034. The version now rises by default at each phase's end, in the milestone report PR, and mid-phase only on a clear need the lead states to the owner. The first update from a tag, release 0.7.0, checks that the installed commit is the tag's, with a recorded way back to `"./"` if it isn't. See [0075](decisions/0075-releases-are-tagged-and-installed-from-the-tag.md) and #358.
+
+## 2026-12-21: Risk entry 11 removed: the update installs the reviewed commit
+
+Entry 11 of `docs/RISKS.md` said the installed plugin might not be the commit the owner reviewed at the release: control code merged after the release review could reach both projects unread. Tagged releases (record [0075](decisions/0075-releases-are-tagged-and-installed-from-the-tag.md)) point the marketplace entry at the release's tag, and the check after the 0.7.0 update confirmed that the installed commit is the tag's (register entry CC-31). So the entry is closed and removed at the Phase 6 milestone. The remaining entries keep their numbers, so references to entries 12 and 13 stay true.
+
+## 2026-12-21: Tagged releases join Phase 6's exit
+
+On 2026-12-20 the owner said to build #358, this repo's tagged releases, before release 0.7.0, and chose the shape of #359. Both had been filed on hold, outside the phase's exit. They are now in the exit and the design.
+
+#358 was revised against what had merged since it was written. Release 0.6.0 (PR #364) had merged since. #358 now asks for no more process than its purpose needs, so four parts of the first draft went: the lead tags only 0.6.0, not every past release; the check that an update installed the tag runs at the first such update and is then left to the register's rolling sample; the owner adds one permission rule, not two; and the release review's header doesn't name the tag. The release steps it rewrites now keep the manifest check that #392 added. Its check that the "nothing merges" sentence has gone would have matched an unrelated line, so it became a reviewer check. And it now makes `.claude-plugin/marketplace.json` Tier C in this repo's config. Claude Code reads that file from `main` at each update, not from the installed copy, so without the entry a change to the pin merged after a release would reach the next update unreviewed. That is the gap the "nothing merges before the update" rule closes today.
+
+#359 changed shape. It had made a release at each milestone a rule for every project. The owner decided it should be a setup choice, off by default (`[release] at_milestone`), because a rule every project must follow is the rigid process the owner wants to avoid: a research repository or a continuously deployed service gains nothing from a version raise and a release page each phase. Following `CLAUDE.md` rule 4, the steps are printed by a new `gc-factory steps release` topic, so the milestone skill gains two short lines, and `factory-init` offers the choice as a fourth option in its existing optional-settings question.
