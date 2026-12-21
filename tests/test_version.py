@@ -1,4 +1,7 @@
-"""The plugin's version lives in four places, and they must agree."""
+"""The plugin's version lives in five places, and they must agree.
+
+The fifth is the marketplace entry's `ref`: the tag an update installs, `v<version>`.
+"""
 
 from __future__ import annotations
 
@@ -33,7 +36,32 @@ def plugin_versions(root: Path) -> dict[str, str]:
         PACKAGE: found.group(1) if found else "(not found)",
         PYPROJECT: pyproject["project"]["version"],
         TEMPLATE: setup.method_version(template) or "(not found)",
+        MARKETPLACE: pinned_version(plugin_entry(root)),
     }
+
+
+def pinned_version(entry: dict) -> str:
+    """The version the entry's source is pinned to by tag, or `(not pinned)`."""
+    source = entry.get("source")
+    if not isinstance(source, dict) or source.get("source") != "github":
+        return "(not pinned)"
+    ref = source.get("ref")
+    if not isinstance(ref, str) or not ref.startswith("v"):
+        return "(not pinned)"
+    return ref.removeprefix("v")
+
+
+def pin_problem(entry: dict) -> str | None:
+    """Why the entry's source is not a pin of this repo by tag, or None if it is."""
+    source = entry.get("source")
+    if not isinstance(source, dict) or source.get("source") != "github":
+        return f"the source is not a github object: {source!r}"
+    repo = urlparse(entry.get("homepage", "")).path.strip("/")
+    if source.get("repo") != repo:
+        return f"the source's repo {source.get('repo')!r} is not the homepage's {repo!r}"
+    if "sha" in source:
+        return "the source has a sha: an update would install that commit, not the tag"
+    return None
 
 
 def disagreement(versions: dict[str, str]) -> str:

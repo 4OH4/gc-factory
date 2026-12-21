@@ -222,6 +222,16 @@ def test_a_tag_not_named_for_a_release_is_ignored(repo: Repo, name: str) -> None
     assert release_review.last_release("HEAD", repo.path) == release
 
 
+def test_a_newer_v_tag_not_named_for_a_release_does_not_hide_the_release_tag(
+    repo: Repo,
+) -> None:
+    _, merge = release_merge(repo, 68, "0.5.0")
+    repo.tag("v0.5.0")
+    later_pr(repo, 69)
+    repo.tag("v2-beta")
+    assert release_review.last_release("HEAD", repo.path) == merge
+
+
 def test_a_release_tag_on_a_branch_not_merged_is_ignored(repo: Repo) -> None:
     release = release_sha(repo)
     repo.git("checkout", "-q", "-b", "side")

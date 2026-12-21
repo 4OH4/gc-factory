@@ -29,10 +29,15 @@ required = ["lint", "test"]
 # Added to the factory's fixed Tier C list (.factory/, .claude/, .github/, CLAUDE.md,
 # .gitignore, docs/AUTOMATION.md, docs/PROJECT_CONCEPT.md, docs/milestones/, the files that
 # define the checks). For example "src/security/*".
-# None here. This repo's product is the plugin, and its code is protected by where it runs,
+# One here. This repo's product is the plugin, and its code is protected by where it runs,
 # not by a tier (decision record 0034): the factory runs this repo from the installed plugin,
 # so a merged change reaches no agent until the owner reviews it and updates the plugin.
-tier_c = []
+# The marketplace file is the exception (decision record 0075): Claude Code reads it from
+# `main` at each `claude plugin marketplace update`, not from the installed copy, so where the
+# plugin runs doesn't protect it. A change to its `ref` merged after a release would decide
+# what the owner's next update installs, reaching both projects unreviewed. Release PRs go to
+# the owner already, so this adds no merge for the owner.
+tier_c = [".claude-plugin/marketplace.json"]
 # Added to the decide-and-record documents (plan, architecture, REVIEW.md, decision records).
 # Dependencies and contracts belong here. No key here: the plugin's default list applies
 # (`gc-factory config get tiers.tier_b`).
