@@ -203,7 +203,9 @@ def text(topic: str, reset: str | None = None) -> str:
     return body
 
 
-def release_text(at_milestone: bool | None, early_project: bool, reason: str = "") -> str:
+def release_text(
+    at_milestone: bool | None, early_project: bool, reason: str = ""
+) -> str:
     """The release topic. `at_milestone` None means the setting couldn't be read."""
     if at_milestone is not True:
         off = (
