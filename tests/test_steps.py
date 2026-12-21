@@ -25,6 +25,7 @@ TOPICS = (
     "orphan",
     "pause-5h",
     "pause-weekly",
+    "release",
 )
 PROMPT = 'Lead usage check: follow /gc-factory:lead-start "Usage pauses".'
 
@@ -117,3 +118,46 @@ def test_pause_weekly_prints_its_cron_call_only_when_weekly_resume_is_on(
     code, out = run(["pause-weekly", "--reset", "2026-12-21T09:12:00+00:00"], capsys)
     assert code == 0
     assert ("CronCreate call" in out) is resume
+
+
+@pytest.mark.parametrize(
+    ("at_milestone", "early_project", "first", "publishes"),
+    [
+        (False, False, "release: off", False),
+        (True, True, "release: none", False),
+        (True, False, "release: on", True),
+    ],
+)
+def test_release_text_starts_with_the_line_that_says_which_case_it_is(
+    at_milestone: bool, early_project: bool, first: str, publishes: bool
+) -> None:
+    text = steps.release_text(at_milestone, early_project)
+    assert text.splitlines()[0] == first
+    assert ("gh release create" in text) is publishes
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_the_release_topic_reads_the_default_branchs_config(
+    enabled: bool,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    config = config_mod.parse(f"[release]\nat_milestone = {str(enabled).lower()}\n")
+    monkeypatch.setattr(config_mod, "load_for_gate", lambda cwd=None: config)
+    code, out = run(["release"], capsys)
+    assert code == 0
+    assert out.splitlines()[0] == ("release: on" if enabled else "release: off")
+
+
+def test_an_unreadable_default_branch_config_means_no_release_with_the_reason(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def refuse(cwd: object = None) -> object:
+        raise config_mod.ConfigError("bad toml in the fake")
+
+    monkeypatch.setattr(config_mod, "load_for_gate", refuse)
+    code, out = run(["release"], capsys)
+    assert code == 0
+    assert out.splitlines()[0] == "release: off"
+    assert "bad toml in the fake" in out
+    assert "gh release create" not in out

@@ -932,3 +932,14 @@ def test_the_risks_document_defaults_to_docs_risks_and_moves_with_its_path() -> 
 )
 def test_the_nightly_workflow_defaults_to_ci_yml(text: str, expected: str) -> None:
     assert parse(text, "test.toml").get("checks", "nightly_workflow") == expected
+
+
+def test_release_at_milestone_is_off_unless_the_owner_sets_it_to_true() -> None:
+    assert parse("", "test.toml").release_at_milestone is False
+    on = parse("[release]\nat_milestone = true\n", "test.toml")
+    assert on.release_at_milestone is True
+
+
+def test_release_at_milestone_refuses_a_value_that_is_not_a_boolean() -> None:
+    with pytest.raises(ConfigError, match=r"release\.at_milestone"):
+        parse("[release]\nat_milestone = 'yes'\n", "test.toml")
