@@ -173,3 +173,22 @@ def test_an_unreadable_default_branch_config_means_no_release_with_the_reason(
     assert out.splitlines()[0] == "release: off"
     assert "bad toml in the fake" in out
     assert "gh release create" not in out
+
+
+def test_a_failed_read_of_the_default_branch_through_gh_prints_release_off(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def gh_fails(cwd: object = None) -> object:
+        raise SystemExit("failed: gh api repos/o/r (HTTP 502)")  # as gh.run does
+
+    monkeypatch.setattr(config_mod, "load_for_gate", gh_fails)
+    code, out = run(["release"], capsys)
+    assert code == 0
+    assert out.splitlines()[0] == "release: off"
+    assert "gh release create" not in out
+
+
+def test_the_release_steps_check_for_workflows_before_gh_release_create() -> None:
+    text = steps.release_text(True, False)
+    assert ".github/workflows" in text
+    assert text.index(".github/workflows") < text.index("gh release create")
