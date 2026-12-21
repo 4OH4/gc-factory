@@ -42,10 +42,11 @@
       "Bash(gh pr ready:*)",
       "Bash(gh run view:*)",
       "Bash(gh run list:*)",
-      "Bash(uv sync:*)", 
+      "Bash(uv sync:*)",
       "Bash(uv run pytest:*)",
       "Bash(uv run ruff:*)",
-      "Bash(claude plugin validate:*)"
+      "Bash(claude plugin validate:*)",
+      "Bash(gh release create:*)"
     ],
     "deny": [
       "Bash(gh api *statuses*)",
