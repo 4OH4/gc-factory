@@ -978,7 +978,7 @@ Words read per dispatch: worker 2282 to 1911, test author 937 to 832, reviewer 2
 
 ## 2026-12-21: Phase 6 milestone
 
-Phase 6, "A simpler factory", is done ([milestone report](milestones/phase-6.md)). Every rule agents follow was reviewed against the cost of failure (`docs/RULES_REVIEW.md`), and all six groups of cuts were built; the owner answered the review's questions as recommended. The roles' words fell 12%, short of the 20% target, and orchestration tokens per merged PR fell 8% to 415,637, about 5% above the target; both were reported rather than required. Release 0.7.0 is the first installed from its tag. The setup demo in an empty repository waits for the owner's own run. The plan has no further phase, so the owner sets Phase 7's goal; the report proposes evidence beyond this repo, starting with the evaluation suite.
+Phase 6, "A simpler factory", is done ([milestone report](milestones/phase-6.md)). Every rule agents follow was reviewed against the cost of failure (`docs/RULES_REVIEW.md`), and all six groups of cuts were built; the owner answered the review's questions as recommended. The roles' words fell 12%, short of the 20% target, and orchestration tokens per agent-merged PR rose 23% to about 557,331, against a target of about 394,600; both were reported rather than required. Release 0.7.0 is the first installed from its tag. The setup demo in an empty repository is untested: merging the report accepts the phase as done without it, and the owner's own run tests it. The plan has no further phase, so the owner sets Phase 7's goal; the report proposes evidence beyond this repo, starting with the evaluation suite.
 
 ## 2026-12-21: Projects can release at each milestone
 
