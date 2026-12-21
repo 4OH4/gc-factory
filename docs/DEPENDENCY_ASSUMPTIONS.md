@@ -44,12 +44,12 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - How to check: in a session, start a background command that sleeps for ten minutes then writes a line, go idle, and see whether the session resumes when it exits; repeat after `/compact`, and with a command that runs for hours.
 - Last confirmed: holds on Claude Code 2.1.345 and 2.1.346, VS Code extension (2026-12-12 to 2026-12-14). An idle session woke about 1 second after a command exited; one woke about 5 seconds after an exit that came after `/compact`; and a command that ran 8 h 20 min (30,000 s) ran to the end, with the session idle for most of it and nothing else scheduled, and woke it about 4 seconds after it exited.
 
-**CC-04. `CronCreate` schedules use the session's local time, and last only as long as the session; a recurring job expires after seven days.**
+**CC-04. `CronCreate` schedules use the session's local time, and last only as long as the session; a recurring job expires after 30 days.**
 - How solid: documented in the tool's own description; not checked against a documentation page.
 - Relied on by: `skills/lead-start/SKILL.md` (the one-shot usage-reset checks), `skills/lead-finish/SKILL.md` (deleting them), `gc-factory watch plan` (the two looks it prints), `scripts/gc_factory/steps.py` (the one-shot check's cron time). No recurring job is used.
 - If wrong: silent. A usage-reset check fires at the wrong hour or not at all, so a paused batch is not resumed.
 - How to check: create a one-shot job a few minutes ahead from `date` output in local time and see when it fires; read the tool description for the expiry.
-- Last confirmed: not yet confirmed.
+- Last confirmed: holds in part on Claude Code 2.1.353 (2026-12-21). A one-shot job scheduled at 09:39 for 09:42 local time fired at 09:42:01. Local time was GMT, equal to UTC, so the run cannot tell local time from UTC; that part rests on the tool's description. The description also says a recurring job expires after 30 days and fires once more, with a note that it is the last run, and that jobs last only as long as the session.
 
 **CC-05. Auto mode reads `autoMode.allow` only from the user's own settings, managed settings or a `--settings` file, never from a project or a plugin, and `$defaults` must come first to keep Claude Code's built-in exceptions.**
 - How solid: documented (the auto mode page of the Claude Code documentation, as read in Phase 4; not re-read for this entry).
@@ -70,7 +70,7 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - Relied on by: `hooks/hooks.json`, `skills/lead-start/SKILL.md` ("After compaction"), `docs/LEAD_CONTEXT.md`.
 - If wrong: silent. The lead loses its state after compaction without the reminder to recover it.
 - How to check: run `/compact` in a lead session and see the reminder arrive.
-- Last confirmed: not yet confirmed.
+- Last confirmed: holds on Claude Code 2.1.353 (2026-12-21). The `SessionStart` hook with matcher `compact` ran after this repository's lead session was compacted, and its text reached the session.
 
 **CC-08. Agents a plugin ships are addressed as `gc-factory:<name>` in `subagent_type`.**
 - How solid: documented (the plugins page); not re-read for this entry.
@@ -383,7 +383,7 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - Relied on by: `docs/AUTOMATION.md` "Project-specific" (tag and publish), `.claude-plugin/marketplace.json` (its `ref` names the tag), and decision record 0075.
 - If wrong: fails loud for the first: the lead's `git rev-parse v<version>^{commit}` check after the release finds the tag missing or on another commit, before the owner updates. Silent for the second: a moved tag would name another commit, and the next update would install it unreviewed.
 - How to check: after a release is published, `git fetch origin --tags` and `git rev-parse v<version>^{commit}` print the release's merge commit. For the ruleset, never on this repository's release tags: on a scratch repository of the owner's with the same ruleset, push a new tag `v0.0.1` (it goes through), then move it (`git tag -f v0.0.1 HEAD~1`, `git push --force origin refs/tags/v0.0.1`) and delete it (`git push origin --delete v0.0.1`): GitHub refuses both.
-- Last confirmed: not yet confirmed.
+- Last confirmed: holds on gh 2.102.0 (2026-12-21). `gh release create v0.6.0 --target a57d59ce00ace767835f5868dfc2097a64efe770` created the tag at that commit (checked with `git rev-parse v0.6.0^{commit}` and `git ls-remote --tags origin`). With the `release tags` ruleset active and an empty bypass list, the owner's own pushes, as the repository admin, to delete `v0.6.0` and to force-move it to `a57d59c^` were both refused.
 
 ## Anthropic account
 
@@ -392,7 +392,7 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - Relied on by: `scripts/gc_factory/usage.py`, `skills/lead-start/SKILL.md` (usage pauses), `templates/docs/AUTOMATION.md` (§11), `scripts/gc_factory/steps.py` (the usage-pause topics).
 - If wrong: silent. The lead resumes too early or too late, or paces against a window that no longer exists.
 - How to check: run `gc-factory usage` and compare its reset times with what `/usage` shows in Claude Code.
-- Last confirmed: not yet confirmed.
+- Last confirmed: holds on Claude Code 2.1.353 (2026-12-21). The owner compared `/usage` with `gc-factory usage`: the five-hour reset (12:30 UTC) and the weekly reset (2026-12-23 05:00 UTC) matched.
 
 **AN-02. The usage endpoint answers with `five_hour` and `seven_day`, each holding `utilization` (percent used, higher is worse) and `resets_at`.**
 - How solid: undocumented.
