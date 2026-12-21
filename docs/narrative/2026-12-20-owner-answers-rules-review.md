@@ -1,7 +1,0 @@
-## 2026-12-20: The owner's answers on the rules review and #89
-
-The owner answered #390 in one line, "go with the recommendations on all items", and answered A on #376 the same day. So the gate will ask for a review's `Checks done:` line only when a PR changes code or tests (#391), the dependency register is checked by a rolling sample at each milestone, `claude plugin validate .` moves to the release review, and a trial of Claude Code's Bash sandbox is recorded as deferred work (#392). The Delivery review comment stays, the lead still decides a third review, and test-first and "no network in tests" get no setup choice until a second project needs one.
-
-#89's six open recommendations were all agreed, and became three tasks grouped by file: the plugin's principles in the concept, one copy of each goal and the README's status (#429); a purpose paragraph for the lead, the architect and the reviewer, and the lead reading the concept and the current phase (#430); and a short stance on judgement in the template `CLAUDE.md` (#431). The stance was conditional on fitting in what #388 cut from the template. It does: #388 cut 456 words, and #431 is capped at 100. Recommendations 5 and 6 add words the roles read, so Phase 6 will report about 1,200 words over its word target; the target is reported, not required.
-
-The Phase 6 design (`docs/phases/phase-6.md`) and `docs/GOALS_AND_JUDGEMENT_PROPOSAL.md` record the answers and the order.
