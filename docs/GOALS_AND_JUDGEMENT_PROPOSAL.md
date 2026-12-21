@@ -2,7 +2,7 @@
 
 Agents working in a project get detailed rules from gc-factory but almost no statement of what the rules are for. That limits the judgement and flexibility that are the reason for using agents at all. This proposal sets out nine recommendations. Four tidy how the plugin's own goals are recorded in this repo, and five change what the plugin gives agents in the projects it serves.
 
-The owner has agreed eight of them. Recommendations 2 (agents are trusted with judgement) and 7 (the lead waives a process step without waiting for the owner) are implemented. Recommendations 1, 3, 4, 5, 6 and 8 were decided on 2026-12-20 in [task 390](https://github.com/4OH4/gc-factory/issues/390), with the evidence from the rules review (`docs/RULES_REVIEW.md`), and each has a task. A simplification pass over the briefs (recommendation 9) is not being pursued now; the rules review covered its ground.
+The owner has agreed eight of them, and all eight are implemented. Recommendations 2 (agents are trusted with judgement) and 7 (the lead waives a process step without waiting for the owner) came first. Recommendations 1, 3, 4, 5, 6 and 8 were decided on 2026-12-20 in [task 390](https://github.com/4OH4/gc-factory/issues/390), with the evidence from the rules review (`docs/RULES_REVIEW.md`), and built in Phase 6. A simplification pass over the briefs (recommendation 9) is not being pursued now; the rules review covered its ground.
 
 ## Background
 
