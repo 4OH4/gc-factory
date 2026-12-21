@@ -228,7 +228,9 @@ def test_a_release_tag_with_no_version_change_in_history_is_the_release(
     )
 
 
-@pytest.mark.parametrize("name", ["gc-factory--v0.3.0", "nightly"])
+@pytest.mark.parametrize(
+    "name", ["gc-factory--v0.3.0", "nightly", "v0.7.0rc1", "v0.6.0.1"]
+)
 def test_a_tag_not_named_for_a_release_is_ignored(repo: Repo, name: str) -> None:
     release = release_sha(repo)
     later_pr(repo, 66)
