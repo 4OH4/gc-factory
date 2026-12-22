@@ -18,7 +18,7 @@ An `@` on an added line stays Tier B only when it is certainly inside an inline 
 
 ## The cost
 
-The exemption rests on Claude Code not expanding an `@` inside a code span. CC-22 records how far that is confirmed. If it did expand one, a Tier B change could import a file unseen. The rule also approximates Claude Code's Markdown parser. It is a safety net against mistakes, as the tiers are, and the reviewer still reads every change to the notes.
+The exemption rests on Claude Code not expanding an `@` inside a code span. Its [memory page](https://code.claude.com/docs/en/memory), section "Import additional files", read on 2026-12-22, says so: "Import parsing skips Markdown code spans and fenced code blocks. To mention a path in your CLAUDE.md without importing it, wrap it in backticks". CC-22 records it. If a later version did expand one, a Tier B change could import a file unseen. The rule also approximates Claude Code's Markdown parser. It is a safety net against mistakes, as the tiers are, and the reviewer still reads every change to the notes.
 
 Some quoted text still goes to the owner, such as a quoted `@` beside a link. That costs a merge.
 
