@@ -120,6 +120,37 @@ def test_pause_weekly_prints_its_cron_call_only_when_weekly_resume_is_on(
     assert ("CronCreate call" in out) is resume
 
 
+@pytest.mark.parametrize("resume", [False, True])
+def test_pause_weekly_check_prints_its_cron_call_whatever_weekly_resume_says(
+    resume: bool,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    config = config_mod.parse(f"[limits]\nweekly_resume = {str(resume).lower()}\n")
+    monkeypatch.setattr(config_mod, "load", lambda cwd=None: config)
+    code, out = run(["pause-weekly", "--check", "2026-12-23 00:00 +0000"], capsys)
+    assert code == 0
+    assert "CronCreate call" in out and PROMPT in out
+    assert "cron: 5 0 23 12 *" in out
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["pause-5h", "--check", "2026-12-23 00:00 +0000"],
+        ["pause-weekly", "--check", "soon"],
+        ["pause-weekly", "--check", "2026-12-23 00:00 +0000"]
+        + ["--reset", "2026-12-23 05:00 +0000"],
+    ],
+)
+def test_a_check_that_does_not_apply_is_refused(
+    argv: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    code, out = run(argv, capsys)
+    assert code == 2
+    assert "--check" in out and "unrecognized arguments" not in out
+
+
 @pytest.mark.parametrize(
     ("at_milestone", "early_project", "first", "publishes"),
     [

@@ -7,11 +7,13 @@ import json
 import shutil
 import subprocess
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 import pytest
-from gc_factory import deliver, lead, tier, usage, workflow
+from gc_factory import config, deliver, lead, tier, usage, workflow
 from support import (
     checkout_refusal,
     copy_of,
@@ -440,9 +442,10 @@ def test_deliver_from_a_checkout_of_the_project_refuses_before_delivery_runs(
     assert result["lastLine"] == checkout_refusal("merging PR #40", code_in_checkout)
 
 
-# step --usage
+# step --usage: from a temporary checkout, whose git folder may hold a saved threshold
 
 
+@pytest.mark.usefixtures("root")
 @pytest.mark.parametrize(
     ("lines", "expected"),
     [
@@ -474,6 +477,7 @@ def test_usage_reading_reports_pause_and_unreadable_as_fields(
     )
 
 
+@pytest.mark.usefixtures("root")
 def test_usage_applies_the_configured_limits(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -485,6 +489,28 @@ def test_usage_applies_the_configured_limits(
     step(["--usage"], capsys)
 
     assert applied == [{"five_hour": 80}]
+
+
+def test_a_saved_weekly_threshold_reaches_the_workflows_reading(
+    root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    now = datetime(2026, 12, 22, 13, tzinfo=UTC)
+    reset = now + timedelta(hours=16)
+    payload = {
+        "five_hour": {"utilization": 10.0, "resets_at": reset.isoformat()},
+        "seven_day": {"utilization": 92.0, "resets_at": reset.isoformat()},
+    }
+    limits = config.defaults().data["limits"]
+    monkeypatch.setattr(usage, "gate_limits", lambda: (limits, None))
+    reader = partial(usage.read_limits, lambda: "invented", lambda token: payload)
+    monkeypatch.setattr(usage, "read_limits", reader)
+    monkeypatch.setattr(usage, "now", lambda: now, raising=False)
+    assert step(["--usage"], capsys)["usage"]["pause"] is True
+
+    usage.save_threshold(98, reset, root)
+    monkeypatch.chdir(add_worktree(root, "agent-1"))
+    reading = step(["--usage"], capsys)["usage"]
+    assert (reading["pause"], reading["parallel"]) == (False, 10)
 
 
 # command line

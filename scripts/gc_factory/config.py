@@ -214,6 +214,7 @@ DEFAULTS: dict[str, Any] = {
     },
     "limits": {
         "pause_at": 90.0,
+        "weekly_final_pause_at": 98.0,  # weekly, in the last 5 hours before the reset
         "low_usage_at": 50.0,
         "parallel_low": 10,
         "parallel_high": 5,
