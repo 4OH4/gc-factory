@@ -114,6 +114,7 @@ source = {{SOURCE_PATHS}}
 # [release]
 # true makes each milestone a release: a version raise in the report PR, then a tag and a
 # GitHub release. `gc-factory steps release` prints the steps.
+# Turning this on after setup? Also add the release rules `gc-factory settings` then prints.
 # at_milestone = false
 
 # [watch]

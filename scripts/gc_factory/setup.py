@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import json
 import os
 import re
 import sys
@@ -42,6 +43,9 @@ from . import config as config_mod
 from .config import Config
 
 TEMPLATES = Path(__file__).resolve().parent.parent.parent / "templates"
+# The rules the snippet adds when `[release] at_milestone` is on, so the lead can publish.
+RELEASE_ALLOW = ("Bash(gh release create:*)",)
+RELEASE_DENY = ("Bash(gh release delete:*)",)
 # What `upgrade` prints after it adds the operating notes, so the project's lead learns to
 # propose the move from the command that applies it (CLAUDE.md rule 4).
 PROPOSE_MOVE = (
@@ -457,9 +461,15 @@ def ensure_gitignore(root: Path, dry_run: bool) -> list[str]:
 
 def snippet(config: Config) -> str:
     text = (TEMPLATES / "settings" / "settings.json").read_text(encoding="utf-8")
-    return text.replace("{{REPO}}", config.repo).replace(
+    text = text.replace("{{REPO}}", config.repo).replace(
         "{{DEFAULT_BRANCH}}", config.default_branch
     )
+    if not config.release_at_milestone:
+        return text
+    data = json.loads(text)
+    data["permissions"]["allow"] += RELEASE_ALLOW
+    data["permissions"]["deny"] += RELEASE_DENY
+    return json.dumps(data, indent=2) + "\n"
 
 
 def cmd_settings(args: argparse.Namespace) -> None:
