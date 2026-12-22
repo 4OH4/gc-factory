@@ -1,6 +1,6 @@
 # 0060: Know-how about how work runs lives in a Tier B file that `CLAUDE.md` imports
 
-- **Status:** Accepted
+- **Status:** Accepted; that any added `@` is Tier C superseded in part by [0079](0079-a-quoted-at-is-not-an-import.md): not one inside a code span
 - **Date:** 2026-12-16
 - **Related:** [0016](0016-cost-of-failure.md), [0028](0028-architecture-rules-stay-in-claude-md.md), [0043](0043-options-go-in-config-and-commands-not-briefs.md), [0052](0052-word-count-change-computed-not-committed.md); tasks #262 (this record), #265 (the change); the Phase 5 log (issue 215), the owner's decision of 2026-12-16; `CLAUDE.md` rules 3, 4 and 5
 

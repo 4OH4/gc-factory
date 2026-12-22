@@ -299,6 +299,15 @@ def test_an_at_inside_a_code_span_on_the_added_line_is_tier_b(line: str) -> None
         ("resume` then @scripts/notes.md `now`", ("Run `make",), ()),
         ("`@scripts/notes.md`", ("```", "make resume"), ("```",)),
         ("    `@scripts/notes.md`", ("Text.", ""), ()),
+        ("`@scripts/notes.md`", ("~~~", "```"), ("~~~",)),
+        ("- `@scripts/notes.md`", ("<div>",), ("</div>",)),
+        ("`@scripts/notes.md`", ('<a title="',), ('">',)),
+        ('<a title="`"> @scripts/notes.md <a title="`">', (), ()),
+        ("[a](`) @scripts/notes.md [b](`)", (), ()),
+        ("https://x.test/` @scripts/notes.md `", (), ()),
+        ("| ` | @scripts/notes.md | ` |", ("| a | b | c |", "|---|---|---|"), ()),
+        ("Ask@`someone`", (), ()),
+        ("`a`\x85@scripts/notes.md", (), ()),
     ],
     ids=[
         "after-a-span",
@@ -311,6 +320,15 @@ def test_an_at_inside_a_code_span_on_the_added_line_is_tier_b(line: str) -> None
         "closes-a-span-opened-above",
         "in-a-fenced-block",
         "in-an-indented-block",
+        "in-a-tilde-fence-that-holds-backticks",
+        "in-an-html-block",
+        "in-a-tag-opened-above",
+        "between-tags-that-hold-the-backticks",
+        "between-links-that-hold-the-backticks",
+        "after-a-url-that-holds-a-backtick",
+        "between-table-cells",
+        "an-at-just-before-a-span",
+        "after-a-line-separator",
     ],
 )
 def test_an_at_not_certainly_inside_a_code_span_is_tier_c(
@@ -369,3 +387,50 @@ def test_a_local_branch_that_quotes_an_at_is_tier_b_as_its_pr_would_be(
         git("commit", "--quiet", "-m", "notes", cwd=root)
     files = tier.local_changed_files("HEAD~1", "HEAD", cwd=root)
     assert tier.classify(files, False).tier == "B"
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        (("- Run `make` first.",), ("- Then `make b`.",)),
+        (("```", "make resume", "```"), ()),
+        (("Run `make", "resume`.", ""), ()),
+    ],
+    ids=["bullets-with-spans-around-it", "after-a-closed-fence", "after-a-blank-line"],
+)
+def test_a_quoted_at_in_a_block_of_its_own_is_tier_b(
+    before: tuple[str, ...], after: tuple[str, ...]
+) -> None:
+    assert adds(QUOTED, before, after).tier == "B"
+
+
+@pytest.mark.parametrize(
+    ("line", "after", "expected"),
+    [
+        ("Run `make", ("then `@scripts/notes.md` now",), "C"),
+        ("Run it.", ("then `@scripts/notes.md` now",), "B"),
+        ("Run `make", ("", "Then `@scripts/notes.md` now"), "B"),
+        ("Run `make`.", ("See @scripts/notes.md",), "B"),  # an import already there
+    ],
+    ids=["unquotes-it", "leaves-it-quoted", "in-another-block", "not-quoted-before"],
+)
+def test_a_line_added_above_a_quoted_at_is_judged_by_what_it_does_to_it(
+    line: str, after: tuple[str, ...], expected: str
+) -> None:
+    result = adds(line, (), after)
+    assert result.tier == expected
+    assert (IMPORT in result.reasons) is (expected == "C")
+
+
+def test_removing_the_blank_line_above_a_quoted_at_can_unquote_it() -> None:
+    text = "Run `make\nthen `@scripts/notes.md` now\n"
+    hunk = "@@ -1,3 +1,2 @@\n Run `make\n-\n then `@scripts/notes.md` now"
+    result = tier.classify([F(NOTES, 1, patch=hunk, text=text, regular=True)], False)
+    assert result.tier == "C"
+    assert IMPORT in result.reasons
+
+
+def test_a_quoted_at_that_is_not_where_the_patch_says_is_tier_c() -> None:
+    result = adds(QUOTED, text="# Operating notes\n")
+    assert result.tier == "C"
+    assert IMPORT in result.reasons
