@@ -113,3 +113,12 @@ A risk that a later change closes is removed from this list, and the narrative r
 - **Accepted because:** the "Matters" line of "Cost of failure" covers agents loosening their own limits, but the route predates PR #437 (any shell write is one), it needs a deliberate command, and it has not been seen to happen. For the local file it adds nothing beyond entry 2: a test run already writes any file there. The owner accepts it on that footing, and says so here. PR #437 rewords decision record 0071 to state the route plainly instead of claiming there is none.
 - **Decided:** the owner, in the lead's chat, 2026-12-20, on PR #437 (task 377), with this entry now rather than at the milestone. The owner accepted the residual risk, as described here, in the lead's chat, 2026-12-20, on PR #457 (task 454). The owner decided again on 2026-12-20, in the lead's chat, from PR #444's review, that this entry names both files, and that the doctor warns on added allow rules (PR #459).
 - **Would close it:** CC-30's agent-session check, due now that release 0.7.0 is installed, and a deny rule on Bash writes under `.claude/` in the settings snippet (Tier C). The deny rule covers only commands whose text names the path, so it doesn't stop a write made by test code. Closing the test-run route needs tests run in a sandbox that can't write outside the worktree, or no unprompted test command; neither is planned. The doctor's `extra allow rules` warning (#455, PR #459) makes a widened allow list visible, but only afterwards.
+
+## 14. An agent can raise the weekly usage threshold unasked
+
+- **Risk:** an agent can raise the weekly usage threshold (`gc-factory usage --threshold`) without the owner's word, and so spend the buffer kept for the owner's own use of Claude.
+- **How:** agents may run any `gc-factory` command without asking, and nothing but the lead's instruction ties this one to the owner's word.
+- **Limit:** at worst it spends the rest of one week's allowance. The threshold covers one repository and expires at the weekly reset, a reading shows it whenever it differs from `pause_at`, and the 5-hour limit still pauses at `pause_at`.
+- **Accepted because:** a check that the owner had spoken would need the owner to run a command or merge a PR, which is the friction the change removes, and the harm is small and temporary.
+- **Decided:** the owner, by merging PR #505 (task #504), 2026-12-22; decision record 0078.
+- **Would close it:** a permission prompt on `gc-factory usage --threshold`, or an option only the owner can run. Neither is planned.
