@@ -98,6 +98,16 @@ def test_no_topic_lists_every_topic_one_line_each(
         assert len([x for x in lines if x.split()[:1] == [topic]]) == 1
 
 
+def test_the_method_upgrade_topic_prints_and_is_listed(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    code, out = run(["method-upgrade"], capsys)
+    assert code == 0, out
+    assert out.strip() == steps.TOPICS["method-upgrade"].strip()
+    _, listed = run([], capsys)
+    assert [x for x in listed.splitlines() if x.split()[:1] == ["method-upgrade"]]
+
+
 def test_the_command_is_registered_in_the_launcher_and_its_help(
     capsys: pytest.CaptureFixture[str],
 ) -> None:

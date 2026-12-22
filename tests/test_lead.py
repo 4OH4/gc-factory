@@ -1637,7 +1637,15 @@ def project(tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch) -> P
 def start_setup_lines(
     root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> list[str]:
-    """The `setup:` lines `gc-factory lead start` prints; GitHub answers 404 to all."""
+    """The `setup:` lines `gc-factory lead start` prints."""
+    out = start_output(root, monkeypatch, capsys)
+    return [ln.strip() for ln in out.splitlines() if ln.strip().startswith("setup:")]
+
+
+def start_output(
+    root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> str:
+    """What `gc-factory lead start` prints; GitHub answers 404 to all."""
     monkeypatch.setattr(
         gh,
         "run",
@@ -1646,8 +1654,7 @@ def start_setup_lines(
     fake_session(root, monkeypatch)
     capsys.readouterr()
     lead.cmd("start")
-    out = capsys.readouterr().out
-    return [ln.strip() for ln in out.splitlines() if ln.strip().startswith("setup:")]
+    return capsys.readouterr().out
 
 
 def test_start_prints_a_setup_line_naming_a_missing_deny_rule(
@@ -1758,3 +1765,100 @@ def test_finish_runs_no_setup_check(
     assert "Session tidy-up complete" in out
     assert "setup:" not in out
     assert ran == []
+
+
+# --- a method older than the plugin's (#536) -------------------------------------------
+
+
+def set_method_version(root: Path, version: str | None) -> Path:
+    """Give the project's method document this version line, or none."""
+    path = root / "docs/AUTOMATION.md"
+    line = f"Method version: {version}" if version else "No version here"
+    text, found = re.subn(
+        r"^(Method version: \S+|No version here)",
+        line,
+        path.read_text(encoding="utf-8"),
+        flags=re.MULTILINE,
+    )
+    assert found == 1
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def method_lines(out: str) -> list[str]:
+    return [ln for ln in out.splitlines() if ln.strip().startswith("method:")]
+
+
+def set_plugin_version(monkeypatch: pytest.MonkeyPatch, version: str) -> None:
+    monkeypatch.setattr(setup, "plugin_method_version", lambda: version)
+
+
+@pytest.mark.parametrize(
+    ("project_version", "plugin_version"), [("0.7.1", "0.8.0"), ("0.9.0", "0.10.0")]
+)
+def test_start_says_the_method_is_behind_the_plugin_and_does_not_upgrade_it(
+    project: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    project_version: str,
+    plugin_version: str,
+) -> None:
+    set_plugin_version(monkeypatch, plugin_version)
+    document = set_method_version(project, project_version)
+    before = document.read_bytes()
+
+    out = start_output(project, monkeypatch, capsys)
+
+    assert (
+        f"\nmethod: project {project_version}, plugin {plugin_version}\n"
+        "  do: gc-factory steps method-upgrade\n"
+    ) in out
+    assert "setup:" not in out
+    assert document.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    ("project_version", "plugin_version", "status", "detail"),
+    [
+        ("0.8.0", "0.8.0", doctor.OK, "0.8.0"),
+        ("0.9.0", "0.8.0", doctor.WARN, "project 0.9.0, plugin 0.8.0"),
+        ("0.10.0", "0.9.0", doctor.WARN, "project 0.10.0, plugin 0.9.0"),
+        (None, "0.8.0", doctor.WARN, "no 'Method version:' line"),
+        ("unknown", "0.8.0", doctor.WARN, "project unknown, plugin 0.8.0"),
+    ],
+    ids=["level", "newer", "newer-by-number", "no-version-line", "not-a-version"],
+)
+def test_start_asks_for_no_upgrade_unless_the_method_is_older(
+    project: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    project_version: str | None,
+    plugin_version: str,
+    status: str,
+    detail: str,
+) -> None:
+    set_plugin_version(monkeypatch, plugin_version)
+    set_method_version(project, "0.7.1")
+    assert method_lines(start_output(project, monkeypatch, capsys))  # the control
+    set_method_version(project, project_version)
+
+    assert method_lines(start_output(project, monkeypatch, capsys)) == []
+    (check,) = doctor.check_method_version(project, config.load(project))
+    assert check.status == status and detail in check.detail
+
+
+def test_start_still_finishes_when_the_method_check_raises(
+    project: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    set_plugin_version(monkeypatch, "0.8.0")
+    document = set_method_version(project, "0.7.1")
+    assert method_lines(start_output(project, monkeypatch, capsys))  # the control
+    document.write_bytes(b"\xff\xfe")
+    monkeypatch.setattr(lead, "tidy_branches", lambda *_: ["kept: probe-branch"])
+
+    out = start_output(project, monkeypatch, capsys)
+
+    status, kept = out.split("Kept back", 1)
+    assert "setup: doctor: UnicodeDecodeError" in status
+    assert method_lines(status) == []
+    assert "probe-branch" in kept
