@@ -1862,3 +1862,278 @@ def test_start_still_finishes_when_the_method_check_raises(
     assert "setup: doctor: UnicodeDecodeError" in status
     assert method_lines(status) == []
     assert "probe-branch" in kept
+
+
+# --- closed pull requests, and every merged one (task 539) ----------------------------
+
+REAL_MERGED_PR_HEADS = lead.merged_pr_heads
+CLOSED = "task-7-x"  # the branch of PR #9, closed unmerged
+CONTROL = "task-8-y"  # the branch of PR #10, closed unmerged, with nothing to keep it
+SPARE = "wf_old-1"
+
+
+def fake_pr(
+    number: int, head: str, state: str = "closed", sha: str = "0" * 40, fork=False
+) -> dict[str, Any]:
+    """A pull request for `fake_github`; `state` is "open", "closed" or "merged"."""
+    full_name = "someone/app" if fork else REPO
+    keys = ("number", "head", "state", "sha", "full_name")
+    return dict(zip(keys, (number, head, state, sha, full_name), strict=True))
+
+
+def fake_github(
+    monkeypatch: pytest.MonkeyPatch, prs: list[dict[str, Any]], failing: str = ""
+) -> None:
+    """Answer `gh pr list` and REST `gh api .../pulls` from `prs`, newest first, with
+    GitHub's state filters and limits. A read of the `failing` state's PRs fails."""
+    real = subprocess.run
+    newest = sorted(prs, key=lambda pr: -pr["number"])
+
+    def select(state: str) -> list[dict[str, Any]]:
+        wanted = {"closed": {"closed", "merged"}, "all": {"open", "closed", "merged"}}
+        states = wanted.get(state, {state})
+        if failing in states:
+            raise OSError
+        return [pr for pr in newest if pr["state"] in states]
+
+    def listed(pr: dict[str, Any]) -> dict[str, Any]:
+        owner, name = pr["full_name"].split("/")
+        return {
+            "number": pr["number"],
+            "title": "a change",
+            "isDraft": False,
+            "state": pr["state"].upper(),
+            "headRefName": pr["head"],
+            "headRefOid": pr["sha"],
+            "isCrossRepository": pr["full_name"] != REPO,
+            "headRepositoryOwner": {"login": owner},
+            "headRepository": {"name": name, "nameWithOwner": pr["full_name"]},
+            "author": {"login": OWNER},
+            "mergedAt": "2026-01-01T00:00:00Z" if pr["state"] == "merged" else None,
+        }
+
+    def rest(pr: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "number": pr["number"],
+            "state": "open" if pr["state"] == "open" else "closed",
+            "merged_at": listed(pr)["mergedAt"],
+            "user": {"login": OWNER},
+            "head": {
+                "ref": pr["head"],
+                "sha": pr["sha"],
+                "repo": {"full_name": pr["full_name"]},
+            },
+            "base": {"ref": "main", "repo": {"full_name": REPO}},
+        }
+
+    def answer(args: list[str]) -> Any:
+        if args[:2] == ["pr", "list"]:
+            flags = dict(zip(args[2::2], args[3::2], strict=True))
+            fields = flags["--json"].split(",")
+            found = select(flags.get("--state", "open"))
+            found = found[: int(flags.get("--limit", 30))]
+            return [{f: listed(pr)[f] for f in fields} for pr in found]
+        path = next((a for a in args if a.startswith(f"repos/{REPO}/pulls?")), None)
+        if args[0] != "api" or path is None:
+            raise OSError
+        query = dict(p.split("=", 1) for p in path.split("?", 1)[1].split("&"))
+        found = [rest(pr) for pr in select(query.get("state", "open"))]
+        size, page = int(query.get("per_page", 30)), int(query.get("page", 1))
+        if "--paginate" not in args:
+            return found[(page - 1) * size : page * size]
+        pages = [found[i : i + size] for i in range(0, len(found), size)]
+        return pages if "--slurp" in args else found
+
+    def run(args: Any, *rest_args: Any, **kwargs: Any) -> Any:
+        if args[0] != "gh":
+            return real(args, *rest_args, **kwargs)
+        try:
+            body = json.dumps(answer(list(args[1:])))
+        except OSError:
+            return subprocess.CompletedProcess(args, 1, "", "gh: HTTP 502")
+        return subprocess.CompletedProcess(args, 0, body, "")
+
+    monkeypatch.setattr(subprocess, "run", run)
+
+
+def start_with_prs(
+    root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    prs: list[dict[str, Any]],
+) -> tuple[list[str], list[str]]:
+    """`lead start` reading `prs` from a fake GitHub; what it printed, and its
+    "Kept back" lines."""
+    write_config(root, f'[project]\nrepo = "{REPO}"\nowner = "{OWNER}"\n')
+    fake_session(root, monkeypatch)
+    monkeypatch.setattr(lead, "merged_pr_heads", REAL_MERGED_PR_HEADS)
+    fake_github(monkeypatch, prs)
+    lead.cmd("start")
+    printed = capsys.readouterr().out
+    section = printed.split("Kept back", 1)[1] if "Kept back" in printed else ""
+    kept = [ln.strip() for ln in section.splitlines() if ln.strip().startswith("- ")]
+    return printed.splitlines(), kept
+
+
+def closed_branch(root: Path, branch: str) -> tuple[str, str]:
+    """Push `branch`, two commits that never merge; return the earlier one and the head."""
+    push_task_branch(root, branch)
+    git("checkout", "--quiet", branch, cwd=root)
+    (root / f"{branch}-more.txt").write_text("more\n", encoding="utf-8")
+    git("add", f"{branch}-more.txt", cwd=root)
+    git("commit", "--quiet", "-m", "more", cwd=root)
+    git("push", "--quiet", "origin", branch, cwd=root)
+    git("checkout", "--quiet", "main", cwd=root)
+    head = git("rev-parse", branch, cwd=root)
+    return git("rev-parse", f"{branch}~1", cwd=root), head
+
+
+def test_start_deletes_the_merged_branch_of_a_pr_older_than_the_newest_200(
+    plain: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    push_task_branch(plain, "task-1-x")
+    git("push", "--quiet", "origin", "task-1-x:main", cwd=plain)  # the PR's merge
+    git("fetch", "--quiet", "origin", cwd=plain)
+    prs = [fake_pr(n, f"task-{n}-x", "merged") for n in range(1, 251)]
+
+    start_with_prs(plain, monkeypatch, capsys, prs)
+
+    assert "task-1-x" not in branches(plain)
+
+
+@pytest.mark.parametrize(
+    "kind", ["branch", "detached at an earlier commit", "worktree on the branch"]
+)
+def test_start_removes_closed_work_and_names_the_pr_and_commit(
+    plain: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    kind: str,
+) -> None:
+    earlier, head = closed_branch(plain, CLOSED)
+    path = plain / ".claude" / "worktrees" / SPARE
+    commit = head
+    if kind == "detached at an earlier commit":
+        git("branch", "--quiet", "-D", CLOSED, cwd=plain)
+        copy_of(plain, SPARE, earlier)
+        commit = earlier
+    elif kind == "worktree on the branch":
+        git("worktree", "add", "--quiet", str(path), CLOSED, cwd=plain)
+    removals = spy_removals(monkeypatch)
+
+    printed, _ = start_with_prs(
+        plain, monkeypatch, capsys, [fake_pr(9, CLOSED, sha=head)]
+    )
+
+    assert not path.exists()
+    assert CLOSED not in branches(plain)
+    assert [a for a in removals if "--force" in a or "-f" in a] == []
+    if kind == "branch":
+        assert (
+            f"deleted branch {CLOSED} (PR #9 was closed unmerged; it was commit {head})"
+            in printed
+        )
+    else:
+        [line] = [ln for ln in printed if ln.startswith(f"removed worktree {SPARE}")]
+        assert "PR #9" in line and commit in line
+
+
+@pytest.mark.parametrize(
+    ("case", "listed_as"),
+    [
+        ("a commit never pushed", f"branch {CLOSED}"),
+        ("an open PR too", f"branch {CLOSED}"),
+        ("a fork's PR", f"branch {CLOSED}"),
+        ("no commits of its own", f"branch {CLOSED}"),
+        ("not the PR's branch name", "branch other-name"),
+        ("a commit on no PR", SPARE),
+        ("head commit not in this repository", SPARE),
+        ("an uncommitted edit", "uncommitted changes"),
+        ("an untracked file", "uncommitted changes"),
+        ("locked", "locked"),
+        ("a rebase in progress", "a rebase in progress"),
+    ],
+)
+def test_start_keeps_work_that_a_closed_pr_does_not_cover(
+    plain: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    case: str,
+    listed_as: str,
+) -> None:
+    earlier, head = closed_branch(plain, CLOSED)
+    _, control = closed_branch(plain, CONTROL)
+    prs = [fake_pr(9, CLOSED, sha=head), fake_pr(10, CONTROL, sha=control)]
+    path = plain / ".claude" / "worktrees" / SPARE
+    subject = CLOSED  # the branch that must survive, unless the case is a worktree
+    if case == "a commit never pushed":
+        tree = git("rev-parse", f"{head}^{{tree}}", cwd=plain)
+        unpushed = git("commit-tree", tree, "-p", head, "-m", "unsaved", cwd=plain)
+        git("branch", "--quiet", "-f", CLOSED, unpushed, cwd=plain)
+    elif case == "an open PR too":
+        prs.append(fake_pr(11, CLOSED, "open", sha=head))
+    elif case == "a fork's PR":
+        prs[0] = fake_pr(9, CLOSED, sha=head, fork=True)
+    elif case == "no commits of its own":
+        git("branch", "--quiet", "-f", CLOSED, "origin/main", cwd=plain)
+    elif case == "not the PR's branch name":
+        git("branch", "--quiet", "-m", CLOSED, "other-name", cwd=plain)
+        subject = "other-name"
+    else:
+        subject = ""
+        git("branch", "--quiet", "-D", CLOSED, cwd=plain)
+        at = earlier if case == "head commit not in this repository" else head
+        if case == "head commit not in this repository":
+            prs[0] = fake_pr(9, CLOSED, sha="f" * 40)
+        elif case == "a commit on no PR":
+            tree = git("rev-parse", f"{head}^{{tree}}", cwd=plain)
+            at = git("commit-tree", tree, "-p", head, "-m", "unsaved", cwd=plain)
+        copy_of(plain, SPARE, at)
+        if case == "an uncommitted edit":
+            (path / "README.md").write_text("edited\n", encoding="utf-8")
+        elif case == "an untracked file":
+            (path / "notes.md").write_text("draft\n", encoding="utf-8")
+        elif case == "locked":
+            git("worktree", "lock", "--reason", LOCK_REASON, str(path), cwd=plain)
+        elif case == "a rebase in progress":
+            start_rebase(path, CLOSED)
+
+    _, kept = start_with_prs(plain, monkeypatch, capsys, prs)
+
+    assert CONTROL not in branches(plain), "closed work with nothing to keep it"
+    assert subject in branches(plain) if subject else path.exists()
+    assert [ln for ln in kept if listed_as in ln and (subject or SPARE) in ln]
+
+
+@pytest.mark.parametrize("unreadable", ["closed", "open"])
+def test_start_keeps_closed_work_and_warns_when_prs_cannot_be_read(
+    plain: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    unreadable: str,
+) -> None:
+    _, head = closed_branch(plain, CLOSED)
+    push_task_branch(plain, "task-6-m")
+    git("push", "--quiet", "origin", "task-6-m:main", cwd=plain)  # the PR's merge
+    git("fetch", "--quiet", "origin", cwd=plain)
+    write_config(plain, f'[project]\nrepo = "{REPO}"\nowner = "{OWNER}"\n')
+    calls, _ = fake_session(plain, monkeypatch)
+    # Merged PRs stay readable, whichever way they are read.
+    monkeypatch.setattr(lead, "merged_pr_heads", lambda repo_slug: {"task-6-m"})
+    fake_github(monkeypatch, [fake_pr(9, CLOSED, sha=head)], failing=unreadable)
+
+    lead.cmd("start")
+
+    printed = capsys.readouterr().out
+    assert calls == ["board", "summary"]
+    assert "task-6-m" not in branches(plain)
+    assert CLOSED in branches(plain)
+    warnings = printed.split("Kept back", 1)[1].splitlines()
+    assert [
+        ln
+        for ln in warnings
+        if re.search(r"\bPRs?\b|pull request", ln)
+        and not ln.lstrip().startswith("- branch ")
+    ], f"no warning that the PRs can't be read: {warnings}"
