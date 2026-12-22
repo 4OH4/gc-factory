@@ -142,7 +142,7 @@ Read this section whatever the PR changes: these come up in a PR's text, its doc
 
 - A check that scans files and skips the ones it cannot decode or read gives a PR an exemption: a file in another encoding can carry what the check forbids. Read bytes, or fail on a file it cannot read (PR #399).
 - Network calls must have timeouts, so a session can't hang.
-- A script that tidies must never delete unmerged committed work, a locked worktree or one with an operation in progress; uncommitted files in a merged, unlocked worktree are discarded (decision record 0068).
+- A script that tidies must never delete unmerged committed work that no closed PR holds on GitHub (decision record 0080), a locked worktree or one with an operation in progress; uncommitted files in a merged, unlocked worktree are discarded (decision record 0068).
 - A file shared by parallel agents is written atomically.
 - A value read from the working tree before a step that updates it (a pull, a rebase, a checkout) is stale after that step: read it again afterwards, or read it from the default branch (PR #147).
 - Before an upgrade PR for this repo's own config, check the open PRs that remove or refuse a config key: if one merges first, the updated plugin refuses the config the upgrade PR leaves (PRs #59 and #61).
