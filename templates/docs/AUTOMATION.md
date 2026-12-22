@@ -300,9 +300,9 @@ Tests catch the cases somebody thought of, and review looks for the ones nobody 
 In addition to reading the change against its task, the reviewer:
 
 - **confirms the red:** new tests must fail against the code from before the change. Tests for a new module fail on import, which proves little, so the next check matters more there;
-- **runs a mutation spot-check:** breaks the key changed lines in a scratch copy and confirms that a test fails;
+- **runs a mutation spot-check:** breaks the key changed lines in a scratch copy and confirms that a test fails. No run may use code compiled before the latest edit (Python's cached bytecode, for example), because it can make an untested break look caught, or a tested one look missed. A PR that changes code but no tests still gets this check;
 - **reads the test change report:** `gc-factory tier tests` lists deleted or changed assertions, added lines that switch a test off (skips, `xfail`, `live` markers, exits), and any edits to the test author's tests. Each needs a good reason;
-- **checks against `docs/REVIEW.md`:** a list of failure patterns taken from real defects in this repo. It reads the sections that fit what the PR changes, those not about one kind of change, and any it is unsure of, and its comment names them, so a section left out can be seen.
+- **checks against `docs/REVIEW.md`:** a list of failure patterns taken from real defects in this repo. It reads the sections that fit what the PR changes, those not about one kind of change, and any it is unsure of, and its comment names them, so a section left out can be seen. It searches the whole file before reporting that a kind of defect is missing from it.
 
 It records them in its "Independent review" comment on a `Checks done:` line, which the merge gate reads. The line is required when the PR changes code or tests: a file that `[size]` in config counts as source or as a test, by its new or old path, leaving out generated files. For a PR that changes neither, such as one of documents or briefs alone, the red and mutation checks can't apply, so the line is optional and the reviewer skips their set-up; a line that is present is still read, and a check it says was not done still stops the merge.
 
