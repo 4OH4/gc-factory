@@ -1,10 +1,14 @@
-"""`gc-factory hook clean-tree`: send a factory agent back once if its worktree is dirty.
+"""The plugin's script hooks. Each reads the hook's JSON from standard input, and any error
+prints nothing and exits 0.
 
-Runs on `SubagentStop` and on `PreToolUse` for `SubagentHandback`, reading the hook's
-JSON from standard input. It allows (prints nothing, exits 0) unless the agent is a
+`gc-factory hook clean-tree` sends a factory agent back once if its worktree is dirty.
+It runs on `SubagentStop` and on `PreToolUse` for `SubagentHandback`. It allows (prints nothing, exits 0) unless the agent is a
 factory agent whose worktree has uncommitted or untracked files, or a rebase, merge or
 cherry-pick in progress. It never traps an agent: it sends it back at most once, and any
 error lets it through.
+
+`gc-factory hook session-title` names the lead's session "<repository> lead". It runs on
+`UserPromptSubmit`, so on every prompt, and answers only the lead's start command.
 """
 
 from __future__ import annotations
@@ -18,9 +22,12 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from . import config
+
 PREFIX = "gc-factory:"  # relies on CC-08 (plugin agents are named gc-factory:<name>)
 WORKTREES = ".claude/worktrees"  # relies on CC-02 (where agent worktrees are created)
 TIMEOUT = 20  # seconds
+LEAD_START = ("/gc-factory:lead-start", "/lead-start")
 
 
 def git(*args: str, cwd: Path) -> str:
@@ -134,16 +141,38 @@ def decide(
     }
 
 
+# relies on CC-33 (the prompt as typed, and the sessionTitle answer)
+def session_title(event: dict[str, Any], project_dir: Path) -> dict[str, Any] | None:
+    """The JSON that names the lead's session, or None to leave the title alone."""
+    prompt = event.get("prompt")
+    words = prompt.split(maxsplit=1) if isinstance(prompt, str) else []
+    if not words or words[0] not in LEAD_START:
+        return None
+    name = config.load(project_dir).repo.partition("/")[2]
+    if not name:
+        return None
+    return {
+        "hookSpecificOutput": {
+            "hookEventName": "UserPromptSubmit",
+            "sessionTitle": f"{name} lead",
+        }
+    }
+
+
 def main(argv: list[str] | None = None) -> None:
-    """Read one hook event from standard input; `argv` is unused (one command only)."""
+    """Read one hook event from standard input and answer it: `["session-title"]` names
+    the session, anything else is the clean-tree check."""
     try:
         event = json.loads(sys.stdin.read())
         if not isinstance(event, dict):
             return
         project = Path(os.environ.get("CLAUDE_PROJECT_DIR") or event.get("cwd") or ".")
-        data = os.environ.get("CLAUDE_PLUGIN_DATA") or tempfile.gettempdir()
-        result = decide(event, project, Path(data) / "clean-tree-markers")
+        if argv == ["session-title"]:
+            result = session_title(event, project)
+        else:
+            data = os.environ.get("CLAUDE_PLUGIN_DATA") or tempfile.gettempdir()
+            result = decide(event, project, Path(data) / "clean-tree-markers")
         if result is not None:
             print(json.dumps(result))
-    except Exception:  # noqa: BLE001 - a broken hook must never stop an agent finishing
+    except Exception:  # noqa: BLE001 - a broken hook must never block an agent or a prompt
         return

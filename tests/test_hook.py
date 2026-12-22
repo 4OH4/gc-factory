@@ -1,10 +1,12 @@
-"""Tests for `gc-factory hook clean-tree`: a factory agent is sent back once when its
-worktree is dirty or mid-operation, and every error lets it through (no network)."""
+"""Tests for `gc-factory hook`: `clean-tree` sends a factory agent back once when its
+worktree is dirty or mid-operation, and every error lets it through; `session-title`
+names the lead's session after its repository (no network)."""
 
 from __future__ import annotations
 
 import io
 import json
+import os
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -184,10 +186,11 @@ def run_main(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     text: str,
+    argv: list[str] | None = None,
 ) -> str:
     monkeypatch.setattr("sys.stdin", io.StringIO(text))
     try:
-        hook.main([])
+        hook.main(argv)
     except SystemExit as exit_:
         assert exit_.code in (0, None)
     return capsys.readouterr().out
@@ -215,7 +218,9 @@ def test_a_git_failure_lets_the_agent_through(
     assert run_main(monkeypatch, capsys, json.dumps(stop(tree, False))) == ""
 
 
+@pytest.mark.parametrize("argv", [["clean-tree"], [], None])
 def test_main_reads_the_project_dir_and_prints_the_block_json(
+    argv: list[str] | None,
     project: Path,
     tree: Path,
     tmp_path: Path,
@@ -226,7 +231,7 @@ def test_main_reads_the_project_dir_and_prints_the_block_json(
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(project))
     monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(tmp_path / "data"))
 
-    printed = run_main(monkeypatch, capsys, json.dumps(stop(tree, False)))
+    printed = run_main(monkeypatch, capsys, json.dumps(stop(tree, False)), argv)
 
     assert json.loads(printed)["decision"] == "block"
 
@@ -260,3 +265,143 @@ def test_hooks_json_registers_both_events_and_keeps_the_compaction_hook() -> Non
     assert commands("PreToolUse", "SubagentHandback") == [command]
     assert commands("SubagentStop", "^gc-factory:") == [command]
     assert commands("SessionStart", "compact")
+
+
+# --- session-title ----------------------------------------------------------------------
+
+OWNER_ONLY = '[project]\nowner = "owner-login"\n'
+WIDGET_SHOP = OWNER_ONLY + 'repo = "someone/widget-shop"\n'
+TITLE = {
+    "hookSpecificOutput": {
+        "hookEventName": "UserPromptSubmit",
+        "sessionTitle": "widget-shop lead",
+    }
+}
+
+
+def titled_project(tmp_path: Path, config: str, origin: str | None = None) -> Path:
+    """A checkout with this .factory/config.toml and, if given, this `origin` URL."""
+    root = tmp_path / "shop"
+    git("init", "--quiet", str(root), cwd=tmp_path)
+    (root / ".factory").mkdir()
+    (root / ".factory" / "config.toml").write_text(config, encoding="utf-8")
+    if origin:
+        git("remote", "add", "origin", origin, cwd=root)
+    return root
+
+
+def submitted(cwd: Path, prompt: Any) -> dict[str, Any]:
+    return {"hook_event_name": "UserPromptSubmit", "prompt": prompt, "cwd": str(cwd)}
+
+
+def launch_session_title(
+    project_dir: Path, text: str
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [str(ROOT / "bin" / "gc-factory"), "hook", "session-title"],
+        input=text,
+        cwd=project_dir,
+        env={**os.environ, "CLAUDE_PROJECT_DIR": str(project_dir)},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        "/gc-factory:lead-start",
+        "/gc-factory:lead-start carry on with the batch",
+        "/lead-start",
+        "  \n/gc-factory:lead-start\ncarry on",
+    ],
+)
+def test_the_lead_start_command_names_the_session_after_the_repository(
+    tmp_path: Path,
+    git_env: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    prompt: str,
+) -> None:
+    project = titled_project(tmp_path, WIDGET_SHOP)
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(project))
+    event = json.dumps(submitted(project, prompt))
+
+    printed = run_main(monkeypatch, capsys, event, ["session-title"])
+
+    assert json.loads(printed) == TITLE
+
+
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        "continue",
+        "/gc-factory:lead-finish",
+        "/gc-factory:lead-started",
+        "please run /gc-factory:lead-start",
+    ],
+)
+def test_any_other_prompt_is_left_alone_without_reading_the_config(
+    tmp_path: Path,
+    git_env: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    prompt: str,
+) -> None:
+    project = titled_project(tmp_path, WIDGET_SHOP)
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(project))
+    event = submitted(project, prompt)
+
+    assert run_main(monkeypatch, capsys, json.dumps(event), ["session-title"]) == ""
+    # An invalid config would raise here if it were read before the prompt is matched.
+    (project / ".factory" / "config.toml").write_text("not toml [", encoding="utf-8")
+    assert hook.session_title(event, project) is None
+
+
+@pytest.mark.parametrize(
+    ("origin", "expected"),
+    [("https://github.com/someone/widget-shop.git", TITLE), (None, None)],
+)
+def test_without_a_configured_repo_the_title_comes_from_the_origin_remote(
+    tmp_path: Path, git_env: None, origin: str | None, expected: dict[str, Any] | None
+) -> None:
+    project = titled_project(tmp_path, OWNER_ONLY, origin)
+    event = json.dumps(submitted(project, "/gc-factory:lead-start"))
+
+    result = launch_session_title(project, event)
+
+    assert result.returncode == 0, result.stderr
+    assert (json.loads(result.stdout) if result.stdout else None) == expected
+
+
+@pytest.mark.parametrize(
+    ("config", "text"),
+    [
+        ("not toml [", '{"prompt": "/gc-factory:lead-start"}'),
+        (WIDGET_SHOP, "not json"),
+        (WIDGET_SHOP, "{}"),
+        (WIDGET_SHOP, '{"prompt": 3}'),
+    ],
+    ids=["invalid-config", "not-json", "no-prompt", "prompt-not-a-string"],
+)
+def test_a_session_title_failure_prints_nothing_and_exits_zero(
+    tmp_path: Path, git_env: None, config: str, text: str
+) -> None:
+    result = launch_session_title(titled_project(tmp_path, config), text)
+
+    assert (result.returncode, result.stdout) == (0, ""), result.stderr
+
+
+def test_an_unknown_hook_command_is_refused_naming_both_commands() -> None:
+    result = subprocess.run(
+        [str(ROOT / "bin" / "gc-factory"), "hook", "other"],
+        input="",
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode != 0
+    assert "clean-tree" in result.stderr
+    assert "session-title" in result.stderr

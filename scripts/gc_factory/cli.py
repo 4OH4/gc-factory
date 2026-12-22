@@ -10,7 +10,7 @@ gc-factory phase                                     (the current phase, such as
 gc-factory lead      start, finish, sync             (session start and tidy-up)
 gc-factory watch     plan, run, status, done         (long-running jobs, watched by a script)
 gc-factory narrative fold                            (fold the narrative entries; milestone)
-gc-factory hook      clean-tree                      (the clean-worktree hook)
+gc-factory hook      clean-tree | session-title      (the plugin's script hooks)
 gc-factory usage     [--threshold PERCENT|default]   (usage limits and parallelism)
 gc-factory steps     [TOPIC] [--reset|--check TIME]  (the lead's steps for one case)
 gc-factory pace                                      (runs at once, batch and phase size)
@@ -138,9 +138,9 @@ def main(argv: list[str] | None = None) -> None:
         elif command == "hook":
             from . import hook
 
-            if rest != ["clean-tree"]:
-                sys.exit("usage: gc-factory hook clean-tree")
-            hook.main([])
+            if rest not in (["clean-tree"], ["session-title"]):
+                sys.exit("usage: gc-factory hook clean-tree | session-title")
+            hook.main(rest)
         elif command == "usage":
             from . import usage
 
