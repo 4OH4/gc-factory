@@ -40,7 +40,7 @@ Update the `lead-handoff` memory file, replacing its contents. It is a statement
 - the phase, its stage (`/gc-factory:lead-start` step 2) and where the Phase Log is (`gc-factory log where`);
 - each running workflow run: its ID, the Workflow call's task ID and its batch's tasks; and any one-off agent you started;
 - the waiter's arguments (`--batch`, `--run`, `--idle-after`) and `SINCE`, the time in its last `next:` line;
-- any usage pause, which limit, and when it resets;
+- any usage pause, which limit, when it resets, and the time of its scheduled check, if it has one;
 - the PRs waiting on the owner, and what each merge unlocks;
 - the questions open with the owner, and the constraints on the next batch (tasks that share files, an order to keep);
 - the next step.

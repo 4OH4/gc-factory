@@ -141,8 +141,8 @@ allowance. A check you delete on the owner's word also comes out of the handoff 
   remaining allowance for their use, and wait for their word. Note it in the handoff. Start the
   waiter again (step 1) when work resumes.
 - `resume after the reset`: schedule a one-shot check for a few minutes after the weekly reset.
-  {_PAUSE_CHECK} If `CronCreate` refuses a check that far ahead, wait for the owner as in the
-  default case. Tell the owner the pause and the time it resumes, and note both in the handoff.""",
+  {_PAUSE_CHECK} If `CronCreate` refuses a check that far ahead, follow `wait for the owner`.
+  Tell the owner the pause and the time it resumes, and note both in the handoff.""",
     "kept-back": """\
 An earlier agent's work was left behind, which is normal after a usage cut-off: a worktree in
 `gc-factory lead start`'s "Kept back" list that is unmerged or has uncommitted changes. Check

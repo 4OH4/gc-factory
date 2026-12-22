@@ -58,11 +58,13 @@ On the owner's machine:
 
 ## Epics
 
-Nine tasks, one of them done, so one unnamed epic (`gc-factory pace`: named epics from about ten tasks). They group as follows:
+Twelve tasks in one unnamed epic: nine in the design, too few for named epics (`gc-factory pace`: named epics from about ten tasks), and three added since (#502, #503 and #519). They group as follows:
 
 - **The report's items:** #496 the reviewer's tokens (`process`, `needs-human`), #494 the doctor's confirmed allow rules, #499 the stale documents and the denominator line, #500 this repo's config (Tier C).
 - **Efficiency:** #495 the step agent type and per-agent counts in `token_use.py`, #497 the lead's skill.
 - **Usage and releases:** #504 the temporary weekly threshold (done, PR #505), #506 release 0.7.1 (Tier C), #508 the method upgrade and the version rule (Tier C).
+- **The owner's requests, triaged after the design:** #502 the release permissions in the settings snippet (`needs-human`), #503 the lead's session title.
+- **Corrections:** #519, the small ones left by the first batch.
 
 The Codex trial has no task: the lead runs it from this design. The design PR closes #493.
 
@@ -76,6 +78,9 @@ The Codex trial has no task: the lead runs it from this design. The design PR cl
 #496 reviewer trims (process, needs-human, Opus)
 #497 lead skill to 3,700 words
 #499 stale documents (second batch: shares files with the first)
+#494 ── #502 release permissions (needs-human)
+#503 lead session title
+#499 ── #519 small corrections
 ```
 
 **Files each task touches, for batching.**
@@ -88,14 +93,17 @@ The Codex trial has no task: the lead runs it from this design. The design PR cl
 | #497 | `skills/lead-start/SKILL.md`, `scripts/gc_factory/steps.py`, `scripts/gc_factory/status.py` (`do_lines`), `tests/test_steps.py`, `tests/test_status_wait.py`, `docs/ARCHITECTURE.md` (lead skills row), a narrative entry |
 | #499 | `templates/docs/AUTOMATION.md` (§9), `docs/ARCHITECTURE.md` (gate row), records 0020, 0049, 0070 (status and undo lines), `docs/CONFIGURATION.md` (line 7, `[size]`), `docs/ADOPTION.md`, `docs/DEPENDENCY_ASSUMPTIONS.md` (CC-25, CC-29), `docs/REVIEW.md`, `docs/DEFERRED_WORK.md`, `docs/narrative/2026-12-21-first-tagged-update-checked.md` |
 | #500 | `.factory/config.toml`, a narrative entry |
+| #502 | `scripts/gc_factory/setup.py`, `scripts/gc_factory/doctor.py`, `tests/test_doctor_release_rules.py` (new), `docs/CONFIGURATION.md`, `templates/factory/config.toml`, `skills/factory-init/SKILL.md`, `skills/factory-doctor/SKILL.md`, record 0077 (new), record 0076 (status line), a narrative entry |
+| #503 | `scripts/gc_factory/hook.py`, `scripts/gc_factory/cli.py`, `hooks/hooks.json`, `tests/test_hook.py`, `tests/test_hooks.py`, `docs/ARCHITECTURE.md` (the hook row), `docs/DEPENDENCY_ASSUMPTIONS.md` (CC-33), a narrative entry |
 | #508 | `docs/AUTOMATION.md`, `CLAUDE.md` (what the upgrade writes), a narrative entry |
+| #519 | `docs/RISKS.md`, `docs/ADOPTION.md`, `README.md`, `docs/ARCHITECTURE.md`, `templates/docs/AUTOMATION.md` (§8), `docs/DEPENDENCY_ASSUMPTIONS.md`, `skills/lead-finish/SKILL.md`, `scripts/gc_factory/steps.py`, `docs/PROJECT_PLAN.md`, `docs/phases/phase-7.md` |
 
 **Batches.** This design PR goes first, for its review. First batch: #494, #495, #496 and #497. They share only `docs/ARCHITECTURE.md` (#495 and #497, different rows) and `templates/docs/AUTOMATION.md` (#495 §5 and §5.3, #496 §5.6 and §7.3); the second to merge rebases. Second batch: #499, once #494, #495 and #497 have merged, because it edits files they do; it needn't wait for #496, which waits for the owner and edits other sections. #508 joins whichever batch follows the owner's update to 0.7.1, and #500 whichever follows the release that carries #494.
 
 ## Contract changes and decision records
 
-- **Records.** None planned. 0078 (the weekly threshold) came with #504. 0077 is unused, so the next record takes it.
-- **Register.** CC-32, a shell-only plugin agent type gives a workflow agent a smaller starting context (#495). Number reserved. The trial adds no entry, because the plugin relies on nothing Codex does.
+- **Records.** The design plans none. 0078 (the weekly threshold) came with #504, and #502 takes 0077 (the release permissions in the settings snippet).
+- **Register.** CC-32, a shell-only plugin agent type gives a workflow agent a smaller starting context (#495); CC-33, a hook can set a session's title (#503). The trial adds no entry, because the plugin relies on nothing Codex does.
 - **Config.** `[permissions] confirmed_allow` (#494), an owner-set list, empty by default.
 - **Interfaces.** `Config.confirmed_allow`, `doctor.check_extra_allow` narrowed (#494); the agent type `gc-factory:step`, `token_use.ORCHESTRATION` gaining `"step"` and `Counts.transcripts` (#495); new `steps.TOPICS` entries (#497).
 
@@ -113,7 +121,7 @@ No phase after 7 is planned. What this phase should not close off:
 - **The owner:**
   - merge release 0.7.1 (#506), then, once the lead has tagged it, update the installed plugin and restart Claude Code;
   - to work above the weekly pause, tell the lead to carry on; otherwise work starts again as usual after the weekly reset;
-  - merge #496 (`needs-human`), #508 and #500 (Tier C) when each is ready;
+  - merge #496 and #502 (`needs-human`), #508 and #500 (Tier C) when each is ready;
   - for Codex, nothing: leave its automatic review off.
 - **Agents:** nothing new. No credentials, cloud set-up, CI job or allow rule. #495's and #497's tests need `node` only as the batch workflow's tests already do.
 
@@ -123,7 +131,7 @@ After the update to 0.7.1, the owner can tell the lead to carry on past the week
 
 ## Cost of failure
 
-No difference from the statement in `CLAUDE.md`, which the Phase 6 report confirmed for this phase. One task is high risk, on Opus: #496, because the reviewer is the acceptance gate and a trim that quietly drops a check would let defects through in every project. The owner merges #496 (`process`, `needs-human`), #500, #506 and #508 (Tier C). #494, #495, #497 and #499 are Tier B by their files and agents merge them; #494's doctor check is control code reviewed at the release.
+No difference from the statement in `CLAUDE.md`, which the Phase 6 report confirmed for this phase. One task is high risk, on Opus: #496, because the reviewer is the acceptance gate and a trim that quietly drops a check would let defects through in every project. The owner merges #496 (`process`, `needs-human`), #502 (`needs-human`), #500, #506 and #508 (Tier C). Agents merge the rest: #494 is Tier A by its files, and #495, #497, #499 and #503 are Tier B; #494's doctor check is control code reviewed at the release.
 
 ## Decisions to confirm later
 
