@@ -53,3 +53,7 @@ source = ["scripts/*", "bin/*", "agents/*", "skills/*", "hooks/*"]
 [lead]
 # Run in the main checkout at each session start and finish, e.g. "uv sync".
 setup_command = "uv sync"            # the pinned test and lint tools
+
+[permissions]
+# Allow rules beyond the settings snippet that the owner has confirmed, so the doctor doesn't warn about them.
+confirmed_allow = ["Bash(claude plugin validate:*)", "Bash(gh release create:*)"]
