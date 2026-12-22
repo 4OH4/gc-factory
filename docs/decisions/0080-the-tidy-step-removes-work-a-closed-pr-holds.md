@@ -17,7 +17,7 @@ We read every merged PR, and every PR closed without merging from a branch of th
 - no open PR has that head branch;
 - a worktree has no uncommitted or untracked files, is not locked, and has no rebase, merge, cherry-pick, revert or bisect in progress.
 
-A closed-work worktree is removed without `--force`. The line printed names the PR and the commit, so the work can be fetched back. When the closed or open PRs can't be read, no closed work is removed, a warning says so, and `lead start` carries on. They are read only when there is a local branch besides the default, or an agent worktree.
+A closed-work worktree is removed without `--force`. Its git-ignored files, such as a local `.env`, go with it, as they do with a merged one: git doesn't count them as changes. The line printed names the PR and the commit, so the work can be fetched back. When the closed or open PRs can't be read, no closed work is removed, a warning says so, and `lead start` carries on. They are read only when there is a local branch besides the default, or an agent worktree.
 
 Unlike a merged worktree, a closed one with uncommitted files is kept: a closed PR says nothing about edits made after its last commit, so they may be the only copy. Treating a closed PR as merged, and deleting by branch name alone, were rejected, because a branch can carry commits that were never pushed.
 

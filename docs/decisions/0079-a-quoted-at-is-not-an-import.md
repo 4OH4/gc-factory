@@ -14,7 +14,7 @@ An `@` on an added line stays Tier B only when it is certainly inside an inline 
 
 - **Doubt is Tier C.** That covers a backtick with no partner of equal length or an escaped one; a table row; a link, HTML tag or bare URL on the line, because each can take a backtick as its own text; a fenced or indented code block; HTML that starts a line anywhere above; and a paragraph with a backtick, link or tag on an earlier line, where a span could still be open. A bullet starts a block of its own, so the bullets above it don't matter.
 - **The whole file at the head decides.** The patch shows three lines of context, and a span or fence can open above them. If the file can't be read, or its line differs from the patch's, there is no exemption.
-- **A change can't unquote an `@` already there.** A backtick added above a quoted `@` in the same block pairs with its first backtick and leaves the `@` outside. The gate judges the quoted lines in a changed block again, and gives the import reason if one is now in doubt.
+- **A change can't unquote an `@` already there.** A backtick added above a quoted `@` in the same block pairs with its first backtick and leaves the `@` outside. The gate judges the quoted lines in a changed block again, and gives the import reason if one is now in doubt. It doesn't look past that block: an HTML opening that runs past blank lines, such as `<pre>`, added in an earlier block can end a code span further down unseen. The owner accepted that gap by merging PR #535, because the case is rare and nothing shows that Claude Code would then import the file.
 
 ## The cost
 
