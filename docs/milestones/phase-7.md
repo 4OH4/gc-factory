@@ -42,7 +42,7 @@ Codex was asked to review five PRs after they had merged. A separate read-only a
 
 | PR | Codex's result | Claude's last review |
 |---|---|---|
-| [#505](https://github.com/4OH4/gc-factory/pull/505#issuecomment-7960525463), weekly usage threshold | No major issues | Clean, after a first review that found a real defect |
+| [#505](https://github.com/4OH4/gc-factory/pull/505#issuecomment-7960525463), weekly usage threshold | No major issues | Clean, twice. The first review noted a real problem without calling it a defect, and the lead had it fixed |
 | [#512](https://github.com/4OH4/gc-factory/pull/512#issuecomment-7960898601), confirmed permission rules | No major issues | Clean |
 | [#514](https://github.com/4OH4/gc-factory/pull/514#issuecomment-7960888741), shell-only step agents | No major issues | Clean |
 | [#515](https://github.com/4OH4/gc-factory/pull/515#issuecomment-7960876257), shorter lead instructions | No major issues | Clean |
@@ -54,12 +54,16 @@ It answered within about two minutes each time, and nothing showed it doing more
 
 ## Decisions to confirm
 
-Made by agents, or by you in the chat where it says so. The undo is in brackets. No process step was waived.
+Made by agents, or by you in the chat where it says so. The undo is in brackets.
+
+**One process step was skipped:** the dependency register wasn't sampled again before release 0.7.1, because it had been sampled the day before for 0.7.0. [Sample before every release, however recent the last.]
 
 **Your decisions, recorded here:** the temporary weekly threshold instead of a "carry on" mode; #504 built alone, ahead of the batches; a backwards-compatible release in the middle of a phase raises the patch number and needs a reason; Codex's automatic review stays off; work carried on to 100% of this week's allowance; the Codex trial finishes and is then extended, with its comments kept from Claude's agents.
 
 **The design:**
 - The per-PR token figures are reported, not required; each efficiency change is kept or reverted on its own measure, in the next phase's report. [Make a figure an exit condition.]
+- The first Codex trial's shape: five named PRs, asked after they merged, so that nothing waited and its text couldn't influence a review. [Change the list or the timing; the extension already does.]
+- The late rise to 98%, in the last five hours before the weekly reset, is on by default, set only in the config file and not asked about at setup (you agreed this in the chat). [Set `[limits] weekly_final_pause_at` to the value of `pause_at`.]
 - #498, a command to record a review bot's results, is closed. [Reopen it.]
 - The doctor reads the confirmed-rule list from the checkout, so an uncommitted edit could quiet its warning. [Read it from the default branch.]
 - #497 was a product task, with its target kept at 3,700 words. [Label it `process`.]
@@ -106,7 +110,8 @@ Release 0.8.0 (this PR). Agents merged 8 PRs and you merged 5 ([agent-merged](ht
 
 ## Deferred work
 
-- **The register's unconfirmed `silent` entries** are sampled at each milestone. This time on Claude Code 2.1.355 and `gh` 2.102.0: ten sampled, none found broken. GH-05 and GH-18 hold; CC-02, CC-04, CC-11, CC-12 and CC-19 hold in part, and so does CC-22, whose wording was wrong (built-in `Explore` agents get no `CLAUDE.md`, and an agent in its own worktree gets the main checkout's copy). CC-07 and CC-09 were not run: no session had compacted, and CC-09 means trying forbidden pushes. CC-06 and AN-02 were confirmed besides. **Stays deferred,** to each milestone.
+- **The register's unconfirmed `silent` entries** are sampled at each milestone. This time on Claude Code 2.1.355 and `gh` 2.102.0: ten sampled, eight checked and none of those broken. GH-05 and GH-18 hold; CC-02, CC-04, CC-11, CC-12 and CC-19 hold in part, and so does CC-22, whose wording was wrong (built-in `Explore` agents get no `CLAUDE.md`, and an agent in its own worktree gets the main checkout's copy). CC-07 and CC-09 were not run: no session had compacted, and CC-09 means trying forbidden pushes. CC-06 and AN-02 were confirmed besides. **Stays deferred,** to each milestone.
+- **New entry:** one command that sets up a review's scratch copies (PR #513's follow-up).
 - **New entry:** send back a workflow agent that leaves uncommitted work, with the hook Claude Code 2.1.354's release notes now recommend for this.
 - **Merging several PRs more efficiently** (due now): **accept, and removed.** The design said to remove it if the phase had two clashes or fewer; it had none.
 
@@ -114,8 +119,8 @@ The rest name a later date or event.
 
 ## Risks and parked work
 
-- **Risk entries:** added entry 14, an agent can raise the weekly usage threshold unasked, which you accepted by merging PR #505. None was closed. Entry 13 (agents can rewrite the permission settings files with a shell write) stays open: its closing check, CC-30's agent-session check, is still due.
-- **Carried forward:** #500 (this repo's confirmed rules, after the update) and #522 (the Codex comparison).
+- **Risk entries:** added entry 14, an agent can raise the weekly usage threshold unasked, which you accepted by merging PR #505. None was closed. Entry 13 (agents can rewrite the permission settings files with a shell write) stays open: its closing check, CC-30's agent-session check, is still due and is proposed for the next phase below.
+- **Carried forward:** #500 (this repo's confirmed rules, after the update), #522 (the Codex comparison), and #523 (the Codex note, PR #525) if you haven't merged it yet.
 - **Parked:** #24 (list the plugin in a marketplace), your decision.
 - No cloud resources.
 
@@ -134,8 +139,8 @@ The numbers in `docs/AUTOMATION.md` §10, from the Phase Log and GitHub. Tokens 
 | Stop-the-line events | Work paused for what only you could decide. Fewer is better | As few as possible | **1:** the residual risk on PR #505, which you accepted by merging it | 4 |
 | Agent merges reverted or needing a behaviour fix | Lower is better | At most 1 in 10 | **0 of 8 so far** | At least 6 of 44 |
 | Decisions you overturned | Lower is better | At most 1 in 5 | **0.** You extended the Codex trial, where the lead recommended stopping it | At least 2 |
-| Rework rounds per PR | Lower is better | Falling | **1 of 13 PRs reworked after a review found a defect** (#505) | At least 12 of 59 |
-| Defects review found that tests should have caught | Lower is better | Falling | **0.** #505's defect was in the lead's instructions | At least 5 |
+| Rework rounds per PR | Lower is better | Falling | **1 of 13 PRs reworked** (#505), after a review's plain note | At least 12 of 59 |
+| Defects review found that tests should have caught | Lower is better | Falling | **0.** The problem found on #505 was in the lead's instructions | At least 5 |
 | Tasks reworked because the plan was wrong | Lower is better | Reported | **1** (#504's text, below) | At least 4 |
 | Usage pauses | Times work stopped at the usage limit. Fewer is better | Reported | **1,** the weekly limit at 90%, lifted on your word. Weekly use was 94% when last read | 0 |
 
@@ -145,7 +150,7 @@ The numbers in `docs/AUTOMATION.md` §10, from the Phase Log and GitHub. Tokens 
 
 ## Process review
 
-**Against the last milestone.** Review found one defect in 13 PRs, against at least 12 PRs reworked of 59. The share agents merged fell because five of thirteen PRs were yours by rule, not because reviews failed. `CLAUDE.md` is 2,917 words in all, from 2,857 (`gc-factory doctor`: 1,576 in this project's own sections, from 1,608).
+**Against the last milestone.** One PR of 13 was reworked, against at least 12 of 59, and no first review called anything a defect. The share agents merged fell because five of thirteen PRs were yours by rule, not because reviews failed. `CLAUDE.md` is 2,917 words in all, from 2,857 (`gc-factory doctor`: 1,576 in this project's own sections, from 1,608).
 
 **How the last milestone's changes turned out.** All three addressed items merged: the reviewer's cost (PR #513), the doctor's warning (PR #512, finished by #500) and the stale documents (PR #518). The first two take effect with this release.
 
@@ -155,6 +160,7 @@ The numbers in `docs/AUTOMATION.md` §10, from the Phase Log and GitHub. Tokens 
 |---|---|---|
 | **The reviewer's check that tests catch a break can report an untested break as caught** (Python reuses cached bytecode: 7 of 8 times in a small trial, 0 of 8 with caching off), **may be skipped by a code change that adds no tests, and proposes `docs/REVIEW.md` lines without searching the whole file** | **Address (process task)** | Three small changes to the reviewer's brief. In the same task, move the lines in `docs/REVIEW.md` that apply to any PR into a general section, now that reviewers read by section. **Measure:** the same trial reports 0 of 8 |
 | **The token targets can be met without a saving** (281,162 a review before the change), **and the per-review and per-PR reviewer targets don't agree** (420,000 a review gives about 773,000 a merged PR at Phase 6's rate, not 730,000) | **Address (in the next design)** | Take a fresh baseline on the current models, compare PRs of similar size, and keep the per-review figure only. **Measure:** the next report states the size of the PRs behind each figure |
+| **One command to set up a review's scratch copies** (PR #513's follow-up; an estimated 18,000 tokens saved on each review that needs them) | Defer | `docs/DEFERRED_WORK.md`, at the Phase 8 milestone, once the reviewer's new cost is measured |
 | **A merge refused just after its review comment was posted** (PR #516; probably GitHub hadn't shown the comment yet) | Accept | Once; the second try merged. File a task to read the comments again before refusing if it recurs |
 | **Task #504's text caused a rework**, and **an instruction no longer worked** (nothing passed your "carry on" to the batch workflow) | Accept (fixed) | Both fixed in PR #505 |
 | **The lead told you the milestone carried no release** | Accept | Corrected in the chat before you acted on it. The rule is in "Project-specific", which the lead reads at the milestone |
@@ -163,13 +169,13 @@ The numbers in `docs/AUTOMATION.md` §10, from the Phase Log and GitHub. Tokens 
 | **No test covers which folder the session title comes from**; **decision record 0075 doesn't point to the new release rule**; **`docs/phases/phase-7.md` places three late tasks in no batch** | Accept | A slip costs a wrong title; the other two are history |
 | **`CLAUDE.md` rule 7 (no third-party content) didn't come into play** | Accept | It guards a failure "Cost of failure" says matters |
 
-Statuses: 2 address (1 process task, 1 in the next design); 7 accept.
+Statuses: 2 address (1 process task, 1 in the next design); 1 defer; 7 accept.
 
 **What this phase taught about the method** is in `docs/AUTOMATION.md`, "Project-specific".
 
 ## Next phase
 
-**The plan has no Phase 8; you set its goal.** Proposed: **show that the factory works, and that this phase's savings are real.** It would measure the three efficiency changes and keep or revert each; run the Codex comparison (#522), which needs up to fifteen new features and fixes to review; run the setup in a fresh repository, untested since Phase 6; and rework the evaluation suite so that it runs again (`docs/DEFERRED_WORK.md`). You could then decide #24, listing the plugin, on that evidence.
+**The plan has no Phase 8; you set its goal.** Proposed: **show that the factory works, and that this phase's savings are real.** It would measure the three efficiency changes and keep or revert each; run the Codex comparison (#522), which needs up to fifteen new features and fixes to review; run the setup in a fresh repository, untested since Phase 6; run CC-30's agent-session check, which would settle part of risk entry 13; and rework the evaluation suite so that it runs again (`docs/DEFERRED_WORK.md`). You could then decide #24, listing the plugin, on that evidence.
 
 **One thing to weigh:** measuring and Codex both need real feature work to run on. If you have features in mind, they should lead the phase and the measuring should follow them.
 
