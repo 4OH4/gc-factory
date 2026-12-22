@@ -24,6 +24,11 @@ default_branch = "{{DEFAULT_BRANCH}}"
 # the section on when the owner chooses protection.
 # admin_bypass = true
 
+# [permissions]
+# Allow rules beyond the settings snippet that you have confirmed you added, matched exactly;
+# `gc-factory doctor` doesn't warn about them.
+# confirmed_allow = ["Bash(make:*)"]
+
 [checks]
 # The CI check names that must have run and passed before an agent merges. Every other check
 # reported on the head commit must have passed too. Empty: there must also be at least one
