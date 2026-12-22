@@ -61,7 +61,7 @@ Claude Code loads the agents, skills and hook while the plugin is enabled, and p
 | Parallelism follows usage (§11), which weekly threshold applies (one saved on the owner's word, the late rise, or `pause_at`), and what to do on a weekly pause (check again when the late rise starts, wait, or resume after the reset) | `gc-factory usage` (`weekly_threshold`, `weekly_pause_line`) |
 | How many runs at once, and the batch and phase sizes (§5.3) | `gc-factory pace`, `gc-factory status --wait` |
 | Narrative entries are files, folded at each milestone (§13) | `gc-factory narrative fold` (`scripts/gc_factory/narrative.py`) |
-| Never delete unmerged work when tidying (§11); `lead start` removes a merged, unlocked worktree with its leftover files (one `--force`, never two) and prints the owner a command only when a removal fails | `gc-factory lead start` / `finish` |
+| Never delete unmerged work that GitHub does not hold when tidying (§11); `lead start` removes a merged, unlocked worktree with its leftover files (one `--force`, never two) and prints the owner a command only when a removal fails. It reads every merged PR, whatever its age. It also removes, never with `--force`, a clean worktree or a branch whose commit GitHub holds for a PR closed unmerged (decision record [0080](decisions/0080-the-tidy-step-removes-work-a-closed-pr-holds.md)) | `gc-factory lead start` / `finish` |
 | Agents leave their worktree clean (§11) | `gc-factory hook clean-tree` |
 | The lead reads the default branch as merged, not as it was at session start (§11) | `gc-factory lead sync` (`lead.update_main`) |
 
