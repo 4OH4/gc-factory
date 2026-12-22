@@ -1,14 +1,17 @@
-"""Tests for the compaction hooks in hooks/hooks.json: the PreCompact hook guides the
-summary and never blocks, and the SessionStart hook is unchanged (no network)."""
+"""Tests for hooks in hooks/hooks.json: the PreCompact hook guides the summary and never
+blocks, the SessionStart hook is unchanged, and the UserPromptSubmit hook names the lead's
+session without ever blocking a prompt (no network)."""
 
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from pathlib import Path
 from typing import Any
 
 import pytest
+from support import git
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -80,3 +83,50 @@ def test_session_start_compact_hook_is_unchanged() -> None:
     result = _run(SESSION_START_COMMAND)
     assert result.returncode == 0
     assert result.stdout.startswith("Context was just compacted.")
+
+
+def _run_prompt_hook(
+    plugin_root: Path, project: Path, prompt: str
+) -> subprocess.CompletedProcess[str]:
+    """Run the one UserPromptSubmit command as Claude Code would, for this prompt."""
+    entries = _hooks()["hooks"]["UserPromptSubmit"]
+    assert len(entries) == 1
+    (command,) = entries[0]["hooks"]
+    assert (command["type"], command["timeout"]) == ("command", 10)
+    env = {
+        **os.environ,
+        "CLAUDE_PLUGIN_ROOT": str(plugin_root),
+        "CLAUDE_PROJECT_DIR": str(project),
+    }
+    return subprocess.run(
+        ["bash", "-c", command["command"]],
+        input=json.dumps({"prompt": prompt, "cwd": str(project)}),
+        cwd=project,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_the_prompt_hook_names_the_lead_session(tmp_path: Path, git_env: None) -> None:
+    git("init", "--quiet", cwd=tmp_path)
+    (tmp_path / ".factory").mkdir()
+    (tmp_path / ".factory" / "config.toml").write_text(
+        '[project]\nrepo = "someone/widget-shop"\nowner = "owner-login"\n',
+        encoding="utf-8",
+    )
+
+    result = _run_prompt_hook(ROOT, tmp_path, "/gc-factory:lead-start")
+
+    assert result.returncode == 0, result.stderr
+    output = json.loads(result.stdout)["hookSpecificOutput"]
+    assert output["sessionTitle"] == "widget-shop lead"
+
+
+def test_the_prompt_hook_exits_zero_when_the_launcher_is_missing(
+    tmp_path: Path,
+) -> None:
+    result = _run_prompt_hook(tmp_path / "no-plugin", tmp_path, "continue")
+
+    assert result.returncode == 0
