@@ -1,6 +1,6 @@
 # 0049: A register of what the plugin assumes about its dependencies, ranked by how quietly each fails
 
-- **Status:** Accepted
+- **Status:** Accepted; its review cadence is superseded in part by [0074](0074-the-milestone-checks-a-sample-of-the-register.md)
 - **Date:** 2026-12-09
 - **Related:** [0034](0034-this-repo-runs-from-a-pinned-plugin.md), [0045](0045-this-repo-runs-from-the-installed-plugin.md), [0047](0047-narrative-entries-are-files-folded-at-milestones.md); `docs/DEPENDENCY_ASSUMPTIONS.md`; `docs/FACTORY_ANALYSIS.md`; task #94
 

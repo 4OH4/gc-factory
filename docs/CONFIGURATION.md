@@ -4,7 +4,7 @@ Each project's factory settings live in one file, `.factory/config.toml`, which 
 
 **A change is a question.** The values are the owner's choices, so a change to one goes in a PR of its own, with at most its narrative entry or decision record beside it. `gc-factory tier classify` blocks a PR that mixes it with other work, and the current setting holds until the owner merges the question.
 
-**Why TOML in `.factory/`.** TOML has comments and is easy to read, and Python reads it with the standard library (Python 3.11 or later), so the plugin needs no install step. A folder of its own keeps it out of `.claude/`, which agents can't write, so `factory-init` can create it.
+**Why TOML in `.factory/`.** TOML has comments and is easy to read, and Python reads it with the standard library (Python 3.11 or later), so the plugin needs no install step. A folder of its own keeps it apart from the permission settings in `.claude/`, so `factory-init` can create it. Agents must not edit those settings files; a shell write can still reach them (`docs/RISKS.md` entry 13).
 
 **Who owns it.** The file is Tier C: agents propose changes in a PR, and the human merges them. The merge gate reads it from the default branch on the remote, not from the branch it is judging, so a branch can't carry a looser copy. The gate takes that branch's name from GitHub (`gh api repos/<repo>`, for the `origin` remote's repository) and fetches it from `origin`. It reads that branch with the checkout's replace refs (`git replace`) ignored, whatever the checkout's `core.useReplaceRefs` says, so a local replacement can't change what the branch's config reads as. Until the default branch has a config file (a new repo), the gate uses the working tree's and says so. If it can't read the branch at all (GitHub unreachable, the fetch failing or timing out, no such branch on `origin`, an invalid file there, or a `[project] repo` that differs from the `origin` remote's), `gc-factory tier`, `board show`, `status`, `protect`, `config show --gate` and `config get --gate` stop with a one-line error rather than judge by the working tree's copy, so they don't work offline.
 
@@ -118,9 +118,9 @@ One size limit for every PR, so review stays effective. An oversized PR is split
 |---|---|---|
 | `max_source_lines` | `400` | Lines added in source files |
 | `max_total_lines` | `1500` | Lines added or removed in all files except generated ones |
-| `source` | `["*"]` | What counts as source |
+| `source` | `["*"]` | What counts as source. A PR that changes a file counted as source or as a test needs a `Checks done:` line in its review |
 | `not_source` | `*.md`, `*.rst`, `*.txt`, `docs/*` | Counted in the total, not as source |
-| `tests` | common test file and folder patterns | Counted in the total, not as source; also what the test change report reads |
+| `tests` | `tests/*`, `*/tests/*`, `test/*`, `*/test/*`, `test_*.py`, `*_test.py`, `*_test.go`, `*.test.*`, `*.spec.*`, `*__tests__/*`, `e2e/*`, `*/e2e/*` | Counted in the total, not as source; also what the test change report reads |
 | `generated` | `*.lock`, `package-lock.json`, `go.sum`, `.terraform.lock.hcl` | Not counted at all |
 
 What counts follows what a reviewer has to read, the same way for every project. A removed source line counts towards `max_total_lines` but not `max_source_lines`: an edit of 300 lines counts 300 source lines and 600 in total. When the PR's first commit only reformats, and the owner account's latest "Independent review" comment names it on a `Formatting only: <sha>` line (which the reviewer writes after re-running the project's formatter on the commit's parent and getting exactly that commit), the size is counted from what changed after that commit, as GitHub's compare of it with the PR's head lists it. That holds only when the PR's commits form one line with no merge commit and none of them carries the test author's `Test-Author:` trailer: in a test-first task the reformat goes in a PR of its own. Any other named SHA is counted, and `gc-factory tier classify` says why. The commits and the compare are read only when a PR is over a limit and the review names a SHA.

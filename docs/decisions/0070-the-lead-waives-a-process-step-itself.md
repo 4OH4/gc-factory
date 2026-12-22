@@ -31,4 +31,4 @@ The rule lives in the method's principle 8 (`templates/docs/AUTOMATION.md` §3),
 - The lead adapts overnight instead of following a step that adds nothing or stopping to wait.
 - The risk is a skipped step that mattered, for example skipping the architect for a phase that needed a design. That is reversible, and the owner sees it at the milestone and can reverse it.
 - The safety limits stay fixed, so a waiver never loosens an agent's limits.
-- To undo: supersede this record, and restore the wording that the lead proposes a waiver and the human agrees to it, in the three places above.
+- To undo: supersede this record, and restore the wording that the lead proposes a waiver and the human agrees to it. The never-waived list lives in five places: principle 8 of `templates/docs/AUTOMATION.md` and of `docs/AUTOMATION.md`, the "These steps are defaults" paragraph of `skills/lead-start/SKILL.md`, and the "Judgement" paragraph of `templates/CLAUDE.md` and of `CLAUDE.md`.

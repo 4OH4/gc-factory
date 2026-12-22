@@ -61,6 +61,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A release PR's change list is checked line by line against the code at origin/main, not against PR titles or earlier PR text, because the owner reads it to decide on an update. PR #487's list said #365's worktree removal ran "without force" when the code uses one `--force` and so discards uncommitted files, and said a short SHA works in a `Checked at` line when it covers nothing (PR #487).
 - A risk entry added to `docs/RISKS.md` outside the milestone report is marked as copied in the Phase Log, or the milestone step, which copies every Accepted-risk note, adds it a second time (PR #444).
 - A risk entry's claim that a route needs a permission the settings snippet lacks is checked against the allowed commands that run arbitrary code or write any file (`uv run pytest`, `tar -xf`), and against the register's other entries: PR #457 said widening the local allow list needed a write the snippet doesn't allow, while entry 2 says `uv run pytest` runs any code (PR #457).
+- A per-PR figure compared with an earlier phase's uses the same denominator as that figure (PR #492).
 
 ## Gates
 
@@ -98,7 +99,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A PR body that describes the Needs-human or Defect marker in its "For human review" section writes it without the bold, because the gate matches it inside backticks too, and the waiter then reports an open item (PR #343).
 - A coverage rule that accepts the head's SHA anywhere in a review's text lets through a review of another commit that mentions the head: a "push to <head> landed while I reviewed" sentence under a "Checked at <older sha>" line covered the head. Read the field the brief writes (the `Checked at` line), not a search of the whole text (PR #402).
 - A rule that tightens when a field is present must not fall back to the old, looser rule when the field is malformed: a `Checked at` line with a short SHA, or with a word before the SHA, read as no line, so a mention of the head elsewhere in a review of another commit still covered it. A malformed field counts for nothing (PR #406).
-- A list of limits that a judgement rule can't relax ("these never bend") is checked against the phase design's core controls and every other never-waived list in the method, not only against the minimum the task names: PR #440's list left out trusting only the owner and the steps that wait for the human's word, which the method's principle 8 names (PR #440).
+- A list of limits that a judgement rule can't relax ("these never bend") is checked against the phase design's core controls and every other never-waived list in the method, not only against the minimum the task names: PR #440's list left out trusting only the owner, one of the core controls in `docs/RULES_REVIEW.md`, and the steps that wait for the human's word, which the method's principle 8 names (PR #440).
 
 ## Agent briefs and skills
 
@@ -167,7 +168,7 @@ The project template's seed (`templates/docs/REVIEW.md`) carries the general pat
 - A test must fail when the behaviour it covers is broken. Break the code and watch it fail.
 - A fixture that reads the time once at import (`NOW = datetime.now(UTC)` at module level) and is compared with a clock the code reads at run time drifts by the length of the suite, so a tight tolerance fails at random in a full run. Take the time inside the test, or inject the clock (PR #398, which emptied the import-time `NOW` in the queue tests).
 - A test for a guard must reach the guard's line.
-- A scan that enforces a rule in `CLAUDE.md` (the rule 1 and 2 scans in `tests/test_plugin_rules.py`, the `gh api` scan in `tests/test_setup.py`) needs tests of its own pattern, with text it must catch and text it must leave alone, or a form it misses passes unnoticed: the old-mode scan missed "mode-specific" (PR #60).
+- A scan that enforces a rule in `CLAUDE.md` (the rule 1 and 2 scans in `tests/test_plugin_rules.py`, the `gh api` scan in `tests/test_setup.py`) needs tests of its own pattern, with text it must catch and text it must leave alone, or a form it misses passes unnoticed: a since-removed scan for an old mode's name missed "mode-specific" (PR #60).
 - A scan that forbids a word must not spell that word in a file where another scan forbids it, such as the rule 1 and 2 scans: a launcher test spelled the names PR #228's proposed name check (closed unmerged) would have banned, so whichever PR merged second would have left `main` with a failing test. Read the value from the test config (PR #232).
 - A test of a rule must use the real input that showed the defect, not a tidied-up copy.
 - A case-insensitive comparison needs a test where the configured value, not only the input, differs in case (PR #45).
