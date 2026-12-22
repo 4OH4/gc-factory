@@ -1005,3 +1005,102 @@ On 2026-12-20 the owner said to build #358, this repo's tagged releases, before 
 #358 was revised against what had merged since it was written. Release 0.6.0 (PR #364) had merged since. #358 now asks for no more process than its purpose needs, so four parts of the first draft went: the lead tags only 0.6.0, not every past release; the check that an update installed the tag runs at the first such update and is then left to the register's rolling sample; the owner adds one permission rule, not two; and the release review's header doesn't name the tag. The release steps it rewrites now keep the manifest check that #392 added. Its check that the "nothing merges" sentence has gone would have matched an unrelated line, so it became a reviewer check. And it now makes `.claude-plugin/marketplace.json` Tier C in this repo's config. Claude Code reads that file from `main` at each update, not from the installed copy, so without the entry a change to the pin merged after a release would reach the next update unreviewed. That is the gap the "nothing merges before the update" rule closes today.
 
 #359 changed shape. It had made a release at each milestone a rule for every project. The owner decided it should be a setup choice, off by default (`[release] at_milestone`), because a rule every project must follow is the rigid process the owner wants to avoid: a research repository or a continuously deployed service gains nothing from a version raise and a release page each phase. Following `CLAUDE.md` rule 4, the steps are printed by a new `gc-factory steps release` topic, so the milestone skill gains two short lines, and `factory-init` offers the choice as a fourth option in its existing optional-settings question.
+
+## 2026-12-21: The first update from a tag passed its check
+
+On 2026-12-21 the owner updated the installed plugin to release 0.7.0, the first release installed from its tag, and restarted Claude Code. The lead ran the one-off check that the update installs the tag and not `main`. It passed on Claude Code 2.1.353: `gc-factory version` printed `0.7.0`, the installed commit was the tag's commit, and the install folder is not a git clone. The result is in `docs/DEPENDENCY_ASSUMPTIONS.md` (CC-31).
+
+The hold on merges between a release review and the owner's update has therefore ended, as decision record 0075 said it would. What merges to `main` after the release review no longer reaches the installed plugin, so the review still covers exactly what runs. The hold's text is removed from `CLAUDE.md` ("Cost of failure") and from `docs/AUTOMATION.md` ("Project-specific"), along with the one-off check's steps.
+
+The same PR upgrades this repo's method to 0.7.0 with `gc-factory upgrade`, so that `gc-factory doctor` no longer shows `docs/AUTOMATION.md` behind. Both changes touch Tier C files, so they share one PR for the owner to merge.
+
+See [0075](decisions/0075-releases-are-tagged-and-installed-from-the-tag.md).
+
+## 2026-12-21: Phase 7 designed: refinement and efficiency
+
+The owner set Phase 7's goal on 2026-12-21: refinement and incorporation of operational feedback to improve performance and efficiency, with the plugin largely stable. The plan gains a Phase 7 entry and the design is in [phases/phase-7.md](phases/phase-7.md).
+
+The design started from where Phase 6's tokens went. The reviewer spent about 527,000 weighted tokens a review, mostly rereading a context that grew to about 115,000 tokens over some 33 turns. Step agents spent about 47,000 each, almost all of it starting context for a single command. The lead averaged about 167,000 tokens of context a turn. So the phase trims the reviewer's reading and turns (a `process` task the owner merges), gives step agents a shell-only agent type, cuts the lead's start skill to 3,700 words, and records the larger lever, a fresh lead context per batch, as deferred work, because the lead can't clear its own context. Each change has its own measure, taken once a release has brought it to the installed plugin, and is kept or reverted on it.
+
+The phase also takes the Phase 6 report's other two items, the doctor's warning on allow rules the owner has already confirmed and the stale documents.
+
+It tries Codex, OpenAI's GitHub reviewer, as a second reviewer. The owner decided on 2026-12-22 to keep Codex's automatic review off, because it would review all of their public repositories, and to have Claude ask for a review on a few PRs instead. The lead asks on five, after each merges, so that no batch waits and Codex can't influence the Claude review. At the milestone one read-only agent reads the findings as data and sorts them; nobody acts on them. The first draft had a new command to record the results. For five PRs it wasn't worth its upkeep, so its task (#498) was closed. `CLAUDE.md` stays as it is, with no `AGENTS.md`.
+
+The first draft also planned a release, 0.8.0, partway through, so that later batches could measure the changes. The owner preferred to keep building and to release only for a reason. A mid-phase release now raises the patch number if it is backwards compatible. The first is 0.7.1 (#506): it brings the temporary weekly usage threshold (#504) to the installed plugin, so work can go on above the weekly pause.
+
+"Merging several PRs more efficiently", due at this milestone, isn't taken in: Phase 6's two clashes cost about one review each, less than any option would cost to build.
+
+## 2026-12-22: the Codex trial extends to first drafts
+
+Codex reviewed four merged PRs (#505, #512, #514 and #515) and found nothing. Claude's reviews had already cleared all four, so the result says little about how well Codex finds defects. The owner decided to finish the trial with PR #513 and then extend it: ask Codex to review ahead of Claude, and keep its comments away from Claude's agents.
+
+The design ([phases/phase-7.md](phases/phase-7.md)) puts the extension in one operating note in this repository (#523). The worker posts the request just before it hands over, because the batch workflow starts Claude's review straight after, sooner than the lead could act. Nothing waits for the answer. The note also says that a comment that is exactly the request isn't the owner's, and that no agent reads what Codex writes. Nothing goes into the plugin, so no release is needed.
+
+It runs on up to fifteen `feat` and `fix` PRs in the next phase, because Phase 7 has none left, and Phase 7's milestone doesn't wait for it. One read-only agent then compares the two reviewers' findings for the owner (#522). Whether Codex's findings may ever reach Claude's reviews stays the owner's decision.
+
+## 2026-12-22: The owner can record confirmed allow rules
+
+The setup check (`gc-factory doctor`) warns about every allow rule in a project's Claude Code settings files that the plugin's settings snippet doesn't have, because an agent could add one with a shell write. It could not tell which extra rules the owner had already confirmed, so in this repository it repeated the same warning on every run. A project can now list those rules in `[permissions] confirmed_allow` in `.factory/config.toml`, which is Tier C, so the owner's merge is the confirmation. The list is empty by default and rules match exactly, so nothing changes until the owner sets it.
+
+## 2026-12-22: the lead's session is named after its repository
+
+The owner runs the factory in more than one project at a time, and the lead sessions were hard to tell apart in Claude Code's session list, because Claude Code makes up each title from the conversation. A new `UserPromptSubmit` hook, `gc-factory hook session-title`, names the session "<repository> lead" when `/gc-factory:lead-start` is typed. It leaves every other prompt alone, including a lead started in plain words, as the owner asked.
+
+The hook runs on every prompt in every project where the plugin is enabled, so no failure of it may block one: it swallows every error, and its command ends in `|| true`, because exit status 2 would block the prompt. What it assumes about Claude Code is register entry CC-33, not yet confirmed by a live run.
+
+## 2026-12-22: The lead's start skill cut to under 3,700 words
+
+The lead keeps its start skill in context for the whole session, and it was about a third of all the words the roles read. It went from 4,794 words to under 3,700. Steps that apply only in some cases are now `gc-factory steps` topics, printed when they arise: work an earlier agent left behind, triage, long tasks, carried items, chains and the owner's override of a usage pause. The waiter's `triage:` line names its topic. Repeated and explanatory text was cut. The rules that guard a limit stay in the skill, as does what the lead does at most wakes and every batch, because printing that each time would cost more than reading it once (decision record [0043](decisions/0043-options-go-in-config-and-commands-not-briefs.md)).
+
+After a compaction the lead now schedules a missing usage check again only when the handoff note lists that check. Before, a recorded pause was enough, so a check deleted on the owner's word could come back and restart work the owner had stopped.
+
+## 2026-12-22: the rule for releases in the middle of a phase
+
+Release 0.7.1 came in the middle of Phase 7, and the repo's method document said only that a mid-phase release needs a clear need. It did not say how such a release is numbered. The owner decided on 2026-12-22 that a release in the middle of a phase raises the patch number, as long as it is backwards compatible, while the milestone's release raises the minor number. It needs a stated reason, such as something the owner has to test or something agents here need from the installed copy. Without one the changes wait for the milestone, and a phase isn't organised around a release. The rule is now in `docs/AUTOMATION.md` "Project-specific", "When the version rises". The same change upgrades this repo's copy of the method to 0.7.1 (#508).
+
+## 2026-12-22: Phase 7 milestone and release 0.8.0
+
+Phase 7, "Refinement and efficiency", is done ([milestone report](milestones/phase-7.md)). The three largest token costs were trimmed: the reviewer's reading, the step agents' starting context and the lead's instructions. None of the savings is measured yet, because the changes take effect only in the installed plugin. The report's PR therefore carries release 0.8.0, and the next phase measures each change and keeps or reverts it.
+
+Codex reviewed five merged PRs and found nothing. Claude's reviews had already cleared them, so the owner extended the trial to first drafts.
+
+The deferred entry on merging several PRs more efficiently is removed: the phase had no clash between PRs that shared a file, and the design set two as the most that would leave it not worth building. Risk entry 14 is added: an agent can raise the weekly usage threshold without the owner's word, which the owner accepted with PR #505 ([record 0078](decisions/0078-a-temporary-weekly-threshold-and-a-late-rise.md)).
+
+## 2026-12-22: Release 0.7.1, the temporary weekly usage threshold
+
+Release 0.7.0 went out on 2026-12-21. The owner now wants factory work to carry on past the 90% weekly pause and use the rest of the allowance before the reset on 2026-12-23. The change that lets the lead do that on the owner's word, and raises the weekly threshold to 98% in the last five hours before the reset, has merged to `main`. The pause is enforced by the installed plugin, so it takes effect only through a release and the owner's update. That is the clear need for a release in the middle of a phase. It is the only change to the plugin's code since 0.7.0.
+
+The version is 0.7.1: the owner decided on 2026-12-22 that a release in the middle of a phase raises the patch number when it is backwards compatible.
+
+See `docs/decisions/0078-*.md`.
+
+## 2026-12-22: A project that releases can let the lead publish
+
+A project can choose to make each milestone a release, but the permission rules the plugin prints did not allow `gh release create`, so the lead could be refused and hand the owner the command. With `[release] at_milestone` on, `gc-factory settings` now adds that allow rule, and a deny rule for `gh release delete`. The setup check warns, and does not fail, when a project with the option on lacks either. The allow rule covers every `gh release create` by any agent in the project, which is why the owner merged the change ([record 0077](decisions/0077-the-settings-snippet-carries-release-permissions.md)).
+
+## 2026-12-22: The reviewer reads by section and takes fewer turns
+
+The independent reviewer is the factory's largest single cost: in Phase 6 it used about 43% of all agents' tokens. Each review cost about 527,200 tokens, weighted by price relative to fresh input (lower is better). More than half of that was the reviewer rereading its own context, because everything it has read is read again on each later turn, and a review took about 33 turns.
+
+So the reviewer's brief now cuts reading and turns, and keeps every check:
+
+- It reads the sections of `docs/REVIEW.md`, the plan and the architecture that the change touches, not the whole documents. Its review comment names the `docs/REVIEW.md` sections it read, so that a wrongly skipped one can be seen.
+- It sends calls that don't depend on each other together, and sets up the scratch copies for the red check and the mutation spot-check in three messages.
+- When a PR changes no code, no tests and nothing that decides how tests run, it marks those checks and the test change report as not applicable, with the reason, and skips their set-up.
+- It writes only its own section of the PR body, instead of retyping the body.
+
+The target is at most 420,000 weighted tokens a review, measured over the reviews run after the owner installs a release with this change. The risk is a missed failure pattern in a section the reviewer didn't open. The alternative, a cheaper model or fewer reviews, would have weakened the review itself, which is the acceptance gate (`docs/decisions/0002-independent-review-is-the-acceptance-gate.md`).
+
+## 2026-12-22: step agents have their own agent type
+
+The batch workflow's step agents, which each run one `gc-factory workflow step` command, are now the plugin's `gc-factory:step` type, with the shell as their only tool. In Phase 6 they were general agents, and each cost about 46,900 weighted tokens (weighted by price relative to fresh input; lower is better), mostly the context a general agent loads before doing anything. The aim is at most 30,000 a call. It is not yet measured: `tests/token_use.py` now counts agents per role for that.
+
+A step call that fails or returns nothing is retried once as a general agent, the delivery step included, so a Claude Code that doesn't honour the type costs a call per step and never stops a run. The assumption is register entry CC-32.
+
+## 2026-12-22: The weekly usage threshold can be changed on the owner's word
+
+Factory work pauses when 90% of the weekly usage allowance is spent. The owner wanted to use the rest when they had nothing else planned, but asking the lead to carry on led it to start a config PR, because the batch workflow's agents read the threshold from the default branch. The lead can now run `gc-factory usage --threshold 98` on the owner's word: every agent's reading uses it, and it expires at the weekly reset.
+
+The owner also asked for the threshold to rise by itself shortly before the reset, so that a forgotten allowance is mostly used. It goes to 98% in the last five hours (`[limits] weekly_final_pause_at`), and a lead paused earlier schedules a check for that time. This is on by default, so projects get it when they update the plugin.
+
+See `docs/decisions/0078-*.md`.

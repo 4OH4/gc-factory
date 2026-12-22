@@ -1,3 +1,0 @@
-## 2026-12-22: The owner can record confirmed allow rules
-
-The setup check (`gc-factory doctor`) warns about every allow rule in a project's Claude Code settings files that the plugin's settings snippet doesn't have, because an agent could add one with a shell write. It could not tell which extra rules the owner had already confirmed, so in this repository it repeated the same warning on every run. A project can now list those rules in `[permissions] confirmed_allow` in `.factory/config.toml`, which is Tier C, so the owner's merge is the confirmation. The list is empty by default and rules match exactly, so nothing changes until the owner sets it.

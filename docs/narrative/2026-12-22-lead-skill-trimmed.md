@@ -1,5 +1,0 @@
-## 2026-12-22: The lead's start skill cut to under 3,700 words
-
-The lead keeps its start skill in context for the whole session, and it was about a third of all the words the roles read. It went from 4,794 words to under 3,700. Steps that apply only in some cases are now `gc-factory steps` topics, printed when they arise: work an earlier agent left behind, triage, long tasks, carried items, chains and the owner's override of a usage pause. The waiter's `triage:` line names its topic. Repeated and explanatory text was cut. The rules that guard a limit stay in the skill, as does what the lead does at most wakes and every batch, because printing that each time would cost more than reading it once (decision record [0043](decisions/0043-options-go-in-config-and-commands-not-briefs.md)).
-
-After a compaction the lead now schedules a missing usage check again only when the handoff note lists that check. Before, a recorded pause was enough, so a check deleted on the owner's word could come back and restart work the owner had stopped.

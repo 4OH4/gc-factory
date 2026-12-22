@@ -1,3 +1,0 @@
-## 2026-12-22: A project that releases can let the lead publish
-
-A project can choose to make each milestone a release, but the permission rules the plugin prints did not allow `gh release create`, so the lead could be refused and hand the owner the command. With `[release] at_milestone` on, `gc-factory settings` now adds that allow rule, and a deny rule for `gh release delete`. The setup check warns, and does not fail, when a project with the option on lacks either. The allow rule covers every `gh release create` by any agent in the project, which is why the owner merged the change ([record 0077](decisions/0077-the-settings-snippet-carries-release-permissions.md)).

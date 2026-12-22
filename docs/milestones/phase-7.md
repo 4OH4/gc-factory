@@ -30,7 +30,7 @@ Phase 7, "Refinement and efficiency", ran from its design on 21 December to 22 D
 | #494 to #497, #499, #504 and #506 are merged | PRs #512, #514, #513, #515, #518, #505, #507 | Yes |
 | #500 and #508 are merged or carried forward | #508 merged (PR #511); #500 carries forward until you install this release | Yes |
 | The Codex trial's result is reported | Five of five PRs reviewed, no findings (below) | Yes |
-| The extension's note (#523) is merged or carried forward | PR #525 | @@523@@ |
+| The extension's note (#523) is merged or carried forward | PR #525 is reviewed and ready for you. If you merge this report first, #523 carries forward | Yes, either way |
 | Each efficiency change is reported with its estimate, and measured if installed | Estimates below; none is installed yet | Yes |
 | Tests and CI pass | As above; CI passed on every merge to `main` it had finished when this was written | Yes |
 
@@ -106,7 +106,8 @@ Release 0.8.0 (this PR). Agents merged 8 PRs and you merged 5 ([agent-merged](ht
 
 ## Deferred work
 
-- **The register's unconfirmed `silent` entries** are sampled at each milestone. @@REGISTER@@
+- **The register's unconfirmed `silent` entries** are sampled at each milestone. This time on Claude Code 2.1.355 and `gh` 2.102.0: ten sampled, none found broken. GH-05 and GH-18 hold; CC-02, CC-04, CC-11, CC-12 and CC-19 hold in part, and so does CC-22, whose wording was wrong (built-in `Explore` agents get no `CLAUDE.md`, and an agent in its own worktree gets the main checkout's copy). CC-07 and CC-09 were not run: no session had compacted, and CC-09 means trying forbidden pushes. CC-06 and AN-02 were confirmed besides. **Stays deferred,** to each milestone.
+- **New entry:** send back a workflow agent that leaves uncommitted work, with the hook Claude Code 2.1.354's release notes now recommend for this.
 - **Merging several PRs more efficiently** (due now): **accept, and removed.** The design said to remove it if the phase had two clashes or fewer; it had none.
 
 The rest name a later date or event.
@@ -138,7 +139,7 @@ The numbers in `docs/AUTOMATION.md` §10, from the Phase Log and GitHub. Tokens 
 | Tasks reworked because the plan was wrong | Lower is better | Reported | **1** (#504's text, below) | At least 4 |
 | Usage pauses | Times work stopped at the usage limit. Fewer is better | Reported | **1,** the weekly limit at 90%, lifted on your word. Weekly use was 94% when last read | 0 |
 
-**Read the token figures with care.** They fell before any of the changes was installed, so they show smaller and simpler tasks, not a saving. A review cost 281,162 with the old brief, already under the 420,000 target, so meeting that target next phase would prove nothing by itself.
+**Read the token figures with care.** They fell before any of the changes was installed, so they are not this phase's saving. The likely causes are smaller, simpler tasks and the move from Opus and Sonnet 5.5 to 5.6, which came between the two phases' measurements. A review cost 281,162 with the old brief, already under the 420,000 target, so meeting that target next phase would prove nothing by itself.
 
 **The estimates for the three changes:** the reviewer, 78,000 to 114,000 fewer tokens a review; step agents, from about 46,900 to at most 30,000 a call; the lead, 1,100 fewer words. The lead's cost follows its context, which averaged about 140,000 tokens a turn over 71 turns, so shorter instructions save it little.
 
@@ -153,7 +154,7 @@ The numbers in `docs/AUTOMATION.md` §10, from the Phase Log and GitHub. Tokens 
 | Item | Status | Evidence and recommendation |
 |---|---|---|
 | **The reviewer's check that tests catch a break can report an untested break as caught** (Python reuses cached bytecode: 7 of 8 times in a small trial, 0 of 8 with caching off), **may be skipped by a code change that adds no tests, and proposes `docs/REVIEW.md` lines without searching the whole file** | **Address (process task)** | Three small changes to the reviewer's brief. In the same task, move the lines in `docs/REVIEW.md` that apply to any PR into a general section, now that reviewers read by section. **Measure:** the same trial reports 0 of 8 |
-| **The token targets can be met without a saving** (281,162 a review before the change), **and the per-review and per-PR reviewer targets don't agree** (420,000 a review gives about 773,000 a merged PR at Phase 6's rate, not 730,000) | **Address (in the next design)** | Compare each change with both phases' figures, for PRs of similar size, and keep the per-review figure only. **Measure:** the next report states the size of the PRs behind each figure |
+| **The token targets can be met without a saving** (281,162 a review before the change), **and the per-review and per-PR reviewer targets don't agree** (420,000 a review gives about 773,000 a merged PR at Phase 6's rate, not 730,000) | **Address (in the next design)** | Take a fresh baseline on the current models, compare PRs of similar size, and keep the per-review figure only. **Measure:** the next report states the size of the PRs behind each figure |
 | **A merge refused just after its review comment was posted** (PR #516; probably GitHub hadn't shown the comment yet) | Accept | Once; the second try merged. File a task to read the comments again before refusing if it recurs |
 | **Task #504's text caused a rework**, and **an instruction no longer worked** (nothing passed your "carry on" to the batch workflow) | Accept (fixed) | Both fixed in PR #505 |
 | **The lead told you the milestone carried no release** | Accept | Corrected in the chat before you acted on it. The rule is in "Project-specific", which the lead reads at the milestone |
