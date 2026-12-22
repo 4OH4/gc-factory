@@ -18,7 +18,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 AGENT_PREFIX = "gc-factory:"
-ORCHESTRATION = ("lead", "delivery-manager", "other")
+ORCHESTRATION = ("lead", "delivery-manager", "step", "other")
 
 
 @dataclass
@@ -28,6 +28,7 @@ class Counts:
     cache_read: int = 0
     output: int = 0
     cache_write_1h: int = 0  # the part of cache_write kept for one hour
+    transcripts: int = 0  # transcript files with any usage in the window
 
 
 def folder_name(repo_root: Path) -> str:
@@ -112,6 +113,7 @@ def read_usage(
         found, bad = _read_file(path, start, end)
         skipped += bad
         total = totals.setdefault(role, Counts())
+        total.transcripts += any(weighted(c) > 0 for c in found.values())
         for counts in found.values():
             total.input += counts.input
             total.cache_write += counts.cache_write
@@ -189,7 +191,9 @@ def main(argv: list[str] | None = None) -> int:
         print(
             f"{role:<17} input {row['input']}  cache_write {row['cache_write']}  "
             f"cache_read {row['cache_read']}  output {row['output']}  "
-            f"weighted {row['weighted']:.0f}  per merged PR {row['per_merged_pr']:.0f}"
+            f"weighted {row['weighted']:.0f}  per merged PR {row['per_merged_pr']:.0f}  "
+            f"transcripts {row['transcripts']}  "
+            f"per transcript {row['weighted'] / row['transcripts']:.0f}"
         )
     print(f"orchestration ({', '.join(ORCHESTRATION)}) per merged PR: {per_pr:.0f}")
     print(f"skipped lines: {skipped}")

@@ -243,6 +243,13 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - How to check: after an update and a restart, `gc-factory version` prints the new version, `gitCommitSha` for `gc-factory@gc-factory` in `~/.claude/plugins/installed_plugins.json` is the tag's commit (`git rev-parse v<version>^{commit}`), and `git -C <its installPath> rev-parse --show-toplevel` fails.
 - Last confirmed: 2026-12-21, on Claude Code 2.1.353, at the update to release 0.7.0 (the first from a tag). `gc-factory version` printed `0.7.0`; `gitCommitSha` for `gc-factory@gc-factory` in `~/.claude/plugins/installed_plugins.json` was `da515bbecd88777b4238c93c9e555476b6b39c84`, which is `git rev-parse v0.7.0^{commit}`; and `git -C ~/.claude/plugins/cache/gc-factory/gc-factory/0.7.0 rev-parse --show-toplevel` failed ("not a git repository").
 
+**CC-32. A workflow agent started with a plugin agent type whose frontmatter lists only `Bash` loads a smaller starting context than a general agent, and `agentType` and `model` can be given together.**
+- How solid: untested.
+- Relied on by: `scripts/workflows/batch.js` `step()`, with `agents/step.md`.
+- If wrong: no saving, or, if the type is refused or its agent can't answer, one retry as a general agent at each step, which the run's friction names. Never a stop.
+- How to check: after an update that carries the type, compare the first-turn context of a `gc-factory:step` transcript with the general step agents' about 33,800 tokens (measured in Phase 6).
+- Last confirmed: not yet confirmed.
+
 ## GitHub
 
 **GH-01. A required status check is satisfied by a commit status posted with any token that has write access. GitHub does not check what produced it.**
