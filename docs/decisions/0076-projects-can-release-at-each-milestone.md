@@ -1,6 +1,6 @@
 # 0076: Projects can release at each milestone
 
-- **Status:** Accepted
+- **Status:** Accepted; what the last point of the decision says about the settings snippet is amended by [0077](0077-the-settings-snippet-carries-release-permissions.md)
 - **Date:** 2026-12-21
 - **Related:** task #359; #358 (this repo's own release process); records [0043](0043-options-go-in-config-and-commands-not-briefs.md) and 0052; `docs/DEPENDENCY_ASSUMPTIONS.md` CC-29
 

@@ -17,6 +17,8 @@ It checks:
     agents must never do;
   * allow rules beyond the snippet in .claude/settings.json or .claude/settings.local.json
     warn, naming the file, unless [permissions] confirmed_allow lists them;
+  * with [release] at_milestone on, the release permissions are in the settings files
+    (missing ones warn);
   * a settings file that can't be read as settings warns;
   * the autonomy settings that are on are named;
   * the owner's ~/.claude/settings.json has the auto-mode exception for task-branch pushes
@@ -280,8 +282,10 @@ def load_settings(root: Path) -> dict[str, list[str]]:
 
 # relies on CC-09 (a deny rule matches command text, so each form needs its own rule)
 def required_deny(config: Config) -> list[str]:
-    """The deny rules of the settings snippet for this project, in order."""
-    return list(json.loads(setup.snippet(config))["permissions"]["deny"])
+    """The snippet's deny rules that a project must have, in order. The release rule is
+    left to `check_release_rules`, which only warns."""
+    deny = json.loads(setup.snippet(config))["permissions"]["deny"]
+    return [r for r in deny if r not in setup.RELEASE_DENY]
 
 
 def check_settings(root: Path, config: Config) -> list[Check]:
@@ -309,7 +313,30 @@ def check_settings(root: Path, config: Config) -> list[Check]:
         ]
     else:
         checks = [Check("settings snippet", OK, "applied")]
+    checks += check_release_rules(root, config)
     return checks + check_extra_allow(root, config)
+
+
+def check_release_rules(root: Path, config: Config) -> list[Check]:
+    """With releases on, warn, never fail, when a release permission is missing: it costs
+    one command handed to the owner, and `settings snippet` failing stops the lead."""
+    if not config.release_at_milestone:
+        return []
+    rules = load_settings(root)
+    wanted = {"allow": setup.RELEASE_ALLOW, "deny": setup.RELEASE_DENY}
+    missing = [
+        f"{rule} in {key}"
+        for key, release in wanted.items()
+        for rule in release
+        if rule not in rules[key]
+    ]
+    if not missing:
+        return [Check("release permissions", OK, "applied")]
+    detail = (
+        f"lacks {', '.join(missing)}: the owner adds each to .claude/settings.json "
+        "(`gc-factory settings` prints them)"
+    )
+    return [Check("release permissions", WARN, detail)]
 
 
 def check_extra_allow(root: Path, config: Config) -> list[Check]:
