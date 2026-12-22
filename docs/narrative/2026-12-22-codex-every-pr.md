@@ -1,0 +1,3 @@
+## 2026-12-22: Codex is asked to review every new PR
+
+The Codex trial (`docs/phases/phase-7.md`, "The Codex trial, extended") asked only about `feat` and `fix` PRs that changed `scripts/`, `bin/` or `hooks/`. That left out PR #531, which changed the reviewer's instructions, and the owner widened it: "Widen the trial: just get Codex to review everything." Whichever agent opens a new PR (a worker, the architect or the lead) now posts the request once, before Claude's review can start. Only PRs that change code count towards the fifteen that end the trial, so that document PRs don't use it up, and the test for using Codex's findings is judged on those alone. The other PRs are compared in a table of their own (#522). Nothing in the plugin changes.
