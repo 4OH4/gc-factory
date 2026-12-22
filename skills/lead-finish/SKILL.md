@@ -22,11 +22,11 @@ Never remove a worktree that a running agent is using.
 Run `gc-factory lead finish` from the repo root. It:
 - updates the default branch;
 - runs the project's setup command and checks the pre-commit hook;
-- removes merged worktrees and branches;
+- removes merged worktrees and branches, and clean leftovers a closed, unmerged PR holds;
 - reads the board;
 - prints the status.
 
-Anything with unmerged work, a lock or an operation in progress is **kept and listed**. Never force-delete those. Report them instead. `lead finish` removes merged worktrees itself, leftover files and all; when it prints an `Owner:` command for one whose removal failed, pass it to the owner unchanged in your report.
+Anything with other unmerged work, a lock or an operation in progress is **kept and listed**. Never force-delete those. Report them instead. `lead finish` removes merged worktrees itself, leftover files and all; when it prints an `Owner:` command for one whose removal failed, pass it to the owner unchanged in your report.
 
 ## 3. Reconcile the Phase Log
 

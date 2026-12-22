@@ -302,17 +302,17 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - Last confirmed: partly, 2026-12-13. The owner's `gc-factory protect` run showed the live ruleset: rules `pull_request`, `non_fast_forward` and `deletion`; one bypass actor, repository role 5 (admin), mode `always`; target `~DEFAULT_BRANCH`. That covers reading the bypass list. The same read, made with the login agents use, returned `current_user_can_bypass: "always"` (PR #206's review), which shows that GitHub counts that login, and so agents, in the bypass, without a test push. Not yet observed: the push itself. No push to the default branch has been made to check it.
 
 **GH-07. The `gh pr list --json` fields and the REST API fields the scripts read exist and mean what they did, and the default branch's files are read as `gc-factory tier` expects (decision record 0024).**
-- How solid: documented (the `gh` manual and the REST API). The fields in use include `number`, `title`, `isDraft`, `headRefName` and `author` from `gh pr list`, and `check_runs`, `statuses` and `default_branch` from the REST API.
+- How solid: documented (the `gh` manual and the REST API). The fields in use include `number`, `title`, `isDraft`, `headRefName` and `author` from `gh pr list`; `number`, `merged_at` and `head` (`ref`, `sha`, `repo.full_name`) from the REST pull request list, which `lead.py` reads in full to decide what to delete; and `check_runs`, `statuses` and `default_branch` from the REST API.
 - Relied on by: `scripts/gc_factory/tier.py`, `scripts/gc_factory/lead.py`, `scripts/gc_factory/config.py` (`github_default_branch`).
 - If wrong: fails loud. A missing field raises an error and the command stops, or the gate refuses.
 - How to check: run `gh pr list --json <fields>` for each field the scripts name, and `gc-factory tier classify` on a real PR.
 - Last confirmed: not yet confirmed.
 
-**GH-08. Head branches are not deleted after a merge unless the repository setting "Automatically delete head branches" is on.**
-- How solid: documented (the repository settings page).
-- Relied on by: `scripts/gc_factory/board.py` (a pushed `task-<ID>-*` branch shows a task as In progress), `scripts/gc_factory/lead.py` (removes local branches whose PR was merged, which does not touch the remote).
-- If wrong: harmless. If GitHub began deleting head branches at merge, `lead start` would find fewer branches to tidy, and nothing would break: a closed task shows Done whatever branches remain (`board.status_of` checks closed first), and `lead.py` finds merged branches from the PR list, not the remote.
-- How to check: read the setting; merge a test PR and list the remote branches.
+**GH-08. Head branches are not deleted after a merge unless the repository setting "Automatically delete head branches" is on, and GitHub keeps a closed PR's commits, under `refs/pull/<n>/head`, after its branch is gone.**
+- How solid: documented (the repository settings page; GitHub's guide to checking out pull requests locally names the `refs/pull/<n>/head` ref).
+- Relied on by: `scripts/gc_factory/board.py` (a pushed `task-<ID>-*` branch shows a task as In progress), `scripts/gc_factory/lead.py` (removes local branches whose PR was merged, which does not touch the remote, and local copies of work from a PR closed unmerged, which GitHub still holds).
+- If wrong: harmless. If GitHub began deleting head branches at merge, `lead start` would find fewer branches to tidy, and nothing would break: a closed task shows Done whatever branches remain (`board.status_of` checks closed first), and `lead.py` finds merged branches from the PR list, not the remote. If GitHub stopped keeping a closed PR's commits, the failure is silent: a tidied copy of closed work could be the last one.
+- How to check: read the setting; merge a test PR and list the remote branches; fetch `refs/pull/<n>/head` of an old closed PR whose branch was deleted.
 - Last confirmed: not yet confirmed.
 
 **GH-09. Only a GitHub App can post a check run. The owner's login, through `gh` or the REST API, cannot, so agents acting as the owner can't post one directly.**

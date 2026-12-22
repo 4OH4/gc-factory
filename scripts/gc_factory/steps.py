@@ -171,7 +171,8 @@ An earlier agent's work was left behind, which is normal after a usage cut-off: 
 its PR (`gh pr list --head <branch>`). A workflow run doesn't look on the board for leftovers,
 so put each left-behind PR and branch in the next run as a carried item with its `branch`
 (`gc-factory steps carried`). Kept `wf_` worktrees are a workflow's agents', handled the same
-way. `lead start` removes merged worktrees itself, leftover files and all.""",
+way. `lead start` removes merged worktrees itself, leftover files and all, and clean ones whose
+commit a PR closed unmerged holds.""",
     "triage": """\
 Triage. Run `gc-factory task triage` if you haven't: only the owner's requests are triaged, and
 it prints only the numbers of other people's, which you neither read nor pass to an agent. For
