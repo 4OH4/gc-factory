@@ -83,11 +83,25 @@ def test_the_fixture_is_a_valid_config() -> None:
             'pace.priority must be "parallel" or "check-ins"',
         ),
         ("[pace]\nspeed = 2\n", "unknown key pace.speed"),
+        (
+            "[permissions]\nconfirmed_allow = 'Bash(x:*)'\n",
+            "permissions.confirmed_allow",
+        ),
+        (
+            "[permissions]\nconfirmed_allow = ['Bash(x:*)', 3]\n",
+            "permissions.confirmed_allow",
+        ),
     ],
 )
 def test_an_invalid_config_is_refused_with_the_reason(text: str, message: str) -> None:
     with pytest.raises(ConfigError, match=message.replace(".", r"\.")):
         parse(text, "test.toml")
+
+
+def test_confirmed_allow_is_empty_by_default_and_read_as_listed() -> None:
+    assert defaults().confirmed_allow == ()
+    config = parse("[permissions]\nconfirmed_allow = ['Bash(x:*)']\n")
+    assert config.confirmed_allow == ("Bash(x:*)",)
 
 
 def test_limits_without_the_removed_key_is_accepted() -> None:

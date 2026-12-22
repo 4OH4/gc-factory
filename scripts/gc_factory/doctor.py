@@ -16,9 +16,12 @@ It checks:
   * the settings snippet is applied: .claude/settings.json allows gc-factory and denies what
     agents must never do;
   * allow rules beyond the snippet in .claude/settings.json or .claude/settings.local.json
-    warn, naming the file (the owner confirms they added them);
+    warn, naming the file, unless [permissions] confirmed_allow lists them;
+  * a settings file that can't be read as settings warns;
+  * the autonomy settings that are on are named;
   * the owner's ~/.claude/settings.json has the auto-mode exception for task-branch pushes
     (read only; it never fails a project, and only the owner changes that file);
+  * the owner's own terminal can run `gc-factory` (it never fails a project);
   * the labels the factory uses exist on GitHub, the task labels too;
   * the settings `gc-factory protect` applies, against the default branch's config;
   * the merge check: in local mode, that [checks] lint and test are set;
@@ -310,8 +313,10 @@ def check_settings(root: Path, config: Config) -> list[Check]:
 
 
 def check_extra_allow(root: Path, config: Config) -> list[Check]:
-    """Warn about allow rules beyond the snippet, naming the file that holds each."""
-    snippet_allow = set(json.loads(setup.snippet(config))["permissions"]["allow"])
+    """Warn about allow rules that neither the snippet has nor the owner has confirmed
+    in [permissions] confirmed_allow, naming the file that holds each."""
+    known = set(json.loads(setup.snippet(config))["permissions"]["allow"])
+    known.update(config.confirmed_allow)
     by_file, unreadable = load_settings_by_file(root)
     checks = []
     if unreadable:
@@ -326,7 +331,7 @@ def check_extra_allow(root: Path, config: Config) -> list[Check]:
         )
     parts = []
     for name, rules in by_file.items():
-        extra = [r for r in dict.fromkeys(rules["allow"]) if r not in snippet_allow]
+        extra = [r for r in dict.fromkeys(rules["allow"]) if r not in known]
         if extra:
             more = f", and {len(extra) - 5} more" if len(extra) > 5 else ""
             parts.append(f".claude/{name}: {', '.join(extra[:5])}{more}")
@@ -337,7 +342,8 @@ def check_extra_allow(root: Path, config: Config) -> list[Check]:
                 WARN,
                 "allow rules beyond the settings snippet in "
                 + "; ".join(parts)
-                + ": confirm you added them",
+                + ": confirm you added them by listing each in [permissions] "
+                f"confirmed_allow in {config_mod.CONFIG_PATH}, in a config PR you merge",
             )
         )
     return checks

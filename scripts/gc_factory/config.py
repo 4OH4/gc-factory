@@ -258,6 +258,11 @@ DEFAULTS: dict[str, Any] = {
         # `gc-factory protect` refuses to apply until it is set (decision record 0039).
         "admin_bypass": None,
     },
+    "permissions": {
+        # Owner-set: allow rules beyond the settings snippet that the owner has confirmed,
+        # matched exactly. `gc-factory doctor` doesn't warn about them. Empty: none.
+        "confirmed_allow": [],
+    },
 }
 
 # The [docs] keys whose files the human owns (Tier C) and those that are decide-and-record
@@ -356,6 +361,10 @@ class Config:
     @property
     def release_at_milestone(self) -> bool:
         return self.data["release"]["at_milestone"] is True
+
+    @property
+    def confirmed_allow(self) -> tuple[str, ...]:
+        return tuple(self.data["permissions"]["confirmed_allow"])
 
     def tier_c_docs(self) -> tuple[str, ...]:
         """The [docs] keys of the documents the human owns. The milestone reports leave them
