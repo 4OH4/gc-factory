@@ -10,7 +10,7 @@ Work pauses when 90% of the weekly usage allowance is spent (`[limits] pause_at`
 
 ## Decision
 
-- **A temporary threshold.** `gc-factory usage --threshold <percent>` saves a weekly threshold for the repository until the weekly reset, and `--threshold default` removes it. The lead runs it only on the owner's word in the conversation. The file is in the common git directory, so every worktree and later session reads it and nobody can commit it. It holds the percentage and the expiry, nothing else.
+- **A temporary threshold.** `gc-factory usage --threshold <percent>` saves a weekly threshold for the repository until the weekly reset, and `--threshold default` goes back to normal, late rise included. The lead runs it only on the owner's word in the conversation. On their word to stop, it saves the value of `pause_at` (or their number), because `default` would let the late rise start work again before the reset. The file is in the common git directory, so every worktree and later session reads it and nobody can commit it. It holds the percentage and the expiry, nothing else.
 - **A late rise, on by default.** With nothing saved, the weekly threshold is `[limits] weekly_final_pause_at` (98) in the last five hours before the weekly reset. A value at or below `pause_at` turns it off. It is set only in the config file, with no setup question.
 - **The lead checks again when the rise starts.** On an earlier weekly pause, `gc-factory usage` gives that time, and the lead schedules a check for it, unless weekly use is already too high for the check to help.
 - **The 5-hour limit keeps `pause_at`.** That window refills within hours, so there is little to gain.

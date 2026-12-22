@@ -1168,6 +1168,18 @@ def test_a_threshold_with_no_expiry_to_give_it_is_not_saved(
     assert not allowance.file.exists()
 
 
+@pytest.mark.parametrize("error", [ValueError, OSError])
+def test_an_error_holding_the_token_is_not_printed_by_threshold(
+    allowance: Allowance, capsys: pytest.CaptureFixture[str], error: type[Exception]
+) -> None:
+    # http.client's error for a header it refuses quotes the header, token included.
+    allowance.reply = error(f"Invalid header value b'Bearer {TOKEN}\\n'")
+    code, out = command(capsys, "--threshold", "98")
+    reason = f"usage unavailable ({error.__name__})"
+    assert (code, out) == (2, [f"threshold not changed: {reason}"])  # nothing else
+    assert not allowance.file.exists()
+
+
 @pytest.mark.parametrize(
     "argv", [["--threshold", x] for x in ("0", "101", "nan", "lots")] + [["--nope"]]
 )
