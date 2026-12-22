@@ -138,8 +138,12 @@ const listed = (items) => (items?.length ? items.join(', ') : 'none')
 
 // Roles whose empty answer is retried once with a fresh agent: a reviewer may have posted before it died, and the fresh one replaces
 // that section; the others leave nothing behind. A
-// build or delivery agent that returns nothing escalates at once (its work needs the lead's look).
-const RETRIED = ['usage step', 'settle step', 'reviewer', 'judgement']
+// build agent that returns nothing escalates at once (its work needs the lead's look).
+const RETRIED = ['reviewer', 'judgement']
+// relies on CC-32: step agents have a plugin type whose only tool is the shell, so they start
+// with less context. A call with it that fails or returns nothing is retried once as a general
+// agent, so a Claude Code that doesn't honour the type slows a run but never stops it.
+const STEP_AGENT = 'gc-factory:step'
 
 async function ask(st, role, prompt, opts) {
   log(`task ${st.task}: ${role}`)
@@ -157,10 +161,13 @@ async function ask(st, role, prompt, opts) {
 async function call(st, role, prompt, opts) {
   const first = await ask(st, role, prompt, opts)
   if ('answer' in first) return first.answer
-  if (!RETRIED.includes(role)) stop('escalated', `the ${role} ${first.why}; nothing was retried`)
-  const second = await ask(st, role, prompt, opts)
+  const { agentType, ...general } = opts
+  const typedStep = agentType === STEP_AGENT
+  if (!typedStep && !RETRIED.includes(role)) stop('escalated', `the ${role} ${first.why}; nothing was retried`)
+  const second = await ask(st, role, prompt, typedStep ? general : opts)
   if (!('answer' in second)) stop('escalated', `the ${role} returned nothing twice (${first.why}; then ${second.why})`)
-  out.friction.push(`task ${st.task}: retried the ${role} once: ${first.why}`)
+  const retried = typedStep ? 'the step agent type failed; ran as a general agent' : `retried the ${role} once`
+  out.friction.push(`task ${st.task}: ${retried}: ${first.why}`)
   return second.answer
 }
 
@@ -169,7 +176,7 @@ async function step(st, role, words, settling = []) {
   // relies on CC-26: a workflow agent's background command wakes it
   const command = ['gc-factory workflow step', ...words].join(' ')
   const prompt = `Run \`${command}\` as a background command, wait for it to exit, and return the JSON object it prints, unchanged.`
-  const answer = await call(st, role, prompt, { phase: 'Steps', model: 'haiku', effort: 'low', schema: STEP })
+  const answer = await call(st, role, prompt, { phase: 'Steps', agentType: STEP_AGENT, model: 'haiku', effort: 'low', schema: STEP })
   for (const path of settling) st.settled.add(path)
   for (const s of answer.settled) {
     if (s.state === 'removed' || s.state === 'missing') continue
