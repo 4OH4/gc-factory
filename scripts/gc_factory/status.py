@@ -511,6 +511,7 @@ DO_TOPICS = (
     ("hung:", "hung"),
     ("needs-human:", "needs-human-pr"),
     ("unreachable:", "unreachable"),
+    ("triage:", "triage"),
 )
 
 

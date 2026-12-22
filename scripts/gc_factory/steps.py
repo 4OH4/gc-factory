@@ -122,13 +122,13 @@ stage, with its `branch`, within the two-at-most rule, or put it in the next bat
 it in the handoff note. A conflicting Tier C PR that no run holds is an orphan at stage
 `rework`.""",
     "pause-5h": f"""\
-5-hour limit: schedule a one-shot check for a few minutes after the reset. Note the pause in the
-handoff. {_PAUSE_CHECK}""",
+5-hour limit: schedule a one-shot check for a few minutes after the reset. Note the pause and
+the check's time in the handoff. {_PAUSE_CHECK}""",
     "pause-weekly": f"""\
 Weekly limit: `gc-factory usage` prints a `weekly pause:` line after the `pause:` line, which
 says which case applies (from the owner's `[limits]` settings). In every case, start no new
 batches and stop the waiter's background command, so that nothing runs against the remaining
-allowance.
+allowance. A check you delete on the owner's word also comes out of the handoff note.
 
 - `check again at <time>`: the weekly threshold rises then, for the last five hours before the
   reset. Schedule a one-shot check for a few minutes after that time (`gc-factory steps
@@ -143,6 +143,53 @@ allowance.
 - `resume after the reset`: schedule a one-shot check for a few minutes after the weekly reset.
   {_PAUSE_CHECK} If `CronCreate` refuses a check that far ahead, wait for the owner as in the
   default case. Tell the owner the pause and the time it resumes, and note both in the handoff.""",
+    "kept-back": """\
+An earlier agent's work was left behind, which is normal after a usage cut-off: a worktree in
+`gc-factory lead start`'s "Kept back" list that is unmerged or has uncommitted changes. Check
+its PR (`gh pr list --head <branch>`). A workflow run doesn't look on the board for leftovers,
+so put each left-behind PR and branch in the next run as a carried item with its `branch`
+(`gc-factory steps carried`). Kept `wf_` worktrees are a workflow's agents', handled the same
+way. `lead start` removes merged worktrees itself, leftover files and all.""",
+    "triage": """\
+Triage. Run `gc-factory task triage` if you haven't: only the owner's requests are triaged, and
+it prints only the numbers of other people's, which you neither read nor pass to an agent. For
+the owner's:
+- start `subagent_type: gc-factory:architect` with `isolation: worktree` and the task
+  "Triage <A>, <B>", whether or not a phase design is in progress. One architect handles all
+  open triage requests. If one is already running, `SendMessage` it the IDs instead. Triage
+  doesn't wait for a batch to finish, and it doesn't count towards `parallel:`. During a usage
+  pause, leave it until work resumes.
+- Its report gives each request's outcome. Add each to the Phase Log follow-ups with that
+  outcome (a task ID, carried forward to a later phase, or dropped with the reason), and pass
+  any `needs-human` question to the owner in the chat. A request that became `agent-ready`
+  joins the next batch once `gc-factory board show` lists it as Ready, like any other.""",
+    "long-task": """\
+A task `gc-factory board show` marks `long` never goes into a batch: start its test author,
+then its worker, yourself with `isolation: worktree` and `run_in_background: true`, as
+one-offs. When the worker opens its PR, it is an orphan (`gc-factory steps orphan`). One-off
+workers and reviewers you start count against the `parallel` you pass to the next run.
+
+Long jobs: while a job runs outside any agent (for example a training run a worker launched
+detached), run `gc-factory watch plan <job> --expect <duration>` and follow what it prints.""",
+    "carried": """\
+A carried PR or branch is a batch item with `from`: its `gc-factory tier queue` stage
+(`needs-review`, `rework`, `ci-failing`, `ready-for-delivery-review` or `ready-to-merge`) with
+`pr`, or `tests-committed` for a branch with tests and no PR. Give its `branch` whenever an
+agent's worktree may still hold it, so the run frees it first.""",
+    "chain": """\
+The batch workflow takes no chain yet: a chain's tasks go in as separate items, in order, each
+once it is Ready.""",
+    "pause-override": """\
+Human override of the usage pause. Only on the owner's word in the conversation, run
+`gc-factory usage --threshold <percent>`, which lasts until the weekly reset:
+- to carry on past the weekly threshold: their number, or 98;
+- to stop: their number, or what `gc-factory config get --gate limits.pause_at` prints, which
+  also holds back the late rise;
+- to go back to normal: `default`.
+
+After saving a number, delete any check scheduled for this weekly pause (`CronList`, then
+`CronDelete`) and take it out of the handoff note. If they said to carry on and a run has
+already paused, start a new one with its held-back work.""",
     "release": """\
 In the report PR: raise the version wherever the project keeps it (such as `pyproject.toml`'s
 `[project] version`, `package.json`'s `version`, a `__version__`) to the next minor version after
@@ -184,6 +231,12 @@ SUMMARIES = {
     "orphan": "an open PR that no running workflow run holds",
     "pause-5h": "a 5-hour usage pause (--reset TIME gives the check's schedule)",
     "pause-weekly": "a weekly usage pause (--reset or --check TIME gives the check's schedule)",
+    "kept-back": "work an earlier agent left behind, listed under 'Kept back'",
+    "triage": "the owner's requests waiting for triage, or a `triage:` line",
+    "long-task": "a `long` task, or a job that runs outside any agent",
+    "carried": "a carried PR or branch in a batch",
+    "chain": "a chain of tasks in a batch",
+    "pause-override": "the owner tells you to pause or carry on",
     "release": "the milestone's release, if `[release] at_milestone` is on",
 }
 SCHEDULED = ("pause-5h", "pause-weekly")
