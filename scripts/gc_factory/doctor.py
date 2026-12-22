@@ -54,6 +54,7 @@ COST_RE = re.compile(
     r"^## Cost of failure\s*$(.*?)(?=^## |\Z)", re.MULTILINE | re.DOTALL
 )
 PLACEHOLDER_RE = re.compile(r"\{\{[A-Z0-9_]+\}\}")
+VERSION_NUMBER_RE = re.compile(r"[0-9]+(\.[0-9]+)*")
 
 
 @dataclass
@@ -139,14 +140,37 @@ def check_added_documents(root: Path, config: Config) -> list[Check]:
     return [Check("new documents", OK, f"{len(paths)} present")]
 
 
-def check_method_version(root: Path, config: Config) -> list[Check]:
+def method_versions(root: Path, config: Config) -> tuple[str | None, str | None] | None:
+    """The method versions of the project and the plugin; None with no method document."""
     from . import setup
 
     path = root / config.doc("automation")
     if not path.exists():
-        return []
+        return None
     project = setup.method_version(path.read_text(encoding="utf-8"))
-    plugin = setup.plugin_method_version()
+    return project, setup.plugin_method_version()
+
+
+def method_behind(root: Path, config: Config) -> tuple[str, str] | None:
+    """The two versions when the project's method is older than the plugin's, else None.
+
+    Versions compare by number (0.9.0 is older than 0.10.0). A version that isn't dotted
+    numbers can't be ordered, so it is never called older; doctor still warns about it.
+    """
+    project, plugin = method_versions(root, config) or (None, None)
+    if not project or not plugin:
+        return None
+    if not all(VERSION_NUMBER_RE.fullmatch(v) for v in (project, plugin)):
+        return None
+    older = [int(n) for n in project.split(".")] < [int(n) for n in plugin.split(".")]
+    return (project, plugin) if older else None
+
+
+def check_method_version(root: Path, config: Config) -> list[Check]:
+    versions = method_versions(root, config)
+    if versions is None:
+        return []
+    project, plugin = versions
     if project is None:
         return [
             Check(

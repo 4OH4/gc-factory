@@ -87,6 +87,28 @@ time (no agent was running when it was posted) or, failing that, by content: an 
 heading such as "Independent review" or "Delivery review", or its attribution line. Rework or a
 push puts a Tier C PR back to draft (`gh pr ready <P> --undo`, then run
 `gc-factory tier queue --label` so `merge-now` comes off).""",
+    "method-upgrade": """\
+The project's method is older than the plugin's: `gc-factory lead start` printed `method: project
+<a>, plugin <b>`. Never upgrade without the owner's yes.
+
+Don't ask if an open task or PR already does the upgrade, or if the owner declined this plugin
+version (the handoff note or `gc-factory log show` says so).
+
+Otherwise ask the owner, in the chat and in your first report: "I've seen the project's method is
+behind the plugin (<a>, against <b>). Would you like me to upgrade the method?" Say in a sentence
+what it changes (`gc-factory upgrade --dry-run` lists it), that project-specific text is kept, and
+that they merge the PR. Carry on with other work meanwhile.
+
+On a yes:
+1. File a task for the upgrade in the current phase's milestone.
+2. In a worktree on a branch `task-<ID>-factory-upgrade`, run `gc-factory upgrade` and commit its
+   output unedited.
+3. Add a narrative entry saying what the upgrade changed, where the project needs one.
+4. Open a PR closing the task, then put it into a run as an item `from: "needs-review"`.
+
+On a no: `gc-factory log note` naming the plugin version declined, and keep a line for it in the
+handoff note, which outlasts the phase's log. Don't ask again until the plugin's version
+changes.""",
     "other": """\
 Anything else (an agent that returned nothing twice, a step that failed): read the PR's stage in
 `gc-factory tier queue`, and put it into the next run from there.""",
@@ -222,6 +244,7 @@ SUMMARIES = {
     "referral": "refer a residual risk that matters to the human",
     "stop-the-line": "a stop-the-line item",
     "owner-comment": "an unactioned owner comment",
+    "method-upgrade": "the project's method is older than the plugin's, a `method:` line",
     "other": "any other escalation",
     "stalled": "the waiter printed `stalled:`",
     "hung": "the waiter printed `hung:`",

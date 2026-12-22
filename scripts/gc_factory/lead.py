@@ -17,7 +17,9 @@ the main checkout:
 * read the board, which works out each task's status from GitHub;
 * print a status summary: open PRs, Ready tasks, and worktrees kept back;
 * `start` only: run the doctor's offline checks and print `setup: <check>: <detail>` for
-  each that fails (nothing when none does), so a broken setup is seen before any agent.
+  each that fails (nothing when none does), so a broken setup is seen before any agent;
+* `start` only: print a `method:` line, with the `gc-factory steps` topic to run, when the
+  project's method is older than the plugin's. It never upgrades anything itself.
 
 Nothing with unmerged committed work, an operation in progress or a lock is ever
 deleted; it is listed instead.
@@ -654,6 +656,26 @@ def setup_failures(root: Path) -> list[str]:
     return [f"setup: {c.name}: {c.detail}" for c in checks if c.status == doctor.FAIL]
 
 
+def method_lines(root: Path, config: config_mod.Config) -> list[str]:
+    """The lines saying the project's method is older than the plugin's; none otherwise.
+
+    Not a `setup:` line: it stops nothing, and the lead asks the owner before upgrading.
+    A read that fails prints nothing here, because doctor's checks make the same read and
+    `setup_failures` reports it.
+    """
+    try:
+        behind = doctor.method_behind(root, config)
+    except Exception:  # noqa: BLE001 - never fatal
+        return []
+    if behind is None:
+        return []
+    project, plugin = behind
+    return [
+        f"method: project {project}, plugin {plugin}",
+        "  do: gc-factory steps method-upgrade",
+    ]
+
+
 def cmd(kind: str) -> None:
     root = main_checkout()
     default = config_mod.load(root).default_branch
@@ -692,7 +714,7 @@ def cmd(kind: str) -> None:
             print(nightly_text)
         if result.kind == "unreadable":
             warnings.append(nightly_text)
-        for line in setup_failures(root):
+        for line in setup_failures(root) + method_lines(root, config):
             print(line)
 
     if warnings:
