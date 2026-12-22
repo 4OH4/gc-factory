@@ -82,8 +82,22 @@ OPERATING_NOTES = (
 )
 # relies on CC-22 (Claude Code expands an @ import in CLAUDE.md and in the files it imports)
 # An `@` followed by a non-space character: Claude Code imports `@path`, in an imported
-# file too. A mention or an email address matches as well, which costs an owner's merge.
+# file too, but not inside a code span (`quotes_every_at`). A mention or an email address
+# outside one matches as well, which costs an owner's merge.
 IMPORT_RE = re.compile(r"@\S")
+# An inline code span: a run of backticks, closed by the next run of the same length.
+CODE_SPAN_RE = re.compile(r"(?<!`)(`+)(?!`)(.*?)(?<!`)\1(?!`)")
+# What leaves a line's spans in doubt. Anywhere: an escaped backtick, or a table's cells,
+# which end a span. Outside the spans: a backtick with no partner, an escape, or an HTML tag,
+# a link or a bare URL, each of which can take a backtick as its own text.
+SPAN_DOUBT_RE = re.compile(r"\\`|\|")
+REST_DOUBT_RE = re.compile(r"[`<\[\\\r]|://|www\.", re.IGNORECASE)
+# The start of a line in an indented code block, after any quote or list markers.
+INDENTED_RE = re.compile(r"[ >*+\-\d.)]*(?:\t| {4})")
+# A bullet starts a block of its own, so no span opened above reaches into it.
+BULLET_RE = re.compile(r" {0,3}[-*+] +\S")
+FENCE_RE = re.compile(r"[\s>*+\-\d.)]*(`{3,}(?=[^`]*$)|~{3,})(.*)")
+HTML_RE = re.compile(r"[\s>*+\-\d.)]*<")
 
 # --- Config ----------------------------------------------------------------------
 
@@ -312,7 +326,8 @@ class ChangedFile:
     changes: int  # additions + deletions
     previous_path: str | None = None
     patch: str | None = None  # GitHub omits it for binary, renamed-only and huge files
-    text: str | None = None  # the file at the head, fetched only for split_toml files
+    # The file at the head; read only for split_toml files and the operating notes.
+    text: str | None = None
     removed: bool = False  # the PR deletes the file
     added: bool = False  # the PR adds the file (GitHub status "added")
     deletions: int = 0  # the part of `changes` that is removed lines; 0 when unknown
@@ -432,16 +447,89 @@ def split_toml_risk(f: ChangedFile) -> str | None:
     return None
 
 
+def quotes_every_at(line: str) -> bool:
+    """True if, read by itself, every `@` in this line that could be an import is certainly
+    inside a code span that opens and closes on it."""
+    rest = CODE_SPAN_RE.sub("x", line.rstrip("\r"))
+    return not (
+        SPAN_DOUBT_RE.search(line)
+        or REST_DOUBT_RE.search(rest)
+        or INDENTED_RE.match(line)
+        or IMPORT_RE.search(rest)
+    )
+
+
+def block_start(lines: list[str], index: int) -> int:
+    """The index of the first line after the blank line above `lines[index]`."""
+    while index > 0 and lines[index - 1].strip(" \t\r"):
+        index -= 1
+    return index
+
+
+def spans_stand_alone(lines: list[str], index: int) -> bool:
+    """True if nothing above `lines[index]` can change how its backticks pair: it isn't in
+    a fenced block, HTML that starts a line above, or a paragraph with earlier markup."""
+    fence = ""
+    for line in lines[: index + 1]:
+        found = FENCE_RE.match(line)
+        if found and not fence:
+            fence = found[1]
+        elif found and found[1].startswith(fence) and not found[2].strip():
+            fence = ""
+    if fence or any(HTML_RE.match(line) for line in lines[:index]):
+        return False
+    for i in range(index, block_start(lines, index) - 1, -1):
+        if i < index and REST_DOUBT_RE.search(lines[i].rstrip("\r")):
+            return False
+        if BULLET_RE.match(lines[i]):
+            break
+    return True
+
+
+def adds_import(patch: str, text: str | None) -> bool:
+    """True if a patch to the operating notes may add an `@` import. `text` is the file
+    after the patch; without it, no `@` on an added line is excused."""
+    lines = (text or "").split("\n")
+    # Indexes in `lines` of the added lines, and of the line after each removed one.
+    changed: set[int] = set()
+    index = 0
+    # Split at newlines only: `splitlines` also splits at characters that end no diff line.
+    for line in patch.split("\n"):
+        if hunk := HUNK_RE.search(line):
+            index = int(hunk.group(1)) - 1
+        elif line.startswith("+"):
+            # Every added line, a `+++` one too: a file header names a path, which holds no
+            # import, while skipping it would hide an added line that starts with `++`.
+            if IMPORT_RE.search(line) and not (
+                lines[index : index + 1] == [line[1:]]
+                and quotes_every_at(line[1:])
+                and spans_stand_alone(lines, index)
+            ):
+                return True
+            changed.add(index)
+            index += 1
+        elif line.startswith("-"):
+            changed.add(index)
+        elif line.startswith(" "):
+            index += 1
+    # A change higher in the same block can turn an unchanged line's quoted `@` into an
+    # import: a backtick added above it closes at its first one.
+    return any(
+        IMPORT_RE.search(line)
+        and quotes_every_at(line)
+        and not changed.isdisjoint(range(block_start(lines, i), i + 1))
+        and not spans_stand_alone(lines, i)
+        for i, line in enumerate(lines)
+    )
+
+
 def operating_notes_risk(f: ChangedFile) -> str | None:
     """Why this change to the operating notes is Tier C, if it is: it could bring text the
-    gate doesn't see into every agent's context (decision record 0060)."""
+    gate doesn't see into every agent's context (decision records 0060 and 0079)."""
     notes = config_mod.OPERATING_NOTES_PATH
     if notes not in (f.path, f.previous_path):
         return None
-    # Every added line, a `+++` one too: a file header names a path, which holds no import,
-    # while skipping it would hide an added line that starts with `++`.
-    added = [line for line in (f.patch or "").splitlines() if line.startswith("+")]
-    if any(IMPORT_RE.search(line) for line in added):
+    if adds_import(f.patch or "", f.text):
         return (
             f"{notes} adds an @ import, which would bring another file into every "
             "agent's context"
@@ -1458,6 +1546,7 @@ def local_changed_files(
             )
             # As GitHub's: from the first hunk, and none for a binary file.
             f.patch = diff[diff.find("@@") :] if "@@" in diff and not binary else None
+            f.text = _local_git(["show", f"{ref}:{path}"], top)
             f.regular = local_regular(path, ref, top)
         files.append(f)
     return files
@@ -1533,6 +1622,7 @@ def classify_pr(
         if f.path in split_toml_paths() and not f.removed:
             f.text = fetch_text(f.path, pr["head"]["sha"])
         if f.path == config_mod.OPERATING_NOTES_PATH and not f.removed:
+            f.text = fetch_text(f.path, pr["head"]["sha"])
             f.regular = fetch_regular(f.path, pr["head"]["sha"])
     # The commits and the compare are read only when they could change the result.
     if not size_blocks(files):
