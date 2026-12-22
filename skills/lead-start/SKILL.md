@@ -19,13 +19,13 @@ These steps are defaults, not barriers. Where a step doesn't fit the case in han
 
 ## 1. Sync
 
-Run `gc-factory lead start` from the repo root: it syncs, tidies merged worktrees and branches, reads the board and checks the setup. Do what its last-nightly-run line says. For each `setup:` line, show the owner the fix `/gc-factory:factory-doctor` gives, or open the PR yourself when the fix is an agent's, and start no agent until none is printed.
+Run `gc-factory lead start` from the repo root: it syncs, tidies merged worktrees and branches, reads the board and checks the setup. Do what its last-nightly-run line says, and run each `do:` line's command. For each `setup:` line, show the owner the fix `/gc-factory:factory-doctor` gives, or open the PR yourself when the fix is an agent's, and start no agent until none is printed.
 
 Read its "Kept back" list: a worktree that is unmerged or has uncommitted changes, or a kept `wf_` one, holds an earlier agent's work, which `gc-factory steps kept-back` says how to pick up. When it prints an `Owner:` command, pass it to the owner unchanged under "Only you can do"; never build or run a removal yourself.
 
-Run any project-specific start checks listed in `CLAUDE.md` ("Lead checks") and treat what they find as work to handle before the next batch.
+Run any project-specific start checks listed in `CLAUDE.md` ("Lead checks") and handle what they find before the next batch.
 
-Unless a usage pause is under way, check for owner requests waiting for triage (see "Triage" under step 3).
+Unless a usage pause is under way, check for owner requests waiting for triage ("Triage", step 3).
 
 Read the comments on PRs merged since the last check (`gc-factory status --since <SINCE>` lists them and `gc-factory pr comments <P>` reads them), and turn any unactioned one into a follow-up task.
 
