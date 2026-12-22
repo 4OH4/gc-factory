@@ -5,13 +5,14 @@
 //
 // A scenario is { "args": {...}, "answers": { "<kind>:<task>:<n>": <answer> },
 // "delays": { "<kind>:<task>:<n>": <turns> } }. <kind> is the call's agentType, or "step"
-// for a call with none; <n> counts that kind's calls for that task from 1. The task comes
+// for a call with none or of the step agent's type, `gc-factory:step`; <n> counts that kind's calls for that task from 1. The task comes
 // from the call's label, which names it as "task <n>" (or "REVIEW.md" for the item that
 // handles a review's REVIEW.md lines, keyed "review-md").
 //
 // Every call gets an answer in the shape the real agent or command gives. A scenario's
 // answer is merged into that default (objects key by key, arrays replaced); `null` makes
-// the call return null, as a skipped or dead agent does. The judgement call has no default.
+// the call return null, as a skipped or dead agent does, and `{ "$throw": "<message>" }`
+// makes it throw. The judgement call has no default.
 //
 // The stubs keep what the real tool does that the script depends on: the body runs as an
 // async function (top-level await and return); `pipeline` runs items independently and a
@@ -259,7 +260,7 @@ async function agent(prompt, opts = {}) {
     problems.push(`more than ${MAX_CALLS} agent calls`)
     throw new Error('agent call limit reached')
   }
-  const kind = opts.agentType ?? 'step'
+  const kind = opts.agentType === 'gc-factory:step' ? 'step' : (opts.agentType ?? 'step')
   const task = taskOf(opts.label)
   const counter = `${kind}:${task}`
   counts[counter] = (counts[counter] ?? 0) + 1
@@ -267,7 +268,7 @@ async function agent(prompt, opts = {}) {
   const key = `${kind}:${task}:${n}`
   const command = kind === 'step' ? stepCommand(prompt) : null
   const { schema, ...shown } = opts
-  const call = { key, kind, task, n, prompt: String(prompt), opts: shown, command, started: ++clock, ended: null }
+  const call = { key, kind, task, n, prompt: String(prompt), opts: shown, schema, command, started: ++clock, ended: null }
   calls.push(call)
   if (task === null) problems.push(`${key}: the label ${JSON.stringify(opts.label)} names no task`)
   if (kind === 'step' && !command) problems.push(`${key}: the step prompt names no \`gc-factory workflow step\` command`)
@@ -280,13 +281,18 @@ async function agent(prompt, opts = {}) {
   }
   if (!isObject(schema) || schema.type !== 'object') problems.push(`${key}: no object schema`)
   let answer = defaultAnswer(kind, task, n, command, prompt)
-  if (Object.hasOwn(answers, key)) {
+  const thrown = answers[key]?.$throw
+  if (thrown === undefined && Object.hasOwn(answers, key)) {
     answer = answers[key] === null ? null : merge(answer ?? {}, answers[key])
-  } else if (answer === undefined) {
+  } else if (thrown === undefined && answer === undefined) {
     problems.push(`${key}: the scenario has no answer for this call`)
     answer = null
   }
   for (let i = 0; i < (delays[key] ?? 1); i++) await tick()
+  if (thrown !== undefined) {
+    call.ended = ++clock
+    throw new Error(thrown)
+  }
   if (answer !== null && isObject(schema)) {
     for (const error of check(answer, schema)) problems.push(`${key}: the answer fails the schema: ${error}`)
   }

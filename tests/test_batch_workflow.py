@@ -35,7 +35,9 @@ pytestmark = pytest.mark.skipif(
     NODE is None and not os.environ.get("CI"), reason="node is not on PATH"
 )
 
-STEP = "step"
+STEP = "step"  # the harness's kind for a step call, typed or not
+STEP_AGENT = "gc-factory:step"
+FELL_BACK = "the step agent type failed; ran as a general agent"
 TEST_AUTHOR = "gc-factory:test-author"
 WORKER = "gc-factory:worker"
 REVIEWER = "gc-factory:reviewer"
@@ -281,7 +283,7 @@ def test_agents_get_the_models_and_options_their_role_needs(tmp_path: Path) -> N
         opts = call["opts"]
         if call["kind"] == STEP:
             assert opts.get("model") == "haiku" and opts.get("effort") == "low"
-            assert "agentType" not in opts and "isolation" not in opts
+            assert opts.get("agentType") == STEP_AGENT and "isolation" not in opts
         elif call["kind"] == REVIEWER:
             assert opts.get("model") == "opus" and opts.get("isolation") == "worktree"
             assert re.search(r"\b230\b", call["prompt"])  # the consuming task
@@ -289,6 +291,15 @@ def test_agents_get_the_models_and_options_their_role_needs(tmp_path: Path) -> N
             assert call["kind"] in (TEST_AUTHOR, WORKER)
             assert opts.get("isolation") == "worktree"
             assert (opts.get("model") == "opus") == (call["task"] == 7)
+
+
+def test_the_delivery_step_runs_as_the_step_agent_type(tmp_path: Path) -> None:
+    out = run(one_task({}), tmp_path)
+    [step] = calls(out, STEP)
+    assert step["command"]["deliver"] == 107
+    assert step["opts"].get("agentType") == STEP_AGENT
+    assert step["opts"].get("model") == "haiku"
+    assert set(step["schema"]["properties"]) == {"usage", "settled", "deliver"}
 
 
 def test_review_md_lines_run_one_more_item_after_the_others(tmp_path: Path) -> None:
@@ -1019,6 +1030,7 @@ def test_a_reviewer_that_returns_nothing_is_retried_once_and_the_item_goes_on(
     reviewers = calls(out, REVIEWER)
     assert len(reviewers) == 2
     assert reviewers[1]["prompt"] == reviewers[0]["prompt"]
+    assert [r["opts"].get("agentType") for r in reviewers] == [REVIEWER, REVIEWER]
     assert reviewers[1]["started"] > reviewers[0]["ended"]
     assert tasks_in(out, "merged") == [7] and out["result"]["escalated"] == []
     assert any(
@@ -1068,11 +1080,39 @@ def test_a_judgement_that_returns_nothing_is_retried_once_and_only_once(
     assert tasks_in(out, ends) == [7]
 
 
-def test_a_delivery_step_that_returns_nothing_is_escalated_at_once_with_no_retry(
-    tmp_path: Path,
+# the first step call of a fresh task is its delivery; of a carried one, its usage reading
+STEP_CALLS = [
+    pytest.param({}, id="delivery-step"),
+    pytest.param({"from": "tests-committed", "branch": "task-7-x"}, id="usage-step"),
+]
+
+
+@pytest.mark.parametrize("answer", [{"$throw": "no such agent type"}, None])
+@pytest.mark.parametrize("item", STEP_CALLS)
+def test_a_failed_step_agent_type_is_retried_once_as_a_general_agent(
+    item: dict[str, str], answer: dict[str, str] | None, tmp_path: Path
 ) -> None:
-    out = run(one_task({"step:7:1": None}), tmp_path)
-    assert len(calls(out, "step")) == 1
+    out = run(one_task({"step:7:1": answer}, **item), tmp_path)
+    first, second = one(out, "step:7:1"), one(out, "step:7:2")
+    assert first["opts"].get("agentType") == STEP_AGENT
+    assert "agentType" not in second["opts"]
+    assert second["opts"] == {
+        k: v for k, v in first["opts"].items() if k != "agentType"
+    }
+    assert second["prompt"] == first["prompt"]
+    assert tasks_in(out, "merged") == [7] and out["result"]["escalated"] == []
+    assert any(FELL_BACK in f and "task 7" in f for f in out["result"]["friction"])
+
+
+@pytest.mark.parametrize("item", STEP_CALLS)
+def test_a_step_that_returns_nothing_both_times_is_escalated(
+    item: dict[str, str], tmp_path: Path
+) -> None:
+    out = run(one_task({"step:7:1": None, "step:7:2": None}, **item), tmp_path)
+    assert [c["opts"].get("agentType") for c in calls(out, STEP)] == [
+        STEP_AGENT,
+        None,
+    ]
     assert calls(out, JUDGEMENT) == []
     [entry] = out["result"]["escalated"]
-    assert entry["task"] == 7 and "twice" not in entry["question"]
+    assert entry["task"] == 7 and "step" in entry["question"]

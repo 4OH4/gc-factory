@@ -58,9 +58,9 @@ def folder(tmp_path: Path) -> Path:
 def test_counts_by_role_and_per_pr(folder: Path, tmp_path: Path, capsys) -> None:
     roles, skipped = token_use.read_usage(folder, START, END)
     assert skipped == 0
-    assert roles["lead"] == token_use.Counts(1, 2, 3, 4)
-    assert roles["delivery-manager"] == token_use.Counts(10, 20, 30, 40)
-    assert roles["worker"] == token_use.Counts(100, 200, 300, 400)
+    assert roles["lead"] == token_use.Counts(1, 2, 3, 4, transcripts=1)
+    assert roles["delivery-manager"] == token_use.Counts(10, 20, 30, 40, transcripts=1)
+    assert roles["worker"] == token_use.Counts(100, 200, 300, 400, transcripts=1)
     code = token_use.main(
         ["--from", "2026-12-01", "--until", "2026-12-02", "--merged", "2",
          "--projects-dir", str(tmp_path), "--folder", "proj", "--json"]
@@ -101,12 +101,13 @@ def test_missing_meta_is_other_and_in_total(tmp_path: Path, capsys) -> None:
     f = tmp_path / "p"
     write(f / "s/subagents/agent-1.jsonl", line("a", IN, i=100))
     roles, _ = token_use.read_usage(f, START, END)
-    assert roles == {"other": token_use.Counts(input=100)}
+    assert roles == {"other": token_use.Counts(input=100, transcripts=1)}
     args = ["--from", "2026-12-01", "--until", "2026-12-02", "--merged", "1"]
     token_use.main([*args, "--projects-dir", str(tmp_path), "--folder", "p"])
-    assert "orchestration (lead, delivery-manager, other) per merged PR: 100" in (
-        capsys.readouterr().out
-    )
+    [total] = [
+        x for x in capsys.readouterr().out.splitlines() if x.startswith("orchestration")
+    ]
+    assert "other" in total and total.endswith("per merged PR: 100")
 
 
 def test_deeply_nested_workflow_agent(tmp_path: Path) -> None:
@@ -182,13 +183,13 @@ def test_other_agent_type_goes_under_other(tmp_path: Path) -> None:
         meta={"agentType": "Explore"},
     )
     roles, _ = token_use.read_usage(tmp_path, START, END)
-    assert roles == {"other": token_use.Counts(input=3)}
+    assert roles == {"other": token_use.Counts(input=3, transcripts=1)}
 
 
 def test_two_messages_in_one_role_are_summed(tmp_path: Path) -> None:
     write(tmp_path / "s.jsonl", line("a", IN, i=1, o=2), line("b", IN, i=10, o=20))
     roles, _ = token_use.read_usage(tmp_path, START, END)
-    assert roles["lead"] == token_use.Counts(input=11, output=22)
+    assert roles["lead"] == token_use.Counts(input=11, output=22, transcripts=1)
 
 
 def test_from_equal_to_until_exits_2(tmp_path: Path, capsys) -> None:
@@ -198,3 +199,45 @@ def test_from_equal_to_until_exits_2(tmp_path: Path, capsys) -> None:
          "--projects-dir", str(tmp_path), "--folder", "p"]
     )  # fmt: skip
     assert code == 2
+
+
+def test_step_agents_are_counted_per_transcript_and_as_orchestration(
+    tmp_path: Path, capsys
+) -> None:
+    f = tmp_path / "p"
+    write(f / "s.jsonl", line("a", IN, i=1000))
+    for n, tokens in enumerate((100, 300)):
+        write(
+            f / f"s/subagents/workflows/run1/agent-{n}.jsonl",
+            line(f"m{n}", IN, i=tokens),
+            meta={"agentType": "gc-factory:step"},
+        )
+    args = ["--from", "2026-12-01", "--until", "2026-12-02", "--merged", "1"]
+    args += ["--projects-dir", str(tmp_path), "--folder", "p"]
+    token_use.main(args)
+    out = capsys.readouterr().out.splitlines()
+    [step] = [x for x in out if x.startswith("step ")]
+    assert "transcripts 2  per transcript 200" in step
+    [total] = [x for x in out if x.startswith("orchestration")]
+    assert "step" in total and total.endswith("per merged PR: 1400")
+    token_use.main([*args, "--json"])
+    assert json.loads(capsys.readouterr().out)["roles"]["step"]["transcripts"] == 2
+
+
+def test_a_transcript_with_no_usage_in_the_window_is_not_counted(
+    tmp_path: Path,
+) -> None:
+    meta = {"agentType": "gc-factory:step"}
+    write(tmp_path / "s/subagents/agent-1.jsonl", line("a", IN, i=5), meta=meta)
+    write(
+        tmp_path / "s/subagents/agent-2.jsonl",
+        line("b", "2026-11-30T10:00:00Z", i=7),
+        meta=meta,
+    )
+    write(
+        tmp_path / "s/subagents/agent-3.jsonl",
+        json.dumps({"type": "user", "timestamp": IN}),
+        meta=meta,
+    )
+    roles, _ = token_use.read_usage(tmp_path, START, END)
+    assert roles["step"].transcripts == 1
