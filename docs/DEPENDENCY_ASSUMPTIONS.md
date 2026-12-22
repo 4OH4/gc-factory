@@ -250,6 +250,13 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - How to check: after an update that carries the type, compare the first-turn context of a `gc-factory:step` transcript with the general step agents' about 33,800 tokens (measured in Phase 6).
 - Last confirmed: not yet confirmed.
 
+**CC-33. A `UserPromptSubmit` hook gets the submitted text in its `prompt` field, as typed (it runs before a typed skill command is expanded), and its answer's `hookSpecificOutput.sessionTitle` sets the session's title.**
+- How solid: documented (Claude Code's changelog, not re-read for this entry).
+- Relied on by: `hooks/hooks.json`, `scripts/gc_factory/hook.py` (`session_title`).
+- If wrong: silent. The session keeps its automatic title.
+- How to check: after an update that carries the hook, type `/gc-factory:lead-start` in a project and read the session's title. Type it also in a session named with `/rename`, to see whether the hook replaces that name.
+- Last confirmed: not yet confirmed.
+
 ## GitHub
 
 **GH-01. A required status check is satisfied by a commit status posted with any token that has write access. GitHub does not check what produced it.**
