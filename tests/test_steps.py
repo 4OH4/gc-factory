@@ -26,6 +26,12 @@ TOPICS = (
     "pause-5h",
     "pause-weekly",
     "release",
+    "kept-back",
+    "triage",
+    "long-task",
+    "carried",
+    "pause-override",
+    "chain",
 )
 PROMPT = 'Lead usage check: follow /gc-factory:lead-start "Usage pauses".'
 

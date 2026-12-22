@@ -688,10 +688,13 @@ def test_the_next_line_keeps_every_option_and_idle_names_the_duration(
     run = wait(
         monkeypatch, capsys, github, "--every", "2", "--idle-after", "1h30m", polls=1
     )
-    assert run.out.splitlines()[-1] == (
-        "next: gc-factory status --since 2026-11-30T12:01:00Z --wait --every 2 "
-        "--idle-after 1h30m --stall-minutes 20"
-    )
+    assert run.out.splitlines()[-2:] == [
+        (
+            "next: gc-factory status --since 2026-11-30T12:01:00Z --wait --every 2 "
+            "--idle-after 1h30m --stall-minutes 20"
+        ),
+        "do: gc-factory steps triage",
+    ]
     end_process()
     quiet = wait(monkeypatch, capsys, Repo(), argv=run.next_argv(), polls=100)
     assert quiet.code == 4 and "idle: nothing for 1h30m" in quiet.out.splitlines()
@@ -1334,8 +1337,12 @@ def test_more_than_two_runs_is_a_usage_error(
         ),
         (["news: PR #12 merged", "closing: batch done", "next: gc-factory status"], []),
         (["idle: nothing for 45m"], []),
+        (
+            ["triage: #7 a bug", "triage: #8 an idea"],
+            ["do: gc-factory steps triage"],
+        ),
     ],
-    ids=["once-per-kind", "order-first-seen", "routine-news", "idle"],
+    ids=["once-per-kind", "order-first-seen", "routine-news", "idle", "triage"],
 )
 def test_do_lines_name_one_steps_topic_per_rare_kind_in_order_first_seen(
     lines: list[str], expected: list[str]
