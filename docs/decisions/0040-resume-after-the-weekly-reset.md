@@ -1,6 +1,6 @@
 # 0040: Resume after the weekly reset, when the owner turns it on
 
-- **Status:** Accepted
+- **Status:** Accepted; work restarted in the last five hours before the reset carries on past it whatever this setting says, by [0078](0078-a-temporary-weekly-threshold-and-a-late-rise.md)
 - **Date:** 2026-12-01
 - **Related:** [0013](0013-pace-against-usage-limits.md), [0024](0024-merge-gate-reads-rules-from-the-default-branch.md), [0039](0039-branch-protection-with-an-admin-bypass.md); task 83; the Phase 4 log (issue 36), the owner's notes of 2026-12-01; `CLAUDE.md` rule 5
 

@@ -1206,3 +1206,46 @@ def test_the_weekly_pause_line_names_a_check_only_when_it_could_help(
         assert command(capsys, "--threshold", saved)[0] == 0
     (line,) = starting(command(capsys)[1], "weekly pause:")
     assert line.startswith(expected)
+
+
+def test_a_failed_write_leaves_the_saved_threshold_and_no_other_file(
+    allowance: Allowance, capsys: pytest.CaptureFixture[str]
+) -> None:
+    allowance.used(92)
+    command(capsys, "--threshold", "98")
+
+    def full(*args: Any) -> None:
+        raise OSError("disk full")
+
+    with allowance.mp.context() as mp:
+        mp.setattr(usage.os, "replace", full)
+        code, out = command(capsys, "--threshold", "95")
+    assert (code, out) == (2, ["threshold not changed: disk full"])
+    assert list(allowance.file.parent.iterdir()) == [allowance.file]
+    assert usage.saved_threshold(NOW) == (98.0, NOW + timedelta(hours=16))
+
+
+@pytest.mark.parametrize("value", ["98", "default"])
+def test_a_git_timeout_never_stops_a_reading_but_refuses_a_change(
+    allowance: Allowance, capsys: pytest.CaptureFixture[str], value: str
+) -> None:
+    allowance.used(92)
+    command(capsys, "--threshold", "98")
+
+    def slow(*args: str, cwd: Path | None = None) -> Any:
+        raise subprocess.TimeoutExpired("git", 60)
+
+    allowance.mp.setattr(config_mod, "git", slow)
+    code, out = command(capsys)
+    assert code == 0 and starting(out, "pause: weekly")
+    code, out = command(capsys, "--threshold", value)
+    assert code == 2 and len(out) == 1, out
+
+
+def test_different_thresholds_are_each_named_in_a_pause_on_both(
+    allowance: Allowance, capsys: pytest.CaptureFixture[str]
+) -> None:
+    allowance.used(98, five=90)
+    _, out = command(capsys, "--threshold", "97.5")
+    expected = "pause: 5-hour at or above 90% and weekly at or above 97.5%"
+    assert starting(out, "pause:") == [expected]

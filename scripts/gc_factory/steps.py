@@ -1,9 +1,10 @@
-"""`gc-factory steps [TOPIC] [--reset TIME]`: the lead's steps for one case, printed when it arises.
+"""`gc-factory steps [TOPIC] [--reset TIME | --check TIME]`: the lead's steps for one case, printed when it arises.
 
 The lead's start skill keeps each case's purpose and its limits and names a topic here for the
 how-to, so a session that never meets the case never reads it. For a usage pause, `--reset`
 takes the reset time as `gc-factory usage` printed it (local time with its offset) and the
-output includes the one-shot check's `CronCreate` call. Read-only; nothing here reads GitHub except
+output includes the one-shot check's `CronCreate` call; for a weekly pause, `--check` takes the
+time from its `weekly pause: check again at` line instead. Read-only; nothing here reads GitHub except
 the topic `release`, which reads the default branch's config as the merge gate does.
 """
 
@@ -125,11 +126,18 @@ it in the handoff note. A conflicting Tier C PR that no run holds is an orphan a
 handoff. {_PAUSE_CHECK}""",
     "pause-weekly": f"""\
 Weekly limit: `gc-factory usage` prints a `weekly pause:` line after the `pause:` line, which
-says which case applies (the owner sets it with `[limits] weekly_resume`). Either way, start no
-new batches and stop the waiter's background command, so that nothing runs against the remaining
+says which case applies (from the owner's `[limits]` settings). In every case, start no new
+batches and stop the waiter's background command, so that nothing runs against the remaining
 allowance.
 
-- `wait for the owner` (the default): flag the pause and the reset time for the human, leaving the
+- `check again at <time>`: the weekly threshold rises then, for the last five hours before the
+  reset. Schedule a one-shot check for a few minutes after that time (`gc-factory steps
+  pause-weekly --check "<time>"` prints the call). Tell the owner the pause and that time, and
+  note both in the handoff. When the check fires, run `gc-factory usage`. If neither limit is at
+  its threshold, resume as below; that work carries on past the reset without waiting for the
+  owner, whatever `weekly_resume` says. If the weekly limit still pauses, follow its new `weekly
+  pause:` line. If `CronCreate` refuses the time, wait for the owner.
+- `wait for the owner`: flag the pause and the reset time for the human, leaving the
   remaining allowance for their use, and wait for their word. Note it in the handoff. Start the
   waiter again (step 1) when work resumes.
 - `resume after the reset`: schedule a one-shot check for a few minutes after the weekly reset.
@@ -175,7 +183,7 @@ SUMMARIES = {
     "waiter-error": "the waiter exited any other way",
     "orphan": "an open PR that no running workflow run holds",
     "pause-5h": "a 5-hour usage pause (--reset TIME gives the check's schedule)",
-    "pause-weekly": "a weekly usage pause (--reset TIME gives the check's schedule)",
+    "pause-weekly": "a weekly usage pause (--reset or --check TIME gives the check's schedule)",
     "release": "the milestone's release, if `[release] at_milestone` is on",
 }
 SCHEDULED = ("pause-5h", "pause-weekly")
@@ -193,13 +201,14 @@ def cron_after(reset: datetime, minutes: int = 5) -> str:
     return f"{at.minute} {at.hour} {at.day} {at.month} *"
 
 
-def text(topic: str, reset: str | None = None) -> str:
-    """The topic's steps; for a usage pause with `reset`, also the `CronCreate` call."""
+def text(topic: str, after: str | None = None) -> str:
+    """The topic's steps; for a usage pause with a time, also the `CronCreate` call for a check
+    a few minutes after it."""
     if topic not in TOPICS:
         raise ValueError(topic)
     body = TOPICS[topic].strip()
-    if reset is not None and topic in SCHEDULED:
-        cron = cron_after(datetime.fromisoformat(reset))
+    if after is not None and topic in SCHEDULED:
+        cron = cron_after(datetime.fromisoformat(after))
         body += (
             "\n\nCronCreate call (cron fields are local time; pinned minute, hour, day and "
             f"month):\n  cron: {cron}\n  recurring: false\n  prompt: {CHECK_PROMPT}"
@@ -236,9 +245,14 @@ def main(argv: list[str] | None = None) -> None:
         prog="gc-factory steps", description=__doc__.split("\n\n")[0]
     )
     parser.add_argument("topic", nargs="?", help="the case; omit to list them")
-    parser.add_argument(
+    times = parser.add_mutually_exclusive_group()
+    times.add_argument(
         "--reset",
         help="a usage pause's reset time as `gc-factory usage` printed it, with its offset",
+    )
+    times.add_argument(
+        "--check",
+        help="the time in `gc-factory usage`'s `weekly pause: check again at` line",
     )
     args = parser.parse_args(argv)
     if args.topic is None:
@@ -247,21 +261,26 @@ def main(argv: list[str] | None = None) -> None:
     if args.topic not in TOPICS:
         print(f"unknown topic {args.topic!r}; the topics are:\n{listing()}")
         sys.exit(2)
-    if args.reset is not None:
-        if args.topic not in SCHEDULED:
-            parser.error("--reset applies only to pause-5h and pause-weekly")
+    if args.reset is not None and args.topic not in SCHEDULED:
+        parser.error("--reset applies only to pause-5h and pause-weekly")
+    if args.check is not None and args.topic != "pause-weekly":
+        parser.error("--check applies only to pause-weekly")
+    for option, value in (("--reset", args.reset), ("--check", args.check)):
+        if value is None:
+            continue
         try:
-            datetime.fromisoformat(args.reset)
+            datetime.fromisoformat(value)
         except ValueError:
             parser.error(
-                f"--reset takes a time such as 2026-12-21T09:12:00+00:00, not {args.reset!r}"
+                f"{option} takes a time such as 2026-12-21T09:12:00+00:00, not {value!r}"
             )
-    reset = args.reset
+    after = args.check or args.reset
     if (
         args.topic == "pause-weekly"
+        and args.check is None
         and config.load().data["limits"]["weekly_resume"] is not True
     ):
-        reset = None  # only `resume after the reset` schedules a check
+        after = None  # only `resume after the reset` schedules a check at the reset
     if args.topic == "release":
         try:
             gate = config.load_for_gate()
@@ -272,4 +291,4 @@ def main(argv: list[str] | None = None) -> None:
         else:
             print(release_text(gate.release_at_milestone, gate.early_project))
         return
-    print(text(args.topic, reset))
+    print(text(args.topic, after))

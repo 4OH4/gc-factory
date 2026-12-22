@@ -1,7 +1,7 @@
 """Print how much of the 5-hour and weekly usage limits is used, and when each resets,
 then `parallel: <n>`, the number of issues allowed in progress at once.
 
-  gc-factory usage
+  gc-factory usage [--threshold PERCENT|default]
 
 The delivery manager runs this before starting a task (docs/AUTOMATION.md §11). The
 thresholds and weekly_resume are [limits] in .factory/config.toml, read once per run as the
@@ -17,21 +17,34 @@ response is cached.
 The endpoint is undocumented, so a failed lookup prints "usage unavailable" followed by "parallel: <n>" and exits 0:
 if usage can't be read, work continues as normal.
 
-On a weekly pause it also prints what the lead should do, from weekly_resume.
+The 5-hour limit pauses at pause_at. The weekly limit pauses at the first of these that
+applies: the threshold --threshold saved, until the weekly reset it was saved for; in the
+last FINAL_HOURS before the reset, the higher of pause_at and weekly_final_pause_at;
+pause_at. The saved threshold is a file in the repository's common git directory, so every
+worktree reads the same one, and it holds only the percentage and its expiry. The lead sets
+it only on the owner's word. `--threshold default` removes it.
+
+On a weekly pause it also prints what the lead should do: check again when the last
+FINAL_HOURS start, if the higher threshold would then let work carry on, or else what
+weekly_resume says.
 
 Requirements: Python 3.11+ (standard library only).
 """
 
 from __future__ import annotations
 
+import argparse
 import json
+import os
+import subprocess
 import sys
+import tempfile
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 # relies on AN-02 (the endpoint and its reply shape) and AN-01 (the two windows)
 USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
@@ -42,18 +55,22 @@ TIMEOUT = 10
 # fills, none near the limit. The unreadable figure is used when usage can't be read.
 # These are the defaults; main() takes [limits] from the project's config.
 PAUSE_AT = 90.0
+WEEKLY_FINAL_PAUSE_AT = 98.0
 LOW_USAGE_AT = 50.0
 PARALLEL_LOW = 10
 PARALLEL_HIGH = 5
 UNREADABLE_PARALLEL = 3
 WEEKLY_RESUME = False
+# The hours before the weekly reset in which WEEKLY_FINAL_PAUSE_AT applies: one 5-hour window.
+FINAL_HOURS = 5
 
 
 def apply_limits(limits: dict[str, Any]) -> None:
     """Take the thresholds from [limits] in the project's config."""
     global PAUSE_AT, LOW_USAGE_AT, PARALLEL_LOW, PARALLEL_HIGH, UNREADABLE_PARALLEL
-    global WEEKLY_RESUME
+    global WEEKLY_RESUME, WEEKLY_FINAL_PAUSE_AT
     PAUSE_AT = float(limits["pause_at"])
+    WEEKLY_FINAL_PAUSE_AT = float(limits["weekly_final_pause_at"])
     LOW_USAGE_AT = float(limits["low_usage_at"])
     PARALLEL_LOW = int(limits["parallel_low"])
     PARALLEL_HIGH = int(limits["parallel_high"])
@@ -63,6 +80,7 @@ def apply_limits(limits: dict[str, Any]) -> None:
 
 THRESHOLDS = (
     "pause_at",
+    "weekly_final_pause_at",
     "low_usage_at",
     "parallel_low",
     "parallel_high",
@@ -138,6 +156,63 @@ def gate_limits() -> tuple[dict[str, Any], str | None]:
     return fallback_limits(sources), reason
 
 
+def now() -> datetime:
+    return datetime.now(UTC)
+
+
+def threshold_path(cwd: Path | None = None) -> Path:
+    """The saved weekly threshold's file, the same one from every worktree."""
+    from . import config as config_mod
+
+    result = config_mod.git(
+        "rev-parse", "--path-format=absolute", "--git-common-dir", cwd=cwd
+    )
+    if result.returncode != 0:
+        raise FileNotFoundError("not in a git repository")
+    return Path(result.stdout.strip()) / "gc-factory" / "usage-threshold.json"
+
+
+def save_threshold(percent: float, until: datetime, cwd: Path | None = None) -> None:
+    path = threshold_path(cwd)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # Atomic: agents in other worktrees read this file at any time.
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.stem}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump({"percent": percent, "until": until.isoformat()}, handle)
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def saved_threshold(
+    now: datetime, cwd: Path | None = None
+) -> tuple[float, datetime] | None:
+    """The saved weekly threshold and its expiry, or None when none is in force. A file that
+    can't be read or makes no sense counts as none, so that it never stops a reading."""
+    try:
+        data = json.loads(threshold_path(cwd).read_text(encoding="utf-8"))
+        percent, until = data["percent"], datetime.fromisoformat(data["until"])
+        if 0 < percent <= 100 and now < until:
+            return float(percent), until
+    except Exception:  # noqa: BLE001
+        return None
+    return None
+
+
+def weekly_threshold(
+    resets_at: datetime | None, now: datetime, saved: float | None
+) -> float:
+    """The weekly use at which work pauses: the saved threshold, else the late rise in the
+    last FINAL_HOURS before the reset, else PAUSE_AT."""
+    if saved is not None:
+        return saved
+    if resets_at and timedelta(0) < resets_at - now <= timedelta(hours=FINAL_HOURS):
+        return max(PAUSE_AT, WEEKLY_FINAL_PAUSE_AT)
+    return PAUSE_AT
+
+
 LIMITS = (("5-hour", "five_hour"), ("weekly", "seven_day"))
 
 
@@ -145,7 +220,8 @@ LIMITS = (("5-hour", "five_hour"), ("weekly", "seven_day"))
 class Limit:
     name: str
     percent: float
-    resets_at: str
+    resets_at: str  # as printed
+    reset: datetime | None = None  # the same time, or None when it can't be read
 
 
 def read_token(credentials: Path = CREDENTIALS) -> str:
@@ -167,15 +243,24 @@ def request_usage(token: str) -> Any:
         return json.load(response)
 
 
+def parse_reset(value: Any) -> datetime | None:
+    try:
+        return datetime.fromisoformat(str(value)).astimezone()
+    except ValueError:
+        return None
+
+
+def local_time(moment: datetime) -> str:
+    """Local time with its offset, as cron schedules need local time."""
+    return moment.astimezone().strftime("%Y-%m-%d %H:%M %z")
+
+
 def format_reset(value: Any) -> str:
-    """A reset time in local time with its offset, as cron schedules need local time."""
+    """A reset time as printed; one that can't be read is shown as it came."""
     if not value:
         return "unknown"
-    try:
-        moment = datetime.fromisoformat(str(value))
-    except ValueError:
-        return str(value)
-    return moment.astimezone().strftime("%Y-%m-%d %H:%M %z")
+    moment = parse_reset(value)
+    return local_time(moment) if moment else str(value)
 
 
 def parse_usage(payload: dict[str, Any]) -> list[Limit]:
@@ -186,35 +271,77 @@ def parse_usage(payload: dict[str, Any]) -> list[Limit]:
             name,
             float(payload[key]["utilization"]),
             format_reset(payload[key].get("resets_at")),
+            parse_reset(payload[key].get("resets_at")),
         )
         for name, key in LIMITS
     ]
 
 
-def parallel_limit(limits: list[Limit]) -> int:
+def parallel_limit(limits: list[Limit], weekly_at: float) -> int:
     """How many issues may be in progress at once, from the 5-hour use (weekly only pauses)."""
-    if any(lim.percent >= PAUSE_AT for lim in limits):
+    if reached(limits, weekly_at):
         return 0
     five_hour = next(lim.percent for lim in limits if lim.name == "5-hour")
     return PARALLEL_LOW if five_hour <= LOW_USAGE_AT else PARALLEL_HIGH
 
 
+def reached(limits: list[Limit], weekly_at: float) -> dict[str, float]:
+    """Each limit at or above its threshold, with that threshold."""
+    thresholds = {"5-hour": PAUSE_AT, "weekly": weekly_at}
+    return {
+        lim.name: thresholds[lim.name]
+        for lim in limits
+        if lim.percent >= thresholds[lim.name]
+    }
+
+
+def weekly_pause_line(weekly: Limit, at: datetime, saved: bool) -> str:
+    """What the lead does on a weekly pause: check again when the late rise starts, if work
+    could then carry on, or else what weekly_resume says."""
+    if (
+        weekly.reset
+        and not saved
+        and at < (rise := weekly.reset - timedelta(hours=FINAL_HOURS))
+        and PAUSE_AT < WEEKLY_FINAL_PAUSE_AT
+        and weekly.percent < WEEKLY_FINAL_PAUSE_AT
+    ):
+        return f"weekly pause: check again at {local_time(rise)}"
+    if WEEKLY_RESUME:
+        return "weekly pause: resume after the reset ([limits] weekly_resume)"
+    return "weekly pause: wait for the owner ([limits] weekly_resume is off)"
+
+
 def report(limits: list[Limit]) -> list[str]:
+    at = now()
+    saved = saved_threshold(at)
+    weekly = next(lim for lim in limits if lim.name == "weekly")
+    weekly_at = weekly_threshold(weekly.reset, at, saved[0] if saved else None)
     lines = [
         f"{lim.name}: {lim.percent:.0f}% used, resets {lim.resets_at}" for lim in limits
     ]
-    reached = [lim.name for lim in limits if lim.percent >= PAUSE_AT]
-    if reached:
-        lines.append(f"pause: {' and '.join(reached)} at or above {PAUSE_AT:.0f}%")
-        if "weekly" in reached:
-            lines.append(
-                "weekly pause: resume after the reset ([limits] weekly_resume)"
-                if WEEKLY_RESUME
-                else "weekly pause: wait for the owner ([limits] weekly_resume is off)"
-            )
+    if weekly_at != PAUSE_AT:
+        when = (
+            f"until {local_time(saved[1])}"
+            if saved
+            else f"in the last {FINAL_HOURS} hours before the reset"
+        )
+        lines.append(
+            f"threshold: weekly {weekly_at:g}% {when} (normally {PAUSE_AT:g}%)"
+        )
+    over = reached(limits, weekly_at)
+    if over:
+        if len(set(over.values())) == 1:
+            text = f"{' and '.join(over)} at or above {next(iter(over.values())):g}%"
+        else:
+            text = " and ".join(f"{n} at or above {t:g}%" for n, t in over.items())
+        lines.append(f"pause: {text}")
+        if "weekly" in over:
+            lines.append(weekly_pause_line(weekly, at, saved is not None))
+    elif weekly_at == PAUSE_AT:
+        lines.append(f"ok: both limits below {PAUSE_AT:g}%")
     else:
-        lines.append(f"ok: both limits below {PAUSE_AT:.0f}%")
-    lines.append(f"parallel: {parallel_limit(limits)}")
+        lines.append(f"ok: 5-hour below {PAUSE_AT:g}%, weekly below {weekly_at:g}%")
+    lines.append(f"parallel: {parallel_limit(limits, weekly_at)}")
     return lines
 
 
@@ -233,7 +360,61 @@ def read_limits(
         ]
 
 
+def threshold_arg(text: str) -> float | str:
+    if text == "default":
+        return text
+    try:
+        percent = float(text)
+    except ValueError:
+        percent = 0
+    if not 0 < percent <= 100:  # also refuses nan
+        raise argparse.ArgumentTypeError(
+            f"takes a percentage above 0 and at most 100, or 'default', not {text!r}"
+        )
+    return percent
+
+
+def set_threshold(percent: float) -> list[Limit]:
+    """Save the weekly threshold until the weekly reset, and return the reading that gave the
+    reset time. Exits 2, saving nothing, when there is no reset time ahead to expire at."""
+    try:
+        limits = parse_usage(request_usage(read_token()))
+    except Exception as exc:  # noqa: BLE001  only the type, as in read_limits
+        refuse(f"usage unavailable ({type(exc).__name__})")
+    until = next(lim.reset for lim in limits if lim.name == "weekly")
+    if until is None:
+        refuse("the reply has no weekly reset time that can be read")
+    if until <= now():
+        refuse("the weekly reset time has passed")
+    save_threshold(percent, until)
+    return limits
+
+
+def refuse(reason: str) -> NoReturn:
+    print(f"threshold not changed: {reason}", file=sys.stderr)
+    sys.exit(2)
+
+
 def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(
+        prog="gc-factory usage", description=__doc__.split("\n\n")[0]
+    )
+    parser.add_argument(
+        "--threshold",
+        type=threshold_arg,
+        metavar="PERCENT|default",
+        help="pause at this weekly percentage until the weekly reset, on the owner's word "
+        "only; 'default' goes back to the configured one",
+    )
+    threshold = parser.parse_args(argv or []).threshold
+    reading: list[Limit] | None = None
+    try:
+        if threshold == "default":
+            threshold_path().unlink(missing_ok=True)
+        elif threshold is not None:
+            reading = set_threshold(threshold)
+    except (OSError, subprocess.SubprocessError) as exc:  # the file, or git
+        refuse(str(exc))
     limits, reason = gate_limits()
     apply_limits(limits)
     if reason:
@@ -241,5 +422,5 @@ def main(argv: list[str] | None = None) -> None:
             "limits: the strictest known values (can't read [limits] from the "
             f"default branch: {reason})"
         )
-    print("\n".join(read_limits()))
+    print("\n".join(read_limits() if reading is None else report(reading)))
     sys.exit(0)
