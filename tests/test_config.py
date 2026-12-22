@@ -916,6 +916,12 @@ def test_weekly_resume_must_be_a_boolean(value: str) -> None:
         parse(f"[limits]\nweekly_resume = {value}\n")
 
 
+def test_the_late_weekly_threshold_is_98_by_default_and_configurable() -> None:
+    assert defaults().data["limits"]["weekly_final_pause_at"] == 98
+    config = parse("[limits]\nweekly_final_pause_at = 90\n")
+    assert config.data["limits"]["weekly_final_pause_at"] == 90
+
+
 def test_the_risks_document_defaults_to_docs_risks_and_moves_with_its_path() -> None:
     assert defaults().doc("risks") == "docs/RISKS.md"
     assert "risks" in config_mod.TIER_B_DOCS

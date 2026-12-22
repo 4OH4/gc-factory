@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import subprocess
 import time
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
 from typing import Any, Self
@@ -20,13 +22,6 @@ REPLY = {
     "five_hour": {"utilization": 42.4, "resets_at": "2026-10-31T21:00:00+00:00"},
     "seven_day": {"utilization": 12.0, "resets_at": "2026-11-03T09:30:00Z"},
 }
-THRESHOLDS = (
-    "PAUSE_AT",
-    "LOW_USAGE_AT",
-    "PARALLEL_LOW",
-    "PARALLEL_HIGH",
-    "UNREADABLE_PARALLEL",
-)
 
 
 def all_lines(payload: Any) -> list[str]:
@@ -68,12 +63,26 @@ def default_thresholds(monkeypatch: pytest.MonkeyPatch) -> None:
     """`main` sets the module's thresholds from the config: put them back after each test,
     and give `main` the defaults rather than whatever config the working folder has. The
     gate's read of the default branch fails, so no test reaches GitHub."""
-    for name in THRESHOLDS:
-        monkeypatch.setattr(usage, name, getattr(usage, name))
+    for name, value in list(vars(usage).items()):
+        if name.isupper():
+            monkeypatch.setattr(usage, name, value)
     monkeypatch.setattr(config_mod, "load", lambda cwd=None: config_mod.defaults())
     monkeypatch.setattr(config_mod, "load_for_gate", gate_unreadable)
     # The last fetched copy of the default branch is the clone's own: none in tests.
     monkeypatch.setattr(usage, "last_fetched_limits", lambda: None, raising=False)
+
+
+@pytest.fixture(autouse=True)
+def fixed_clock_and_no_saved_threshold(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A clock past REPLY's reset times, so no late rise or check time applies to the tests
+    that use it, and a working folder outside any repository, so none reads a real saved
+    threshold. The tests of those set both themselves (`Allowance`)."""
+    monkeypatch.setattr(
+        usage, "now", lambda: datetime(2026, 11, 4, 12, tzinfo=UTC), raising=False
+    )
+    monkeypatch.chdir(tmp_path_factory.mktemp("no-repo"))
 
 
 def test_reads_both_limits_and_their_reset_times() -> None:
@@ -932,3 +941,268 @@ def test_every_git_call_in_the_last_fetched_read_ignores_replace_refs(
     assert any("show" in args for args in calls), calls
     for args in calls:
         assert args[:3] == ("--no-replace-objects", "-c", "core.useReplaceRefs=false")
+
+
+# --- the weekly threshold: saved with --threshold, and the late rise ------------------------
+
+NOW = datetime(2026, 12, 22, 13, 0, tzinfo=UTC)
+CHECK = "weekly pause: check again at 2026-12-23 00:00 +0000"  # 16 hours to the reset
+NO_RISE = "[limits]\nweekly_final_pause_at = 90\n"
+
+
+class Allowance:
+    """`gc-factory usage` run in a temporary repository, on a fixed clock. Only the endpoint,
+    the login file and the config are faked, so every route to a reading goes through them."""
+
+    def __init__(self, folder: Path, mp: pytest.MonkeyPatch) -> None:
+        self.mp = mp
+        self.now = NOW
+        self.reply: Any = None  # an exception means the endpoint can't be reached
+        self.config: str | BaseException = ""
+        self.repo = folder / "repo"
+        self.repo.mkdir()
+        git(self.repo, "init", "-q")
+        git(self.repo, "commit", "-q", "--allow-empty", "-m", "c")
+        self.file = self.repo / ".git" / "gc-factory" / "usage-threshold.json"
+        login = folder / "credentials.json"
+        login.write_text(json.dumps({"claudeAiOauth": {"accessToken": TOKEN}}))
+        mp.setattr(usage.read_token, "__defaults__", (login,))
+        mp.setattr(usage.urllib.request, "urlopen", self.urlopen)
+        mp.setattr(usage, "now", lambda: self.now, raising=False)
+        mp.setattr(config_mod, "load_for_gate", self.load_for_gate)
+        mp.chdir(self.repo)
+
+    def urlopen(self, request: Any, timeout: float) -> io.BytesIO:
+        if isinstance(self.reply, BaseException):
+            raise self.reply
+        return io.BytesIO(json.dumps(self.reply).encode())
+
+    def load_for_gate(self, cwd: Any = None) -> Any:
+        if isinstance(self.config, BaseException):
+            raise self.config
+        return config_mod.parse(self.config)
+
+    def used(self, week: float, *, five: float = 10.0, hours: float = 16.0) -> None:
+        """Set the reading, with the weekly reset `hours` from now."""
+        self.reply = payload_at(five, week)
+        reset = self.now + timedelta(hours=hours)
+        self.reply["seven_day"]["resets_at"] = reset.isoformat()
+
+
+@pytest.fixture
+def allowance(
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
+) -> Allowance:
+    return Allowance(tmp_path, monkeypatch)
+
+
+def command(capsys: pytest.CaptureFixture[str], *argv: str) -> tuple[Any, list[str]]:
+    """The exit code, and the lines printed on either stream, which never show the token."""
+    with pytest.raises(SystemExit) as exit_info:
+        usage.main(list(argv))
+    captured = capsys.readouterr()
+    text = captured.out + captured.err
+    assert TOKEN not in text
+    return exit_info.value.code, text.splitlines()
+
+
+def starting(out: list[str], prefix: str) -> list[str]:
+    return [line for line in out if line.startswith(prefix)]
+
+
+@pytest.mark.parametrize(
+    ("week", "hours", "saved", "config", "pauses"),
+    [
+        pytest.param(98, 16, "98", "", True, id="at the saved threshold"),
+        pytest.param(99, 16, "100", "", False, id="100 may be saved"),
+        pytest.param(85, 2, "80", "", True, id="a saved 80 beats the late rise"),
+        pytest.param(92, 5, None, "", False, id="exactly five hours before"),
+        pytest.param(92, 5 + 1 / 60, None, "", True, id="a minute more than five"),
+        pytest.param(98, 2, None, "", True, id="at the late rise's threshold"),
+        pytest.param(92, 2, None, NO_RISE, True, id="the late rise off"),
+        pytest.param(
+            98.5, 2, None, limits_text(pause_at=99), False, id="never below pause_at"
+        ),
+    ],
+)
+def test_which_weekly_threshold_applies(
+    allowance: Allowance,
+    capsys: pytest.CaptureFixture[str],
+    week: float,
+    hours: float,
+    saved: str | None,
+    config: str,
+    pauses: bool,
+) -> None:
+    allowance.config = config
+    allowance.used(week, hours=hours)
+    if saved is not None:
+        assert command(capsys, "--threshold", saved)[0] == 0
+    code, out = command(capsys)
+    assert code == 0
+    assert bool(starting(out, "pause: weekly")) is pauses, out
+    assert ("parallel: 0" in out) is pauses
+
+
+def test_a_saved_threshold_applies_from_every_worktree_until_the_reset(
+    allowance: Allowance, capsys: pytest.CaptureFixture[str]
+) -> None:
+    allowance.used(92)
+    _, before = command(capsys)
+    assert starting(before, "pause:") and not starting(before, "threshold:")
+    assert not allowance.file.exists()  # a plain reading writes nothing
+
+    code, out = command(capsys, "--threshold", "98")
+    assert code == 0
+    assert not starting(out, "pause:")
+    (line,) = starting(out, "threshold:")
+    assert all(x in line for x in ("98%", "2026-12-23 05:00 +0000", "90%")), line
+    (ok,) = starting(out, "ok:")
+    assert "90%" in ok and "98%" in ok  # each limit's own threshold
+
+    other = allowance.repo.parent / "other"
+    git(allowance.repo, "worktree", "add", "-q", str(other))
+    allowance.mp.chdir(other)
+    assert command(capsys) == (0, out)
+    assert usage.threshold_path().resolve() == allowance.file.resolve()
+    assert list(allowance.file.parent.iterdir()) == [allowance.file]
+    text = allowance.file.read_text(encoding="utf-8")
+    assert len(json.loads(text)) == 2 and TOKEN not in text
+
+    allowance.now += timedelta(hours=17)  # past the expiry, in the next week
+    allowance.used(92, hours=160)
+    assert starting(command(capsys)[1], "pause: weekly")
+
+
+def test_the_late_rise_is_shown(
+    allowance: Allowance, capsys: pytest.CaptureFixture[str]
+) -> None:
+    allowance.used(92, hours=2)
+    (line,) = starting(command(capsys)[1], "threshold:")
+    assert all(x in line for x in ("98%", "last 5 hours", "90%")), line
+
+
+@pytest.mark.parametrize(("hours", "saved"), [(16, True), (2, False)])
+def test_the_five_hour_limit_keeps_pause_at(
+    allowance: Allowance, capsys: pytest.CaptureFixture[str], hours: int, saved: bool
+) -> None:
+    allowance.used(92, five=90, hours=hours)
+    if saved:
+        command(capsys, "--threshold", "98")
+    _, out = command(capsys)
+    (pause,) = starting(out, "pause:")
+    assert pause.startswith("pause: 5-hour") and "90%" in pause
+    assert not starting(out, "weekly pause:")
+    assert "parallel: 0" in out
+
+
+def test_an_unreadable_default_branch_keeps_the_saved_threshold_and_the_lowest_rise(
+    allowance: Allowance, capsys: pytest.CaptureFixture[str]
+) -> None:
+    allowance.config = unreadable()
+    allowance.mp.setattr(config_mod, "load", lambda cwd=None: config_mod.parse(NO_RISE))
+    allowance.used(92, hours=2)
+    assert starting(command(capsys)[1], "pause: weekly")
+    command(capsys, "--threshold", "98")
+    assert not starting(command(capsys)[1], "pause:")
+
+
+@pytest.mark.parametrize(
+    ("pattern", "replacement"),
+    [
+        (r"(?s)\A.*\Z", "{not json"),
+        (r"(?s)\A.*\Z", "[]"),
+        (r"\b98(\.0)?\b", "250"),
+        (r"\b98(\.0)?\b", "NaN"),
+        (r"\b98(\.0)?\b", '"lots"'),
+    ],
+)
+def test_a_bad_saved_file_counts_as_nothing_saved(
+    allowance: Allowance,
+    capsys: pytest.CaptureFixture[str],
+    pattern: str,
+    replacement: str,
+) -> None:
+    allowance.used(92)
+    command(capsys, "--threshold", "98")
+    good = allowance.file.read_text(encoding="utf-8")
+    bad, changes = re.subn(pattern, replacement, good)
+    assert changes == 1, good
+    allowance.file.write_text(bad, encoding="utf-8")
+    code, out = command(capsys)
+    assert code == 0
+    assert starting(out, "pause: weekly") and CHECK in out
+
+
+def test_threshold_default_removes_the_saved_one_without_the_endpoint(
+    allowance: Allowance, capsys: pytest.CaptureFixture[str]
+) -> None:
+    allowance.used(92)
+    command(capsys, "--threshold", "98")
+    saved = usage.saved_threshold(NOW, allowance.repo)
+    assert saved == (98.0, NOW + timedelta(hours=16))
+    allowance.reply = OSError("down")
+    for _ in range(2):  # with nothing left to remove, it still works
+        code, out = command(capsys, "--threshold", "default")
+        assert (code, out) == (0, ["usage unavailable (OSError)", "parallel: 3"])
+        assert usage.saved_threshold(NOW, allowance.repo) is None
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        OSError("down"),
+        payload_at(10.0, 92.0),  # its reset time has passed
+        {**REPLY, "seven_day": {"utilization": 92.0}},
+        {**REPLY, "seven_day": {"utilization": 92.0, "resets_at": "next week"}},
+    ],
+    ids=["unreachable", "reset passed", "no reset time", "unreadable reset time"],
+)
+def test_a_threshold_with_no_expiry_to_give_it_is_not_saved(
+    allowance: Allowance, capsys: pytest.CaptureFixture[str], reply: Any
+) -> None:
+    allowance.reply = reply
+    code, out = command(capsys, "--threshold", "98")
+    assert code == 2
+    assert len(out) == 1, out  # why, in one line
+    assert not allowance.file.exists()
+
+
+@pytest.mark.parametrize(
+    "argv", [["--threshold", x] for x in ("0", "101", "nan", "lots")] + [["--nope"]]
+)
+def test_a_bad_argument_exits_2_and_saves_nothing(
+    allowance: Allowance, capsys: pytest.CaptureFixture[str], argv: list[str]
+) -> None:
+    allowance.used(92)
+    assert command(capsys, *argv)[0] == 2
+    assert not allowance.file.exists()
+
+
+@pytest.mark.parametrize(
+    ("week", "hours", "config", "saved", "expected"),
+    [
+        pytest.param(92, 16, "", None, CHECK, id="a check at the late rise"),
+        pytest.param(92, 16, ON, None, CHECK, id="with weekly_resume on"),
+        pytest.param(98, 16, "", None, WAIT, id="the check would still pause"),
+        pytest.param(99, 16, ON, None, RESUME, id="and with weekly_resume on"),
+        pytest.param(92, 2, NO_RISE, None, WAIT, id="the late rise off, near"),
+        pytest.param(92, 16, NO_RISE, None, WAIT, id="the late rise off, far"),
+        pytest.param(92, 16, "", "91", WAIT, id="a threshold is saved"),
+    ],
+)
+def test_the_weekly_pause_line_names_a_check_only_when_it_could_help(
+    allowance: Allowance,
+    capsys: pytest.CaptureFixture[str],
+    week: float,
+    hours: float,
+    config: str,
+    saved: str | None,
+    expected: str,
+) -> None:
+    allowance.config = config
+    allowance.used(week, hours=hours)
+    if saved is not None:
+        assert command(capsys, "--threshold", saved)[0] == 0
+    (line,) = starting(command(capsys)[1], "weekly pause:")
+    assert line.startswith(expected)
