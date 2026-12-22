@@ -6,4 +6,4 @@ The hold on merges between a release review and the owner's update has therefore
 
 The same PR upgrades this repo's method to 0.7.0 with `gc-factory upgrade`, so that `gc-factory doctor` no longer shows `docs/AUTOMATION.md` behind. Both changes touch Tier C files, so they share one PR for the owner to merge.
 
-See `docs/decisions/0075-*.md`.
+See [0075](decisions/0075-releases-are-tagged-and-installed-from-the-tag.md).
