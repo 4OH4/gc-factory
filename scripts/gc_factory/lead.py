@@ -14,6 +14,8 @@ the main checkout:
 * remove agent worktrees under .claude/worktrees/ whose committed work is merged,
   discarding any uncommitted files left in them, and delete local branches that are
   merged or whose PR was merged;
+* also remove clean worktrees and local branches whose commit GitHub holds for a PR
+  closed without merging (`closed_work`), naming the PR and the commit;
 * read the board, which works out each task's status from GitHub;
 * print a status summary: open PRs, Ready tasks, and worktrees kept back;
 * `start` only: run the doctor's offline checks and print `setup: <check>: <detail>` for
@@ -21,8 +23,8 @@ the main checkout:
 * `start` only: print a `method:` line, with the `gc-factory steps` topic to run, when the
   project's method is older than the plugin's. It never upgrades anything itself.
 
-Nothing with unmerged committed work, an operation in progress or a lock is ever
-deleted; it is listed instead.
+Unmerged committed work that no closed PR holds is never deleted, nor is anything with an
+operation in progress or a lock; it is listed instead.
 `finish` also warns about anything left that would surprise the next session.
 
 Requirements: Python 3.11+ (standard library only), git, gh.
@@ -36,10 +38,12 @@ import re
 import shlex
 import subprocess
 import sys
+from collections.abc import Sequence
 from pathlib import Path
+from typing import NamedTuple
 
 from . import config as config_mod
-from . import doctor, nightly
+from . import doctor, gh, nightly
 
 TIMEOUT = 180  # seconds; network calls must never hang a session
 # Where `gc-factory workflow` saves what a workflow agent left in a worktree.
@@ -223,24 +227,87 @@ def ensure_env_and_hook(root: Path, setup_command: str) -> list[str]:
     return warnings
 
 
+class ClosedPR(NamedTuple):
+    number: int
+    branch: str
+    head: str  # the commit
+
+
+def pull_requests(repo: str, state: str) -> list[dict]:
+    """Every pull request in `state`: all pages are read, so none is left out by age."""
+    # relies on GH-07 (the REST pull request fields) and GH-08 (merged head branches stay,
+    # and GitHub keeps a closed PR's commits)
+    return gh.api(repo, f"pulls?state={state}&per_page=100", paginate=True)
+
+
 def merged_pr_heads(repo: str) -> set[str]:
-    # relies on GH-07 (the gh pr list --json fields) and GH-08 (merged head branches stay)
-    prs = json.loads(
-        out(
-            "gh",
-            "pr",
-            "list",
-            "--repo",
-            repo,
-            "--state",
-            "merged",
-            "--limit",
-            "200",
-            "--json",
-            "headRefName",
-        )
+    return {
+        pr["head"]["ref"] for pr in pull_requests(repo, "closed") if pr["merged_at"]
+    }
+
+
+def closed_prs(repo: str) -> list[ClosedPR]:
+    """The PRs closed without merging from a branch of this repository, never a fork's,
+    leaving out a branch that an open PR also has."""
+
+    def ours(pr: dict) -> bool:
+        source = pr["head"]["repo"]  # null once a fork is deleted
+        return bool(source) and source["full_name"].lower() == repo.lower()
+
+    # Closed first: a PR reopened between the two reads is then seen as open.
+    closed = pull_requests(repo, "closed")
+    still_open = {pr["head"]["ref"] for pr in pull_requests(repo, "open") if ours(pr)}
+    return [
+        ClosedPR(pr["number"], pr["head"]["ref"], pr["head"]["sha"])
+        for pr in closed
+        if not pr["merged_at"] and ours(pr) and pr["head"]["ref"] not in still_open
+    ]
+
+
+def anything_to_tidy(root: Path, default: str = "main") -> bool:
+    """Whether there is a local branch besides `default`, or an agent worktree, so that
+    the closed PRs are worth reading."""
+    worktrees = out("git", "worktree", "list", "--porcelain", cwd=root)
+    branches = out("git", "branch", "--format=%(refname:short)", cwd=root)
+    return ".claude/worktrees/" in worktrees or any(
+        branch != default for branch in branches.splitlines()
     )
-    return {pr["headRefName"] for pr in prs}
+
+
+def closed_work(
+    commit: str,
+    branch: str,
+    root: Path,
+    closed: Sequence[ClosedPR],
+    default: str = "main",
+) -> str:
+    """Why removing a copy of `commit` loses nothing, naming the closed PR that holds it
+    and the commit; "" when none can be shown to.
+
+    The commit must be a closed PR's head, or an ancestor of it, and not be on the default
+    branch: a new branch with no commits of its own is there, and may be about to be used.
+    A head that isn't in this repository matches only itself. `branch` must be that PR's
+    head branch; "" (a detached worktree) lets the commit alone decide.
+    """
+
+    def ancestor(of: str) -> int:
+        """0 yes, 1 no, anything else: git can't say."""
+        return run(
+            "git", "merge-base", "--is-ancestor", commit, of, cwd=root, check=False
+        ).returncode
+
+    if not commit or not closed or ancestor(f"origin/{default}") != 1:
+        return ""
+    for pr in closed:
+        if branch in ("", pr.branch) and (commit == pr.head or ancestor(pr.head) == 0):
+            return f"PR #{pr.number} was closed unmerged; it was commit {commit}"
+    return ""
+
+
+def commit_of(ref: str, cwd: Path) -> str:
+    """The commit `ref` names, or "" when git can't say."""
+    probe = run("git", "rev-parse", "--verify", "--quiet", ref, cwd=cwd, check=False)
+    return probe.stdout.strip() if probe.returncode == 0 else ""
 
 
 def is_merged(
@@ -291,12 +358,17 @@ def rebase_branch(path: Path) -> tuple[bool, str]:
     return False, ""
 
 
-def other_operation(path: Path) -> str:
-    """A merge or cherry-pick in progress in the worktree, as a phrase; "" for none.
+OPERATIONS = (("MERGE_HEAD", "merge"), ("CHERRY_PICK_HEAD", "cherry-pick"))
+# Also keep a worktree that would otherwise be removed as closed work.
+MORE_OPERATIONS = (("REVERT_HEAD", "revert"), ("BISECT_LOG", "bisect"))
+
+
+def other_operation(path: Path, operations=OPERATIONS) -> str:
+    """One of `operations` in progress in the worktree, as a phrase; "" for none.
 
     Fails closed: a probe git refuses counts as an operation in progress.
     """
-    for name, phrase in (("MERGE_HEAD", "merge"), ("CHERRY_PICK_HEAD", "cherry-pick")):
+    for name, phrase in operations:
         probe = run(
             "git",
             "rev-parse",
@@ -384,6 +456,7 @@ def tidy_worktrees(
     merged_heads: set[str],
     default: str = "main",
     safe: list[Path] | None = None,
+    closed: Sequence[ClosedPR] = (),
 ) -> list[str]:
     """Remove merged, unlocked worktrees with no operation in progress; report the rest.
 
@@ -393,6 +466,9 @@ def tidy_worktrees(
     its HEAD is on the remote default branch, or when it holds only a copy of a branch
     (`pushed_copy`) that is a merged PR's head. Worktrees whose removal fails are appended
     to `safe`, for `owner_command`.
+
+    An unmerged worktree is also removed, never with `--force`, when it holds only a
+    closed PR's work (`closed_work`) and has no uncommitted or untracked files.
     """
     kept: list[str] = []
     blocks = out("git", "worktree", "list", "--porcelain", cwd=root).split("\n\n")
@@ -434,6 +510,22 @@ def tidy_worktrees(
                     or pushed_copy(path) in merged_heads
                 )
             )
+        why = ""  # set for closed work that may be removed
+        if (
+            not merged
+            and inspected
+            and not (dirty or rebasing or operation)
+            # Asked for by name: a `status.showUntrackedFiles=no` setting would hide them.
+            and not run(
+                "git", "status", "--porcelain", "--untracked-files=all", cwd=path
+            ).stdout.strip()
+        ):
+            operation = other_operation(path, MORE_OPERATIONS)
+            if operation:
+                problems.append(operation)
+            else:
+                head = commit_of("HEAD", path)
+                why = closed_work(head, branch, root, closed, default)
         if not merged and inspected:
             problems.append("not merged yet")
         # relies on CC-02 (Claude Code keeps an agent's worktree locked while its session lives)
@@ -443,7 +535,7 @@ def tidy_worktrees(
             lock = "locked" + (f" ({reason})" if reason else "")
             kept.append(f"{label}: {', '.join([lock, *problems])}")
             continue
-        if not inspected or not merged or rebasing or operation:
+        if not inspected or not (merged or why) or rebasing or operation:
             kept.append(f"{label}: {', '.join(problems)}")
             continue
         # One --force at most, never two: git still refuses a worktree locked since
@@ -454,17 +546,20 @@ def tidy_worktrees(
         )
         if result.returncode == 0:
             note = " (merged; its leftover files were discarded)" if dirty else ""
-            print(f"removed worktree {path.name}{note}")
+            print(f"removed worktree {path.name}{f' ({why})' if why else note}")
         else:
             kept.append(f"{label}: {', '.join([*problems, result.stderr.strip()])}")
-            if safe is not None:
+            if safe is not None and merged:  # the owner's command forces
                 safe.append(path)
     run("git", "worktree", "prune", cwd=root)
     return kept
 
 
 def tidy_branches(
-    root: Path, merged_heads: set[str], default: str = "main"
+    root: Path,
+    merged_heads: set[str],
+    default: str = "main",
+    closed: Sequence[ClosedPR] = (),
 ) -> list[str]:
     kept: list[str] = []
     in_use = {
@@ -477,10 +572,15 @@ def tidy_branches(
     ).splitlines():
         if branch == default or branch in in_use:
             continue
-        if is_merged(branch, root, merged_heads, default):
+        merged = is_merged(branch, root, merged_heads, default)
+        why = ""
+        if not merged:
+            head = commit_of(f"refs/heads/{branch}", root)
+            why = closed_work(head, branch, root, closed, default)
+        if merged or why:
             result = run("git", "branch", "-D", branch, cwd=root, check=False)
             if result.returncode == 0:
-                print(f"deleted branch {branch}")
+                print(f"deleted branch {branch}{f' ({why})' if why else ''}")
             else:
                 kept.append(f"branch {branch}: {result.stderr.strip()}")
         else:
@@ -694,9 +794,18 @@ def cmd(kind: str) -> None:
     step("Tidy worktrees and branches")
     merged_heads = merged_pr_heads(config.repo)
     warnings += tidy_leftover_refs(root, default)
+    closed: list[ClosedPR] = []
+    try:
+        if anything_to_tidy(root, default):
+            closed = closed_prs(config.repo)
+    except (SystemExit, ValueError, KeyError, TypeError) as err:  # gh.api exits
+        warnings.append(
+            "the closed and open pull requests couldn't be read, so no work from a "
+            f"closed PR was removed: {' '.join(str(err).split())}"
+        )
     safe: list[Path] = []
-    warnings += tidy_worktrees(root, merged_heads, default, safe)
-    warnings += tidy_branches(root, merged_heads, default)
+    warnings += tidy_worktrees(root, merged_heads, default, safe, closed)
+    warnings += tidy_branches(root, merged_heads, default, closed)
 
     step("Read board")
     board_lines = read_board(root)
