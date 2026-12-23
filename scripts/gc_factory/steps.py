@@ -221,7 +221,10 @@ project already declares, or `0.1.0` with neither. A project with no version fil
 "What was built" with `Release: v<version>`. With `[milestones] sign_off = "none"`, a version file
 that makes the report PR Tier C goes in the second PR, and the release waits for that PR's merge:
 note the pending release where you will read it when that PR merges (the owner-notes task, or the
-next phase's log), not in this phase's log, which the report PR closes.
+next phase's log), not in this phase's log, which the report PR closes. With sign-off off, a
+release that waits for the owner (that second PR, a workflow that a release would trigger, or a
+refused command) doesn't hold up the next phase: give the owner what they need, note the pending
+release and carry on.
 
 Once it merges, first check `.github/workflows/`: if a workflow runs on an event that creating a
 tag and release fires (`release` or `create` under `on:`, `tags:` under `push:`, or a `push` with
@@ -293,9 +296,7 @@ def text(topic: str, after: str | None = None) -> str:
     return body
 
 
-def release_text(
-    at_milestone: bool | None, early_project: bool, reason: str = ""
-) -> str:
+def release_text(at_milestone: bool | None, reason: str = "") -> str:
     """The release topic. `at_milestone` None means the setting couldn't be read."""
     if at_milestone is not True:
         off = (
@@ -305,11 +306,6 @@ def release_text(
         if at_milestone is None:
             off += f"\nThe setting couldn't be read from the default branch: {reason}."
         return off
-    if early_project:
-        return (
-            "release: none\nEarly-project tiers are on, so this milestone has no release. "
-            "Say so in the report's 'What was built'."
-        )
     return "release: on\n" + TOPICS["release"].strip()
 
 
@@ -362,10 +358,10 @@ def main(argv: list[str] | None = None) -> None:
         try:
             gate = config.load_for_gate()
         except config.ConfigError as err:
-            print(release_text(None, False, config.gate_error(err)))
+            print(release_text(None, config.gate_error(err)))
         except SystemExit as err:  # gh failed while reading the default branch
-            print(release_text(None, False, str(err.code or "gh failed")))
+            print(release_text(None, str(err.code or "gh failed")))
         else:
-            print(release_text(gate.release_at_milestone, gate.early_project))
+            print(release_text(gate.release_at_milestone))
         return
     print(text(args.topic, after))

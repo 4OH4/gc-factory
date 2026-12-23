@@ -168,44 +168,34 @@ def test_a_check_that_does_not_apply_is_refused(
 
 
 @pytest.mark.parametrize(
-    ("at_milestone", "early_project", "first", "publishes"),
-    [
-        (False, False, "release: off", False),
-        (True, True, "release: none", False),
-        (True, False, "release: on", True),
-    ],
+    ("at_milestone", "first", "publishes"),
+    [(False, "release: off", False), (True, "release: on", True)],
 )
 def test_release_text_starts_with_the_line_that_says_which_case_it_is(
-    at_milestone: bool, early_project: bool, first: str, publishes: bool
+    at_milestone: bool, first: str, publishes: bool
 ) -> None:
-    text = steps.release_text(at_milestone, early_project)
+    text = steps.release_text(at_milestone)
     assert text.splitlines()[0] == first
     assert ("gh release create" in text) is publishes
 
 
-@pytest.mark.parametrize("enabled", [False, True])
-def test_the_release_topic_reads_the_default_branchs_config(
-    enabled: bool,
+@pytest.mark.parametrize("early_project", [False, True])
+@pytest.mark.parametrize("at_milestone", [False, True])
+def test_a_release_follows_at_milestone_whether_or_not_early_project_is_on(
+    at_milestone: bool,
+    early_project: bool,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    config = config_mod.parse(f"[release]\nat_milestone = {str(enabled).lower()}\n")
-    monkeypatch.setattr(config_mod, "load_for_gate", lambda cwd=None: config)
-    code, out = run(["release"], capsys)
-    assert code == 0
-    assert out.splitlines()[0] == ("release: on" if enabled else "release: off")
-
-
-def test_the_release_topic_passes_early_project_from_the_default_branchs_config(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
     config = config_mod.parse(
-        "[release]\nat_milestone = true\n[tiers]\nearly_project = true\n"
+        f"[release]\nat_milestone = {str(at_milestone).lower()}\n"
+        f"[tiers]\nearly_project = {str(early_project).lower()}\n"
     )
     monkeypatch.setattr(config_mod, "load_for_gate", lambda cwd=None: config)
     code, out = run(["release"], capsys)
     assert code == 0
-    assert out.splitlines()[0] == "release: none"
+    assert out.splitlines()[0] == ("release: on" if at_milestone else "release: off")
+    assert ("gh release create" in out) is at_milestone
 
 
 def test_an_unreadable_default_branch_config_means_no_release_with_the_reason(
@@ -236,6 +226,6 @@ def test_a_failed_read_of_the_default_branch_through_gh_prints_release_off(
 
 
 def test_the_release_steps_check_for_workflows_before_gh_release_create() -> None:
-    text = steps.release_text(True, False)
+    text = steps.release_text(True)
     assert ".github/workflows" in text
     assert text.index(".github/workflows") < text.index("gh release create")

@@ -249,7 +249,7 @@ DEFAULTS: dict[str, Any] = {
     "release": {
         # Owner-set. true makes each milestone a release: the report PR raises the version and,
         # once it merges, the lead tags the merge commit and publishes a GitHub release
-        # (`gc-factory steps release`). Not while [tiers] early_project is on.
+        # (`gc-factory steps release`).
         "at_milestone": False,
     },
     "branch_protection": {
