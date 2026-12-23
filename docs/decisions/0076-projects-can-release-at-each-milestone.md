@@ -1,6 +1,6 @@
 # 0076: Projects can release at each milestone
 
-- **Status:** Accepted; what the last point of the decision says about the settings snippet is amended by [0077](0077-the-settings-snippet-carries-release-permissions.md)
+- **Status:** Accepted; what the last point of the decision says about the settings snippet is amended by [0077](0077-the-settings-snippet-carries-release-permissions.md); no release while `early_project` is on, superseded in part by [0081](0081-early-project-tiers-do-not-block-a-release.md)
 - **Date:** 2026-12-21
 - **Related:** task #359; #358 (this repo's own release process); records [0043](0043-options-go-in-config-and-commands-not-briefs.md) and 0052; `docs/DEPENDENCY_ASSUMPTIONS.md` CC-29
 
