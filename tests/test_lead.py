@@ -2137,3 +2137,101 @@ def test_start_keeps_closed_work_and_warns_when_prs_cannot_be_read(
         if re.search(r"\bPRs?\b|pull request", ln)
         and not ln.lstrip().startswith("- branch ")
     ], f"no warning that the PRs can't be read: {warnings}"
+
+
+# --- the worktree the tidy-up is run from (task 553) -----------------------------------
+
+
+def kept_lines(printed: str, name: str) -> list[str]:
+    """The "Kept back" lines that name the worktree `name` or its branch."""
+    section = printed.split("Kept back", 1)[1] if "Kept back" in printed else ""
+    named = re.compile(rf"\b{re.escape(name)}\b")
+    return [
+        ln.strip()
+        for ln in section.splitlines()
+        if ln.lstrip().startswith("- ") and named.search(ln)
+    ]
+
+
+def assert_says_run_from_here(line: str) -> None:
+    assert "running" in line
+    assert "main checkout" in line
+
+
+@pytest.mark.parametrize("folder", ["", "docs/notes"], ids=["top folder", "subfolder"])
+def test_finish_keeps_the_worktree_it_is_run_from_until_run_from_the_main_checkout(
+    repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    folder: str,
+) -> None:
+    path = repo / ".claude" / "worktrees" / "agent-free"
+    (path / folder).mkdir(parents=True, exist_ok=True)
+    fake_session(repo, monkeypatch)
+    monkeypatch.chdir(path / folder)
+
+    lead.cmd("finish")
+
+    printed = capsys.readouterr().out
+    assert path.exists()
+    assert "worktree-agent-free" in branches(repo)
+    [entry] = kept_lines(printed, "agent-free")  # no line for the branch
+    assert "agent-free (worktree-agent-free)" in entry
+    assert_says_run_from_here(entry)
+    assert "Owner:" not in printed
+
+    monkeypatch.chdir(repo)
+    lead.cmd("finish")
+
+    assert not path.exists()
+    assert "worktree-agent-free" not in branches(repo)
+
+
+def test_start_keeps_the_uncommitted_files_of_the_worktree_it_is_run_from(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = repo / ".claude" / "worktrees" / "agent-free"
+    (path / "notes.md").write_text("draft\n", encoding="utf-8")
+    fake_session(repo, monkeypatch)
+    monkeypatch.chdir(path)
+
+    lead.cmd("start")
+
+    printed = capsys.readouterr().out
+    assert (path / "notes.md").read_text(encoding="utf-8") == "draft\n"
+    [entry] = kept_lines(printed, "agent-free")
+    assert_says_run_from_here(entry)
+    assert "Owner:" not in printed
+
+
+def test_start_keeps_the_closed_work_worktree_it_is_run_from(
+    plain: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _, head = closed_branch(plain, CLOSED)
+    path = plain / ".claude" / "worktrees" / SPARE
+    git("worktree", "add", "--quiet", str(path), CLOSED, cwd=plain)
+    monkeypatch.chdir(path)
+
+    _, kept = start_with_prs(plain, monkeypatch, capsys, [fake_pr(9, CLOSED, sha=head)])
+
+    assert path.exists()
+    assert CLOSED in branches(plain)
+    [entry] = [ln for ln in kept if SPARE in ln]
+    assert_says_run_from_here(entry)
+
+
+def test_a_sibling_whose_name_starts_like_the_current_worktree_is_still_removed(
+    plain: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    current = add_worktree(plain, "agent-a", "-b", "worktree-agent-a")
+    sibling = add_worktree(plain, "agent-ab", "-b", "worktree-agent-ab")
+    fake_session(plain, monkeypatch)
+    monkeypatch.chdir(current)
+
+    lead.cmd("finish")
+
+    printed = capsys.readouterr().out
+    assert current.exists()
+    assert not sibling.exists()
+    [entry] = kept_lines(printed, "agent-a")
+    assert_says_run_from_here(entry)

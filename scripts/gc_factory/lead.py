@@ -24,7 +24,8 @@ the main checkout:
   project's method is older than the plugin's. It never upgrades anything itself.
 
 Unmerged committed work that no closed PR holds is never deleted, nor is anything with an
-operation in progress or a lock; it is listed instead.
+operation in progress or a lock; it is listed instead. So is the worktree the command is
+run from, even when its work has merged.
 `finish` also warns about anything left that would surprise the next session.
 
 Requirements: Python 3.11+ (standard library only), git, gh.
@@ -469,6 +470,8 @@ def tidy_worktrees(
 
     An unmerged worktree is also removed, never with `--force`, when it holds only a
     closed PR's work (`closed_work`) and has no uncommitted or untracked files.
+
+    The worktree that holds the current folder is never removed: it is listed instead.
     """
     kept: list[str] = []
     blocks = out("git", "worktree", "list", "--porcelain", cwd=root).split("\n\n")
@@ -537,6 +540,14 @@ def tidy_worktrees(
             continue
         if not inspected or not (merged or why) or rebasing or operation:
             kept.append(f"{label}: {', '.join(problems)}")
+            continue
+        # Removing it would delete the folder under the caller, and every later command
+        # there would fail.
+        if Path.cwd().resolve().is_relative_to(path.resolve()):
+            kept.append(
+                f"{label}: this command is running from this worktree; "
+                "run it again from the main checkout to remove it"
+            )
             continue
         # One --force at most, never two: git still refuses a worktree locked since
         # listing, and that refusal is reported (decision record 0068).
