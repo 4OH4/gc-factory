@@ -2,7 +2,7 @@
 # that installs the plugin needs none of this; it pins the tools used to test and lint it.
 [project]
 name = "gc-factory"
-version = "0.8.1"
+version = "0.8.2"
 description = "A Claude Code plugin that installs an agentic delivery method in a GitHub repository"
 requires-python = ">=3.11"
 dependencies = []
