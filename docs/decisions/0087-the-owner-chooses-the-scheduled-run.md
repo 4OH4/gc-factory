@@ -26,6 +26,6 @@
 
 ## Consequences
 
-The setting and the workflow's schedule can disagree after a hand edit: changing one means changing the other in the same Tier C PR. A plugin version without the key refuses a config that sets it.
+The setting and the workflow's schedule can disagree after a hand edit: changing one means changing the other too, in two Tier C PRs, because the merge gate takes a setting change only in a PR of its own. A plugin version without the key refuses a config that sets it.
 
 **Confirm later:** refusing weekly and none in Actions mode even from a kept config; undo by allowing it in `gc-factory init`.

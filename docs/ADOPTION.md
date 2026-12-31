@@ -34,11 +34,19 @@ In the repository, run `/gc-factory:factory-init`. It:
 
 It commits its changes to a branch and opens a PR for you to merge: the files it writes are Tier C.
 
-For the uv defaults in local mode, whichever workflow `init` wrote or kept, and in Actions mode when it installs `ci.yml`, the merge check cannot pass until the project has a `pyproject.toml` with Ruff, pytest and pytest-timeout as development dependencies. Agents can't add them later, because `pyproject.toml` is Tier C, so `factory-init` adds them to the init PR: `uv init --bare` (if there is no `pyproject.toml`), then `uv add --dev ruff pytest pytest-timeout`. Pytest exits with an error when it finds no tests, so `init` writes `tests/test_project.py`, a test that checks `pyproject.toml` names the project, when the repository has no tests yet. The project may delete it once it has its own.
+For the uv defaults in local mode, whether or not `init` wrote a workflow, and in Actions mode when it installs `ci.yml`, the merge check cannot pass until the project has a `pyproject.toml` with Ruff, pytest and pytest-timeout as development dependencies. Agents can't add them later, because `pyproject.toml` is Tier C, so `factory-init` adds them to the init PR: `uv init --bare` (if there is no `pyproject.toml`), then `uv add --dev ruff pytest pytest-timeout`. Pytest exits with an error when it finds no tests, so `init` writes `tests/test_project.py`, a test that checks `pyproject.toml` names the project, when the repository has no tests yet. The project may delete it once it has its own.
 
-To change mode later, ask an agent for a config PR (Tier C: you merge it). Moving to local mode sets `[checks] where = "local"` and `required = []` and replaces the workflow's triggers with `ci-local.yml`'s; moving to Actions mode does the reverse and also removes `[checks] scheduled_run`, because `gc-factory lead start` and `status` follow it in either mode. Nothing switches mode by itself.
+To change mode later, ask an agent. It takes two PRs, both Tier C (you merge them), because the merge gate takes a change to `.factory/config.toml` only in a PR of its own, with at most its narrative entry or decision record. Merge them in this order, so that every merge stays checked. Nothing switches mode by itself.
 
-To change how often GitHub runs the tests, ask for a config PR in the same way: it sets `[checks] scheduled_run` and changes the workflow's schedule to match (for none, it removes the schedule or the workflow). Update the plugin first, because an older version refuses a config with this key.
+- **To local mode, the setting first.** The first PR sets `[checks] where = "local"` and `required = []`, and `scheduled_run` if you want weekly or none. The second replaces the workflow's triggers with `ci-local.yml`'s, on the schedule you chose (for none, it removes the workflow). Between the two, a PR gets both the local check and GitHub's run. The other order doesn't work: the gate would still require the `checks` run that the workflow PR itself stops.
+- **To Actions mode, the workflow first.** The first PR replaces the workflow's triggers with `ci.yml`'s. A project with no scheduled run may have no workflow file: the PR then installs the plugin's `ci.yml` template as `.github/workflows/ci.yml`. The second PR sets `[checks] where = "actions"` and `required = ["checks"]` (or your own job names), and removes `scheduled_run`, because `gc-factory lead start` and `status` follow it in either mode. Between the two, a PR needs both the local check and GitHub's run, so the workflow has passed before it is the only check. A PR opened before the first merge may need a rebase to get the run. If the project ran the tests weekly or not at all, merge the second PR after a nightly run, or `lead start` may say the run is late or missing until one happens.
+
+To change how often GitHub runs the tests, ask for two PRs in the same way: one sets `[checks] scheduled_run`, the other changes the workflow's schedule to match. The merge check doesn't depend on the schedule, so merges stay checked in either order; the order avoids a false warning that the run didn't happen.
+
+- **Less often** (daily to weekly, or either to none): the setting first. For none, the second PR removes the schedule or the workflow.
+- **More often** (weekly to daily, or none to either): the workflow first (from none, `ci-local.yml`'s), and merge the setting PR after a run on the new schedule.
+
+Update the plugin first, because an older version refuses a config with this key.
 
 ## 3. The permission settings
 
