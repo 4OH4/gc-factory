@@ -599,8 +599,8 @@ def check_actions_minutes(config: Config) -> list[Check]:
         runs.append({**run, "jobs": jobs.get("jobs", [])})
     hint = (
         f'{ALLOWANCE}; [checks] where = "local" avoids most of it '
-        "(an agent opens a Tier C PR that sets it, sets required = [] and swaps the "
-        "workflow's triggers)"
+        "(agents open two Tier C PRs, which the owner merges in order: one sets it and "
+        "required = [], the next swaps the workflow's triggers for ci-local.yml's)"
     )
     if not runs:
         detail = (
