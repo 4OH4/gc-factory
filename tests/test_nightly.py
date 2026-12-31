@@ -484,3 +484,110 @@ def test_a_timestamp_that_cannot_be_read_makes_the_nightly_unreadable(
     result = read(monkeypatch, FakeActions(workflow(LONG_AGO), [run]))
     assert result.kind == "unreadable"
     assert nightly.nightly_line(result, "local").startswith("nightly: can't read")
+
+
+DAY = timedelta(days=1)
+
+
+def scheduled_line(
+    monkeypatch: pytest.MonkeyPatch,
+    fake: FakeActions,
+    schedule: str,
+    where: str = "local",
+) -> str:
+    """The line under `[checks] scheduled_run = schedule`."""
+    result = read(monkeypatch, fake, where, checks__scheduled_run=schedule)
+    return nightly.nightly_line(result, where, schedule)
+
+
+def test_a_run_is_late_after_its_interval_plus_two_hours() -> None:
+    assert nightly.late_after("daily") == timedelta(hours=26)
+    assert nightly.late_after("weekly") == timedelta(days=7, hours=2)
+
+
+def test_a_weekly_run_that_passed_three_days_ago_is_passed_and_not_news(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    now = datetime.now(UTC)  # line_for, which lead start and status use, has no `now`
+    fake = FakeActions(workflow(now - 40 * DAY), [scheduled_run(7, now - 3 * DAY)])
+    monkeypatch.setattr(gh, "run", fake)
+    config = fixture_config(checks__where="local", checks__scheduled_run="weekly")
+    result, text = nightly.line_for(config)
+    assert text.startswith("weekly: passed at")
+    assert nightly.is_news(result, now - DAY, now) is False
+
+
+def test_a_weekly_run_eight_days_old_didnt_run_and_is_news_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = FakeActions(workflow(LONG_AGO), [scheduled_run(7, NOW - 8 * DAY)])
+    result = read(monkeypatch, fake, checks__scheduled_run="weekly")
+    text = nightly.nightly_line(result, "local", "weekly")
+    assert text.startswith("weekly: didn't run")
+    assert "the last scheduled run was over a week ago" in text
+    became_late = NOW - 8 * DAY + timedelta(days=7, hours=2)
+    assert nightly.is_news(result, became_late - HOURS, NOW) is True
+    assert nightly.is_news(result, became_late + HOURS, NOW) is False
+
+
+@pytest.mark.parametrize(
+    ("runs", "expect"),
+    [
+        (((HOURS / 6, None), (7 * DAY, "success")), "weekly: running since"),
+        (((HOURS / 6, None), (15 * DAY, "success")), "weekly: didn't finish"),
+        (((27 * HOURS, None), (8 * DAY, "success")), "weekly: didn't finish"),
+    ],
+)
+def test_a_weekly_run_in_progress_is_stuck_only_past_its_limits(
+    monkeypatch: pytest.MonkeyPatch,
+    runs: tuple[tuple[timedelta, str | None], ...],
+    expect: str,
+) -> None:
+    text = scheduled_line(monkeypatch, history_fake(*runs), "weekly")
+    assert text.startswith(expect)
+
+
+@pytest.mark.parametrize(
+    ("age", "expect"), [(3 * DAY, ""), (8 * DAY, "weekly: didn't run")]
+)
+def test_a_weekly_workflow_that_has_never_run_is_late_after_a_week(
+    monkeypatch: pytest.MonkeyPatch, age: timedelta, expect: str
+) -> None:
+    fake = FakeActions(workflow(NOW - age), [])
+    text = scheduled_line(monkeypatch, fake, "weekly")
+    assert text.startswith(expect) if expect else text == ""
+
+
+@pytest.mark.parametrize(
+    ("schedule", "head"),
+    [("daily", "nightly: FAILED"), ("weekly", "weekly: FAILED")],
+)
+def test_a_local_mode_failure_stops_the_line_and_names_both_causes(
+    monkeypatch: pytest.MonkeyPatch, schedule: str, head: str
+) -> None:
+    text = scheduled_line(monkeypatch, failed_fake(steps=True), schedule)
+    assert text.startswith(head)
+    assert "Stop the line" in text
+    assert "clean" in text  # GitHub's clean machine differs from the local check
+    assert "document" in text and "skip" in text  # or a PR merged with tests skipped
+
+
+def test_a_weekly_failure_in_actions_mode_is_a_fix_task(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    text = scheduled_line(monkeypatch, failed_fake(steps=True), "weekly", "actions")
+    assert text.startswith("weekly: FAILED")
+    assert "fix task" in text and "Stop the line" not in text
+
+
+@pytest.mark.parametrize("where", ["local", "actions"])
+@pytest.mark.parametrize("missing", [False, True])
+def test_with_no_scheduled_run_there_is_no_line_no_news_and_no_read(
+    monkeypatch: pytest.MonkeyPatch, where: str, missing: bool
+) -> None:
+    fake = FakeActions(None, []) if missing else failed_fake(steps=True)
+    result = read(monkeypatch, fake, where, checks__scheduled_run="none")
+    assert result == nightly.Nightly("none")
+    assert nightly.nightly_line(result, where, "none") == ""
+    assert nightly.is_news(result, LONG_AGO, NOW) is False
+    assert fake.asked == []

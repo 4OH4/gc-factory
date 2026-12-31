@@ -438,3 +438,93 @@ def test_init_without_a_kept_config_prints_no_kept_config_note(
         ln for ln in capsys.readouterr().out.splitlines() if ln.startswith("checks:")
     ]
     assert "(from the kept .factory/config.toml)" not in line
+
+
+def crons(root: Path) -> list[str]:
+    lines = (root / CI).read_text(encoding="utf-8").splitlines()
+    return [line.strip() for line in lines if line.strip().startswith("- cron:")]
+
+
+def files_in(root: Path) -> list[Path]:
+    return sorted(p for p in root.rglob("*") if ".git" not in p.parts)
+
+
+def keep_weekly_config(root: Path) -> None:
+    (root / ".factory").mkdir()
+    (root / ".factory/config.toml").write_text(
+        '[project]\nrepo = "example-owner/fresh"\nowner = "example-owner"\n\n'
+        '[checks]\nwhere = "local"\nscheduled_run = "weekly"\n',
+        encoding="utf-8",
+    )
+
+
+@pytest.mark.parametrize(
+    ("flags", "value", "cron", "said"),
+    [
+        ([], None, "17 3 * * *", "nightly"),
+        (["--scheduled-run", "daily"], None, "17 3 * * *", "nightly"),
+        (["--scheduled-run", "weekly"], "weekly", "17 3 * * 1", "weekly"),
+        (["--scheduled-run", "none"], "none", None, "not at all"),
+    ],
+)
+def test_init_writes_the_schedule_and_installs_the_matching_workflow(
+    tmp_path: Path,
+    git_env: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    flags: list[str],
+    value: str | None,
+    cron: str | None,
+    said: str,
+) -> None:
+    root = fresh_repo(tmp_path, git_env)
+    data = init(root, monkeypatch, *flags)
+    assert data["checks"].get("scheduled_run") == value
+    out = capsys.readouterr().out
+    (printed,) = [line for line in out.splitlines() if line.startswith("checks:")]
+    assert said in printed
+    assert (root / "tests/test_project.py").is_file()
+    if cron is None:
+        assert not (root / CI).exists()
+        return
+    assert crons(root) == [f'- cron: "{cron}"']
+    if value is None:  # daily: the template, unchanged
+        assert (root / CI).read_text(encoding="utf-8") == setup.render(
+            (WORKFLOWS / "ci-local.yml").read_text(encoding="utf-8"),
+            {"{{DEFAULT_BRANCH}}": "main"},
+        )
+
+
+@pytest.mark.parametrize(
+    ("kept", "flags"),
+    [
+        (False, ["--checks", "actions", "--scheduled-run", "weekly"]),
+        (False, ["--checks", "actions", "--scheduled-run", "none"]),
+        (False, ["--with-ci", "--scheduled-run", "none"]),
+        (True, ["--scheduled-run", "none"]),
+    ],
+)
+def test_init_refuses_a_schedule_that_does_not_fit_and_writes_nothing(
+    tmp_path: Path,
+    git_env: None,
+    monkeypatch: pytest.MonkeyPatch,
+    kept: bool,
+    flags: list[str],
+) -> None:
+    root = fresh_repo(tmp_path, git_env)
+    if kept:
+        keep_weekly_config(root)
+    before = files_in(root)
+    with pytest.raises(SystemExit) as caught:
+        init(root, monkeypatch, *flags)
+    assert "scheduled" in str(caught.value)  # init's own refusal, not a usage error
+    assert files_in(root) == before
+
+
+def test_init_installs_the_kept_configs_schedule(
+    tmp_path: Path, git_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = fresh_repo(tmp_path, git_env)
+    keep_weekly_config(root)
+    init(root, monkeypatch)
+    assert crons(root) == ['- cron: "17 3 * * 1"']

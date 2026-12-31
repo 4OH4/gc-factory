@@ -970,3 +970,10 @@ def test_release_at_milestone_is_off_unless_the_owner_sets_it_to_true() -> None:
 def test_release_at_milestone_refuses_a_value_that_is_not_a_boolean() -> None:
     with pytest.raises(ConfigError, match=r"release\.at_milestone"):
         parse("[release]\nat_milestone = 'yes'\n", "test.toml")
+
+
+def test_an_unknown_scheduled_run_is_refused_naming_the_three_values() -> None:
+    with pytest.raises(ConfigError, match=r"checks\.scheduled_run must be") as caught:
+        parse("[checks]\nscheduled_run = 'monthly'\n")
+    for value in ("daily", "weekly", "none"):
+        assert f'"{value}"' in str(caught.value)
