@@ -13,7 +13,7 @@ wheels = [
 
 [[package]]
 name = "gc-factory"
-version = "0.8.3"
+version = "0.8.4"
 source = { virtual = "." }
 
 [package.dev-dependencies]
