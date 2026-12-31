@@ -513,6 +513,38 @@ def test_a_saved_weekly_threshold_reaches_the_workflows_reading(
     assert (reading["pause"], reading["parallel"]) == (False, 10)
 
 
+@pytest.mark.usefixtures("root")
+@pytest.mark.parametrize(
+    ("week", "pause", "parallel"), [(12.0, False, 10), (92.0, True, 0)]
+)
+def test_the_workflows_reading_without_a_five_hour_limit_pauses_on_weekly_only(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    week: float,
+    pause: bool,
+    parallel: int,
+) -> None:
+    now = datetime(2026, 12, 22, 13, tzinfo=UTC)
+    reset = (now + timedelta(hours=16)).isoformat()
+    payload = {
+        "five_hour": None,
+        "seven_day": {"utilization": week, "resets_at": reset},
+    }
+    limits = config.defaults().data["limits"]
+    monkeypatch.setattr(usage, "gate_limits", lambda: (limits, None))
+    reader = partial(usage.read_limits, lambda: "invented", lambda token: payload)
+    monkeypatch.setattr(usage, "read_limits", reader)
+    monkeypatch.setattr(usage, "now", lambda: now, raising=False)
+
+    reading = step(["--usage"], capsys)["usage"]
+
+    assert (reading["unavailable"], reading["pause"], reading["parallel"]) == (
+        False,
+        pause,
+        parallel,
+    )
+
+
 # command line
 
 

@@ -1261,3 +1261,99 @@ def test_different_thresholds_are_each_named_in_a_pause_on_both(
     _, out = command(capsys, "--threshold", "97.5")
     expected = "pause: 5-hour at or above 90% and weekly at or above 97.5%"
     assert starting(out, "pause:") == [expected]
+
+
+# --- a package with no 5-hour limit: its entry in the reply is empty ------------------------
+
+NO_FIVE = "5-hour: no limit in force"
+EMPTY_ENTRY = {"utilization": None, "resets_at": None}
+
+
+def weekly_only(week: float, entry: Any = None) -> dict[str, Any]:
+    return {**payload_at(0.0, week), "five_hour": entry}
+
+
+@pytest.mark.parametrize("entry", [None, EMPTY_ENTRY], ids=["null", "null percentage"])
+def test_an_empty_five_hour_entry_reads_as_no_five_hour_limit(entry: Any) -> None:
+    assert all_lines(weekly_only(12.0, entry)) == [
+        NO_FIVE,
+        "weekly: 12% used, resets 2026-11-03 09:30 +0000",
+        "ok: weekly below 90%",
+        "parallel: 10",
+    ]
+
+
+def test_without_a_five_hour_limit_weekly_use_does_not_reduce_parallel() -> None:
+    assert all_lines(weekly_only(60.0))[-1] == "parallel: 10"
+
+
+def test_the_five_hour_limit_applies_again_as_soon_as_the_reply_has_it() -> None:
+    first = all_lines(weekly_only(12.0))
+    assert first[0] == NO_FIVE and first[-1] == "parallel: 10"
+
+    second = all_lines(payload_at(92.0, 12.0))
+    assert second[-2:] == ["pause: 5-hour at or above 90%", "parallel: 0"]
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        pytest.param({"seven_day": REPLY["seven_day"]}, id="no 5-hour key"),
+        pytest.param(
+            {**REPLY, "five_hour": {"resets_at": None}}, id="no 5-hour percentage key"
+        ),
+        pytest.param({**REPLY, "five_hour": {"utilization": "lots"}}, id="5-hour text"),
+        pytest.param({**REPLY, "seven_day": None}, id="null weekly"),
+        pytest.param({"five_hour": None, "seven_day": None}, id="both null"),
+        pytest.param({"five_hour": None}, id="no 5-hour limit, no weekly key"),
+        pytest.param(
+            {"five_hour": None, "seven_day": EMPTY_ENTRY},
+            id="no 5-hour limit, null weekly percentage",
+        ),
+    ],
+)
+def test_only_an_empty_five_hour_entry_counts_as_no_limit(payload: Any) -> None:
+    result = all_lines(payload)
+    assert result[0].startswith("usage unavailable (")
+    assert result[1:] == ["parallel: 3"]
+
+
+@pytest.mark.parametrize(
+    ("hours", "expected"),
+    [
+        pytest.param(
+            16,
+            ["pause: weekly at or above 90%", CHECK, "parallel: 0"],
+            id="pauses before the late rise",
+        ),
+        pytest.param(
+            2,
+            ["ok: weekly below 98%", "parallel: 10"],
+            id="carries on in the late rise",
+        ),
+    ],
+)
+def test_the_weekly_rules_hold_without_a_five_hour_limit(
+    allowance: Allowance,
+    capsys: pytest.CaptureFixture[str],
+    hours: float,
+    expected: list[str],
+) -> None:
+    allowance.used(95, hours=hours)
+    allowance.reply["five_hour"] = None
+    code, out = command(capsys)
+    assert code == 0
+    assert out[0] == NO_FIVE
+    assert out[-len(expected) :] == expected
+
+
+def test_a_weekly_threshold_can_be_saved_without_a_five_hour_limit(
+    allowance: Allowance, capsys: pytest.CaptureFixture[str]
+) -> None:
+    allowance.used(92)
+    allowance.reply["five_hour"] = None
+    code, out = command(capsys, "--threshold", "95")
+    assert code == 0, out
+    assert usage.saved_threshold(NOW) == (95.0, NOW + timedelta(hours=16))
+    assert out[0] == NO_FIVE
+    assert out[-2:] == ["ok: weekly below 95%", "parallel: 10"]
