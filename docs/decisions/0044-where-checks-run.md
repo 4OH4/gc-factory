@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-05
-- **Related:** refines [0037](0037-one-list-of-ci-checks.md) (which checks count) and [0030](0030-default-required-checks.md); extends [0027](0027-permissions-are-a-snippet-the-human-applies.md) (the settings snippet); builds on [0003](0003-risk-tiers-from-the-diff-and-the-merge-gate.md) and [0024](0024-merge-gate-reads-rules-from-the-default-branch.md); task 97; the Phase 4B design. Not a supersession: one list of required checks stays.
+- **Related:** refines [0037](0037-one-list-of-ci-checks.md) (which checks count) and [0030](0030-default-required-checks.md); extends [0027](0027-permissions-are-a-snippet-the-human-applies.md) (the settings snippet); builds on [0003](0003-risk-tiers-from-the-diff-and-the-merge-gate.md) and [0024](0024-merge-gate-reads-rules-from-the-default-branch.md); refined by [0086](0086-a-light-merge-check-for-documents.md) (a PR that changes only documents); task 97; the Phase 4B design. Not a supersession: one list of required checks stays.
 
 ## Context
 

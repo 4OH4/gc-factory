@@ -4,7 +4,9 @@ default branch in a new detached worktree, runs setup, lint and test there, and 
 `gc-factory/checks` status on the head with its run record (decision record 0044); with
 "actions" it waits for GitHub's checks and posts nothing. The local merge check also keeps
 its output in a log per PR, which `--log` prints, and says why a step didn't pass: the failing
-test or the output's last line, or that the step was cut off (decision record 0084).
+test or the output's last line, or that the step was cut off (decision record 0084). A PR
+that changes only documents runs `[checks] docs_test` in place of the tests, or no tests
+when that is empty (decision record 0086).
 
 Every mode reads [checks] from the default branch, never the working tree: `gc-factory` runs
 without a prompt and the deny rules don't match its own subprocesses, so only a change the
@@ -297,9 +299,12 @@ def run_steps(
     log: _Log | None = None,
 ) -> tuple[str, str, str]:
     """Run each (name, command) in order, after the wrapper's words, stopping at the first
-    that doesn't pass: ("passed", "", ""), or the outcome, the step and why, such as
-    ("failed", "lint", <failure_reason>) or ("killed", "test", "cut off (...)")."""
+    that doesn't pass and leaving out one with no command: ("passed", "", ""), or the
+    outcome, the step and why, such as ("failed", "lint", <failure_reason>) or
+    ("killed", "test", "cut off (...)")."""
     for name, command in steps:
+        if not command:
+            continue
         sys.stdout.flush()
         sys.stderr.flush()
         begin = log.heading(name) if log else 0
@@ -403,6 +408,43 @@ def _fetch(number: int, head: str, branch: str) -> str:
     return _git("rev-parse", "--verify", f"{ref}^{{commit}}").stdout.strip()
 
 
+def document_only(paths: list[str], config: Config) -> bool:
+    """True when every path is a Markdown file outside the project's test paths ([size]
+    tests), where one may be a test's input. False for no paths."""
+    tests = config.get("size", "tests")
+    return bool(paths) and all(
+        config_mod.matches(p, ["*.md"]) and not config_mod.matches(p, tests)
+        for p in paths
+    )
+
+
+def _changed_paths(tree: Path, base: str) -> list[str]:
+    """The paths the merge in `tree` changes from `base`, a renamed file under both names;
+    empty when they can't be read, which `document_only` takes as not documents."""
+    # a base whose .gitmodules says `ignore` would hide a submodule's change
+    flags = ("--name-only", "--no-renames", "--ignore-submodules=none", "-z")
+    diff = _git("diff", *flags, base, "HEAD", cwd=tree)
+    if diff.returncode != 0:
+        return []
+    return [path for path in diff.stdout.split("\0") if path]
+
+
+def _light_steps(
+    steps: list[tuple[str, str]], config: Config, log: _Log | None
+) -> list[tuple[str, str]]:
+    """The steps for a PR that changes only documents: [checks] docs_test in place of the
+    tests, or the tests with no command, which skips them. Says so on screen and in the log."""
+    command = config.get("checks", "docs_test").strip()
+    line = "only documents changed: the full tests are not run"
+    if command:
+        line += ", [checks] docs_test runs instead"
+    print(line, flush=True)
+    if log:
+        log.line(line)
+    light = ("docs_test", command) if command else ("test", "")
+    return [light if step[0] == "test" else step for step in steps]
+
+
 def _merge_and_run(
     tree: Path,
     head: str,
@@ -410,9 +452,10 @@ def _merge_and_run(
     steps: list[tuple[str, str]],
     config: Config,
     log: _Log | None,
-) -> tuple[str, str, str]:
+) -> tuple[tuple[str, str, str], list[tuple[str, str]]]:
     """Merge the head into the base in a new detached worktree at `tree`, then run the
-    steps there: run_steps's answer, or ("failed", "merge")."""
+    steps there, or the light ones when only documents changed: run_steps's answer, or
+    ("failed", "merge", ""), and the steps it was for."""
     added = _git("worktree", "add", "--quiet", "--detach", str(tree), base)
     merged = added
     if added.returncode == 0:
@@ -423,7 +466,9 @@ def _merge_and_run(
         print("merge: failed", flush=True)
         if log:
             log.line(f"=== merge ===\n{message}\nmerge: failed")
-        return "failed", "merge", ""
+        return ("failed", "merge", ""), steps
+    if document_only(_changed_paths(tree, base), config):
+        steps = _light_steps(steps, config, log)
     timeout_s = float(config.get("checks", "timeout_minutes")) * 60
     setup = [s for s in steps if s[0] == "setup"]
     result = run_steps(setup, tree, "", timeout_s, log)
@@ -431,20 +476,22 @@ def _merge_and_run(
         wrapper = config.get("checks", "wrapper")
         rest = [s for s in steps if s[0] != "setup"]
         result = run_steps(rest, tree, wrapper, timeout_s, log)
-    return result
+    return result, steps
 
 
 def _ending(
-    names: list[str], outcome: str, step: str
+    steps: list[tuple[str, str]], outcome: str, step: str
 ) -> tuple[str, list[tuple[str, str]]]:
     """The status's state and the run record's steps: each step run, in order. A step that
     failed is "fail"; anything else that ended the run (a timeout, an interrupt, a kill, a
-    step that couldn't start, the merge) is "error". Steps not run are left out."""
+    step that couldn't start, the merge) is "error". A step with no command is "skipped"
+    once those before it passed. Other steps not run are left out."""
+    results = [(n, "pass" if command else "skipped") for n, command in steps]
     if outcome == "passed" and not step:
-        return "success", [(n, "pass") for n in names]
+        return "success", results
     if step == "merge":
         return "error", [("merge", "error")]
-    ran = [(n, "pass") for n in names[: names.index(step)]]
+    ran = results[: [n for n, _ in steps].index(step)]
     if outcome == "failed":
         return "failure", [*ran, (step, "fail")]
     return "error", [*ran, (step, "error")]
@@ -488,10 +535,11 @@ def merge_check(number: int, config: Config) -> int:
         if log := _new_log(log_path(number)):
             log.line(header)
         try:
-            outcome, step, reason = _merge_and_run(tree, head, base, steps, config, log)
+            result, steps = _merge_and_run(tree, head, base, steps, config, log)
+            outcome, step, reason = result
         except KeyboardInterrupt:  # outside a step: the run couldn't finish
             outcome, step, reason = "interrupted", "merge", ""
-        state, results = _ending([n for n, _ in steps], outcome, step)
+        state, results = _ending(steps, outcome, step)
         posted = "" if outcome in UNPOSTED else reason
         post_status(repo, head, state, run_record(base, results, posted))
     finally:

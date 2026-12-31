@@ -1,0 +1,3 @@
+## 2026-12-31: A PR that changes only documents skips the full tests
+
+Projects that run their merge check on the owner's machine ran their full tests on every PR, text-only ones included, and again each time another PR merged first. With several projects on one machine, that kept it close to fully busy for runs that could rarely find anything. Such a PR now runs setup and lint only. A project whose tests read its documents names a command to run instead in `[checks] docs_test`, and any doubt about what changed runs the full tests. See [decision record 0086](decisions/0086-a-light-merge-check-for-documents.md).

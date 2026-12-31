@@ -177,6 +177,9 @@ DEFAULTS: dict[str, Any] = {
         "setup": "",
         "lint": "",
         "test": "",
+        # Local mode: run in place of `test` on a PR that changes only documents. Empty:
+        # such a PR runs no tests (decision record 0086).
+        "docs_test": "",
         # A prefix for the lint and test commands, such as a lock on a shared GPU.
         "wrapper": "",
         # The limit for each step, and for the wait in Actions mode.
