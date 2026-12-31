@@ -107,7 +107,7 @@ class Project:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text, encoding="utf-8")
             git("add", name, cwd=self.root)
-        git("commit", "--quiet", "-m", "change", cwd=self.root)
+        git("commit", "--quiet", "--allow-empty", "-m", "change", cwd=self.root)
         git("push", "--quiet", "--force", "origin", ref, cwd=self.root)
         return git("rev-parse", "HEAD", cwd=self.root)
 
@@ -115,11 +115,16 @@ class Project:
         """Commit and push `.factory/config.toml` with these [checks] keys."""
         self.commit({".factory/config.toml": config_text(**keys)})
 
-    def open_pr(self, files: dict[str, str] | None = None) -> str:
+    def open_pr(
+        self, files: dict[str, str] | None = None, removed: tuple[str, ...] = ()
+    ) -> str:
         """Push a commit on a branch from main as `refs/pull/7/head`; the PR is open."""
         git("checkout", "--quiet", "-b", "feature", cwd=self.root)
+        for name in removed:
+            git("rm", "--quiet", name, cwd=self.root)
         self.head = self.commit(
-            files or {"feature.txt": "x\n"}, f"HEAD:refs/pull/{PR}/head"
+            {"feature.txt": "x\n"} if files is None else files,
+            f"HEAD:refs/pull/{PR}/head",
         )
         git("checkout", "--quiet", "main", cwd=self.root)
         self.github.pr = {
@@ -176,7 +181,7 @@ def local(project: Project, **overrides: Any) -> None:
         "test": step("test"),
         **overrides,
     }
-    for name in ("setup", "lint", "test"):
+    for name in {"setup", "lint", "test", "docs_test"} & keys.keys():
         keys[name] = keys[name].replace("{log}", shlex.quote(str(project.log)))
     project.configure(**keys)
 
@@ -1402,3 +1407,189 @@ def test_a_failed_status_whose_reason_looks_like_a_pass_is_still_refused(
     assert statuses[CONTEXT].description.endswith(f" | {reason}")
     assert tier.run_record_failure(statuses[CONTEXT], base, PR) is not None
     assert tier.check_failures({}, statuses, base, PR)
+
+
+# --- the light check for a PR that changes only documents (task #567) ----------------------
+
+DOC, CODE = "docs/a.md", "src/a.py"
+ON_MAIN = {DOC: "invented text\n" * 5, CODE: "x = 1\n" * 5}
+
+
+@pytest.mark.parametrize(
+    ("paths", "expected"),
+    [
+        (["README.md", "docs/deep/é a.md"], True),
+        ([], False),
+        ([DOC, CODE], False),
+        (["docs/a.txt"], False),
+        ([DOC, "specs/a.md"], False),
+    ],
+    ids=["documents", "none", "code", "not-markdown", "the-projects-test-path"],
+)
+def test_document_only_needs_every_path_to_be_markdown_outside_the_test_paths(
+    paths: list[str], expected: bool
+) -> None:
+    config = config_mod.parse('[size]\ntests = ["specs/*"]\n', "test.toml")
+    assert checks.document_only(paths, config) is expected
+
+
+@pytest.mark.parametrize(
+    ("files", "removed"),
+    [({DOC: "new\n"}, ()), ({}, (DOC,)), ({"docs/é a.md": "new\n"}, ())],
+    ids=["edited", "deleted", "space-and-non-ascii"],
+)
+def test_a_document_only_pr_skips_the_tests_and_the_gate_accepts_it(
+    project: Project,
+    capfd: pytest.CaptureFixture[str],
+    files: dict[str, str],
+    removed: tuple[str, ...],
+) -> None:
+    project.commit(ON_MAIN)
+    local(project)
+    head = project.open_pr(files, removed)
+    base = project.base()
+
+    code, out = run(capfd, str(PR))
+
+    assert code == 0
+    assert project.ran() == ["setup", "lint"]
+    assert project.github.states()[-1] == (
+        "success",
+        f"base={base} setup=pass lint=pass test=skipped",
+    )
+    statuses = tier.fetch_statuses(head)
+    assert tier.run_record_failure(statuses[CONTEXT], base, PR) is None
+    assert tier.check_failures({}, statuses, base, PR) == []
+    for text in (out, checks.log_path(PR).read_text(encoding="utf-8")):
+        assert [
+            line
+            for line in text.lower().splitlines()
+            if "only documents" in line and "tests" in line and "not run" in line
+        ], text
+
+
+@pytest.mark.parametrize(
+    ("files", "removed"),
+    [
+        ({DOC: "new\n", CODE: "x = 2\n"}, ()),
+        ({"docs/b.md": ON_MAIN[CODE]}, (CODE,)),
+        ({DOC: "new\n"}, (CODE,)),
+        ({"tests/data/a.md": "new\n"}, ()),
+        ({}, ()),
+    ],
+    ids=["code-too", "code-renamed", "code-deleted", "test-input", "no-paths"],
+)
+def test_any_other_pr_runs_the_full_tests_and_not_docs_test(
+    project: Project,
+    capfd: pytest.CaptureFixture[str],
+    files: dict[str, str],
+    removed: tuple[str, ...],
+) -> None:
+    project.commit(ON_MAIN)
+    local(project, docs_test=step("docs"))
+    project.open_pr(files, removed)
+
+    code, _ = run(capfd, str(PR))
+
+    assert code == 0
+    assert project.ran() == ["setup", "lint", "test"]
+    assert project.github.states()[-1] == (
+        "success",
+        f"base={project.base()} setup=pass lint=pass test=pass",
+    )
+
+
+def test_changed_paths_that_cant_be_read_run_the_full_tests(
+    project: Project, capfd: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    local(project, docs_test=step("docs"))
+    project.open_pr({DOC: "new\n"})
+    real_run = subprocess.run
+    failed: list[Any] = []
+
+    def run_with_a_failing_diff(argv: Any, *args: Any, **kwargs: Any) -> Any:
+        result = real_run(argv, *args, **kwargs)
+        if "diff" in argv:  # it fails after listing the document
+            failed.append(argv)
+            result.returncode = 128
+        return result
+
+    monkeypatch.setattr(subprocess, "run", run_with_a_failing_diff)
+
+    code, _ = run(capfd, str(PR))
+
+    assert code == 0 and failed
+    assert project.ran() == ["setup", "lint", "test"]
+
+
+def test_a_prs_own_docs_test_is_not_used_and_the_full_tests_run(
+    project: Project, capfd: pytest.CaptureFixture[str]
+) -> None:
+    local(project, docs_test=step("docs"))
+    own = f"echo from-the-pr >> {shlex.quote(str(project.log))}"
+    config = config_text(where="local", lint=own, test=own, docs_test=own)
+    project.open_pr({DOC: "new\n", ".factory/config.toml": config})
+
+    code, _ = run(capfd, str(PR))
+
+    assert code == 0
+    assert project.ran() == ["setup", "lint", "test"]
+
+
+def test_docs_test_runs_in_place_of_test_after_the_wrapper(
+    project: Project, capfd: pytest.CaptureFixture[str]
+) -> None:
+    local(project, wrapper="env VIA=wrapped", docs_test="echo docs-$VIA >> {log}")
+    project.open_pr({DOC: "new\n"})
+
+    code, _ = run(capfd, str(PR))
+
+    assert code == 0
+    assert project.ran() == ["setup", "lint", "docs-wrapped"]
+    assert project.github.states()[-1] == (
+        "success",
+        f"base={project.base()} setup=pass lint=pass docs_test=pass",
+    )
+
+
+@pytest.mark.parametrize(
+    ("overrides", "ran", "state", "record"),
+    [
+        ({"docs_test": "false"}, ["setup", "lint"], "failure", "docs_test=fail"),
+        (
+            {"docs_test": "sleep 5", "timeout_minutes": 0.01},
+            ["setup", "lint"],
+            "error",
+            "docs_test=error",
+        ),
+        (
+            {"docs_test": step("docs"), "lint": "false"},
+            ["setup"],
+            "failure",
+            "lint=fail",
+        ),
+        ({"docs_test": step("docs"), "test": ""}, [], "error", "test=error"),
+    ],
+    ids=["docs-test-fails", "docs-test-times-out", "lint-fails", "no-test-command"],
+)
+def test_a_document_only_pr_fails_at_the_step_that_didnt_pass(
+    project: Project,
+    capfd: pytest.CaptureFixture[str],
+    overrides: dict[str, Any],
+    ran: list[str],
+    state: str,
+    record: str,
+) -> None:
+    local(project, **overrides)
+    project.open_pr({DOC: "new\n"})
+
+    code, _ = run(capfd, str(PR))
+
+    assert code == 1
+    assert project.ran() == ran
+    posted, description = project.github.states()[-1]
+    passed = [f"{name}=pass" for name in ran]
+    assert posted == state
+    assert description.split(" | ")[0] == " ".join(
+        [f"base={project.base()}", *passed, record]
+    )
