@@ -184,8 +184,11 @@ DEFAULTS: dict[str, Any] = {
         "wrapper": "",
         # The limit for each step, and for the wait in Actions mode.
         "timeout_minutes": 60,
-        # The CI workflow file under .github/workflows/ whose nightly run `gc-factory status`
-        # and `lead start` report. It only says where to look.
+        # How often GitHub runs the full tests: "daily", "weekly" or "none" (decision record
+        # 0087). It sets when `gc-factory status` and `lead start` call a run late.
+        "scheduled_run": "daily",
+        # The CI workflow file under .github/workflows/ whose scheduled run `gc-factory
+        # status` and `lead start` report. It only says where to look.
         "nightly_workflow": "ci.yml",
     },
     "size": {
@@ -278,6 +281,7 @@ FOLDER_DOCS = ("decisions", "phases", "milestones", "narrative_entries")
 CHOICES = {
     "milestones.sign_off": ("owner", "none"),
     "checks.where": ("actions", "local"),
+    "checks.scheduled_run": ("daily", "weekly", "none"),
     "pace.priority": ("parallel", "check-ins"),
 }
 

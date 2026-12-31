@@ -224,9 +224,9 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 
 **CC-29. `AskUserQuestion` takes up to four questions in one call, each with two to four options, and a question with `multiSelect: true` lets the owner choose any number of its options.**
 - How solid: undocumented outside the tool's own description and parameters, which is where these limits are stated; not observed for this entry.
-- Relied on by: `skills/factory-init/SKILL.md` (step 3: four setting questions in one form, the optional settings as a `multiSelect` question, and the two usage thresholds in a second form; step 7: the offers as one `multiSelect` question of up to four options, or a yes-or-no question when only one applies, beside the settings and formatting questions).
+- Relied on by: `skills/factory-init/SKILL.md` (step 3: the testing stage's two questions, each in a form of its own; three setting questions in one form, the optional settings as a `multiSelect` question; and the two usage thresholds in another form; step 7: the offers as one `multiSelect` question of up to four options, or a yes-or-no question when only one applies, beside the settings and formatting questions).
 - If wrong: fails loud. A call over the limit is refused, and the skill asks the questions in more than one call; a form without `multiSelect` shows the owner single choices, which the owner sees.
-- How to check: in a session with the plugin, run `/gc-factory:factory-init` in a scratch repository created with a README, and count the forms and the questions in each; or ask the model to call `AskUserQuestion` with four questions, one of them `multiSelect` with four options, and see the form.
+- How to check: in a session with the plugin, run `/gc-factory:factory-init` in a scratch repository created with a README, and count the forms and the questions in each, the testing stage's included; or ask the model to call `AskUserQuestion` with four questions, one of them `multiSelect` with four options, and see the form.
 - Last confirmed: not yet confirmed.
 
 **CC-30. In the owner's own session, with no `.claude/settings.json` yet, Claude Code runs `gc-factory settings > .claude/settings.json`, asking the owner first or not, and doesn't refuse it outright; auto mode may refuse a change to Claude Code's own settings.**
@@ -364,9 +364,9 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - How to check: `gh api repos/<owner>/<repo>/actions/workflows/<file>` on a quiet public test repository, and read `state`.
 - Last confirmed: not yet confirmed.
 
-**GH-15. A scheduled run that is set to run daily starts within 26 hours of the previous one.**
+**GH-15. A scheduled run starts within 2 hours of its due time.**
 - How solid: undocumented. GitHub says scheduled runs can be delayed under load, and gives no bound.
-- Relied on by: `scripts/gc_factory/nightly.py` (`LATE_AFTER`, the 26-hour limit after which the nightly run counts as late; `_read`, a run not finished with no scheduled run passed or failed for two daily intervals, 52 hours, counts as stuck).
+- Relied on by: `scripts/gc_factory/nightly.py` (`late_after`, the interval plus 2 hours, after which a daily or weekly run counts as late; `_read`, a run not finished with no scheduled run passed or failed for two such limits counts as stuck).
 - If wrong: fails loud, but noisily. A longer delay would show "didn't run" for a run that was only late.
 - How to check: read the `created_at` of the last several scheduled runs and the gaps between them.
 - Last confirmed: not yet confirmed.

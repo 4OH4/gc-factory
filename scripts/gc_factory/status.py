@@ -13,7 +13,7 @@ Prints, since that time:
 * the owner's new comments, review comments and reviews: time, URL and first line only,
   marked `[Needs human]` when the body holds a **Needs human:** item;
 * how many comments and reviews other accounts posted (not counting bots), never their text;
-* the last nightly CI run's result, when it changed since that time, with what to do
+* the last scheduled CI run's result, when it changed since that time, with what to do
   (gc_factory.nightly).
 
 On a public repo anyone can open a PR or comment, so another account's text is untrusted
@@ -29,7 +29,7 @@ nothing has changed that the lead acts on, and exits:
   start it again from the start of its last poll. Only the owner's account's activity is
   news: a merge of its PR, its comment or review without an agent heading (or with a
   **Needs human:** item) and without the marker `gc-factory log note` adds, its PR turning `dirty` or waiting in `ready-for-delivery-review` or
-  `ready-to-merge` for over --stall-minutes, its open `triage` issue, a nightly change, and
+  `ready-to-merge` for over --stall-minutes, its open `triage` issue, a scheduled-run change, and
   every --batch task closed or closed by its open PR (only when `[pace] priority` allows
   a second run, `gc-factory pace`), an open PR of the owner's whose "For
   human review" section holds an unresolved **Needs human:** item (once per head commit,
@@ -250,7 +250,7 @@ class Snapshot:
     open_prs: list[tuple[int, str, str]]  # number, head SHA, mergeable_state
     stages: list[tuple[int, str, int]]  # PR, queue stage, minutes in it
     triage: list[tuple[int, str]]  # open issues labelled `triage`: number, title
-    nightly: str = ""  # the nightly line, when it is news
+    nightly: str = ""  # the scheduled run's line, when it is news
     # the batch's task IDs, once every one is closed or closed by an open PR
     closing: list[int] = field(default_factory=list)
     stall_minutes: int = 20

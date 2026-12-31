@@ -19,7 +19,7 @@ These steps are defaults, not barriers. Where a step doesn't fit the case in han
 
 ## 1. Sync
 
-Run `gc-factory lead start` from the repo root: it syncs, tidies merged worktrees and branches, reads the board and checks the setup. Do what its last-nightly-run line says, and run each `do:` line's command. For each `setup:` line, show the owner the fix `/gc-factory:factory-doctor` gives, or open the PR yourself when the fix is an agent's, and start no agent until none is printed.
+Run `gc-factory lead start` from the repo root: it syncs, tidies merged worktrees and branches, reads the board and checks the setup. Do what its last-scheduled-run line says, and run each `do:` line's command. For each `setup:` line, show the owner the fix `/gc-factory:factory-doctor` gives, or open the PR yourself when the fix is an agent's, and start no agent until none is printed.
 
 Read its "Kept back" list: a worktree that is unmerged or has uncommitted changes, or a kept `wf_` one, holds an earlier agent's work, which `gc-factory steps kept-back` says how to pick up. When it prints an `Owner:` command, pass it to the owner unchanged under "Only you can do"; never build or run a removal yourself.
 

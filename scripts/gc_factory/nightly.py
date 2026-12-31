@@ -1,8 +1,10 @@
-"""The last nightly CI result, reduced to one line (read-only).
+"""The last scheduled CI result, reduced to one line (read-only).
 
-The nightly run of the CI workflow is the one check that agents can't influence. In local
-mode (`[checks] where = "local"`) GitHub runs nothing else, so a failure there means the clean
-machine and the local merge check disagree. This module reads the default branch's latest
+The scheduled run of the CI workflow, daily or weekly as `[checks] scheduled_run` says, is the
+one check that agents can't influence. In local mode (`[checks] where = "local"`) GitHub runs
+nothing else, so a failure there means the clean machine and the local merge check disagree,
+or a PR that changed only documents merged with its full tests skipped. With `"none"` there
+is no scheduled run and nothing is read. This module reads the default branch's latest
 scheduled run through GitHub's REST API and says what happened, with the one instruction
 that applies, so the lead needs no rule of its own: `gc-factory lead start` prints the line
 every time and `gc-factory status --since` prints it when it is news.
@@ -21,9 +23,12 @@ from typing import Any
 from . import gh
 from .config import Config
 
-# relies on GH-15: GitHub starts a scheduled run minutes late, sometimes more under load, so a
-# daily run starts within 26 hours.
-LATE_AFTER = timedelta(hours=26)
+# relies on GH-15: GitHub starts a scheduled run minutes late, sometimes more under load, but
+# within 2 hours of its due time. LATE_AFTER is the daily limit, and also how long one run may
+# stay unfinished whatever the schedule.
+GRACE = timedelta(hours=2)
+INTERVALS = {"daily": timedelta(days=1), "weekly": timedelta(days=7)}
+LATE_AFTER = INTERVALS["daily"] + GRACE
 RECENT_RUNS = 10
 BILLING_URL = "https://github.com/settings/billing"
 STAMP = "%Y-%m-%dT%H:%M:%SZ"
@@ -51,6 +56,11 @@ class Nightly:
 
 class Unreadable(Exception):
     pass
+
+
+def late_after(schedule: str) -> timedelta:
+    """How long after the last scheduled run the next one is late, for "daily" or "weekly"."""
+    return INTERVALS[schedule] + GRACE
 
 
 def parse(stamp: str) -> datetime:
@@ -88,6 +98,8 @@ def never_started(repo: str, run_id: int) -> bool:
 
 def read_nightly(config: Config, now: datetime | None = None) -> Nightly:
     now = now or datetime.now(UTC)
+    if config.get("checks", "scheduled_run") == "none":
+        return Nightly("none")
     try:
         return _read(config, now)
     except Unreadable as err:
@@ -99,6 +111,8 @@ def read_nightly(config: Config, now: datetime | None = None) -> Nightly:
 def _read(config: Config, now: datetime) -> Nightly:
     repo, name = config.repo, config.get("checks", "nightly_workflow")
     local = config.get("checks", "where") == "local"
+    schedule = config.get("checks", "scheduled_run")
+    limit = late_after(schedule)
     try:
         workflow = get(repo, f"actions/workflows/{name}")
     except Unreadable as err:
@@ -123,7 +137,7 @@ def _read(config: Config, now: datetime) -> Nightly:
         created = parse(run["created_at"])
     else:
         created = parse(workflow["created_at"])
-    late_at = created + LATE_AFTER
+    late_at = created + limit
     # relies on GH-14: GitHub disables a scheduled workflow after inactivity
     # (disabled_inactivity), and its runs then stop.
     if workflow.get("state", "active") != "active":
@@ -136,7 +150,7 @@ def _read(config: Config, now: datetime) -> Nightly:
             reason=f"the workflow is disabled ({workflow['state']})",
         )
     if run is None:
-        if not local or now - created <= LATE_AFTER:
+        if not local or now - created <= limit:
             return Nightly("none")
         return Nightly(
             "didnt-run",
@@ -154,21 +168,21 @@ def _read(config: Config, now: datetime) -> Nightly:
                 when=created,
                 sha=sha,
                 url=run["html_url"],
-                late_at=late_at,
+                late_at=created + LATE_AFTER,
                 cause="stuck",
                 reason=f"still {run.get('status')} after 26 hours",
             )
-        # relies on GH-15: a daily run that is not finished while no scheduled run has passed
-        # or failed for two daily intervals (52 hours) is stuck, even if today's run is new.
+        # relies on GH-15: a run that is not finished while no scheduled run has passed or
+        # failed for two late limits (52 hours daily) is stuck, even if this run is new.
         finished = [r for r in runs if r.get("conclusion") in ("success", "failure")]
         clock = parse((finished[0] if finished else runs[-1])["created_at"])
-        if now - clock > 2 * LATE_AFTER:
+        if now - clock > 2 * limit:
             return Nightly(
                 "didnt-finish",
                 when=created,
                 sha=sha,
                 url=run["html_url"],
-                late_at=clock + 2 * LATE_AFTER,
+                late_at=clock + 2 * limit,
                 cause="stuck",
                 reason=(
                     f"still {run.get('status')}, and no scheduled run has passed or failed "
@@ -220,12 +234,13 @@ def _read(config: Config, now: datetime) -> Nightly:
             **base,
         )
     base["late_at"] = late_at
-    if now - created > LATE_AFTER:
+    if now - created > limit:
+        ago = "a week" if schedule == "weekly" else "26 hours"
         return Nightly(
             "didnt-run",
             when=created,
             url=url,
-            reason="the last scheduled run was over 26 hours ago",
+            reason=f"the last scheduled run was over {ago} ago",
             late_at=late_at,
             sha=sha,
             cause="late",
@@ -233,24 +248,26 @@ def _read(config: Config, now: datetime) -> Nightly:
     return Nightly("passed", when=done, url=run["html_url"], **base)
 
 
-def nightly_line(result: Nightly, where: str) -> str:
+def nightly_line(result: Nightly, where: str, schedule: str = "daily") -> str:
     """The one line for `result`, with the instruction for `[checks] where`; "" for none."""
+    label = "weekly" if schedule == "weekly" else "nightly"
     kind, sha = result.kind, result.sha[:7]
     when = show(result.when) if result.when else ""
     if kind == "none":
         return ""
     if kind == "passed":
-        return f"nightly: passed at {when} on {sha}"
+        return f"{label}: passed at {when} on {sha}"
     if kind == "running":
-        return f"nightly: running since {when}"
+        return f"{label}: running since {when}"
     if kind == "unreadable":
-        return f"nightly: can't read: {result.reason}"
+        return f"{label}: can't read: {result.reason}"
     if kind == "failed":
-        head = f"nightly: FAILED at {when} on {sha}: {result.url}."
+        head = f"{label}: FAILED at {when} on {sha}: {result.url}."
         if where == "local":
             return (
-                f"{head} Stop the line: GitHub's clean run fails on code that passed the "
-                "local merge check. Unless a needs-human task already links this run, file "
+                f"{head} Stop the line: GitHub's full run fails on the default branch. "
+                "Either its clean machine differs from the local check, or a PR that changed "
+                "only documents merged with its full tests skipped. Unless a needs-human task already links this run, file "
                 "one with the link and the commits since the last pass, and tell the owner "
                 "(docs/AUTOMATION.md §6)."
             )
@@ -260,7 +277,7 @@ def nightly_line(result: Nightly, where: str) -> str:
         )
     if kind == "didnt-finish" and result.cause == "stuck":
         return (
-            f"nightly: didn't finish: the run created at {when} on {sha} is {result.reason}"
+            f"{label}: didn't finish: the run created at {when} on {sha} is {result.reason}"
             f": {result.url}. Tell the owner; only they can cancel or re-run it."
         )
     if kind == "didnt-finish":
@@ -270,7 +287,7 @@ def nightly_line(result: Nightly, where: str) -> str:
             else ""
         )
         return (
-            f"nightly: didn't finish at {when} on {sha}: the run ended as {result.reason}"
+            f"{label}: didn't finish at {when} on {sha}: the run ended as {result.reason}"
             f"{note}: {result.url}. Tell the owner; only they can re-run it or raise its "
             "time limit."
         )
@@ -284,7 +301,7 @@ def nightly_line(result: Nightly, where: str) -> str:
     }
     fix = fixes.get(result.cause, "install the CI workflow on the default branch")
     return (
-        f"nightly: didn't run since {when or 'it was set up'}: {result.reason}. "
+        f"{label}: didn't run since {when or 'it was set up'}: {result.reason}. "
         f"Tell the owner; only they can fix it ({fix})."
     )
 
@@ -301,4 +318,5 @@ def is_news(result: Nightly, since: datetime, now: datetime) -> bool:
 
 def line_for(config: Config) -> tuple[Nightly, str]:
     result = read_nightly(config)
-    return result, nightly_line(result, config.get("checks", "where"))
+    where, schedule = (config.get("checks", k) for k in ("where", "scheduled_run"))
+    return result, nightly_line(result, where, schedule)
