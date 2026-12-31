@@ -1,0 +1,3 @@
+## 2026-12-31: Setup asks for the usage thresholds, and the late rise goes to 99%
+
+The owner wants to use nearly all of the weekly allowance as a matter of routine, but both pause figures could only be changed by editing the config, and setup never mentioned them. `factory-init` now asks for both, and warns before writing 100%. The default for the weekly limit in the last five hours before its reset goes from 98% to 99%, so a project that hasn't set the figure moves from 98% to 99% when the plugin is updated. The owner also found "Early-project tiers" confusing, so the option is now worded by what it decides: whether agents merge test and build settings. See [decision record 0085](decisions/0085-setup-asks-for-the-usage-thresholds.md).
