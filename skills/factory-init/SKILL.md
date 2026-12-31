@@ -130,7 +130,7 @@ Then run `grep -rn "{{" CLAUDE.md docs .factory` and fill anything left.
 
 ## 7. Show the offers, ask once, then commit
 
-If `init` wrote `.github/workflows/ci.yml`, or would have but for `--scheduled-run none` (the uv defaults, and no workflow of the project's own that runs on pull requests), add the development dependencies to the setup PR yourself: `uv init --bare` if there is no `pyproject.toml`, then `uv add --dev ruff pytest pytest-timeout`. `pyproject.toml` is a file agents can't change through the gate later, so it goes in now.
+With the uv defaults in local mode, whichever workflow `init` wrote or kept, or in Actions mode if `init` wrote `.github/workflows/ci.yml`, add the development dependencies to the setup PR yourself: `uv init --bare` if there is no `pyproject.toml`, then `uv add --dev ruff pytest pytest-timeout`. `pyproject.toml` is a file agents can't change through the gate later, so it goes in now.
 
 **Show.** Gather what each offer would change, changing nothing yet, and show it all in one message:
 - **The GitHub bootstrap:** what `gc-factory bootstrap --dry-run` prints: the labels and one milestone per phase in the plan, created on GitHub.
