@@ -91,12 +91,13 @@ function stepCommand(prompt) {
   const words = split.words
     .slice(3)
     .flatMap((w) => (/^--[a-z-]+=/.test(w) ? [w.slice(0, w.indexOf('=')), w.slice(w.indexOf('=') + 1)] : [w]))
-  const command = { text: found[1].trim(), usage: false, settle: [], free: [], deliver: null, markReady: false, refused: [] }
+  const command = { text: found[1].trim(), usage: false, settle: [], free: [], deliver: null, markReady: false, wait: false, refused: [] }
   command.balanced = split.balanced
   for (let i = 0; i < words.length; i++) {
     const word = words[i]
     if (word === '--usage') command.usage = true
     else if (word === '--mark-ready') command.markReady = true
+    else if (word === '--wait') command.wait = true
     else if (word === '--settle') command.settle.push(words[++i])
     else if (word === '--free') command.free.push(words[++i])
     else if (word === '--deliver') command.deliver = Number(words[++i])
@@ -138,6 +139,7 @@ function defaultAnswer(kind, task, n, command, prompt) {
         outcome: command.markReady ? 'ready' : 'merged',
         lastLine: command.markReady ? `ready for the owner: PR #${pr}` : `merged PR #${pr}`,
         confirmLater: [],
+        waiting: false,
       }
     }
     return {
@@ -276,6 +278,7 @@ async function agent(prompt, opts = {}) {
   if (command?.refused.length) problems.push(`${key}: \`gc-factory workflow step\` would refuse ${command.refused.join(' ')}`)
   if (command && command.deliver !== null && !Number.isInteger(command.deliver)) problems.push(`${key}: --deliver needs a PR number`)
   if (command?.markReady && command.deliver === null) problems.push(`${key}: --mark-ready needs --deliver`)
+  if (command?.wait && command.deliver === null) problems.push(`${key}: --wait needs --deliver`)
   if (command && !command.usage && !command.settle.length && !command.free.length && command.deliver === null) {
     problems.push(`${key}: \`gc-factory workflow step\` needs one of --usage, --settle, --free, --deliver`)
   }

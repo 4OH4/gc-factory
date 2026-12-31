@@ -119,9 +119,10 @@ While its run goes, the run's result will list it. Once no run holds it, it is a
 in that stage, then stops.""",
     "hung": """\
 A `hung:` line names a workflow agent with no activity for `--hung-minutes` (`--run`), and says
-what to do. A healthy agent can be quiet for over 30 minutes while a step waits on the merge
-checks (up to `[checks] timeout_minutes`): for a project with checks that long, pass a higher
-`--hung-minutes` when you start the waiter again.""",
+what to do. A delivery step is never quiet for long, because each one waits about 8 minutes at
+most. A build agent running one long command can be: for a project with commands that long, pass
+a higher `--hung-minutes` when you start the waiter again. Stopping a run doesn't stop a delivery
+that has begun: it finishes through the merge gate, or stops by itself.""",
     "needs-human-pr": """\
 A `needs-human:` line names a PR whose "For human review" section holds an unresolved
 **Needs human:** item. Read the item with `gh pr view <P>` and handle it as a `[Needs human]`

@@ -197,16 +197,16 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - If wrong: loud if the folder moves, through the `has no records` line. Silent if the transcript stops being written as an agent works: every agent then looks hung, and the lead restarts runs for nothing. Silent too if an ending record other than `result` and `failed` exists: that agent is reported as hung.
 - Retries: one `agent()` call can write several `started` records with the same `key` and a new `agentId` each (a retry after a stall); only the last is ended. `runs.py` drops an earlier agent whose `key` and `label` match a later one. If retries stop carrying the same `key`, a finished call is reported as hung.
 - Every record type (read in the installed code of 2.1.334; the journals on this machine hold `launched`, `started` and `result`): `launched` (no agent; ignored), `started` (opens an agent), `result` and `failed` (each closes its `agentId`; one with an empty `agentId` is for a call that never started an agent and closes nothing). The cases covered: a result saved (`result`), a null or unsavable result (`failed`), a retry (a new `started` under the same `key`, dropped by the rule above, which is what keeps an earlier attempt from looking hung; a call's `failed` record names only its last attempt, and the `failed` records written late, once a later agent returns, belong to calls that ended on a usage limit), and a replay on resume (served from cache, no new `started`). Not known: a run that is killed or aborted writes no ending record for its open agents, so they look hung until the lead stops reading the run; a call with no `key` is not journalled at all, so it is never reported; two identical calls in one script share a `key` and `label`, so the earlier is dropped while the later is open; an agent held on a usage limit until it resets writes no ending record and its transcript doesn't grow, so the waiter prints `hung:` lines for it, and the likely cost is a restarted run (read in 2.1.334's code, not seen in a journal).
-- Limit: a healthy agent can be quiet for over 30 minutes, because the delivery step waits on the merge checks for up to `[checks] timeout_minutes` (60 by default). A project whose checks run that long passes a higher `--hung-minutes`.
+- Limit: a healthy agent can be quiet for as long as one command it runs takes. A delivery step is quiet for about 8 minutes at most, however long the merge check runs (decision record 0083), but a build agent that waits on one long command can pass 30 minutes. A project with commands that long passes a higher `--hung-minutes`.
 - How to check: start a workflow, find its folder with `gc-factory status --since <now> --wait --run <run id> --hung-minutes 1`, and compare the journal's records with the agents that ran.
 - Last confirmed: holds on 2.1.347 (2026-12-16, task #217); `failed` read in the installed code of 2.1.334, not seen in a local journal.
 
-**CC-26. A workflow agent that runs a command in the background is woken by its exit, as the main session is (CC-17).**
-- How solid: undocumented; not yet confirmed.
-- Relied on by: `scripts/workflows/batch.js`'s step agents and the judgement call's `gh pr checks --watch`.
-- If wrong: the agent hangs, which the waiter's `hung:` line reports.
-- How to check: a workflow agent runs `sleep 30` in the background and reports when it was woken.
-- Last confirmed: not yet confirmed.
+**CC-26. A background command's exit reaches a workflow agent only while that agent is still working, and the command is stopped when the agent answers. Nothing wakes an agent that has answered, unlike the main session (CC-17).**
+- How solid: the second half is in the message Claude Code gives on starting such a command ("it is terminated when you give your final response"); the first is undocumented and observed.
+- Relied on by: the judgement call's `gh pr checks --watch` (`agents/delivery-manager.md`), which must finish before the agent answers. The step agents run nothing in the background (decision record 0083).
+- If wrong: loud for the first half: if an exit didn't reach a working agent, a judgement call waiting on CI would hang, which the waiter's `hung:` line reports. Harmless for the rest: an agent woken after it answered, or a command that outlived it, would change nothing in the design.
+- How to check: a workflow agent starts `sleep 60` in the background and answers at once; see whether the process is still there, and whether the agent runs again when it would have ended.
+- Last confirmed: 2026-12-31, from the transcripts of 774 delivery steps on the machine that reported task #556. None shows an agent woken by its command ending; 14 ended with no usable result, after 10 to 50 minutes. The versions were not recorded.
 
 **CC-27. `TaskStop` with a Workflow call's task ID stops the run and its agents.**
 - How solid: undocumented; not yet confirmed.
@@ -256,6 +256,13 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - If wrong: silent. The session keeps its automatic title.
 - How to check: after an update that carries the hook, type `/gc-factory:lead-start` in a project and read the session's title. Type it also in a session named with `/rename`, to see whether the hook replaces that name.
 - Last confirmed: holds for a typed `/gc-factory:lead-start`, which titled the session `gc-factory lead`, on plugin 0.8.0 (2026-12-22). Not tried in a session already named with `/rename`.
+
+**CC-34. The Bash tool runs a foreground command for up to 10 minutes when its `timeout` is 600000, and a process that such a command starts in a session of its own (`setsid`) outlives the call, and the agent that made it.**
+- How solid: the 10-minute maximum is in the tool's description; that the process survives is undocumented and observed.
+- Relied on by: `scripts/gc_factory/workflow.py` (`start_delivery`, and `WAIT_SECONDS`, which is under the 10 minutes), `scripts/workflows/batch.js` `step()` and `agents/step.md` (decision record 0083).
+- If wrong: fails loud. A delivery stopped with its agent is reported as cut off (`outcome: "stopped"`), and a judgement call or the lead takes it from there. If the maximum fell below 8 minutes, a step whose delivery is still running would give no result, and the item would be escalated.
+- How to check: a workflow agent runs `setsid sleep 900 > /dev/null 2>&1 &` in a foreground command and answers; look for the process with `ps` after that call, and again after the agent has ended.
+- Last confirmed: between calls, on 2.1.358 (2026-12-31). After the agent ends: not yet confirmed.
 
 ## GitHub
 

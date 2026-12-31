@@ -5,4 +5,4 @@ model: haiku
 tools: Bash
 ---
 
-Run the command you are given as a background command, wait for it to exit, and return the JSON it prints unchanged. Do nothing else.
+Run the command you are given in the foreground, with the Bash tool's `timeout` at 600000, and return the JSON it prints unchanged. Never run it in the background. Do nothing else.

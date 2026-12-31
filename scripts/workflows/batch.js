@@ -23,6 +23,7 @@ export const meta = {
 const FROM = { 'tests-committed': 'worker', 'needs-review': 'review', rework: 'judge', 'ci-failing': 'judge' }
 Object.assign(FROM, { 'ready-for-delivery-review': 'deliver', 'ready-to-merge': 'deliver' })
 const MAX_JUDGEMENTS = 6 // per item: a loop of judgement calls escalates rather than spinning
+const MAX_WAITS = 60 // per delivery: each wait is about 8 minutes, so about 8 hours
 const isNumber = (v) => Number.isInteger(v) && v > 0
 
 function invalid(a) {
@@ -76,8 +77,8 @@ const STEP = object({
   usage: object({ pause: BOOL, parallel: { type: 'integer' }, unavailable: BOOL, line: STR }, { nullable: true }),
   settled: { type: 'array', items: SETTLED },
   deliver: object(
-    { ran: BOOL, stage: STR, outcome: { enum: ['merged', 'ready', 'stopped', null] }, lastLine: STR, confirmLater: STRS },
-    { nullable: true },
+    { ran: BOOL, stage: STR, outcome: { enum: ['merged', 'ready', 'stopped', null] }, lastLine: STR, confirmLater: STRS, waiting: BOOL },
+    { nullable: true, optional: ['waiting'] },
   ),
 })
 const TEST_AUTHOR = object(
@@ -171,11 +172,11 @@ async function call(st, role, prompt, opts) {
   return second.answer
 }
 
-async function step(st, role, words, settling = []) {
+async function step(st, role, words, settling = [], note = '') {
   // relies on CC-20: a workflow agent runs `gc-factory` with no prompt
-  // relies on CC-26: a workflow agent's background command wakes it
+  // relies on CC-34: a foreground command may run for 10 minutes, longer than a step waits
   const command = ['gc-factory workflow step', ...words].join(' ')
-  const prompt = `Run \`${command}\` as a background command, wait for it to exit, and return the JSON object it prints, unchanged.`
+  const prompt = `Run \`${command}\` in the foreground, with the Bash tool's \`timeout\` at 600000, and return the JSON object it prints, unchanged.${note}`
   const answer = await call(st, role, prompt, { phase: 'Steps', agentType: STEP_AGENT, model: 'haiku', effort: 'low', schema: STEP })
   for (const path of settling) st.settled.add(path)
   for (const s of answer.settled) {
@@ -184,6 +185,23 @@ async function step(st, role, words, settling = []) {
     out.notes.push(`task ${st.task}: worktree ${s.worktree} was ${s.state}${saved}${s.note ? ` (${s.note})` : ''}`)
   }
   return answer
+}
+
+// The delivery is a process of its own (decision record 0083): while it runs, or once after an
+// answer with no result, another step agent asks for its result.
+async function deliverPr(st, words, paths) {
+  let d = (await step(st, 'delivery step', words, paths)).deliver
+  let asked = false // the last answer was unusable, and this one is the repeat
+  for (let waits = 0; ; waits++) {
+    const unusable = !d || (!d.waiting && d.ran && d.outcome === null)
+    if (!unusable && !d.waiting) return d
+    if (unusable && asked) stop('escalated', 'the delivery step gave no delivery result')
+    if (waits === MAX_WAITS) stop('escalated', `PR #${st.pr}'s delivery had not ended after ${MAX_WAITS} waits${d ? `: ${d.lastLine}` : ''}`)
+    asked = unusable
+    // counted over the item, so that no two prompts are the same if a run is resumed
+    const note = ` This is wait ${++st.waits} for this delivery's result.`
+    d = (await step(st, 'delivery step', ['--deliver', String(st.pr), '--wait'], [], note)).deliver
+  }
 }
 
 function addWorktree(st, answer) {
@@ -315,7 +333,7 @@ async function judge(st, stage, answer) {
 async function runItem(item, reviewMdItem = false) {
   const from = item.from ? FROM[item.from] : null
   const st = { task: item.task, risk: item.risk, pr: item.pr ?? null, branch: item.branch ?? null, reviewMd: reviewMdItem }
-  Object.assign(st, { carried: st.branch, secondFailed: false, judgements: 0, calls: 0, slot: false, started: false })
+  Object.assign(st, { carried: st.branch, secondFailed: false, judgements: 0, calls: 0, waits: 0, slot: false, started: false })
   Object.assign(st, { worktrees: [], settled: new Set() })
   st.reviews = from === 'judge' || from === 'deliver' ? 1 : 0 // a carried PR at those stages was reviewed
   let stage = from ?? (item.testFirst ? 'test-author' : 'worker')
@@ -383,8 +401,7 @@ async function runItem(item, reviewMdItem = false) {
         const words = [...paths.flatMap((p) => ['--settle', quote(p)]), '--deliver', String(st.pr)]
         if (markReady) words.push('--mark-ready')
         markReady = false
-        const d = (await step(st, 'delivery step', words, paths)).deliver
-        if (!d) stop('escalated', 'the delivery step gave no delivery result')
+        const d = await deliverPr(st, words, paths)
         out.confirmLater.push(...d.confirmLater.map((e) => `PR #${st.pr}: ${e}`))
         if (d.ran && (d.outcome === 'merged' || d.outcome === 'ready')) {
           const tier = /\(Tier ([ABC])\)/.exec(d.lastLine)?.[1] ?? null

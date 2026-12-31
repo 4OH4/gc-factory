@@ -7,6 +7,12 @@ agent can check the branch out. `step` is the mechanical agent's call between st
 reading, settling worktrees, freeing a branch a dead agent still holds, and delivery of a PR
 that the queue says is ready for it. Each prints one JSON object.
 
+A delivery can take as long as the project's merge check, which outlasts both a foreground
+command and a small model's patience. So it runs as a process of its own (`deliver-job`),
+which `step --deliver` starts and waits up to `WAIT_SECONDS` for; `--wait` asks again without
+starting one (decision record 0083). A lock file, held until that process ends, keeps it to
+one delivery per PR.
+
 These commands touch only a registered worktree under the main checkout's
 `.claude/worktrees/`. `settle` and `free` run from outside, after the agent, and leave any
 locked worktree alone, since a lock may mean its agent is still running. `release` runs
@@ -20,15 +26,17 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import fcntl
 import io
 import json
 import os
 import subprocess
 import sys
 import tempfile
+import time
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 
 from . import config as config_mod
 from . import deliver, lead, provenance, tier, usage
@@ -40,6 +48,11 @@ LEFTOVER = lead.LEFTOVER
 AGENT_LOCK = "claude agent"
 READY_STAGES = ("ready-for-delivery-review", "ready-to-merge")
 WORKFLOWS = Path(__file__).resolve().parent.parent / "workflows"
+CLI = Path(__file__).resolve().parent.parent / "gc_factory_cli.py"
+# relies on CC-34 (a foreground command may run for 10 minutes, and settling comes first)
+WAIT_SECONDS = 480
+POLL_SECONDS = 0.2
+LOCK_TRIES = 20  # a waiter's look at the lock holds it for an instant
 
 
 def git(
@@ -370,6 +383,118 @@ def deliver_when_ready(number: int, mark_ready: bool) -> dict[str, Any]:
     }
 
 
+def delivery_dir(cwd: Path | None = None) -> Path:
+    """Where each PR's `pr-<N>.lock`, `.json` (the result) and `.out` (the process's own
+    output) live: in the common git directory, so every worktree sees the same delivery."""
+    common = git(
+        "rev-parse",
+        "--path-format=absolute",
+        "--git-common-dir",
+        cwd=cwd or Path.cwd(),
+    )
+    return Path(common.stdout.strip()) / "gc-factory" / "deliver"
+
+
+def job_command(number: int, mark_ready: bool, result: Path) -> list[str]:
+    options = ["--mark-ready"] if mark_ready else []
+    job = ["workflow", "deliver-job", str(number), *options, "--result", str(result)]
+    return [sys.executable, str(CLI), *job]
+
+
+def try_lock(file: IO[str], mode: int) -> bool:
+    try:
+        fcntl.flock(file, mode | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return False
+    return True
+
+
+def start_delivery(number: int, mark_ready: bool) -> bool:
+    """Start the PR's delivery in a session of its own, dropping the previous result. False,
+    starting nothing, if one is already running."""
+    folder = delivery_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    result = folder / f"pr-{number}.json"
+    with (folder / f"pr-{number}.lock").open("a") as lock:
+        for _ in range(LOCK_TRIES):
+            if try_lock(lock, fcntl.LOCK_EX):
+                break
+            time.sleep(0.01)
+        else:
+            return False
+        os.utime(lock.fileno())  # when it started, for `wait_delivery`
+        result.unlink(missing_ok=True)
+        with (folder / f"pr-{number}.out").open("w") as output:
+            # relies on CC-34 (it outlives this command and the agent). It inherits the lock,
+            # which the system drops when it ends, however it ends.
+            subprocess.Popen(
+                job_command(number, mark_ready, result),
+                stdin=subprocess.DEVNULL,
+                stdout=output,
+                stderr=output,
+                start_new_session=True,
+                pass_fds=[lock.fileno()],
+            )
+    return True
+
+
+def wait_delivery(number: int, wait_s: float) -> dict[str, Any]:
+    """The result of the PR's running or last delivery, waiting up to `wait_s` for it. While
+    it still runs, `waiting` is true."""
+    answer: dict[str, Any] = {
+        "ran": False,
+        "stage": "unknown",
+        "outcome": "stopped",
+        "lastLine": f"no delivery of PR #{number} is running, and none has left a result",
+        "confirmLater": [],
+        "waiting": False,
+    }
+    folder = delivery_dir()
+    lock_path = folder / f"pr-{number}.lock"
+    if not lock_path.exists():
+        return answer
+    give_up = time.monotonic() + wait_s
+    while True:
+        with lock_path.open() as lock:
+            if try_lock(lock, fcntl.LOCK_SH):  # it has ended; no other starts meanwhile
+                return {**answer, **last_result(folder, number)}
+        left = give_up - time.monotonic()
+        if left <= 0:
+            break
+        time.sleep(min(left, POLL_SECONDS))
+    minutes = max(0, int((time.time() - lock_path.stat().st_mtime) // 60))
+    running = f"PR #{number}'s delivery is still running, after {minutes} minutes"
+    return {
+        **answer,
+        "stage": "running",
+        "outcome": None,
+        "lastLine": running,
+        "waiting": True,
+    }
+
+
+def last_result(folder: Path, number: int) -> dict[str, Any]:
+    """What the ended delivery wrote, or a last line saying that it was cut off."""
+    try:
+        return json.loads((folder / f"pr-{number}.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        pass
+    said = f"PR #{number}'s delivery was cut off before it gave a result"
+    try:
+        output = (folder / f"pr-{number}.out").read_text("utf-8", errors="replace")
+    except OSError:
+        output = ""
+    lines = output.strip().splitlines()
+    return {"lastLine": f"{said}; its last output: {lines[-1]}" if lines else said}
+
+
+def deliver_job(number: int, mark_ready: bool, result: Path) -> None:
+    """The detached process: deliver, then write the answer in one move."""
+    draft = result.with_suffix(".tmp")
+    draft.write_text(json.dumps(deliver_when_ready(number, mark_ready)), "utf-8")
+    os.replace(draft, result)
+
+
 def path(name: str) -> Path:
     """The workflow script `scripts/workflows/<name>.js`; SystemExit(2) if there is none."""
     script = WORKFLOWS / f"{name}.js"
@@ -394,6 +519,15 @@ def main(argv: list[str] | None = None) -> None:
     p_step.add_argument("--free", action="append", default=[], metavar="BRANCH")
     p_step.add_argument("--deliver", type=int, metavar="PR")
     p_step.add_argument("--mark-ready", action="store_true")
+    p_step.add_argument(
+        "--wait",
+        action="store_true",
+        help="wait for the running delivery, or give the last one's result; start none",
+    )
+    p_job = sub.add_parser("deliver-job", help="internal: what `step --deliver` starts")
+    p_job.add_argument("number", type=int, metavar="PR")
+    p_job.add_argument("--mark-ready", action="store_true")
+    p_job.add_argument("--result", type=Path, required=True, metavar="PATH")
     try:
         args = parser.parse_args(argv)  # a usage error exits 2
     except SystemExit as err:
@@ -408,10 +542,15 @@ def main(argv: list[str] | None = None) -> None:
             print(f"refused: {err}", file=sys.stderr)
             sys.exit(2)
         sys.exit(0)
+    if args.command == "deliver-job":
+        deliver_job(args.number, args.mark_ready, args.result)
+        sys.exit(0)
     if not (args.usage or args.settle or args.free or args.deliver is not None):
         parser.error("give at least one of --usage, --settle, --free, --deliver")
     if args.mark_ready and args.deliver is None:
         parser.error("--mark-ready needs --deliver")
+    if args.wait and args.deliver is None:
+        parser.error("--wait needs --deliver")
     root = lead.main_checkout() if args.settle or args.free else Path.cwd()
     reading = usage_reading() if args.usage else None
     settled = [settle(Path(p), root) for p in args.settle]
@@ -419,6 +558,8 @@ def main(argv: list[str] | None = None) -> None:
         settled += free(branch, root)
     delivery = None
     if args.deliver is not None:
-        delivery = deliver_when_ready(args.deliver, args.mark_ready)
+        if not args.wait:
+            start_delivery(args.deliver, args.mark_ready)
+        delivery = wait_delivery(args.deliver, WAIT_SECONDS)
     emit({"usage": reading, "settled": settled, "deliver": delivery})
     sys.exit(0)

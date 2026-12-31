@@ -3,17 +3,23 @@ and worktrees in tmp_path with a bare origin; only GitHub and the usage reading 
 
 from __future__ import annotations
 
+import fcntl
 import json
+import os
 import shutil
+import signal
 import subprocess
-from collections.abc import Callable
+import sys
+import threading
+import time
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
 from typing import Any
 
 import pytest
-from gc_factory import config, deliver, lead, tier, usage, workflow
+from gc_factory import config, deliver, lead, provenance, tier, usage, workflow
 from support import (
     checkout_refusal,
     copy_of,
@@ -354,11 +360,11 @@ def delivery(monkeypatch: pytest.MonkeyPatch) -> Callable[..., list[Any]]:
 
 
 def test_deliver_waits_for_a_pr_not_yet_ready(
-    delivery: Callable[..., list[Any]], capsys: pytest.CaptureFixture[str]
+    delivery: Callable[..., list[Any]],
 ) -> None:
     calls = delivery("needs-review")
 
-    result = step(["--deliver", "40"], capsys)["deliver"]
+    result = workflow.deliver_when_ready(40, False)
 
     assert calls == []
     assert result["ran"] is False
@@ -383,7 +389,6 @@ def test_deliver_waits_for_a_pr_not_yet_ready(
 )
 def test_deliver_runs_at_a_ready_stage_and_reports_the_outcome(
     delivery: Callable[..., list[Any]],
-    capsys: pytest.CaptureFixture[str],
     stage: str,
     lines: list[str],
     code: int,
@@ -391,7 +396,7 @@ def test_deliver_runs_at_a_ready_stage_and_reports_the_outcome(
 ) -> None:
     calls = delivery(stage, lines, code)
 
-    result = step(["--deliver", "40", "--mark-ready"], capsys)["deliver"]
+    result = workflow.deliver_when_ready(40, True)
 
     assert calls == [(40, True)]
     assert result["ran"] is True
@@ -420,26 +425,363 @@ def test_deliver_output_from_child_processes_stays_out_of_the_json(
 
     monkeypatch.setattr(deliver, "deliver", noisy_deliver)
 
-    code, printed = run(["step", "--deliver", "40"], capfd)
+    result = workflow.deliver_when_ready(40, False)
 
-    assert code == 0
-    assert json.loads(printed)["deliver"]["outcome"] == "merged"
-    assert "child" not in printed
+    assert result["outcome"] == "merged"
+    assert "child" not in "".join(capfd.readouterr())
 
 
 def test_deliver_from_a_checkout_of_the_project_refuses_before_delivery_runs(
     delivery: Callable[..., list[Any]],
-    capsys: pytest.CaptureFixture[str],
     code_in_checkout: Path,
 ) -> None:
     calls = delivery("ready-to-merge", ["merged PR #40 (Tier B)"])
 
-    result = step(["--deliver", "40"], capsys)["deliver"]
+    result = workflow.deliver_when_ready(40, False)
 
     assert calls == []
     assert result["ran"] is False
     assert result["outcome"] == "stopped"
     assert result["lastLine"] == checkout_refusal("merging PR #40", code_in_checkout)
+
+
+# step --deliver as a process of its own (task 556)
+
+TESTS = Path(__file__).resolve().parent
+SCRIPTS = TESTS.parent / "scripts"
+REAL_JOB_COMMAND = getattr(workflow, "job_command", None)  # before a test patches it
+
+# A stand-in for the delivery process: it writes its answer once the file `go` exists.
+FAKE_JOB = """
+import os, sys, time
+from pathlib import Path
+result, folder, answer = sys.argv[1], Path(sys.argv[2]), sys.argv[3]
+print("checking PR #40", file=sys.stderr, flush=True)
+with open(folder / "started", "a") as started:
+    started.write(f"{os.getpid()}\\n")
+give_up = time.monotonic() + 30
+while not (folder / "go").exists():
+    if time.monotonic() > give_up:
+        sys.exit("never told to go")
+    time.sleep(0.02)
+draft = folder / f"answer-{os.getpid()}"
+draft.write_text(answer)
+os.replace(draft, result)
+"""
+
+# The real `deliver-job`, with GitHub and `deliver.deliver` faked inside its process.
+REAL_JOB = """
+import subprocess, sys
+scripts, tests, code_dir, calls, *argv = sys.argv[1:]
+sys.path[:0] = [scripts, tests]
+from pathlib import Path
+from gc_factory import deliver, provenance, tier, workflow
+from support import fixture_config
+def fake_deliver(number, *, mark_ready=False, out=print, **options):
+    with open(calls, "a") as made:
+        made.write(f"{number} {mark_ready}\\n")
+    subprocess.run(["sh", "-c", "echo child-out; echo child-err >&2"], check=True)
+    out("ready for the owner: PR #40" if mark_ready else "merged PR #40 (Tier B)")
+    out("confirm later: keep the alias")
+    return 0
+tier.use_config(fixture_config())
+tier.fetch_pr = lambda n: {"number": n}
+tier.records_for = lambda prs: [{"pr": prs[0]["number"], "stage": "ready-to-merge"}]
+deliver.deliver = fake_deliver
+provenance.CODE_DIR = Path(code_dir)
+workflow.main(argv)
+"""
+
+# `gc-factory workflow step` in a process of its own, starting FAKE_JOB.
+STEP_COMMAND = """
+import json, sys
+scripts, job, wait_s, *argv = sys.argv[1:]
+sys.path.insert(0, scripts)
+from gc_factory import tier, workflow
+def no_network(number):
+    sys.exit("no network in tests")
+tier.fetch_pr = no_network
+workflow.WAIT_SECONDS = float(wait_s)
+command = json.loads(job)
+workflow.job_command = lambda n, m, result: [*command[:3], str(result), *command[3:]]
+workflow.main(argv)
+"""
+
+
+def job_answer(last_line: str, outcome: str = "merged") -> dict[str, Any]:
+    return {
+        "ran": True,
+        "stage": "ready-to-merge",
+        "outcome": outcome,
+        "lastLine": last_line,
+        "confirmLater": [],
+        "waiting": False,
+    }
+
+
+class Jobs:
+    """The delivery processes a test starts: FAKE_JOB, held until `go`."""
+
+    def __init__(self, folder: Path, lock: Path) -> None:
+        self.folder, self.lock = folder, lock
+        self.answer = job_answer("merged PR #40 (Tier B)")
+
+    def command(self) -> list[str]:
+        """FAKE_JOB's command, less the result path that goes after the script."""
+        script = [sys.executable, "-c", FAKE_JOB]
+        return [*script, str(self.folder), json.dumps(self.answer)]
+
+    def go(self) -> None:
+        (self.folder / "go").touch()
+
+    def hold(self) -> None:
+        (self.folder / "go").unlink()
+
+    def started(self) -> list[int]:
+        record = self.folder / "started"
+        lines = record.read_text(encoding="utf-8") if record.exists() else ""
+        return [int(pid) for pid in lines.split()]
+
+    def running(self) -> bool:
+        """Whether some process holds the PR's lock, as a delivery does until it ends."""
+        if not self.lock.exists():
+            return False
+        with self.lock.open("r+") as file:
+            try:
+                fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return True
+        return False
+
+    def wait_until(self, reached: Callable[[], bool]) -> None:
+        give_up = time.monotonic() + 10
+        while not reached():
+            assert time.monotonic() < give_up, "the delivery process never got there"
+            time.sleep(0.02)
+
+
+@pytest.fixture
+def jobs(root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Jobs]:
+    """FAKE_JOB as the delivery process, with a wait long enough for it to finish. In this
+    process a read of the PR fails, so no step can reach GitHub."""
+    folder = tmp_path / "jobs"
+    folder.mkdir()
+    made = Jobs(folder, root / ".git" / "gc-factory" / "deliver" / "pr-40.lock")
+
+    def command(number: int, mark_ready: bool, result: Path) -> list[str]:
+        words = made.command()
+        return [*words[:3], str(result), *words[3:]]
+
+    def no_network(number: int) -> None:
+        raise SystemExit("no network in tests")
+
+    monkeypatch.setattr(tier, "fetch_pr", no_network)
+    # not there before the change, where the tests should fail on what a step answers
+    monkeypatch.setattr(workflow, "job_command", command, raising=False)
+    monkeypatch.setattr(workflow, "WAIT_SECONDS", 10, raising=False)
+    yield made
+    made.go()
+    made.wait_until(lambda: not made.running())
+
+
+@pytest.fixture
+def real_job(
+    jobs: Jobs, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Callable[[], list[str]]:
+    """Run the real `deliver-job` instead, through REAL_JOB; returns a reader of the
+    `<PR> <mark_ready>` calls that `deliver.deliver` got."""
+    calls = tmp_path / "deliver-calls"
+
+    def command(number: int, mark_ready: bool, result: Path) -> list[str]:
+        words = REAL_JOB_COMMAND(number, mark_ready, result)
+        given = words[words.index("deliver-job") :]
+        paths = [SCRIPTS, TESTS, provenance.CODE_DIR, calls]
+        return [sys.executable, "-c", REAL_JOB, *map(str, paths), *given]
+
+    monkeypatch.setattr(workflow, "job_command", command, raising=False)
+    return lambda: calls.read_text("utf-8").splitlines() if calls.exists() else []
+
+
+def deliver_step(
+    capsys: pytest.CaptureFixture[str], *options: str, wait_s: float | None = None
+) -> dict[str, Any]:
+    """What `step --deliver 40` answers, waiting up to `wait_s` for it if given."""
+    with pytest.MonkeyPatch.context() as patch:
+        if wait_s is not None:
+            patch.setattr(workflow, "WAIT_SECONDS", wait_s, raising=False)
+        return step(["--deliver", "40", *options], capsys)["deliver"]
+
+
+@pytest.mark.parametrize(
+    ("options", "call", "outcome", "last_line"),
+    [
+        ([], "40 False", "merged", "merged PR #40 (Tier B)"),
+        (["--mark-ready"], "40 True", "ready", "ready for the owner: PR #40"),
+    ],
+)
+def test_a_delivery_that_finishes_within_the_wait_answers_with_its_result(
+    real_job: Callable[[], list[str]],
+    capsys: pytest.CaptureFixture[str],
+    options: list[str],
+    call: str,
+    outcome: str,
+    last_line: str,
+) -> None:
+    result = deliver_step(capsys, *options)
+
+    expected = {**job_answer(last_line, outcome), "confirmLater": ["keep the alias"]}
+    assert result == expected
+    assert real_job() == [call]
+
+
+def test_a_delivery_step_from_a_checkout_of_the_project_is_refused(
+    real_job: Callable[[], list[str]],
+    capsys: pytest.CaptureFixture[str],
+    code_in_checkout: Path,
+) -> None:
+    result = deliver_step(capsys)
+
+    refusal = checkout_refusal("merging PR #40", code_in_checkout)
+    assert (result["ran"], result["outcome"]) == (False, "stopped")
+    assert result["lastLine"] == refusal
+    assert result["waiting"] is False
+    assert real_job() == []
+
+
+def test_the_delivery_process_starts_from_any_folder(tmp_path: Path) -> None:
+    command = workflow.job_command(40, True, tmp_path / "pr-40.json")
+    launcher = command[: command.index("deliver-job")]
+
+    found = subprocess.run(
+        [*launcher, "path", "batch"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+
+    assert found.stdout.strip() == str(workflow.WORKFLOWS / "batch.js"), found.stderr
+
+
+def test_a_delivery_longer_than_the_wait_runs_on_after_the_command_exits(
+    jobs: Jobs, capsys: pytest.CaptureFixture[str]
+) -> None:
+    argv = [str(SCRIPTS), json.dumps(jobs.command()), "0.3", "step", "--deliver", "40"]
+    # a delivery that held the command's output open would keep this from returning
+    command = subprocess.run(
+        [sys.executable, "-c", STEP_COMMAND, *argv],
+        capture_output=True,
+        text=True,
+        timeout=20,
+        start_new_session=True,
+        check=False,
+    )
+
+    assert command.returncode == 0, command.stderr
+    result = json.loads(command.stdout)["deliver"]
+    assert result.pop("lastLine")
+    assert result == {
+        "ran": False,
+        "stage": "running",
+        "outcome": None,
+        "confirmLater": [],
+        "waiting": True,
+    }
+    jobs.wait_until(lambda: len(jobs.started()) == 1)
+    [pid] = jobs.started()
+    assert jobs.running()
+    assert os.getsid(pid) == pid  # a session of its own, which the agent's end spares
+    jobs.go()
+    assert deliver_step(capsys, "--wait") == jobs.answer
+
+
+def test_waiting_for_a_finished_delivery_gives_its_result_each_time(
+    jobs: Jobs, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert deliver_step(capsys, wait_s=0.3)["waiting"] is True
+    jobs.go()
+
+    first = deliver_step(capsys, "--wait")
+    second = deliver_step(capsys, "--wait")
+
+    assert first == second == jobs.answer
+    assert len(jobs.started()) == 1
+
+
+def test_a_second_step_waits_for_the_running_delivery_and_starts_none(
+    root: Path,
+    jobs: Jobs,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    other = add_worktree(root, "wf_abc-1")
+    assert deliver_step(capsys, wait_s=0.3)["waiting"] is True
+    monkeypatch.chdir(other)  # the records are the repository's, not the worktree's
+    release_it = threading.Timer(0.3, jobs.go)
+    release_it.start()
+
+    result = deliver_step(capsys, "--mark-ready")
+
+    release_it.join()
+    assert result == jobs.answer
+    assert len(jobs.started()) == 1
+
+
+def test_a_waiter_looking_at_the_lock_does_not_stop_a_new_delivery(jobs: Jobs) -> None:
+    jobs.lock.parent.mkdir(parents=True)
+    with jobs.lock.open("a") as looking:
+        fcntl.flock(looking, fcntl.LOCK_SH)
+        let_go = threading.Timer(0.05, fcntl.flock, (looking, fcntl.LOCK_UN))
+        let_go.start()
+        started = workflow.start_delivery(40, False)
+        let_go.join()
+    assert started
+
+
+def test_a_new_delivery_never_answers_with_the_previous_result(
+    jobs: Jobs, capsys: pytest.CaptureFixture[str]
+) -> None:
+    jobs.answer = job_answer("stopped at the merge check", "stopped")
+    jobs.go()
+    assert deliver_step(capsys) == jobs.answer
+    jobs.hold()
+    jobs.answer = job_answer("merged PR #40 (Tier B)")
+
+    running = deliver_step(capsys, wait_s=0.3)
+    jobs.go()
+    finished = deliver_step(capsys, "--wait")
+
+    assert (running["waiting"], running["outcome"]) == (True, None)
+    assert finished == jobs.answer
+    assert len(jobs.started()) == 2
+
+
+def test_a_killed_delivery_is_reported_as_cut_off(
+    jobs: Jobs, capsys: pytest.CaptureFixture[str]
+) -> None:
+    jobs.go()
+    deliver_step(capsys)  # an earlier result, which must not stand in for this one
+    jobs.hold()
+    assert deliver_step(capsys, wait_s=0.3)["waiting"] is True
+    jobs.wait_until(lambda: len(jobs.started()) == 2)
+    os.kill(jobs.started()[-1], signal.SIGKILL)
+
+    result = deliver_step(capsys, "--wait")
+
+    assert (result["outcome"], result["waiting"]) == ("stopped", False)
+    assert "cut off" in result["lastLine"]
+    assert "checking PR #40" in result["lastLine"]  # the process's own last output
+    assert len(jobs.started()) == 2
+
+
+def test_waiting_with_no_delivery_and_no_result_is_stopped_and_starts_none(
+    jobs: Jobs, capsys: pytest.CaptureFixture[str]
+) -> None:
+    result = deliver_step(capsys, "--wait")
+
+    assert (result["outcome"], result["waiting"]) == ("stopped", False)
+    assert jobs.started() == [] and not jobs.running()
 
 
 # step --usage: from a temporary checkout, whose git folder may hold a saved threshold
@@ -551,6 +893,8 @@ def test_the_workflows_reading_without_a_five_hour_limit_pauses_on_weekly_only(
 def test_a_usage_error_exits_2(root: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert run(["step"], capsys)[0] == 2
     assert run(["step", "--deliver", "abc"], capsys)[0] == 2
+    assert run(["step", "--wait"], capsys)[0] == 2
+    assert run(["step", "--usage", "--wait"], capsys)[0] == 2
 
 
 def test_path_of_an_unknown_workflow_exits_2(
@@ -672,7 +1016,7 @@ def test_settle_reports_a_removed_worktree_when_the_placeholder_check_stops(
     assert "timed out" in entry["branch_error"]
 
 
-def test_deliver_json_is_last_when_a_child_writes_to_standard_error(
+def test_deliver_prints_nothing_when_a_child_writes_to_standard_error(
     delivery: Callable[..., list[Any]],
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
@@ -688,14 +1032,10 @@ def test_deliver_json_is_last_when_a_child_writes_to_standard_error(
 
     monkeypatch.setattr(deliver, "deliver", noisy_deliver)
 
-    code, printed = run(["step", "--deliver", "40"], capfd)
+    result = workflow.deliver_when_ready(40, False)
 
-    seen = capfd.readouterr()  # anything the child wrote after `run` collected output
-
-    assert code == 0
-    assert json.loads(printed)["deliver"]["ran"] is True  # the whole output is the JSON
-    assert "child-err" not in printed
-    assert "child-err" not in seen.err
+    assert result["ran"] is True
+    assert capfd.readouterr() == ("", "")
 
 
 # leftover refs and checkouts (task 286)
