@@ -1,0 +1,3 @@
+## 2026-12-31: the owner chooses how often GitHub runs the tests
+
+A project whose merge check runs on the owner's machine also had GitHub run its full tests every night, and the plugin assumed nothing else: a weekly run got false warnings, and a project with no run was warned at every start. `[checks] scheduled_run` now says daily, weekly or none, setup asks about testing in a stage of its own, and `gc-factory init --scheduled-run` installs the matching workflow. The failed-run line also names the second cause of a local-mode failure, a document-only PR merged with its tests skipped ([decision record 0087](decisions/0087-the-owner-chooses-the-scheduled-run.md)).

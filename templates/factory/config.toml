@@ -39,8 +39,12 @@ required = []
 # statuses = []
 # Where the merge check runs. "actions": GitHub Actions runs the checks on each PR.
 # "local": `gc-factory checks` runs them on the agents' machine and posts a commit status,
-# and GitHub runs them nightly as an independent check. Without this key: "actions".
+# and GitHub also runs them as an independent check (scheduled_run). Without this key: "actions".
 # where = "local"
+# How often GitHub runs the full tests: "daily", "weekly" or "none". It says when `gc-factory
+# status` and `lead start` call a run late; the workflow's own schedule must match it. With
+# "none" nothing outside the agents' machine runs the tests of a local-mode project.
+# scheduled_run = "daily"
 # The commands `gc-factory checks` runs, each through `sh -c`, so `&&` may chain steps. Every
 # mode reads them from the default branch, never from a working tree. setup: the worktree
 # setup command (must not install git hooks or other shared state). lint: format check, lint
@@ -56,7 +60,7 @@ test = "{{COMMAND_TEST}}"
 # wrapper = "flock -w 3600 /tmp/gpu.lock"
 # The limit for each step, and for the wait for GitHub's checks:
 # timeout_minutes = 60
-# The CI workflow file under .github/workflows/ whose nightly run `gc-factory status` and
+# The CI workflow file under .github/workflows/ whose scheduled run `gc-factory status` and
 # `lead start` report:
 # nightly_workflow = "ci.yml"
 

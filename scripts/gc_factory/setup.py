@@ -2,7 +2,7 @@
 
   gc-factory init --owner LOGIN [--name NAME]
                   [--source src/*] [--setup-command CMD] [--with-action] [--with-ci] [--checks local|actions]
-                  [--dry-run] [--admin-bypass | --no-admin-bypass]
+                  [--scheduled-run daily|weekly|none] [--dry-run] [--admin-bypass | --no-admin-bypass]
   gc-factory settings                 # the settings snippet, filled in, for the owner to approve
   gc-factory upgrade [--dry-run]      # replace the method and CLAUDE.md's factory sections,
                                       # and add documents the convention gained
@@ -89,11 +89,18 @@ UV_COMMANDS = {
 }
 UV_CHECKS = ["checks"]
 CHECKS_NOTE = {
-    "local": "local (gc-factory checks runs the merge check; GitHub runs nightly)",
+    "local": "local (gc-factory checks runs the merge check; GitHub runs {run})",
     "actions": "actions (GitHub Actions runs the merge check on each PR)",
 }
-# A repository holding only these counts as empty; anything else without a Python marker is not Python.
-EMPTY_REPO_NAMES = {".git", ".gitignore", ".gitattributes", ".claude"}
+# For each --scheduled-run: the words in the checks: line, and the workflow's cron line.
+SCHEDULES = {
+    "daily": ("nightly", "17 3 * * *"),
+    "weekly": ("weekly", "17 3 * * 1"),
+    "none": ("not at all", None),
+}
+# A repository holding only these counts as empty, a kept factory config included; anything else
+# without a Python marker is not Python.
+EMPTY_REPO_NAMES = {".git", ".gitignore", ".gitattributes", ".claude", ".factory"}
 EMPTY_REPO_PREFIXES = ("README", "LICENSE", "LICENCE", "COPYING")
 CI_TARGET = ".github/workflows/ci.yml"
 GITIGNORE_LINES = (".claude/worktrees/", ".claude/settings.local.json", ".env")
@@ -350,6 +357,25 @@ def cmd_init(args: argparse.Namespace) -> None:
             )
     else:
         mode = args.checks or "local"
+    schedule = args.scheduled_run or "daily"
+    if kept_config:
+        schedule = config_mod.load(root).data["checks"].get("scheduled_run", "daily")
+        if args.scheduled_run and args.scheduled_run != schedule:
+            sys.exit(
+                f"--scheduled-run {args.scheduled_run}: the kept .factory/config.toml has "
+                f'[checks] scheduled_run = "{schedule}"; leave out --scheduled-run, or '
+                "change scheduled_run in that file"
+            )
+    if mode == "actions" and schedule != "daily":
+        sys.exit(
+            f'scheduled run "{schedule}" needs the local merge check: on GitHub Actions '
+            "the workflow keeps its daily run"
+        )
+    if args.with_ci and schedule == "none":
+        sys.exit(
+            '--with-ci: with scheduled run "none" no workflow is installed; leave out '
+            "--with-ci"
+        )
     name = args.name or root.name
     source = [s.strip() for s in args.source.split(",") if s.strip()] or ["*"]
     python = is_python_default(root)
@@ -384,6 +410,7 @@ def cmd_init(args: argparse.Namespace) -> None:
     # Name the required checks only when init installs the workflow that reports them.
     writes_ci = (
         python
+        and schedule != "none"
         and not (root / CI_TARGET).exists()
         and (args.with_ci or not pr_workflows)
     )
@@ -398,6 +425,13 @@ def cmd_init(args: argparse.Namespace) -> None:
         text = render(template.read_text(encoding="utf-8"), filled)
         if target == config_mod.CONFIG_PATH:
             text = text.replace('# where = "local"', f'where = "{mode}"', 1)
+            if schedule != "daily":
+                text = text.replace(
+                    '# scheduled_run = "daily"', f'scheduled_run = "{schedule}"', 1
+                )
+        if writes_ci and mode == "local" and target == CI_TARGET:
+            cron = SCHEDULES[schedule][1]
+            text = text.replace(f'"{SCHEDULES["daily"][1]}"', f'"{cron}"', 1)
         if writes_ci and mode == "actions" and target == config_mod.CONFIG_PATH:
             names = ", ".join(f'"{n}"' for n in UV_CHECKS)
             text = text.replace("required = []", f"required = [{names}]", 1)
@@ -425,7 +459,8 @@ def cmd_init(args: argparse.Namespace) -> None:
     if ignore_added:
         print(f"  .gitignore: {verb.split()[-1]} {', '.join(ignore_added)}")
     origin = " (from the kept .factory/config.toml)" if kept_config else ""
-    print(f"checks: {CHECKS_NOTE[mode]}{origin}")
+    note = CHECKS_NOTE[mode].format(run=SCHEDULES[schedule][0])
+    print(f"checks: {note}{origin}")
     if kept:
         print("kept (already there; map or merge them by hand):")
         print("\n".join(f"  {t}" for t in kept))
@@ -604,6 +639,12 @@ def main(command: str, argv: list[str]) -> None:
             choices=sorted(CHECKS_NOTE),
             default=None,
             help="where the merge check runs (default: local, or a kept config's own)",
+        )
+        parser.add_argument(
+            "--scheduled-run",
+            choices=list(SCHEDULES),
+            default=None,
+            help="how often GitHub also runs the full tests (default: daily, or a kept config's own)",
         )
         parser.add_argument("--dry-run", action="store_true")
         parser.add_argument(
