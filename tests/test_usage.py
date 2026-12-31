@@ -1018,10 +1018,10 @@ def starting(out: list[str], prefix: str) -> list[str]:
         pytest.param(85, 2, "80", "", True, id="a saved 80 beats the late rise"),
         pytest.param(92, 5, None, "", False, id="exactly five hours before"),
         pytest.param(92, 5 + 1 / 60, None, "", True, id="a minute more than five"),
-        pytest.param(98, 2, None, "", True, id="at the late rise's threshold"),
+        pytest.param(99, 2, None, "", True, id="at the late rise's threshold"),
         pytest.param(92, 2, None, NO_RISE, True, id="the late rise off"),
         pytest.param(
-            98.5, 2, None, limits_text(pause_at=99), False, id="never below pause_at"
+            99.2, 2, None, limits_text(pause_at=99.5), False, id="never below pause_at"
         ),
     ],
 )
@@ -1079,7 +1079,60 @@ def test_the_late_rise_is_shown(
 ) -> None:
     allowance.used(92, hours=2)
     (line,) = starting(command(capsys)[1], "threshold:")
-    assert all(x in line for x in ("98%", "last 5 hours", "90%")), line
+    assert all(x in line for x in ("99%", "last 5 hours", "90%")), line
+
+
+# `five` None is a reply with no 5-hour limit; `rise` None leaves the threshold unchecked.
+@pytest.mark.parametrize(
+    ("week", "five", "hours", "config", "paused", "rise"),
+    [
+        pytest.param(98.5, 10, 3, "", None, 99, id="98.5 is below the default"),
+        pytest.param(99, 10, 3, "", "weekly at or above 99%", 99, id="99 pauses"),
+        pytest.param(90, 10, 6, "", "weekly at or above 90%", None, id="six hours"),
+        pytest.param(98.5, None, 3, "", None, 99, id="no 5-hour limit"),
+        pytest.param(98.5, 40, 3, "", None, 99, id="5-hour at 40"),
+        pytest.param(10, 90, 3, "", "5-hour at or above 90%", None, id="5-hour at 90"),
+        pytest.param(
+            98,
+            10,
+            3,
+            limits_text(weekly_final_pause_at=98),
+            "weekly at or above 98%",
+            98,
+            id="a configured 98",
+        ),
+        pytest.param(
+            99.5,
+            10,
+            3,
+            limits_text(weekly_final_pause_at=100),
+            None,
+            100,
+            id="a configured 100",
+        ),
+    ],
+)
+def test_the_weekly_limit_in_the_last_five_hours(
+    allowance: Allowance,
+    capsys: pytest.CaptureFixture[str],
+    week: float,
+    five: float | None,
+    hours: float,
+    config: str,
+    paused: str | None,
+    rise: int | None,
+) -> None:
+    allowance.config = config
+    allowance.used(week, five=five or 0, hours=hours)
+    if five is None:
+        allowance.reply["five_hour"] = None
+    code, out = command(capsys)
+    assert code == 0
+    assert starting(out, "pause:") == ([f"pause: {paused}"] if paused else []), out
+    assert ("parallel: 0" in out) is bool(paused)
+    if rise:
+        (line,) = starting(out, "threshold:")
+        assert line.startswith(f"threshold: weekly {rise}% "), line
 
 
 @pytest.mark.parametrize(("hours", "saved"), [(16, True), (2, False)])
@@ -1196,8 +1249,8 @@ def test_a_bad_argument_exits_2_and_saves_nothing(
     [
         pytest.param(92, 16, "", None, CHECK, id="a check at the late rise"),
         pytest.param(92, 16, ON, None, CHECK, id="with weekly_resume on"),
-        pytest.param(98, 16, "", None, WAIT, id="the check would still pause"),
-        pytest.param(99, 16, ON, None, RESUME, id="and with weekly_resume on"),
+        pytest.param(99, 16, "", None, WAIT, id="the check would still pause"),
+        pytest.param(99.5, 16, ON, None, RESUME, id="and with weekly_resume on"),
         pytest.param(92, 2, NO_RISE, None, WAIT, id="the late rise off, near"),
         pytest.param(92, 16, NO_RISE, None, WAIT, id="the late rise off, far"),
         pytest.param(92, 16, "", "91", WAIT, id="a threshold is saved"),
@@ -1328,7 +1381,7 @@ def test_only_an_empty_five_hour_entry_counts_as_no_limit(payload: Any) -> None:
         ),
         pytest.param(
             2,
-            ["ok: weekly below 98%", "parallel: 10"],
+            ["ok: weekly below 99%", "parallel: 10"],
             id="carries on in the late rise",
         ),
     ],
