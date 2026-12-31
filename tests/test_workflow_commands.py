@@ -728,6 +728,17 @@ def test_a_second_step_waits_for_the_running_delivery_and_starts_none(
     assert len(jobs.started()) == 1
 
 
+def test_a_waiter_looking_at_the_lock_does_not_stop_a_new_delivery(jobs: Jobs) -> None:
+    jobs.lock.parent.mkdir(parents=True)
+    with jobs.lock.open("a") as looking:
+        fcntl.flock(looking, fcntl.LOCK_SH)
+        let_go = threading.Timer(0.05, fcntl.flock, (looking, fcntl.LOCK_UN))
+        let_go.start()
+        started = workflow.start_delivery(40, False)
+        let_go.join()
+    assert started
+
+
 def test_a_new_delivery_never_answers_with_the_previous_result(
     jobs: Jobs, capsys: pytest.CaptureFixture[str]
 ) -> None:

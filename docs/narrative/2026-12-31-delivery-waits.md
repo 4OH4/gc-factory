@@ -1,0 +1,3 @@
+## 2026-12-31: A delivery lasts as long as its merge check
+
+In a project whose full check takes 10 to 15 minutes, some deliveries ended with no result, and the lead ran those checks by hand. The step agent, a small model, waited with shell commands that Claude Code cuts off at 10 minutes, then gave up, and its background command was stopped with it. The delivery is now a process of its own. Each step waits up to 8 minutes for it, and the workflow script asks again while it runs, so no model has to be patient. The merge gate is unchanged. See [decision record 0083](decisions/0083-a-delivery-is-a-process-of-its-own.md).
