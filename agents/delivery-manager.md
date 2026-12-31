@@ -41,7 +41,7 @@ A blocked test author: `rework` with "No test author: create the branch yourself
 
 ## The delivery step stopped
 
-- `stopped at merge check`, `classify` or `gate`: a failure in the PR's content (a test, the lint, a conflict): `second-review` with the failure; anything else (a lock wait, a missing command): `escalate`.
+- `stopped at merge check`, `classify` or `gate`: a failure in the PR's content (a test, the lint, a conflict): `second-review` with the failure; anything else (a lock wait, a missing command): `escalate`. `gc-factory checks <P> --log` shows a failed check's output: put the failing test in the `instructions`. A check that was cut off is not a failure in the PR's content, so `escalate`.
 - `tier A` or `tier B` with open items in "For human review": a **Defect:** or **Needs human:** item, `escalate`; a pending, missing or doubled section, `review`. `doesn't cover the head`: as `needs-review`.
 - `head moved`: `deliver`. `stopped at evaluation`: `escalate` with "Evaluation needed for PR #<P>".
 - `stopped at tier C: held` or `refused`: `park`.
