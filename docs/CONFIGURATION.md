@@ -140,17 +140,19 @@ For projects that score output quality with a command (an extraction benchmark, 
 
 `gc-factory config get --gate <key>` prints a value as the merge gate reads it, from the default branch on GitHub, as `config show --gate` does. The milestone report reads the autonomy settings this way, and `gc-factory usage` reads every key below the same way, once per run, so neither a branch's copy of the config nor an uncommitted edit can loosen one. If that read fails, `usage` uses, for each threshold, the lowest of the plugin's default, the working tree's value and the last fetched copy of the default branch, treats `weekly_resume` as off, and says so on its first line.
 
+**Packages with and without a 5-hour limit.** Every package has a weekly limit, and some also have a 5-hour one. `gc-factory usage` works out which from each reply, so there is no setting, and moving between packages needs no change. With no 5-hour limit it prints `5-hour: no limit in force` and paces against the weekly limit alone.
+
 | Key | Default | Meaning |
 |---|---|---|
-| `pause_at` | `90.0` | Usage percentage, on either limit, at which no new task starts. Tasks already running carry on, so use can go past it. The weekly limit's threshold can differ (see below the table) |
+| `pause_at` | `90.0` | Usage percentage, on any limit in force, at which no new task starts. Tasks already running carry on, so use can go past it. The weekly limit's threshold can differ (see below the table) |
 | `weekly_final_pause_at` | `98.0` | The weekly limit's threshold in the last five hours before the weekly reset, so that allowance about to expire is mostly used. It applies whatever `pause_at` is: a project that pauses at 70 also goes to 98 in those hours, unless this key is lowered. A value at or below `pause_at` turns this late rise off |
-| `low_usage_at` | `50.0` | 5-hour usage at or below which `parallel_low` applies |
-| `parallel_low` | `10` | Tasks in progress at once while usage is low |
-| `parallel_high` | `5` | Tasks in progress at once above `low_usage_at` |
+| `low_usage_at` | `50.0` | 5-hour usage at or below which `parallel_low` applies. No effect with no 5-hour limit |
+| `parallel_low` | `10` | Tasks in progress at once while usage is low, and, with no 5-hour limit, until the weekly pause |
+| `parallel_high` | `5` | Tasks in progress at once above `low_usage_at`. No effect with no 5-hour limit |
 | `parallel_unreadable` | `3` | Tasks in progress when usage can't be read |
 | `weekly_resume` | `false` | `true`: after a weekly usage pause that the late rise doesn't end, the lead resumes at the reset without waiting for the owner, for a low-risk project run with no oversight. `gc-factory usage` prints which case applies, reading the key from the default branch as the merge gate does (in a new repo, until the default branch has a config file, that means the working tree's copy); if that read fails, the lead waits. Owner-set: the file is Tier C |
 
-**A temporary weekly threshold.** When you tell the lead to carry on past the weekly threshold (or to stop sooner), it runs `gc-factory usage --threshold <percent>`. That replaces both weekly keys for this repository until the weekly reset, in every worktree and session on this machine. Every reading shows it on a `threshold:` line when it differs from `pause_at`. When you tell the lead to stop, it saves the value of `pause_at` (or your number), which also holds back the late rise until the reset. `gc-factory usage --threshold default` goes back to normal, late rise included. It is kept in the repository's git directory (`gc-factory/usage-threshold.json`), never in the config. The 5-hour limit always keeps `pause_at`.
+**A temporary weekly threshold.** When you tell the lead to carry on past the weekly threshold (or to stop sooner), it runs `gc-factory usage --threshold <percent>`. That replaces both weekly keys for this repository until the weekly reset, in every worktree and session on this machine. Every reading shows it on a `threshold:` line when it differs from `pause_at`. When you tell the lead to stop, it saves the value of `pause_at` (or your number), which also holds back the late rise until the reset. `gc-factory usage --threshold default` goes back to normal, late rise included. It is kept in the repository's git directory (`gc-factory/usage-threshold.json`), never in the config. The 5-hour limit, where there is one, always keeps `pause_at`.
 
 **The late rise and `weekly_resume`.** When a weekly pause starts before the last five hours, and weekly use is below `weekly_final_pause_at`, the lead schedules a check for the start of those hours and restarts the held-back work if usage no longer pauses. Work restarted this way carries on past the reset without waiting for you, even with `weekly_resume` off. To keep the wait, set `weekly_final_pause_at` to the value of `pause_at`.
 

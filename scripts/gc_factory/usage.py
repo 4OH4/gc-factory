@@ -17,6 +17,9 @@ response is cached.
 The endpoint is undocumented, so a failed lookup prints "usage unavailable" followed by "parallel: <n>" and exits 0:
 if usage can't be read, work continues as normal.
 
+Not every package has a 5-hour limit. When the reply's 5-hour entry is empty, none is in
+force: the weekly limit alone applies, and parallel_low tasks may run until it pauses.
+
 The 5-hour limit pauses at pause_at. The weekly limit pauses at the first of these that
 applies: the threshold --threshold saved, until the weekly reset it was saved for; in the
 last FINAL_HOURS before the reset, the higher of pause_at and weekly_final_pause_at;
@@ -264,8 +267,16 @@ def format_reset(value: Any) -> str:
 
 
 def parse_usage(payload: dict[str, Any]) -> list[Limit]:
-    """Both limits from the endpoint's reply. Raises KeyError, TypeError or ValueError if
-    a limit is missing or malformed, so a partial reading can't look like low usage."""
+    """The limits from the endpoint's reply: both, or the weekly one alone when the 5-hour
+    entry is there but empty (null, or a null utilization). Raises KeyError, TypeError or
+    ValueError if anything else is missing or malformed, so a partial reading can't look
+    like low usage."""
+    five_hour = payload["five_hour"]
+    no_five_hour = five_hour is None or (
+        isinstance(five_hour, dict)
+        and "utilization" in five_hour
+        and five_hour["utilization"] is None
+    )
     return [
         Limit(
             name,
@@ -274,15 +285,19 @@ def parse_usage(payload: dict[str, Any]) -> list[Limit]:
             parse_reset(payload[key].get("resets_at")),
         )
         for name, key in LIMITS
+        if not (no_five_hour and key == "five_hour")
     ]
 
 
 def parallel_limit(limits: list[Limit], weekly_at: float) -> int:
-    """How many issues may be in progress at once, from the 5-hour use (weekly only pauses)."""
+    """How many issues may be in progress at once, from the 5-hour use (weekly only pauses).
+    With no 5-hour limit, PARALLEL_LOW until the weekly pause."""
     if reached(limits, weekly_at):
         return 0
-    five_hour = next(lim.percent for lim in limits if lim.name == "5-hour")
-    return PARALLEL_LOW if five_hour <= LOW_USAGE_AT else PARALLEL_HIGH
+    five_hour = next((lim.percent for lim in limits if lim.name == "5-hour"), None)
+    if five_hour is None or five_hour <= LOW_USAGE_AT:
+        return PARALLEL_LOW
+    return PARALLEL_HIGH
 
 
 def reached(limits: list[Limit], weekly_at: float) -> dict[str, float]:
@@ -316,7 +331,9 @@ def report(limits: list[Limit]) -> list[str]:
     saved = saved_threshold(at)
     weekly = next(lim for lim in limits if lim.name == "weekly")
     weekly_at = weekly_threshold(weekly.reset, at, saved[0] if saved else None)
-    lines = [
+    has_five_hour = any(lim.name == "5-hour" for lim in limits)
+    lines = [] if has_five_hour else ["5-hour: no limit in force"]
+    lines += [
         f"{lim.name}: {lim.percent:.0f}% used, resets {lim.resets_at}" for lim in limits
     ]
     if weekly_at != PAUSE_AT:
@@ -337,6 +354,8 @@ def report(limits: list[Limit]) -> list[str]:
         lines.append(f"pause: {text}")
         if "weekly" in over:
             lines.append(weekly_pause_line(weekly, at, saved is not None))
+    elif not has_five_hour:
+        lines.append(f"ok: weekly below {weekly_at:g}%")
     elif weekly_at == PAUSE_AT:
         lines.append(f"ok: both limits below {PAUSE_AT:g}%")
     else:

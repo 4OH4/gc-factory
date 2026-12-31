@@ -401,16 +401,16 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 
 ## Anthropic account
 
-**AN-01. Usage is limited by a five-hour window and a weekly window, which reset at the times the usage endpoint reports.**
-- How solid: documented (Claude's usage limits help pages) for the two windows; the reset times come from the undocumented endpoint (AN-02).
+**AN-01. Usage is limited by a weekly window and, on some packages, a five-hour window, which reset at the times the usage endpoint reports.**
+- How solid: documented (Claude's usage limits help pages) for the two windows; that a package (Ultra) has no five-hour window is the owner's statement (2026-12-31); the reset times come from the undocumented endpoint (AN-02).
 - Relied on by: `scripts/gc_factory/usage.py`, `skills/lead-start/SKILL.md` (usage pauses), `templates/docs/AUTOMATION.md` (§11), `scripts/gc_factory/steps.py` (the usage-pause topics).
 - If wrong: silent. The lead resumes too early or too late, or paces against a window that no longer exists.
-- How to check: run `gc-factory usage` and compare its reset times with what `/usage` shows in Claude Code.
+- How to check: run `gc-factory usage` and compare its limits and reset times with what `/usage` shows in Claude Code.
 - Last confirmed: holds on Claude Code 2.1.353 (2026-12-21). The owner compared `/usage` with `gc-factory usage`: the five-hour reset (12:30 UTC) and the weekly reset (2026-12-23 05:00 UTC) matched.
 
-**AN-02. The usage endpoint answers with `five_hour` and `seven_day`, each holding `utilization` (percent used, higher is worse) and `resets_at`.**
-- How solid: undocumented.
-- Relied on by: `scripts/gc_factory/usage.py` (`parse_usage`, which rejects a reply missing either window rather than reading it as low usage).
+**AN-02. The usage endpoint answers with `five_hour` and `seven_day`, each holding `utilization` (percent used, higher is worse) and `resets_at`; with no five-hour limit in force, `five_hour` is null or its `utilization` is null.**
+- How solid: undocumented. The reply with no five-hour limit has not been seen: its shape is inferred from `usage unavailable (TypeError)` on a package without one, which points to a null or wrongly typed value (a missing key would give `KeyError`).
+- Relied on by: `scripts/gc_factory/usage.py` (`parse_usage`, which reads an empty five-hour entry as no five-hour limit, and rejects any other missing or malformed window rather than reading it as low usage).
 - If wrong: fails loud, and open. `usage` prints "usage unavailable" and work continues unpaced.
 - How to check: as for CC-06; a changed shape shows as "usage unavailable".
 - Last confirmed: holds on Claude Code 2.1.355 (2026-12-22): `gc-factory usage` printed both windows, each with a percentage and a reset time.
