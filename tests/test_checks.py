@@ -1522,6 +1522,26 @@ def test_changed_paths_that_cant_be_read_run_the_full_tests(
     assert project.ran() == ["setup", "lint", "test"]
 
 
+def test_a_submodule_change_the_project_ignores_still_runs_the_full_tests(
+    project: Project, capfd: pytest.CaptureFixture[str]
+) -> None:
+    def submodule_at(sha: str) -> None:
+        entry = f"160000,{sha},vendor"
+        git("update-index", "--add", "--cacheinfo", entry, cwd=project.root)
+
+    submodule_at("a" * 40)
+    modules = '[submodule "vendor"]\n\tpath = vendor\n\turl = ./v\n\tignore = all\n'
+    project.commit({".gitmodules": modules})
+    local(project)
+    submodule_at("b" * 40)  # staged, so the PR's commit takes it
+    project.open_pr({DOC: "new\n"})
+
+    code, _ = run(capfd, str(PR))
+
+    assert code == 0
+    assert project.ran() == ["setup", "lint", "test"]
+
+
 def test_a_prs_own_docs_test_is_not_used_and_the_full_tests_run(
     project: Project, capfd: pytest.CaptureFixture[str]
 ) -> None:

@@ -48,6 +48,10 @@ required = []
 setup = "{{COMMAND_WORKTREE_SETUP}}"
 lint = "{{COMMAND_LINT}}"
 test = "{{COMMAND_TEST}}"
+# With where = "local", a PR that changes only documents (*.md files outside [size] tests)
+# runs setup and lint but not test. If your tests read your Markdown, or it is part of the
+# product, name the command to run in place of test on such a PR:
+# docs_test = "uv run pytest -q tests/docs"
 # A prefix for the lint and test commands, such as a lock on a shared GPU:
 # wrapper = "flock -w 3600 /tmp/gpu.lock"
 # The limit for each step, and for the wait for GitHub's checks:
