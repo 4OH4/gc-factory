@@ -1116,3 +1116,86 @@ def test_a_step_that_returns_nothing_both_times_is_escalated(
     assert calls(out, JUDGEMENT) == []
     [entry] = out["result"]["escalated"]
     assert entry["task"] == 7 and "step" in entry["question"]
+
+
+# a delivery that outlasts its step (task 556)
+
+RUNNING = {
+    "deliver": {
+        "ran": False,
+        "stage": "running",
+        "outcome": None,
+        "lastLine": "PR #107's delivery has been running for 8 minutes",
+        "waiting": True,
+    }
+}
+
+
+def assert_only_waits(steps: list[dict[str, Any]]) -> None:
+    """Each step asks after PR #107's delivery and does nothing else."""
+    for call in steps:
+        command = call["command"]
+        assert command["wait"] and command["deliver"] == 107
+        assert command["settle"] == [] and not command["markReady"]
+
+
+def test_a_delivery_still_running_twice_is_asked_for_again_until_it_merges(
+    tmp_path: Path,
+) -> None:
+    out = run(one_task({"step:7:1": RUNNING, "step:7:2": RUNNING}), tmp_path)
+    first, *waits = calls(out, STEP)
+    assert first["command"]["settle"] and not first["command"]["wait"]
+    assert len(waits) == 2
+    assert_only_waits(waits)
+    assert calls(out, JUDGEMENT) == []
+    assert tasks_in(out, "merged") == [7]
+
+
+def test_a_wait_after_mark_ready_does_not_mark_ready_again(tmp_path: Path) -> None:
+    answers = {
+        "step:7:1": {"deliver": {"outcome": "stopped", "lastLine": "Tier C"}},
+        f"{JUDGEMENT}:7:1": judged("mark-ready"),
+        "step:7:2": RUNNING,
+        "step:7:3": {"deliver": {"outcome": "ready"}},
+    }
+    out = run(one_task(answers), tmp_path)
+    _, marked, *waits = calls(out, STEP)
+    assert marked["command"]["markReady"] and len(waits) == 1
+    assert_only_waits(waits)
+    assert tasks_in(out, "ready") == [7]
+
+
+def test_a_delivery_that_never_ends_is_escalated_after_sixty_waits(
+    tmp_path: Path,
+) -> None:
+    out = run(one_task({f"step:7:{n}": RUNNING for n in range(1, 71)}), tmp_path)
+    steps = calls(out, STEP)
+    assert len(steps) == 1 + 60
+    assert_only_waits(steps[1:])
+    # a resumed run replays a call whose prompt it has seen, so each wait's differs
+    assert len({c["prompt"] for c in steps}) == len(steps)
+    assert calls(out, JUDGEMENT) == []
+    assert tasks_in(out, "escalated") == [7]
+
+
+@pytest.mark.parametrize(
+    "unusable",
+    [{"deliver": None}, {"deliver": {"ran": True, "outcome": None}}],
+    ids=["no-delivery", "ran-with-no-outcome"],
+)
+def test_a_step_with_no_delivery_result_is_asked_once_more_with_wait(
+    unusable: dict[str, Any], tmp_path: Path
+) -> None:
+    out = run(one_task({"step:7:1": unusable}), tmp_path)
+    _, *waits = calls(out, STEP)
+    assert len(waits) == 1
+    assert_only_waits(waits)
+    assert calls(out, JUDGEMENT) == []
+    assert tasks_in(out, "merged") == [7]
+
+
+def test_a_second_step_with_no_delivery_result_is_escalated(tmp_path: Path) -> None:
+    nothing = {"deliver": None}
+    out = run(one_task({f"step:7:{n}": nothing for n in range(1, 4)}), tmp_path)
+    assert len(calls(out, STEP)) == 2
+    assert tasks_in(out, "escalated") == [7]
