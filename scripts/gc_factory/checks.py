@@ -1,8 +1,10 @@
-"""`gc-factory checks [setup | <PR>]`: [checks] lint and test here, setup here, or the
+"""`gc-factory checks [setup | <PR> [--log]]`: [checks] lint and test here, setup here, or the
 merge check. With `[checks] where = "local"` the merge check merges the PR's head into the
 default branch in a new detached worktree, runs setup, lint and test there, and posts the
 `gc-factory/checks` status on the head with its run record (decision record 0044); with
-"actions" it waits for GitHub's checks and posts nothing.
+"actions" it waits for GitHub's checks and posts nothing. The local merge check also keeps
+its output in a log per PR, which `--log` prints, and says why a step didn't pass: the failing
+test or the output's last line, or that the step was cut off (decision record 0084).
 
 Every mode reads [checks] from the default branch, never the working tree: `gc-factory` runs
 without a prompt and the deny rules don't match its own subprocesses, so only a change the
@@ -13,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import shlex
 import shutil
 import signal
@@ -21,7 +24,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 
 from . import config as config_mod
 from . import gh, provenance, tier
@@ -36,11 +39,38 @@ GIT = ("git", *config_mod.IGNORE_REPLACE_REFS)
 MERGE_SETTINGS = ("-c", "user.name=gc-factory", "-c", "user.email=gc-factory@localhost")
 MERGE_SETTINGS += ("-c", "commit.gpgsign=false")
 MERGE_FLAGS = ("--quiet", "--no-ff", "--no-edit", "--no-verify")  # no checkout's hooks
+CUT_OFF = ("timed out", "interrupted", "killed")  # the step didn't get to finish
+# endings whose posted status gives no reason: GitHub gets the run record alone
+UNPOSTED = ("interrupted", "couldn't start")
+LOG_KEPT_DAYS = 14  # how long another PR's log stays
+LOG_SHOWN_LINES = 200  # what `--log` prints
+READ_BYTES = 1_000_000  # the most read from the end of a log or of a step's output
+REASON_LIMIT = 300  # characters of a failure's reason, its end kept
+# Terminal escapes: control sequences (colours), operating system commands, the rest.
+ESCAPE_RE = re.compile(
+    r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)?|[ -/]*[0-~])"
+)
+SUMMARY_RE = re.compile(r"=+ short test summary info =+")  # pytest's heading
 
 
-def run_record(base: str, results: list[tuple[str, str]]) -> str:
+def run_record(base: str, results: list[tuple[str, str]], reason: str = "") -> str:
     """The status description: `base=<sha>`, whole, then each `<step>=<result>` that fits
-    in GitHub's 140 characters, ending ` ...` when one doesn't."""
+    in GitHub's 140 characters, ending ` ...` when one doesn't. A `reason` follows ` | ` in
+    what room is left, keeping its end, where a test's name is."""
+    record = _steps_record(base, results)
+    # GitHub refuses a description with characters beyond the Basic Multilingual Plane
+    reason = "".join(c for c in reason if ord(c) <= 0xFFFF)
+    room = RECORD_LIMIT - len(record) - len(" | ")
+    if not reason or room <= len("..."):
+        return record
+    return f"{record} | {_keep_end(reason, room)}"
+
+
+def _keep_end(text: str, limit: int) -> str:
+    return text if len(text) <= limit else f"...{text[len('...') - limit :]}"
+
+
+def _steps_record(base: str, results: list[tuple[str, str]]) -> str:
     record = f"base={base}"
     steps = [f"{step}={result}" for step, result in results]
     if len(" ".join([record, *steps])) <= RECORD_LIMIT:
@@ -50,6 +80,134 @@ def run_record(base: str, results: list[tuple[str, str]]) -> str:
             break
         record += f" {step}"
     return f"{record} ..."
+
+
+def failure_reason(output: str) -> str:
+    """Why a step failed, from its output: the first test on a FAILED or ERROR line of
+    pytest's last short summary, with how many more there are; without one, the last
+    non-empty line. Plain text; empty when there is no output."""
+    lines = [
+        "".join(c for c in line.replace("\t", " ") if c.isprintable()).strip()
+        for line in ESCAPE_RE.sub("", output).splitlines()
+    ]
+    headings = [i for i, line in enumerate(lines) if SUMMARY_RE.fullmatch(line)]
+    failed = [
+        line.split(" ", 1)[1].split(" - ")[0]
+        for line in (lines[headings[-1] + 1 :] if headings else [])
+        if line.startswith(("FAILED ", "ERROR "))
+    ]
+    if not failed:
+        return _keep_end(next((ln for ln in reversed(lines) if ln), ""), REASON_LIMIT)
+    more = f" (and {len(failed) - 1} more)" if len(failed) > 1 else ""
+    return _keep_end(f"{failed[0]}{more}", REASON_LIMIT)
+
+
+def log_path(number: int, cwd: Path | None = None) -> Path:
+    """The merge check's log for PR `number`, in the git directory every worktree shares."""
+    result = config_mod.git(
+        "rev-parse", "--path-format=absolute", "--git-common-dir", cwd=cwd
+    )
+    if result.returncode != 0:
+        sys.exit("not in a git repository: the merge check's logs are in its directory")
+    directory = Path(result.stdout.strip()) / "gc-factory" / "checks"
+    return directory / f"pr-{number}.log"
+
+
+class _Log:
+    """A file the steps write their output straight to (no pipe, which a process a step
+    leaves behind could hold open); `copy` shows what is new on file descriptor 1. Once it
+    can't be written, `fd` is None and the steps run without it."""
+
+    def __init__(self, file: IO[bytes]) -> None:
+        self.file = file  # unbuffered, for reading and appending
+        self.fd: int | None = file.fileno()
+        self.shown = 0  # how far `copy` has got
+
+    def _size(self) -> int:
+        return os.fstat(self.file.fileno()).st_size
+
+    def line(self, text: str) -> None:
+        """Append `text` as a line of its own."""
+        if self.fd is None:
+            return
+        try:
+            size = self._size()
+            if size and os.pread(self.fd, 1, size - 1) != b"\n":
+                text = f"\n{text}"
+            data = f"{text}\n".encode("utf-8", "replace")
+            while data:
+                data = data[os.write(self.fd, data) :]
+        except OSError as err:
+            _warn_no_log(err)
+            self.close()
+
+    def heading(self, name: str) -> int:
+        """Start a step: its heading, and where its output begins."""
+        self.line(f"=== {name} ===")
+        self.shown = 0 if self.fd is None else self._size()
+        return self.shown
+
+    def copy(self) -> None:
+        if self.fd is None:
+            return
+        try:
+            end = self._size()
+            while self.shown < end:
+                chunk = os.pread(self.fd, min(end - self.shown, 65536), self.shown)
+                if not chunk:
+                    break
+                left = chunk
+                while left:
+                    left = left[os.write(1, left) :]
+                self.shown += len(chunk)
+        except OSError:
+            pass  # nobody can be shown it; the file still has it
+
+    def read(self, start: int) -> str:
+        """The output from `start`, or its end when it is large."""
+        if self.fd is None:
+            return ""
+        size = self._size()
+        begin = max(start, size - READ_BYTES)
+        data = os.pread(self.fd, max(size - begin, 0), begin)
+        return data.decode("utf-8", "replace")
+
+    def close(self) -> None:
+        self.fd = None
+        self.file.close()
+
+
+def _warn_no_log(err: OSError) -> None:
+    print(
+        f"warning: can't write the check's output to a file ({err}): running without it",
+        file=sys.stderr,
+        flush=True,
+    )
+
+
+def _drop_old_logs(directory: Path) -> None:
+    oldest = time.time() - LOG_KEPT_DAYS * 86400
+    for old in directory.glob("pr-*.log"):
+        try:
+            if old.stat().st_mtime < oldest:
+                old.unlink()
+        except OSError:
+            pass  # another check removed it, or it isn't ours to remove
+
+
+def _new_log(path: Path | None) -> _Log | None:
+    """A new log at `path`, replacing the one there, or a temporary file that keeps
+    nothing; None, with a warning, when it can't be made."""
+    try:
+        if path is None:
+            return _Log(tempfile.TemporaryFile(buffering=0))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.unlink(missing_ok=True)
+        _drop_old_logs(path.parent)
+        return _Log(path.open("a+b", buffering=0))
+    except OSError as err:
+        _warn_no_log(err)
+        return None
 
 
 def command_argv(command: str, wrapper: str) -> list[str]:
@@ -72,8 +230,11 @@ def _stop(proc: subprocess.Popen[Any]) -> None:
     proc.wait()
 
 
-def _run(argv: list[str], cwd: Path, timeout_s: float) -> tuple[str, str]:
-    """Run one step, streaming its output: its outcome and a detail for the step's line."""
+def _run(
+    argv: list[str], cwd: Path, timeout_s: float, log: _Log | None = None
+) -> tuple[str, str]:
+    """Run one step, showing its output as it runs, through `log` when there is one: its
+    outcome and a detail for the step's line."""
     # A SIGTERM that raised inside `subprocess` code could leave its internal lock held
     # and `_stop` waiting for ever, or land before the `try` and leave the step running.
     # So while a step runs `_interrupt` only sets `_held`, and `_run` polls for it.
@@ -82,8 +243,14 @@ def _run(argv: list[str], cwd: Path, timeout_s: float) -> tuple[str, str]:
     _running, _held = True, False
     try:
         try:
+            out = log.fd if log else None  # None: inherited, straight to the screen
             proc = subprocess.Popen(
-                argv, cwd=cwd, stdin=subprocess.DEVNULL, start_new_session=True
+                argv,
+                cwd=cwd,
+                stdin=subprocess.DEVNULL,
+                stdout=out,
+                stderr=out,
+                start_new_session=True,
             )
         except (
             OSError,
@@ -104,31 +271,54 @@ def _run(argv: list[str], cwd: Path, timeout_s: float) -> tuple[str, str]:
                     code = proc.wait(timeout=min(left, 0.1))
                     break
                 except subprocess.TimeoutExpired:
-                    continue
+                    if log:
+                        log.copy()
         finally:
             _stop(proc)
+            if log:
+                log.copy()
     finally:
         _running = False
     if _held:  # a SIGTERM that came as the step ended is still an interrupt
         return "interrupted", ""
     if code == 0:
         return "passed", f"({time.monotonic() - started:.0f}s)"
+    # a shell, or a wrapper, reports a command killed by signal N as exit 128 + N
+    if code < 0 or code in (128 + signal.SIGKILL, 128 + signal.SIGTERM):
+        return "killed", f"by signal {-code if code < 0 else code - 128}"
     return "failed", f"(exit {code})"
 
 
 def run_steps(
-    steps: list[tuple[str, str]], cwd: Path, wrapper: str, timeout_s: float
-) -> tuple[str, str]:
+    steps: list[tuple[str, str]],
+    cwd: Path,
+    wrapper: str,
+    timeout_s: float,
+    log: _Log | None = None,
+) -> tuple[str, str, str]:
     """Run each (name, command) in order, after the wrapper's words, stopping at the first
-    that doesn't pass: ("passed", ""), or ("failed", "lint"), ("timed out", "test") ..."""
+    that doesn't pass: ("passed", "", ""), or the outcome, the step and why, such as
+    ("failed", "lint", <failure_reason>) or ("killed", "test", "cut off (...)")."""
     for name, command in steps:
         sys.stdout.flush()
         sys.stderr.flush()
-        outcome, detail = _run(command_argv(command, wrapper), cwd, timeout_s)
-        print(f"{name}: {outcome} {detail}".rstrip(), flush=True)
+        begin = log.heading(name) if log else 0
+        outcome, detail = _run(command_argv(command, wrapper), cwd, timeout_s, log)
+        line = f"{name}: {outcome} {detail}".rstrip()
+        reason = ""
+        if outcome == "failed" and log:
+            reason = failure_reason(log.read(begin))
+        elif outcome in CUT_OFF:
+            why = f"killed {detail}" if outcome == "killed" else detail or outcome
+            reason = f"cut off ({why})"
+        elif outcome == "couldn't start":
+            reason = failure_reason(detail[1:-1])
+        if log:
+            log.line(line)
+        print(line, flush=True)
         if outcome != "passed":
-            return outcome, name
-    return "passed", ""
+            return outcome, name, reason
+    return "passed", "", ""
 
 
 def post_status(repo: str, sha: str, state: str, description: str) -> None:
@@ -214,8 +404,13 @@ def _fetch(number: int, head: str, branch: str) -> str:
 
 
 def _merge_and_run(
-    tree: Path, head: str, base: str, steps: list[tuple[str, str]], config: Config
-) -> tuple[str, str]:
+    tree: Path,
+    head: str,
+    base: str,
+    steps: list[tuple[str, str]],
+    config: Config,
+    log: _Log | None,
+) -> tuple[str, str, str]:
     """Merge the head into the base in a new detached worktree at `tree`, then run the
     steps there: run_steps's answer, or ("failed", "merge")."""
     added = _git("worktree", "add", "--quiet", "--detach", str(tree), base)
@@ -223,25 +418,28 @@ def _merge_and_run(
     if added.returncode == 0:
         merged = _git(*MERGE_SETTINGS, "merge", *MERGE_FLAGS, head, cwd=tree)
     if merged.returncode != 0:
-        print(f"{merged.stdout}{merged.stderr}".strip(), file=sys.stderr)
+        message = f"{merged.stdout}{merged.stderr}".strip()
+        print(message, file=sys.stderr)
         print("merge: failed", flush=True)
-        return "failed", "merge"
+        if log:
+            log.line(f"=== merge ===\n{message}\nmerge: failed")
+        return "failed", "merge", ""
     timeout_s = float(config.get("checks", "timeout_minutes")) * 60
     setup = [s for s in steps if s[0] == "setup"]
-    outcome, step = run_steps(setup, tree, "", timeout_s)
-    if outcome == "passed":
+    result = run_steps(setup, tree, "", timeout_s, log)
+    if result[0] == "passed":
         wrapper = config.get("checks", "wrapper")
         rest = [s for s in steps if s[0] != "setup"]
-        outcome, step = run_steps(rest, tree, wrapper, timeout_s)
-    return outcome, step
+        result = run_steps(rest, tree, wrapper, timeout_s, log)
+    return result
 
 
 def _ending(
     names: list[str], outcome: str, step: str
 ) -> tuple[str, list[tuple[str, str]]]:
     """The status's state and the run record's steps: each step run, in order. A step that
-    failed is "fail"; anything else that ended the run (a timeout, an interrupt, a step
-    that couldn't start, the merge) is "error". Steps not run are left out."""
+    failed is "fail"; anything else that ended the run (a timeout, an interrupt, a kill, a
+    step that couldn't start, the merge) is "error". Steps not run are left out."""
     if outcome == "passed" and not step:
         return "success", [(n, "pass") for n in names]
     if step == "merge":
@@ -270,31 +468,48 @@ def merge_check(number: int, config: Config) -> int:
     if tier.run_record_failure(status, base, number) is None:  # passed at this base
         print(f"merge check: passed {where} (already run)")
         return 0
+    header = f"merge check: PR #{number}, head {head}, {branch} at {base}"
     # An empty setup is skipped; an empty lint or test is an error, never a pass.
     commands = [(n, config.get("checks", n).strip()) for n in ("setup", "lint", "test")]
     if missing := next((n for n, c in commands[1:] if not c), None):
         post_status(repo, head, "error", run_record(base, [(missing, "error")]))
         print(_missing(missing, branch), file=sys.stderr)
+        if log := _new_log(log_path(number)):
+            log.line(f"{header}\n{_missing(missing, branch)}")
+            log.close()
         print(f"merge check: no {missing} command {where}")
         return 1
     steps = [(n, c) for n, c in commands if c]
     post_status(repo, head, "pending", run_record(base, []))
     made = Path(tempfile.mkdtemp(prefix="gc-factory-checks-"))
     tree = made / (config_mod.repo_root() or Path.cwd()).name
+    log, kept = None, False
     try:
+        if log := _new_log(log_path(number)):
+            log.line(header)
         try:
-            outcome, step = _merge_and_run(tree, head, base, steps, config)
+            outcome, step, reason = _merge_and_run(tree, head, base, steps, config, log)
         except KeyboardInterrupt:  # outside a step: the run couldn't finish
-            outcome, step = "interrupted", "merge"
+            outcome, step, reason = "interrupted", "merge", ""
         state, results = _ending([n for n, _ in steps], outcome, step)
-        post_status(repo, head, state, run_record(base, results))
+        posted = "" if outcome in UNPOSTED else reason
+        post_status(repo, head, state, run_record(base, results, posted))
     finally:
+        if log:
+            kept = log.fd is not None
+            log.close()
         shutil.rmtree(made, ignore_errors=True)
         _git("worktree", "prune")
     if outcome == "passed":
         print(f"merge check: passed {where}")
         return 0
-    print(f"merge check: {step} {outcome} {where}")
+    if outcome in CUT_OFF:
+        ended = f"{step} {reason or f'cut off ({outcome})'} {where}"
+    else:
+        ended = f"{step} {outcome} {where}" + (f": {reason}" if reason else "")
+    if kept and (reason or step == "merge"):
+        ended += f"; output: gc-factory checks {number} --log"
+    print(f"merge check: {ended}")
     return 1
 
 
@@ -346,12 +561,32 @@ def run_here(config: Config, names: tuple[str, ...]) -> int:
     wrapper = "" if names == ("setup",) else config.get("checks", "wrapper")
     timeout_s = float(config.get("checks", "timeout_minutes")) * 60
     root = config_mod.repo_root() or Path.cwd()
-    outcome, step = run_steps(commands, root, wrapper, timeout_s)
+    log = _new_log(None)
+    try:
+        outcome, step, _ = run_steps(commands, root, wrapper, timeout_s, log)
+    finally:
+        if log:
+            log.close()
     if names != ("setup",):
         print(
             "checks: passed" if outcome == "passed" else f"checks: {outcome} at {step}"
         )
     return 0 if outcome == "passed" else 1
+
+
+def show_log(number: int) -> None:
+    """Print the end of PR `number`'s merge check log. Runs, fetches and posts nothing."""
+    path = log_path(number)
+    try:
+        with path.open("rb") as file:
+            file.seek(max(os.fstat(file.fileno()).st_size - READ_BYTES, 0))
+            text = file.read().decode("utf-8", "replace")
+    except OSError as err:
+        sys.exit(
+            f"no merge check log for PR #{number} ({err.strerror}: {path}): "
+            f"`gc-factory checks {number}` writes one in local mode when it runs"
+        )
+    print("\n".join(text.removesuffix("\n").split("\n")[-LOG_SHOWN_LINES:]))
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -361,10 +596,18 @@ def main(argv: list[str] | None = None) -> None:
         "(where [checks] where says), with the default branch's .factory/config.toml.",
     )
     parser.add_argument("target", nargs="?", help="'setup', or a PR number")
+    parser.add_argument(
+        "--log", action="store_true", help="print a PR's kept merge check output"
+    )
     args = parser.parse_args(argv)
     target = (args.target or "").lstrip("#")
     if target and target != "setup" and not target.isdigit():
         parser.error(f"expected 'setup' or a PR number, not {args.target!r}")
+    if args.log:  # before the config is read, which fetches
+        if not target.isdigit():
+            parser.error("--log needs a PR number")
+        show_log(int(target))
+        return
     try:
         config = config_mod.load_for_gate()
     except config_mod.ConfigError as err:

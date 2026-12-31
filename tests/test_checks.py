@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from gc_factory import checks, cli, gh, tier
+from gc_factory import checks, cli, gh, tier, workflow
 from gc_factory import config as config_mod
 from support import (
     CHECKS_PATH_RE,
@@ -422,7 +422,9 @@ def test_no_ending_but_every_step_passing_posts_success(
     assert "success" not in [state for state, _ in states]
     assert states[-1][0] in ending
     if "timeout_minutes" in overrides:
-        assert states[-1][1] == f"base={project.base()} setup=pass lint=pass test=error"
+        record = f"base={project.base()} setup=pass lint=pass test=error"
+        assert states[-1][1].startswith(f"{record} | ")
+        assert "after 0.01 minutes" in states[-1][1]
 
 
 @pytest.mark.parametrize("refused", ["pending", "success"])
@@ -813,7 +815,7 @@ def test_a_step_ends_with_everything_it_left_running(tmp_path: Path) -> None:
 
     pid = int(pid_file.read_text(encoding="utf-8"))
     try:
-        assert ended == ("passed", "")
+        assert ended == ("passed", "", "")
         assert gone(pid)
     finally:
         kill_if_running(pid)
@@ -1108,3 +1110,295 @@ def test_a_sigterm_while_the_step_cant_start_is_an_interrupt(
     finally:
         checks._running = checks._held = False
     assert outcome == ("interrupted", "")
+
+
+# --- why a step didn't pass, and the kept output (task #559) -------------------------------
+
+LOG_COMMAND = f"gc-factory checks {PR} --log"
+TWO_FAILURES = """\
+=================================== FAILURES ===================================
+assert 1 == 2
+=========================== short test summary info ============================
+FAILED tests/test_a.py::test_b - assert 1 == 2
+FAILED tests/test_c.py::test_d - AssertionError: invented
+========================= 2 failed, 3 passed in 0.10s ==========================
+"""
+
+
+def printing(
+    project: Project, output: str, name: str = "test", exit_code: int = 1
+) -> tuple[str, str]:
+    """A PR whose `name` step prints `output` and exits; its head and base."""
+    local(project, **{name: f"cat output.txt; exit {exit_code}"})
+    head = project.open_pr({"output.txt": output})
+    return head, project.base()
+
+
+def test_a_failing_test_run_names_the_first_failing_test_and_how_to_see_the_output(
+    project: Project, capfd: pytest.CaptureFixture[str]
+) -> None:
+    head, base = printing(project, TWO_FAILURES)
+
+    code, out = run(capfd, str(PR))
+
+    assert code == 1
+    reason = "tests/test_a.py::test_b (and 1 more)"
+    assert project.github.states()[-1] == (
+        "failure",
+        f"base={base} setup=pass lint=pass test=fail | {reason}",
+    )
+    assert last_line(out) == (
+        f"merge check: test failed at {head[:7]} with main at {base[:7]}: "
+        f"{reason}; output: {LOG_COMMAND}"
+    )
+
+
+@pytest.mark.parametrize(
+    ("overrides", "why"),
+    [
+        ({"test": "sleep 5", "timeout_minutes": 0.01}, "after 0.01 minutes"),
+        ({"test": "kill -9 $$"}, "killed by signal 9"),
+        ({"test": "exit 137"}, "killed by signal 9"),
+        ({"test": "exit 143"}, "killed by signal 15"),
+    ],
+    ids=["timed-out", "signal-9", "exit-137", "exit-143"],
+)
+def test_a_step_that_was_cut_off_says_so_and_why_and_posts_error(
+    project: Project,
+    capfd: pytest.CaptureFixture[str],
+    overrides: dict[str, Any],
+    why: str,
+) -> None:
+    local(project, **overrides)
+    head = project.open_pr()
+    base = project.base()
+
+    code, out = run(capfd, str(PR))
+
+    assert code == 1
+    state, description = project.github.states()[-1]
+    assert state == "error"
+    assert description.startswith(f"base={base} setup=pass lint=pass test=error | ")
+    assert why in description
+    assert last_line(out) == (
+        f"merge check: test cut off ({why}) at {head[:7]} with main at {base[:7]}; "
+        f"output: {LOG_COMMAND}"
+    )
+
+
+def test_a_failing_command_that_isnt_pytest_gives_its_last_non_empty_line(
+    project: Project, capfd: pytest.CaptureFixture[str]
+) -> None:
+    head, base = printing(project, "checking\nfound 2 invented problems\n\n", "lint")
+
+    code, out = run(capfd, str(PR))
+
+    assert code == 1
+    assert project.github.states()[-1] == (
+        "failure",
+        f"base={base} setup=pass lint=fail | found 2 invented problems",
+    )
+    assert last_line(out) == (
+        f"merge check: lint failed at {head[:7]} with main at {base[:7]}: "
+        f"found 2 invented problems; output: {LOG_COMMAND}"
+    )
+
+
+def test_a_long_test_name_keeps_its_end_and_the_status_keeps_the_record(
+    project: Project, capfd: pytest.CaptureFixture[str]
+) -> None:
+    name = "tests/test_a.py::test_" + "very_long_" * 15 + "name_ending_here"
+    _, base = printing(
+        project, f"== short test summary info ==\nFAILED {name} - boom\n"
+    )
+
+    run(capfd, str(PR))
+
+    state, description = project.github.states()[-1]
+    assert state == "failure"
+    assert len(description) <= 140
+    assert description.startswith(f"base={base} setup=pass lint=pass test=fail | ...")
+    assert description.endswith("name_ending_here")
+
+
+@pytest.mark.parametrize(
+    ("output", "reason"),
+    [
+        (
+            (
+                "\x1b[36m== short test summary info ==\x1b[0m\n"
+                "\x1b[31mFAILED\x1b[0m tests/test_a.py::\x1b[1mtest_b\x1b[0m - boom\n"
+            ),
+            "tests/test_a.py::test_b",
+        ),
+        ("working\n\x1b[31;1mbroke\x1b[0m\x07\r\n", "broke"),
+        (
+            (
+                "== short test summary info ==\nFAILED tests/old.py::test_old - x\n"
+                "== short test summary info ==\nERROR tests/test_e.py::test_f - x\n"
+            ),
+            "tests/test_e.py::test_f",
+        ),
+        ("", ""),
+    ],
+    ids=["coloured-summary", "coloured-line", "error-after-last-heading", "no-output"],
+)
+def test_the_failure_reason_is_plain_text_from_the_last_summary_or_line(
+    output: str, reason: str
+) -> None:
+    assert checks.failure_reason(output) == reason
+
+
+def test_the_kept_output_prints_from_another_worktree_without_calling_github(
+    project: Project,
+    capfd: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The arithmetic keeps each step's output different from its command's text.
+    local(
+        project,
+        setup="echo setup-says-$((6*7))",
+        lint="echo lint-says-$((6*7)) >&2",
+        test=step("test", "echo test-says-$((6*7))"),
+    )
+    head = project.open_pr()
+    base = project.base()
+    code, shown = run(capfd, str(PR))
+    assert code == 0
+    said = ("setup-says-42", "lint-says-42", "test-says-42")
+    assert all(text in shown for text in said)  # still shown as it runs
+    assert project.github.states()[-1] == (
+        "success",
+        f"base={base} setup=pass lint=pass test=pass",
+    )
+    posts = list(project.github.posts)
+    other = tmp_path / "other-worktree"
+    git("worktree", "add", "--quiet", "--detach", str(other), cwd=project.root)
+    monkeypatch.chdir(other)
+    # A fetch would move this stale remote-tracking ref back to origin's main.
+    stale = git("rev-parse", "HEAD~1", cwd=project.root)
+    git("update-ref", "refs/remotes/origin/main", stale, cwd=project.root)
+    called: list[tuple[str, ...]] = []
+    monkeypatch.setattr(gh, "run", lambda *args, **kwargs: called.append(args))
+
+    code, out = run(capfd, str(PR), "--log")
+
+    assert code == 0
+    assert all(text in out for text in said)
+    assert head[:7] in out and base[:7] in out
+    assert called == [] and project.github.posts == posts
+    assert project.ran() == ["test"]
+    assert git("rev-parse", "refs/remotes/origin/main", cwd=project.root) == stale
+    kept = project.root / ".git" / "gc-factory" / "checks" / f"pr-{PR}.log"
+    assert checks.log_path(PR).resolve() == kept.resolve()
+
+
+def test_a_second_run_replaces_the_log_and_drops_only_old_logs_of_other_prs(
+    project: Project, capfd: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    count = shlex.quote(str(tmp_path / "count"))
+    local(project, test=f"echo x >> {count}; echo run-number-$(wc -l < {count}); false")
+    project.open_pr()
+    run(capfd, str(PR))
+    log = checks.log_path(PR)
+    old, recent = log.with_name("pr-98.log"), log.with_name("pr-99.log")
+    for path, days in ((old, 15), (recent, 13)):
+        path.write_text("another PR's output\n", encoding="utf-8")
+        then = time.time() - days * 86400
+        os.utime(path, (then, then))
+
+    run(capfd, str(PR))
+    code, out = run(capfd, str(PR), "--log")
+
+    assert code == 0
+    assert "run-number-2" in out and "run-number-1" not in out
+    assert not old.exists() and recent.exists()
+
+
+def test_log_prints_the_last_200_lines(
+    project: Project, capfd: pytest.CaptureFixture[str]
+) -> None:
+    local(project)
+    log = checks.log_path(PR)
+    log.parent.mkdir(parents=True)
+    log.write_text("".join(f"line-{n}\n" for n in range(1, 251)), encoding="utf-8")
+
+    code, out = run(capfd, str(PR), "--log")
+
+    assert code == 0
+    assert out.split() == [f"line-{n}" for n in range(51, 251)]
+
+
+def test_log_for_a_pr_with_no_log_exits_1_with_a_message(
+    project: Project, capfd: pytest.CaptureFixture[str]
+) -> None:
+    local(project)
+
+    code, out = run(capfd, str(PR), "--log")
+
+    assert code == 1
+    assert "log" in out and "unrecognized" not in out
+
+
+def test_the_log_keeps_the_output_when_the_delivery_step_hides_it(
+    project: Project, capfd: pytest.CaptureFixture[str]
+) -> None:
+    local(project, test="echo hidden-$((6*7)); echo then-it-failed; false")
+    project.open_pr()
+
+    with workflow.silenced(), pytest.raises(SystemExit):
+        cli.main(["checks", str(PR)])
+
+    assert "hidden-42" not in capfd.readouterr().out
+    assert "hidden-42" in checks.log_path(PR).read_text(encoding="utf-8")
+
+
+def test_a_merge_conflict_keeps_gits_message_in_the_log(
+    project: Project, capfd: pytest.CaptureFixture[str]
+) -> None:
+    local(project)
+    project.open_pr({"README.md": "the PR's line\n"})
+    base = project.commit({"README.md": "the default branch's line\n"})
+
+    run(capfd, str(PR))
+
+    assert project.github.states()[-1] == ("error", f"base={base} merge=error")
+    kept = checks.log_path(PR).read_text(encoding="utf-8")
+    assert "CONFLICT" in kept and "README.md" in kept
+
+
+def test_a_process_that_leaves_the_steps_group_doesnt_hold_the_check_open(
+    project: Project, capfd: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    # `setsid` escapes the group the check kills, still holding the step's output.
+    pid_file = tmp_path / "pid"
+    leave = f"setsid sleep 30 & echo $! > {shlex.quote(str(pid_file))}; sleep 0.5"
+    local(project, test=f"{leave}; echo step-done-$((6*7))")
+    project.open_pr()
+    started = time.monotonic()
+
+    try:
+        code, _ = run(capfd, str(PR))
+
+        assert code == 0
+        assert time.monotonic() - started < 20
+        assert "step-done-42" in checks.log_path(PR).read_text(encoding="utf-8")
+    finally:
+        kill_if_running(int(pid_file.read_text(encoding="utf-8")))
+
+
+def test_a_failed_status_whose_reason_looks_like_a_pass_is_still_refused(
+    project: Project, capfd: pytest.CaptureFixture[str]
+) -> None:
+    local(project, test="cat output.txt; exit 1")
+    base = project.base()
+    reason = f"success base={base}"
+    head = project.open_pr({"output.txt": f"{reason}\n"})
+
+    run(capfd, str(PR))
+
+    statuses = tier.fetch_statuses(head)
+    assert statuses[CONTEXT].description.endswith(f" | {reason}")
+    assert tier.run_record_failure(statuses[CONTEXT], base, PR) is not None
+    assert tier.check_failures({}, statuses, base, PR)

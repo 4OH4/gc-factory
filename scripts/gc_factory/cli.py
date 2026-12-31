@@ -18,7 +18,7 @@ gc-factory workflow  path | release | step           (the batch workflow's workt
 gc-factory bootstrap                                 (labels, milestones)
 gc-factory protect   [--dry-run]                     (branch protection, delete merged branches)
 gc-factory config    show, get, check                (the merged project config)
-gc-factory checks    [setup | PR]                    (lint and test, or the merge check)
+gc-factory checks    [setup | PR [--log]]            (lint and test, or the merge check)
 gc-factory deliver   PR [--dry-run] [--mark-ready]   (merge check, Delivery review, merge)
 gc-factory doctor                                    (check the project's setup)
 gc-factory init      --owner LOGIN ...               (install the templates; factory-init)
