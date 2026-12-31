@@ -147,12 +147,21 @@ For projects that score output quality with a command (an extraction benchmark, 
 | Key | Default | Meaning |
 |---|---|---|
 | `pause_at` | `90.0` | Usage percentage, on any limit in force, at which no new task starts. Tasks already running carry on, so use can go past it. The weekly limit's threshold can differ (see below the table) |
-| `weekly_final_pause_at` | `98.0` | The weekly limit's threshold in the last five hours before the weekly reset, so that allowance about to expire is mostly used. It applies whatever `pause_at` is: a project that pauses at 70 also goes to 98 in those hours, unless this key is lowered. A value at or below `pause_at` turns this late rise off |
+| `weekly_final_pause_at` | `99.0` | The weekly limit's threshold in the last five hours before the weekly reset, so that allowance about to expire is mostly used. It applies whatever `pause_at` is: a project that pauses at 70 also goes to 99 in those hours, unless this key is lowered. A value at or below `pause_at` turns this late rise off |
 | `low_usage_at` | `50.0` | 5-hour usage at or below which `parallel_low` applies. No effect with no 5-hour limit |
 | `parallel_low` | `10` | Tasks in progress at once while usage is low, and, with no 5-hour limit, until the weekly pause |
 | `parallel_high` | `5` | Tasks in progress at once above `low_usage_at`. No effect with no 5-hour limit |
 | `parallel_unreadable` | `3` | Tasks in progress when usage can't be read |
 | `weekly_resume` | `false` | `true`: after a weekly usage pause that the late rise doesn't end, the lead resumes at the reset without waiting for the owner, for a low-risk project run with no oversight. `gc-factory usage` prints which case applies, reading the key from the default branch as the merge gate does (in a new repo, until the default branch has a config file, that means the working tree's copy); if that read fails, the lead waits. Owner-set: the file is Tier C |
+
+**Setup asks for both thresholds.** `/gc-factory:factory-init` asks for `pause_at` and `weekly_final_pause_at` on every package, so the answers still hold after a change of package. It writes a figure here only when it differs from the default. Answering "no increase" to the second question writes `weekly_final_pause_at` with the value of the first answer.
+
+**Before setting either to 100.** Setup gives this warning and asks you to confirm:
+
+- agents may be cut off mid-task: pushed work is safe, but some may be repeated, and you have no Claude allowance left until the reset;
+- work may not restart by itself, because the lead is cut off too: running `/gc-factory:lead-start` after the reset picks it up;
+- it could cost money if paid extra usage is turned on in your Claude account, so check that setting first;
+- for the last-5-hours figure, use may still not reach 100%, because work paused at the first figure has only five hours to use the rest: raising the first figure helps.
 
 **A temporary weekly threshold.** When you tell the lead to carry on past the weekly threshold (or to stop sooner), it runs `gc-factory usage --threshold <percent>`. That replaces both weekly keys for this repository until the weekly reset, in every worktree and session on this machine. Every reading shows it on a `threshold:` line when it differs from `pause_at`. When you tell the lead to stop, it saves the value of `pause_at` (or your number), which also holds back the late rise until the reset. `gc-factory usage --threshold default` goes back to normal, late rise included. It is kept in the repository's git directory (`gc-factory/usage-threshold.json`), never in the config. The 5-hour limit, where there is one, always keeps `pause_at`.
 

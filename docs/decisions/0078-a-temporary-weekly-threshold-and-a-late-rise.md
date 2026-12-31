@@ -1,6 +1,6 @@
 # 0078: A temporary weekly threshold on the owner's word, and a late rise before the reset
 
-- **Status:** Accepted
+- **Status:** Accepted; [0085](0085-setup-asks-for-the-usage-thresholds.md) supersedes its late-rise figure of 98 and its having no setup question
 - **Date:** 2026-12-22
 - **Related:** task #504; records [0013](0013-pace-against-usage-limits.md), [0040](0040-resume-after-the-weekly-reset.md) and [0063](0063-a-batch-runs-as-a-workflow-script.md); [`scripts/gc_factory/usage.py`](../../scripts/gc_factory/usage.py); `CLAUDE.md` rule 5
 

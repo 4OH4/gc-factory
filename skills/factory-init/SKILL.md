@@ -14,7 +14,7 @@ Rules for the whole skill:
 - Never overwrite an existing document. Map it onto the convention, or merge the factory's sections into it (step 5).
 - Ask before anything that changes the repository on GitHub (labels, milestones, branch protection, a push to the default branch).
 - Every document you write describes the project as it is now. History goes only in `docs/PROJECT_NARRATIVE.md` and the entry files in `docs/narrative/`.
-- Keep it short for the owner: a few questions in the chat, one form of settings, one form of offers, then a summary of what you did and the steps left to them.
+- Keep it short for the owner: a few questions in the chat, two forms of settings, one form of offers, then a summary of what you did and the steps left to them.
 
 ## 1. Check the repository
 
@@ -37,7 +37,7 @@ Read, without changing anything:
 
 ## 3. Ask the owner
 
-Ask the free-text questions in the chat, then the four setting questions in one form. Propose an answer for each from what you read, so the owner can accept it.
+Ask the free-text questions in the chat, then the six setting questions in two forms. Propose an answer for each from what you read, so the owner can accept it.
 
 **In the chat:**
 
@@ -48,7 +48,7 @@ Ask the free-text questions in the chat, then the four setting questions in one 
 5. **Infrastructure tool**, only when step 2 found an infrastructure file other than Terraform's: does the project use that tool (for example OpenTofu, Terragrunt, Pulumi, CloudFormation, Bicep or CDK)? If yes, propose the tool's file patterns for the owner to confirm; step 4 uses them. For a tool whose program is ordinary code (Pulumi, CDK), settings files alone are not enough: also propose the folder holding the program (for example `deploy/*`), or moving it under `infra/`. If no, leave `paths` unset, so the project follows the plugin's default. When step 2 found no such file, don't ask, and leave `paths` unset.
 6. **For an existing repo only**: how to map each document you found (step 5): keep it where it is and point the config at it (recommended), or move it into the convention.
 
-**In one form:** the four questions below go in one `AskUserQuestion` call, each with its recommended answer first (relies on CC-29: the tool takes up to four questions in one call, and `multiSelect`). Keep each option's description to a line; anything longer goes in one message just before the form. In that message say that each answer is stored in `.factory/config.toml`, which only the owner changes.
+**In the first form:** the four questions below go in one `AskUserQuestion` call, each with its recommended answer first (relies on CC-29: the tool takes up to four questions in one call, and `multiSelect`). Keep each option's description to a line; anything longer goes in one message just before the form. In that message say that each answer is stored in `.factory/config.toml`, which only the owner changes.
 
 7. **Branch protection on the default branch**, three answers. Protection is a GitHub ruleset that requires a pull request for every change to the default branch and refuses force pushes and its deletion; `gc-factory protect` sets it up, and also turns on GitHub's "automatically delete head branches".
    - **Protection with the admin bypass** (recommended): the owner can still push to the default branch directly, and so can agents, because they act as the owner's account. It holds every other account.
@@ -60,7 +60,26 @@ Ask the free-text questions in the chat, then the four setting questions in one 
 9. **What the project favours** (`[pace] priority`), two answers.
    - **More parallel work (recommended)**: up to two batch runs at once, batches of about 5 to 8 tasks, phases split into epics when large; faster, with milestones further apart.
    - **More regular check-ins**: one run at a time, batches of about 3 to 4 tasks, phases of about ten tasks; a milestone to review more often, and slower.
-10. **Optional settings**: the first three options are for a low-risk project the owner wants to run with no oversight. A question with `multiSelect`, one option per setting, recommending none. The options: "Resume after the weekly usage reset without waiting for you" (`[limits] weekly_resume = true`); "No milestone sign-off: agents merge each phase's report and carry on" (`[milestones] sign_off = "none"`); "Early-project tiers: agents merge changes to check configuration, `.gitignore` and `Dockerfile`" (`[tiers] early_project = true`), recommended only for a new project that has no settled checks. "Tag and publish a release at each milestone: the report PR raises the version, then a `v<version>` tag and GitHub release; agents may then publish releases without asking" (`[release] at_milestone = true`). In the message before the form, tell the owner that CI workflow changes still come to them, because a workflow can read the repository's secrets and ask for write access, so one an agent merged could push or merge around the merge gate.
+10. **Optional settings**: the first three options are for a low-risk project the owner wants to run with no oversight. A question with `multiSelect`, one option per setting, recommending none. The options: "Resume after the weekly usage reset without waiting for you" (`[limits] weekly_resume = true`); "No milestone sign-off: agents merge each phase's report and carry on" (`[milestones] sign_off = "none"`); "Let agents merge test and build settings" (`[tiers] early_project = true`), with the description "For a new project, where these change often. Covers lint and test settings, `.gitignore` and `Dockerfile`. If off, each change waits for you.", recommended only for a new project that has no settled checks. "Tag and publish a release at each milestone: the report PR raises the version, then a `v<version>` tag and GitHub release; agents may then publish releases without asking" (`[release] at_milestone = true`). In the message before the form, say this about the third option:
+
+    > **Test and build settings.** These files decide how your code is checked and packaged. For example, an agent may need to add a test plugin or ignore a new build folder. Early in a project this happens often, and each change normally waits for you to merge it.
+    >
+    > If you turn this on, agents merge these changes once a separate agent has reviewed them, and list them for you to confirm later. The risk is that an agent could loosen a check, such as switching off a lint rule, with only that reviewer to catch it.
+    >
+    > Turn it on for a new project whose checks are still being set up. Leave it off if your checks are already settled, and turn it off once they are. Changes to GitHub's own workflow files always come to you, because those can reach the repository's secrets.
+
+**In a second form,** after the first: the two usage thresholds, in one `AskUserQuestion` call, because one call takes at most four questions. The tool adds a free answer by itself. Ask both on every package, so the answers still hold if the owner changes package. In the message before the form, say that a threshold is where new tasks stop, and that running tasks can go past it.
+
+11. **"At what percentage of a usage limit should work pause?"** (`[limits] pause_at`): 90% (recommended), 80%, 95%. The question's description says that it covers the weekly limit, and the 5-hour limit on packages that have one.
+12. **"How much of the weekly limit may be used in the last 5 hours before it resets?"** (`[limits] weekly_final_pause_at`): 99% (recommended), 100%, and no increase (keep to the first answer).
+
+An answer must be above 0 and at most 100; ask again for any other.
+
+**At 100%.** If either answer is 100%, give this warning in the chat, then ask the owner to confirm 100% or choose another figure, before writing anything:
+- agents may be cut off mid-task: pushed work is safe, but some may be repeated, and the owner has no Claude allowance left until the reset;
+- work may not restart by itself, because the lead is cut off too: running `/gc-factory:lead-start` after the reset picks it up;
+- it could cost money if paid extra usage is turned on in the owner's Claude account, so check that setting first;
+- for the last-5-hours figure, use may still not reach 100%, because work paused at the first figure has only five hours to use the rest: raising the first figure helps.
 
 ## 4. Install the templates
 
@@ -77,6 +96,8 @@ Add `--checks local` or `--checks actions` for the answer to the merge-check que
 If the owner confirmed another infrastructure tool, then edit the `[tiers.infra]` section of the written `.factory/config.toml`. Run `gc-factory config get tiers.infra.paths` first, and set `paths` to those default entries plus the confirmed patterns (setting `paths` replaces the default list). For Pulumi: `paths = [<the default entries>, "Pulumi.yaml", "Pulumi.*.yaml", "<the program folder>/*"]`, with the entries written out. If the owner said no other tool, leave `paths` unset.
 
 For each optional setting the owner chose, add it to the written `.factory/config.toml`, uncommented, under its section (for example `weekly_resume = true` under `[limits]`, replacing the commented line; `at_milestone = true` under `[release]`, uncommenting the section). Write nothing for a setting the owner didn't choose. If the owner chose regular check-ins, also write `priority = "check-ins"` under `[pace]`, uncommented; write nothing for the default.
+
+Write a usage threshold under `[limits]`, uncommented, only when it differs from the default: `pause_at` from question 11 when it isn't 90, and `weekly_final_pause_at` from question 12 when it isn't 99. "No increase" writes `weekly_final_pause_at` with the value of the answer to question 11.
 
 ## 5. Map existing documents
 

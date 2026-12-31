@@ -91,6 +91,15 @@ source = {{SOURCE_PATHS}}
 # score_name = "overall"
 
 [limits]
+# No new task starts once this percentage of a usage limit is spent: the weekly one, and the
+# 5-hour one on packages that have it. Running tasks can go past it.
+# pause_at = 90
+# The weekly limit's threshold in the last 5 hours before it resets. The value of pause_at
+# means no increase.
+# weekly_final_pause_at = 99
+# At 100 for either, agents may be cut off mid-task, leaving you no allowance until the reset;
+# work may not restart by itself (run /gc-factory:lead-start), and it could cost money if paid
+# extra usage is on in your Claude account.
 # After a weekly usage pause, resume at the reset without waiting for the owner. For a
 # low-risk project run with no oversight; off by default.
 # weekly_resume = false

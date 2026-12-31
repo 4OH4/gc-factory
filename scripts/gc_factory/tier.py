@@ -1875,7 +1875,7 @@ def print_classification(result: Classification) -> None:
     if result.settings_change and not result.settings_mix:
         print(
             "  - settings change: a question for the owner. Title the PR as the question "
-            '("Turn off early-project tiers?"), give the reason and the effect in its '
+            '("Stop agents merging test and build settings?"), give the reason and the effect in its '
             "header, and file its task in the next phase's milestone. Nothing waits on it."
         )
     for block in result.blocks:

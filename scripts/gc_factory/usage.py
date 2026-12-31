@@ -58,7 +58,7 @@ TIMEOUT = 10
 # fills, none near the limit. The unreadable figure is used when usage can't be read.
 # These are the defaults; main() takes [limits] from the project's config.
 PAUSE_AT = 90.0
-WEEKLY_FINAL_PAUSE_AT = 98.0
+WEEKLY_FINAL_PAUSE_AT = 99.0
 LOW_USAGE_AT = 50.0
 PARALLEL_LOW = 10
 PARALLEL_HIGH = 5

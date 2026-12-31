@@ -734,7 +734,8 @@ def check_autonomy(config: Config) -> list[Check]:
             Check(
                 "early project",
                 WARN,
-                "on: check configuration, .gitignore and Dockerfile are Tier B; "
+                "on: agents merge test and build settings ([tiers] early_project): "
+                "check configuration, .gitignore and Dockerfile are Tier B; "
                 "turn it off as the project matures",
             )
         )
