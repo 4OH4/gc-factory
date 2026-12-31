@@ -1,6 +1,6 @@
 # Automation: how this project is built
 
-Method version: 0.8.1 (gc-factory plugin). Replace everything above "Project-specific" when upgrading; keep that section.
+Method version: 0.8.2 (gc-factory plugin). Replace everything above "Project-specific" when upgrading; keep that section.
 
 This document explains the workflow, the agents, the method and the reasons behind them. `docs/PROJECT_PLAN.md` says what is being built. `CLAUDE.md` holds the day-to-day rules and commands. The working briefs are the agents and skills that ship with the gc-factory plugin, and the project's settings live in `.factory/config.toml`.
 
@@ -85,7 +85,7 @@ The report lives at `docs/milestones/phase-<n>.md`, following the skeleton `docs
 - **Next phase:** proposed goal, and anything found this phase that changes the plan.
 - **Cost of failure:** the lead's statement for the next phase, and what changed (§6). Merging the report confirms it.
 
-**Releases.** Off by default: a project with no users of a version gains nothing from one, and a continuously deployed service ships every merge. With `[release] at_milestone = true` (owner-set, read from the default branch), each milestone is a release: the report PR raises the version where the project keeps it (a project with none only tags), and after it merges the lead tags the merge commit `v<version>` and publishes a GitHub release. There is none while early-project tiers are on. When a project workflow runs on releases or tags, the owner publishes. Tags are never moved. `gc-factory steps release` prints the steps.
+**Releases.** Off by default: a project with no users of a version gains nothing from one, and a continuously deployed service ships every merge. With `[release] at_milestone = true` (owner-set, read from the default branch), each milestone is a release: the report PR raises the version where the project keeps it (a project with none only tags), and after it merges the lead tags the merge commit `v<version>` and publishes a GitHub release. When a project workflow runs on releases or tags, the owner publishes. With sign-off off (below), a release waiting for the owner doesn't hold up the next phase. Tags are never moved. `gc-factory steps release` prints the steps.
 
 By default (`[milestones] sign_off = "owner"`), sign-off is always a positive confirmation from the human. Nothing moves on automatically, and no time limit or waiting period applies to a milestone review. Where an exit criterion mentions elapsed time, such as "runs hourly for a week", the report gives the evidence so far, and the human judges when it's enough. Fixes during the review go through Gear 2 as normal.
 
