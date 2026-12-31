@@ -1344,7 +1344,7 @@ def test_log_for_a_pr_with_no_log_exits_1_with_a_message(
 def test_the_log_keeps_the_output_when_the_delivery_step_hides_it(
     project: Project, capfd: pytest.CaptureFixture[str]
 ) -> None:
-    local(project, test="echo hidden-$((6*7)); false")
+    local(project, test="echo hidden-$((6*7)); echo then-it-failed; false")
     project.open_pr()
 
     with workflow.silenced(), pytest.raises(SystemExit):
