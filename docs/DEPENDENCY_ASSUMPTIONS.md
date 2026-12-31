@@ -133,7 +133,7 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - Relied on by: `scripts/gc_factory/status.py` (`gc-factory status --wait` records the session's process, ends itself once that process has gone, and lets a new waiter take over from one whose session has ended, so a waiter left behind by a closed session neither holds the record nor reports news to nobody).
 - If wrong: silent, in one case. If the variable is missing, the guard is off and a waiter left running by a closed session keeps the record until it exits, so the next session's lead is told another waiter is running and waits for a wake-up that never comes; if Claude Code stops background commands when a session ends, nothing is left behind and the guard is never needed. If the variable named another process, a waiter could end early (exit 5) and the lead would not be woken.
 - How to check: in a session, run `echo $CLAUDE_PID $PPID` and `ps -o pid,comm -p $CLAUDE_PID`; the first should be the `claude` process. Then start `gc-factory status --since <now> --wait` in the background, quit Claude Code, and check with `ps` whether the waiter is still running a few minutes later.
-- Last confirmed: the variable holds on Claude Code 2.1.334 (2026-12-15): `CLAUDE_PID` equalled the shell's parent process, named `claude`, in a subagent's shell. Whether background commands outlive a session is not yet confirmed.
+- Last confirmed: the variable holds on Claude Code 2.1.358 (2026-12-31): `CLAUDE_PID` equalled the shell's parent process, named `claude`, in the main session's shell; and in a subagent's shell on 2.1.334 (2026-12-15). Whether background commands outlive a session is not yet confirmed.
 
 **CC-17. A Workflow call returns at once, with a task ID, and the session that made it stays free while the workflow runs: it can run commands, a background command's exit and the owner's messages still wake it, and the workflow's end wakes it as a task notification.**
 - How solid: the immediate return and the end notification are in the tool's description; the rest is undocumented and observed.
@@ -262,7 +262,7 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - Relied on by: `scripts/gc_factory/workflow.py` (`start_delivery`, and `WAIT_SECONDS`, which is under the 10 minutes), `scripts/workflows/batch.js` `step()` and `agents/step.md` (decision record 0083).
 - If wrong: fails loud. A delivery stopped with its agent is reported as cut off (`outcome: "stopped"`), and a judgement call or the lead takes it from there. If the maximum fell below 8 minutes, a step whose delivery is still running would give no result, and the item would be escalated.
 - How to check: a workflow agent runs `setsid sleep 900 > /dev/null 2>&1 &` in a foreground command and answers; look for the process with `ps` after that call, and again after the agent has ended.
-- Last confirmed: between calls, on 2.1.358 (2026-12-31). After the agent ends: not yet confirmed.
+- Last confirmed: holds on 2.1.358 (2026-12-31). Between calls; and after the agent ends, for an agent started with the Agent tool: `setsid sleep 907`, started by a `gc-factory:step` agent in a foreground command, was still running, with process 1 as its parent, after that agent had reported and finished. Not yet tried with an agent of a batch workflow run.
 
 ## GitHub
 
@@ -376,7 +376,7 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - Relied on by: `scripts/gc_factory/doctor.py` (`estimate_minutes`).
 - If wrong: silent. The minutes per merged PR are wrong, and the owner chooses between Actions and local mode on a wrong figure.
 - How to check: list `actions/runs?event=pull_request&status=completed&per_page=30` and compare its `head_branch` values with the head branches of the merged PRs (`gh pr list --state merged --json headRefName`), and count the runs with an empty `pull_requests`.
-- Last confirmed: the `pull_requests` half was seen on this repository on 2026-12-12, in PR #181's review (27 of 30 runs empty); the `head_branch` half not yet confirmed.
+- Last confirmed: the `head_branch` half on gh 2.102.0 (2026-12-31), on this repository: the `headBranch` of all 30 of the latest completed `pull_request` runs was the head branch of a merged PR, and the four PRs with two runs each had the same one on both. The `pull_requests` half on 2026-12-12, in PR #181's review (27 of 30 runs empty).
 
 **GH-17. GitHub ends a run it couldn't start, such as one whose workflow file is invalid, as `completed` with conclusion `startup_failure`, and the run has no jobs.**
 - How solid: the conclusion's name is as GitHub's REST reference lists it, but this entry has not read a live run, so that such a run has no jobs is not confirmed.
@@ -416,11 +416,11 @@ The reasoning for the rules below is in [decision record 0049](decisions/0049-de
 - Last confirmed: holds on Claude Code 2.1.353 (2026-12-21). The owner compared `/usage` with `gc-factory usage`: the five-hour reset (12:30 UTC) and the weekly reset (2026-12-23 05:00 UTC) matched.
 
 **AN-02. The usage endpoint answers with `five_hour` and `seven_day`, each holding `utilization` (percent used, higher is worse) and `resets_at`; with no five-hour limit in force, `five_hour` is null or its `utilization` is null.**
-- How solid: undocumented. The reply with no five-hour limit has not been seen: its shape is inferred from `usage unavailable (TypeError)` on a package without one, which points to a null or wrongly typed value (a missing key would give `KeyError`).
+- How solid: undocumented. On a package without a five-hour limit (Ultra) the owner's own reply had `five_hour: null` (2026-12-31); an entry whose `utilization` is null has not been seen.
 - Relied on by: `scripts/gc_factory/usage.py` (`parse_usage`, which reads an empty five-hour entry as no five-hour limit, and rejects any other missing or malformed window rather than reading it as low usage).
 - If wrong: fails loud, and open. `usage` prints "usage unavailable" and work continues unpaced.
 - How to check: as for CC-06; a changed shape shows as "usage unavailable".
-- Last confirmed: holds on Claude Code 2.1.355 (2026-12-22): `gc-factory usage` printed both windows, each with a percentage and a reset time.
+- Last confirmed: the reply's shape for a package with no five-hour limit, on 2026-12-31, printed by the owner without the token: `five_hour` null, and `seven_day` with a percentage and a reset time. With both windows, on Claude Code 2.1.355 (2026-12-22): `gc-factory usage` printed each with a percentage and a reset time.
 
 **AN-03. A session that reaches a limit stops until the reset, and resumes only when started again.**
 - How solid: undocumented. `docs/DEFERRED_WORK.md` records an unattended retry mode that was not verified.
